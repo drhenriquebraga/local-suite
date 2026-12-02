@@ -1,0 +1,354 @@
+"""Editor de contornos no Chromium: menu do cursor, tecla L, suavização e a barra da IA.
+
+O backend é falso e só registra o que a tela pede; a geometria tem bateria própria
+(test_editor_nv_v9). Aqui se mede o que a pessoa encontra na tela.
+"""
+import json
+import os
+import struct
+import sys
+import zlib
+from pathlib import Path
+from urllib.parse import urlparse
+
+sys.stdout.reconfigure(encoding="utf-8")
+APP = Path(__file__).resolve().parents[1] / "app"
+sys.path.insert(0, str(APP))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tempfile
+import _cleanup
+
+_cleanup.adotar_prefixo("radai_ac_editor_ia_")
+os.environ["RADAI_CALIB_DIR"] = tempfile.mkdtemp(prefix="radai_ac_editor_ia_")
+
+OK = []
+FALHAS = []
+
+
+def checar(nome, cond, detalhe=""):
+    (OK if cond else FALHAS).append(nome)
+    print(("  ok     " if cond else "  FALHA  ") + nome + ("" if cond else "  " + str(detalhe)[:300]))
+
+
+def _chromium():
+    base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ms-playwright")
+    if not os.path.isdir(base):
+        return None
+    for nome in sorted(os.listdir(base), reverse=True):
+        if nome.startswith("chromium-"):
+            for sub in ("chrome-win64", "chrome-win"):
+                exe = os.path.join(base, nome, sub, "chrome.exe")
+                if os.path.isfile(exe):
+                    return exe
+    return None
+
+
+def _png(w=48, h=48):
+    linhas = b"".join(b"\x00" + bytes((x * 5) % 255 for x in range(w)) for _ in range(h))
+    def bloco(tipo, dados):
+        return struct.pack(">I", len(dados)) + tipo + dados + struct.pack(">I", zlib.crc32(tipo + dados) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + bloco(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+            + bloco(b"IDAT", zlib.compress(linhas)) + bloco(b"IEND", b""))
+
+
+class Backend:
+    def __init__(self):
+        self.rev = 1
+        self.rois = [dict(id=1, name="Heart_ai", color=[255, 60, 60], editable=True),
+                     dict(id=2, name="Lung_L_ai", color=[60, 160, 255], editable=True)]
+        self.pedidos = []
+        self.png = _png()
+
+    def estado(self, **extra):
+        self.rev += 1
+        d = dict(revision=self.rev, rois=[dict(r) for r in self.rois])
+        d.update(extra)
+        return d
+
+    def atender(self, route):
+        url = urlparse(route.request.url)
+        nome = url.path.rsplit("/", 1)[-1]
+        corpo = route.request.post_data_json if route.request.method == "POST" else None
+        self.pedidos.append((nome, corpo))
+        if nome == "image":
+            return route.fulfill(body=self.png, content_type="image/png")
+        if nome == "overlay":
+            return route.fulfill(json=dict(polygons=[[[.3, .3], [.7, .3], [.7, .7], [.3, .7]]],
+                                           color=[255, 60, 60], points=[]))
+        if nome == "open":
+            return route.fulfill(json=self.estado(
+                session="S", csrf="C", shape=[24, 48, 48], spacing=[2.0, 1.0, 1.0],
+                identity=dict(modality="CT"), rs_files=[], window=dict(center=40, width=400)))
+        if nome == "nv-catalog":
+            return route.fulfill(json=dict(labels=[dict(id=5, name="Liver", roi="Liver_ai", group="anatomy"),
+                                                   dict(id=7, name="Aorta", roi="Aorta_ai", group="chest")]))
+        if nome == "ai-point":
+            return route.fulfill(json=dict(preview_id="P1", seconds=2, device="cpu"))
+        if nome == "nv-apply":
+            novo = dict(id=max(r["id"] for r in self.rois) + 1, name="Heart_ai (2)", color=[255, 197, 67], editable=True)
+            self.rois.append(novo)
+            return route.fulfill(json=self.estado())
+        if nome == "smooth":
+            return route.fulfill(json=self.estado())
+        return route.fulfill(json={})
+
+
+PAGINA = ('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head>'
+          '<body style="margin:0;background:#050a14"><div id="root" style="height:960px"></div></body></html>')
+
+
+def _abrir(pw, exe, movimento):
+    import radai_dicom_tools
+    back = Backend()
+    html = radai_dicom_tools.aplicar(PAGINA)
+    nav = pw.chromium.launch(executable_path=exe, headless=True)
+    pagina = nav.new_page(viewport={"width": 1600, "height": 1000}, locale="pt-BR",
+                          reduced_motion="no-preference" if movimento else "reduce")
+    erros = []
+    pagina.on("pageerror", lambda e: erros.append(str(e)))
+    pagina.route("**/api/contour-edit/**", back.atender)
+    pagina.route("http://editor.test/", lambda r: r.fulfill(body=html, content_type="text/html; charset=utf-8"))
+    pagina.goto("http://editor.test/")
+    pagina.evaluate("RadaiContourEditor.open({inlineRoot:document.getElementById('root'),b:'x'})")
+    pagina.wait_for_function("RadaiContourEditor.current()?.initialReady && !RadaiContourEditor.current().busy", timeout=15000)
+    pagina.wait_for_function("!document.querySelector('.rce-nv-toggle').disabled", timeout=15000)
+    return nav, pagina, back, erros
+
+
+def _centro(pagina, plano, fx=.5, fy=.5):
+    r = pagina.evaluate("p=>{const b=RadaiContourEditor.current().planes[p].canvas.getBoundingClientRect();"
+                        "return [b.left,b.top,b.width,b.height]}", plano)
+    return r[0] + r[2] * fx, r[1] + r[3] * fy
+
+
+def teste_menu_do_cursor(pagina, movimento=False):
+    print("-- o menu do cursor explode em sete icones e recolhe no sentido oposto%s --"
+          % (" (com movimento)" if movimento else ""))
+    x, y = _centro(pagina, "axial", .4, .45)
+    pagina.mouse.click(x, y, button="right")
+    pagina.wait_for_selector(".rce-radial[data-open=true]")
+    if movimento:
+        pagina.wait_for_timeout(500)
+    itens = pagina.evaluate("""([ox,oy])=>[...document.querySelectorAll('.rce-radial button')].map(b=>{
+        const r=b.getBoundingClientRect();return {label:b.getAttribute('aria-label'),dx:r.left+r.width/2-ox,dy:r.top+r.height/2-oy}})""", [x, y])
+    nomes = [i["label"] for i in itens]
+    checar("sete itens: pincel, borracha, contornos, pan, zoom +, zoom -, interpolar", len(itens) == 7, nomes)
+    checar("o seletor de contornos e o terceiro", len(nomes) > 2 and nomes[2] == "Contornos", nomes)
+    dist = [round((i["dx"] ** 2 + i["dy"] ** 2) ** .5) for i in itens]
+    checar("todos a 64 px do cursor", all(abs(d - 64) <= 2 for d in dist), dist)
+    checar("o primeiro fica em cima do cursor", itens and abs(itens[0]["dx"]) < 2 and itens[0]["dy"] < -60, itens[:1])
+    if movimento:
+        abrir = pagina.evaluate("[...document.querySelectorAll('.rce-radial button')].map(e=>getComputedStyle(e).transitionDelay.split(',')[0].trim())")
+        checar("ao abrir, sai do centro em ordem (atraso crescente)",
+               abrir and abrir[0] == "0s" and abrir[-1] in ("0.132s", "0.13s"), abrir)
+        atrasos = pagina.evaluate("""()=>{const m=document.querySelector('.rce-radial');m.dataset.closing='true';m.dataset.open='false';
+            const b=[...m.querySelectorAll('button')].map(e=>getComputedStyle(e).transitionDelay.split(',')[0].trim());
+            m.dataset.closing='';m.dataset.open='true';return b}""")
+        checar("ao recolher, o ultimo a abrir e o primeiro a voltar (atraso invertido)",
+               atrasos and atrasos[-1] == "0s" and atrasos[0] in ("0.108s", "0.11s"), atrasos)
+        pagina.wait_for_timeout(500)
+    indice = pagina.evaluate("RadaiContourEditor.current().planes.axial.index")
+    pagina.mouse.wheel(0, 120)
+    fechando = pagina.evaluate("(()=>{const m=document.querySelector('.rce-radial');return m?m.dataset.closing:'removido'})()")
+    checar("a roda do mouse recolhe os icones", fechando == ("true" if movimento else "removido"), fechando)
+    pagina.wait_for_function("!document.querySelector('.rce-radial')", timeout=2000)
+    checar("e o corte anda com a mesma roda",
+           pagina.evaluate("RadaiContourEditor.current().planes.axial.index") != indice)
+
+
+def teste_seletor_e_zoom(pagina):
+    print("-- o seletor de contornos e o zoom no cursor --")
+    x, y = _centro(pagina, "axial", .35, .4)
+    pagina.mouse.click(x, y, button="right")
+    pagina.wait_for_selector(".rce-radial[data-open=true]")
+    pagina.locator(".rce-radial button[aria-label='Contornos']").click()
+    pagina.wait_for_selector(".rce-pick-menu[data-open=true]")
+    opcoes = pagina.locator(".rce-pick [role=option]").all_inner_texts()
+    checar("a lista traz as estruturas da sessao", opcoes == ["Heart_ai", "Lung_L_ai"], opcoes)
+    pagina.locator(".rce-pick [role=option]", has_text="Lung_L_ai").click()
+    checar("escolher troca a estrutura ativa", pagina.evaluate("RadaiContourEditor.current().roi") == 2)
+    antes = pagina.evaluate("(()=>{const p=RadaiContourEditor.current().planes.axial;return [p.zoom,p.pan[0],p.pan[1]]})()")
+    pagina.mouse.click(x, y, button="right")
+    pagina.wait_for_selector(".rce-radial[data-open=true]")
+    zoom = pagina.locator(".rce-radial button").nth(4)
+    zoom.click()
+    depois = pagina.evaluate("(()=>{const p=RadaiContourEditor.current().planes.axial;return [p.zoom,p.pan[0],p.pan[1]]})()")
+    checar("o zoom + aumenta 25%", abs(depois[0] - antes[0] * 1.25) < 1e-6, (antes, depois))
+    checar("e desloca o pan para manter o ponto sob o cursor", depois[1] != antes[1] and depois[2] != antes[2], depois)
+    pagina.keyboard.press("Escape")
+    pagina.evaluate("RadaiContourEditor.current().planes.axial.zoom=1;RadaiContourEditor.current().planes.axial.pan=[0,0]")
+
+
+def teste_tecla_l_e_pan(pagina):
+    print("-- a tecla L centraliza os planos no cursor; o botao do meio arrasta --")
+    x, y = _centro(pagina, "coronal", .3, .35)
+    pagina.mouse.move(x, y)
+    pagina.mouse.move(x + 1, y)
+    sob = pagina.evaluate("RadaiContourEditor.current().planes.coronal.hover")
+    pagina.keyboard.press("l")
+    pagina.wait_for_timeout(100)
+    medidas = pagina.evaluate("""()=>{const E=RadaiContourEditor.current(),P=E.planes,ix=P.sagittal.index,iy=P.coronal.index,iz=P.axial.index,o={};
+        for(const k of ['axial','coronal','sagittal']){const q=P[k],r=q.canvas.getBoundingClientRect(),kk=Math.min(r.width/(q.w*q.sx),r.height/(q.h*q.sy))*.94*q.zoom;
+         const x0=r.width/2-q.w*q.sx*kk/2+q.pan[0],y0=r.height/2-q.h*q.sy*kk/2+q.pan[1],x=(k==='sagittal'?iy:ix)+.5,y=k==='axial'?iy+.5:q.h-iz-.5;
+         o[k]=[x0+x*q.sx*kk-r.width/2,y0+y*q.sy*kk-r.height/2];}
+        return {o:o,status:document.querySelector('.rce-main>.rce-status').textContent,ix:ix,iy:iy}}""")
+    desvio = max(abs(v) for par in medidas["o"].values() for v in par)
+    checar("a cruz fica no centro dos tres planos", desvio < .6, medidas["o"])
+    checar("o sagital vai para a coluna sob o cursor", bool(sob) and medidas["ix"] == max(0, min(47, round(sob[0] * 48 - .5))),
+           (sob, medidas["ix"]))
+    checar("a tela avisa", "centralizados no cursor" in medidas["status"], medidas["status"])
+    pagina.evaluate("document.querySelector('.rce-filter').focus()")
+    antes = pagina.evaluate("RadaiContourEditor.current().planes.coronal.pan.slice()")
+    pagina.keyboard.press("l")
+    checar("digitando num campo, o L nao centraliza",
+           pagina.evaluate("RadaiContourEditor.current().planes.coronal.pan.slice()") == antes)
+    pagina.locator(".rce-filter").fill("")
+    pagina.evaluate("document.activeElement.blur()")
+    x, y = _centro(pagina, "axial", .5, .5)
+    antes = pagina.evaluate("RadaiContourEditor.current().planes.axial.pan.slice()")
+    pagina.mouse.move(x, y)
+    pagina.mouse.down(button="middle")
+    pagina.mouse.move(x + 30, y + 20, steps=4)
+    pagina.mouse.up(button="middle")
+    depois = pagina.evaluate("RadaiContourEditor.current().planes.axial.pan.slice()")
+    checar("o botao do meio arrasta a imagem", abs(depois[0] - antes[0] - 30) < 1 and abs(depois[1] - antes[1] - 20) < 1,
+           (antes, depois))
+    checar("  sem trocar a ferramenta", pagina.evaluate("RadaiContourEditor.current().tool") != "pan")
+
+
+def teste_suavizar_pela_lista(pagina, back):
+    print("-- Suavizar... no menu dos tres pontos --")
+    pagina.locator(".rce-roi-row").first.locator(".rce-dots").click()
+    pagina.wait_for_selector(".rce-menu[data-open=true]")
+    itens = pagina.locator(".rce-menu [role=menuitem]").all_inner_texts()
+    checar("o menu tem centralizar, renomear e suavizar", len(itens) == 3 and itens[2] == "Suavizar…", itens)
+    pagina.locator(".rce-menu [role=menuitem]").nth(2).click()
+    pagina.wait_for_selector(".rce-smooth")
+    valor = lambda: pagina.locator(".rce-smooth .rce-digits").get_attribute("data-text")
+    checar("comeca em 2,0 mm", valor() == "2,0", valor())
+    mais = pagina.locator(".rce-stepper button").nth(1)
+    mais.click()
+    mais.click()
+    checar("dois cliques no + somam 1 mm", valor() == "3,0", valor())
+    pagina.locator(".rce-smooth .rce-digits").evaluate("e=>e.parentElement.focus()")
+    pagina.keyboard.press("ArrowDown")
+    checar("a seta para baixo tira 0,5 mm", valor() == "2,5", valor())
+    pagina.keyboard.press("End")
+    checar("o teto e 10 mm, e o + desliga nele", valor() == "10,0" and mais.is_disabled(), valor())
+    pagina.keyboard.press("ArrowDown")
+    pagina.keyboard.press("ArrowDown")
+    with pagina.expect_response(lambda r: r.url.endswith("/smooth")):
+        pagina.locator(".rce-smooth button[type=submit]").click()
+    enviado = [c for n, c in back.pedidos if n == "smooth"][-1]
+    checar("a API recebe a estrutura e os milimetros", enviado.get("roi") == 1 and enviado.get("mm") == 9.0, enviado)
+    pagina.wait_for_function("!document.querySelector('.rce-smooth')")
+    checar("a tela marca a edicao", pagina.evaluate("RadaiContourEditor.current().dirty") is True)
+
+
+def teste_barra_da_ia(pagina, back):
+    print("-- Segmentar com IA: barra inferior exclusiva --")
+    pagina.locator('[data-dicom-tool="fit"]').click()
+    pagina.locator(".rce-nv-toggle").click()
+    pagina.wait_for_function("document.querySelector('.rce-nv-bar').dataset.open==='true'")
+    estado = pagina.evaluate("""()=>{const t=k=>document.querySelector('[data-dicom-tool="'+k+'"]');const bar=document.querySelector('.rce-nv-bar');
+        const r=bar.getBoundingClientRect(),f=document.querySelector('.rce-plane-frame').getBoundingClientRect();
+        return {inert:bar.inert,brush:t('brush').disabled,zoom:t('zoomIn').disabled,fit:t('fit').disabled,
+         abaixo:r.top>=f.bottom-1,linha:document.querySelector('.rce-roi-row button').disabled,
+         olho:document.querySelector('.rce-roi-row .rce-eye').disabled}}""")
+    checar("a barra abre embaixo dos planos", estado["abaixo"] and not estado["inert"], estado)
+    checar("so o zoom e o ajustar ficam na barra de ferramentas",
+           estado["brush"] and not estado["zoom"] and not estado["fit"], estado)
+    checar("a lista fica so para ver (o olho continua)", estado["linha"] and not estado["olho"], estado)
+    opcoes = pagina.locator(".rce-nv-field select option").all_inner_texts()
+    checar("o seletor comeca em identificar pelo clique, com os grupos",
+           opcoes[:1] == ["Identificar pelo clique"] and "Liver" in opcoes and "Aorta" in opcoes, opcoes)
+    pagina.locator(".rce-nv-smooth").click()
+    pagina.wait_for_selector(".rce-smooth")
+    menos = pagina.locator(".rce-stepper button").nth(0)
+    checar("a suavizacao da IA comeca em 0 e o - desliga", menos.is_disabled(), "")
+    pagina.locator(".rce-stepper button").nth(1).click()
+    pagina.locator(".rce-smooth button[type=submit]").click()
+    texto = pagina.locator(".rce-nv-smooth").inner_text()
+    checar("o botao mostra a suavizacao escolhida", "0,5 mm" in texto, texto)
+    pagina.locator(".rce-nv-field select").select_option("5")
+    checar("escolher uma estrutura muda o aviso", "Liver" in pagina.locator(".rce-nv-banner").inner_text())
+    x, y = _centro(pagina, "axial", .5, .5)
+    with pagina.expect_response(lambda r: r.url.endswith("/ai-point")):
+        pagina.mouse.click(x, y)
+    pedido = [c for n, c in back.pedidos if n == "ai-point"][-1]
+    checar("o clique pede uma estrutura nova (roi 0)", pedido.get("roi") == 0 and pedido.get("label") == 5, pedido)
+    pagina.wait_for_function("!document.querySelector('.rce-nv-actions .rce-primary').disabled")
+    with pagina.expect_response(lambda r: r.url.endswith("/nv-apply")):
+        pagina.locator(".rce-nv-actions .rce-primary").click()
+    aplicado = [c for n, c in back.pedidos if n == "nv-apply"][-1]
+    checar("aceitar manda a previa com a suavizacao", aplicado.get("preview_id") == "P1" and aplicado.get("smooth_mm") == .5, aplicado)
+    pagina.wait_for_function("RadaiContourEditor.current().roi===3")
+    lista = pagina.locator(".rce-roi-name").all_inner_texts()
+    checar("a estrutura entra na lista com o nome livre", "Heart_ai (2)" in lista, lista)
+    checar("a barra continua aberta e volta a identificar pelo clique",
+           pagina.evaluate("document.querySelector('.rce-nv-bar').dataset.open==='true'"
+                           "&&document.querySelector('.rce-nv-field select').value===''"))
+    checar("a tela confirma", "Inserida na lista" in pagina.locator(".rce-main>.rce-status").inner_text())
+    pagina.keyboard.press("Escape")
+    pagina.wait_for_function("document.querySelector('.rce-nv-bar').dataset.open==='false'")
+    checar("Esc fecha a barra e devolve as ferramentas",
+           pagina.evaluate("!document.querySelector('[data-dicom-tool=\"brush\"]').disabled&&document.querySelector('.rce-nv-bar').inert"))
+    checar("e solta o modelo", any(n == "nv-release" for n, _ in back.pedidos))
+
+
+def teste_digitos_animados(pagina):
+    print("-- os digitos do stepper trocam com a animacao de entrada e saida --")
+    pagina.locator(".rce-roi-row").first.locator(".rce-dots").click()
+    pagina.locator(".rce-menu [role=menuitem]").nth(2).click()
+    pagina.wait_for_selector(".rce-smooth")
+    pagina.locator(".rce-stepper button").nth(1).click()
+    info = pagina.evaluate("""()=>{const box=document.querySelector('.rce-digits');
+        const ent=box.querySelector('.t-digit[data-in]'),sai=box.querySelector('.t-digit[data-out]');
+        return {ent:ent&&getComputedStyle(ent).animationName,sai:sai&&getComputedStyle(sai).animationName,
+         dir:getComputedStyle(box).getPropertyValue('--dir').trim(),fixos:box.children.length}}""")
+    checar("o digito novo entra e o velho sai", info["ent"] == "rce-digit-in" and info["sai"] == "rce-digit-out", info)
+    checar("subindo, a direcao e para cima", info["dir"] == "1", info)
+    pagina.locator(".rce-stepper button").nth(0).click()
+    checar("descendo, a direcao inverte",
+           pagina.evaluate("getComputedStyle(document.querySelector('.rce-digits')).getPropertyValue('--dir').trim()") == "-1")
+    pagina.wait_for_timeout(900)
+    checar("ao fim, so os digitos novos ficam",
+           pagina.evaluate("document.querySelectorAll('.rce-digits .t-digit[data-out]').length") == 0)
+    pagina.keyboard.press("Escape")
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+    exe = _chromium()
+    if not exe:
+        print("PULADO: Chromium do Playwright nao encontrado em %LOCALAPPDATA%\\ms-playwright")
+        return 0
+    with sync_playwright() as pw:
+        nav, pagina, back, erros = _abrir(pw, exe, movimento=False)
+        try:
+            teste_menu_do_cursor(pagina)
+            teste_seletor_e_zoom(pagina)
+            teste_tecla_l_e_pan(pagina)
+            teste_suavizar_pela_lista(pagina, back)
+            teste_barra_da_ia(pagina, back)
+            checar("nenhum erro de JS na pagina", not erros, erros)
+        finally:
+            nav.close()
+        nav, pagina, back, erros = _abrir(pw, exe, movimento=True)
+        try:
+            teste_menu_do_cursor(pagina, movimento=True)
+            teste_digitos_animados(pagina)
+            checar("nenhum erro de JS com movimento", not erros, erros)
+        finally:
+            nav.close()
+    print("=" * 64)
+    if FALHAS:
+        print("FALHOU: %d de %d checagens" % (len(FALHAS), len(OK) + len(FALHAS)))
+    else:
+        print("OK: %d checagens, todas passaram" % len(OK))
+    print("=" * 64)
+    return 1 if FALHAS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
