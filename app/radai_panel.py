@@ -19,7 +19,7 @@ _MONTAGEM = {}
 # GUARDA: TPS_DESTINO tem tela propria (o primeiro uso, /primeiro-uso); caixa
 # de texto aqui aceitaria qualquer valor e seria uma segunda porta.
 FORA_DA_TELA = ("DRY_RUN", "SUAVIZAR_MM", "RECORTE_NO_CORPO", "IDIOMA",
-                "TASKS", "TPS_DESTINO", "GUIA_VISTO")
+                "TASKS", "TPS_DESTINO", "GUIA_VISTO", "DICAS_AO_INICIAR")
 
 
 def _tem_modulo(nome):
@@ -54,14 +54,15 @@ def _em_uso(config):
     return dict(valor or {})
 
 
-def divergencias(config):
+def divergencias(config, disco=None):
     if not config:
         return []
     try:
-        _, disco = radai_config.ler_arquivo(config.get("caminho", ""))
+        if disco is None:
+            _, disco = radai_config.ler_arquivo(config.get("caminho", ""))
         em_uso = _em_uso(config)
         travadas = set(config.get("so_no_arranque") or ())
-        travadas |= set(temporarias(config))
+        travadas |= set(temporarias(config)) | {"FAST_NIVEL", "FAST_TC_MM", "ESFORCO_PADRAO", "PRIORIDADE_BAIXA_CPU"}
         return sorted(k for k, v in disco.items()
                       if k in em_uso and k not in travadas
                       and str(v).strip() != str(em_uso[k]).strip())
@@ -436,6 +437,7 @@ def pagina_inicial():
 
 
 PAGINA_CONFIG = u"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Configurações · Radioterapia.AI</title><style>
 @CSS_REGISTRO@
 .proc-laudo{border:1px solid var(--line);border-radius:8px;padding:10px 12px;
@@ -618,6 +620,7 @@ a.cfg-card.perigo:hover{border-color:rgba(233,106,92,.55)}
 a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  background:var(--panel-2,#0f1729)}
 @media (prefers-reduced-motion:reduce){a.cfg-card{transition:none}}
+.cabecalho{align-items:center}.cabecalho .rc-capa{flex:1 1 auto}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap}.cfg-author img{border-radius:50%;object-fit:cover}.cfg-author>div{flex:1 1 280px}.cfg-docs a{padding:6px 2px;font-weight:650}
 @CSS_ESTACAO@
 </style></head><body>
 <div class="topo">
@@ -625,19 +628,19 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 <header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Configurações</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 
   <div class="rc-capa rc-compacta">
-   <span class="rc-chip"><i>⚙</i> Estação</span>
-   <h1>Configurações da <span>estação</span></h1>
+   <h1 class="ui-fn-tag" data-radai-frase>Configurações da estação</h1>
    <p class="rc-frase" data-radai-frase>o que vale para esta máquina: a aparência, o processamento, o ritmo da automação e as ferramentas</p>
    <p class="rc-frase rc-tec">arquivo: <code id="arq">—</code></p></div>
   <div class="acoes">
    <span id="msg"></span>
-   <button class="pri" id="btsalvar" onclick="salvar()">Salvar no arquivo</button>
+   <button class="pri" type="button" id="btsalvar" onclick="window.radaiSalvarEstacao()" data-radai-frase>Salvar</button>
    <button id="btrei_cfg" style="display:none" onclick="recarregar()">&#8635; Reiniciar agora</button>
   </div>
  </div>
  <div class="faixa" id="faixa"></div>
 </div>
 
+@DIALOG_TRANSFER@
 <nav class="cfg-cards" aria-label="funções desta estação">
  <a class="cfg-card" href="#ps_geral" data-alvo="ps_geral">
   <span class="cab"><span class="ic">@CFG_ICO_GERAL@</span><span class="n">1</span></span>
@@ -669,13 +672,15 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <h3 data-radai-frase>Atualizar o programa</h3>
   <p data-radai-frase>A versão desta estação e o instalador mais recente.</p>
   <span class="st" id="cst_atualizar">@SUB_ATU@</span></a>
+ @FAST_CARD@
  <a class="cfg-card" href="#ps_limpar" data-alvo="ps_limpar">
-  <span class="cab"><span class="ic">@CFG_ICO_DIAGNOSTICAR@</span><span class="n">7</span></span>
+  <span class="cab"><span class="ic">@CFG_ICO_DIAGNOSTICAR@</span><span class="n">9</span></span>
   <h3 data-radai-frase>Diagnósticos e Registros</h3>
-  <p data-radai-frase>Conferir a instalação, e o registro de casos para enviar.</p>
-  <span class="st"><b id="cst_registro">?</b> <span data-radai-frase>caso(s) registrado(s)</span></span></a>
+  <p data-radai-frase>Diagnóstico técnico da estação em Downloads.</p></a>
+ <a class="cfg-card" href="#ps_transferencia" data-alvo="ps_transferencia"><span class="cab"><span class="ic">@CFG_ICO_ATUALIZAR@</span><span class="n">10</span></span><h3 data-radai-frase>Importar e exportar configurações</h3></a>
+ <a class="cfg-card" href="#ps_sobre" data-alvo="ps_sobre"><span class="cab"><span class="ic">@CFG_ICO_DIAGNOSTICAR@</span><span class="n">11</span></span><h3 data-radai-frase>Sobre</h3></a>
  <a class="cfg-card perigo" href="#secDesinst" data-alvo="secDesinst">
-  <span class="cab"><span class="ic">@CFG_ICO_DESINSTALAR@</span><span class="n">8</span></span>
+  <span class="cab"><span class="ic">@CFG_ICO_DESINSTALAR@</span><span class="n">12</span></span>
   <h3 data-radai-frase>Desinstalar</h3>
   <p data-radai-frase>Remover o programa desta estação, guardando o que você construiu.</p></a>
 </nav>
@@ -720,7 +725,13 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <span data-radai-frase>Ritmo da automação</span>
   <span class="ps-sub" id="sub_ritmo">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Vale para a fila da noite e para o «Rodar agora»: de quanto em quanto a pasta é varrida, quanto tempo uma série nova espera parada antes de entrar, e os tetos de tempo.</p><p><b>O travamento</b> (as chaves TRAVA_*) decide quando uma task sem sinal de vida é interrompida e refeita, sem derrubar a série.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
- <div class="ps-corpo"><div class="campos" id="campos_ritmo"></div></div>
+ <div class="ps-corpo"><div class="campos" id="campos_ritmo"></div>
+  <div class="linha" id="fila_falhas" hidden>
+   <p class="msg" id="fila_falhas_txt"></p>
+   <button class="bt sec" id="fila_liberar_bt" onclick="filaLiberar()"
+           data-radai-frase>Liberar</button>
+  </div>
+ </div>
 </section>
 
 <section class="ps-cx fechado" id="ps_pastas" hidden>
@@ -731,7 +742,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  <div class="ps-corpo"><div class="campos" id="campos_pastas"></div></div>
 </section>
 
-<div id="campos"></div>
+
 <template id="cfg_fav_molde">@FAV_CFG@</template>
 
 @SECAO_ESTRUTURAS@
@@ -739,87 +750,74 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 <section class="ps-cx fechado" id="ps_atualizar" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numAtu">6</span>
   <span data-radai-frase>Atualizar o programa</span>
-  <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Abre a p&aacute;gina onde a vers&atilde;o mais recente do instalador &eacute; publicada.</p><p><b>Nada &eacute; baixado sozinho.</b> &laquo;Atualizar agora&raquo; baixa e roda o instalador quando voc&ecirc; clica: o app fecha, atualiza e reabre, e a configura&ccedil;&atilde;o, o acervo e os logs desta esta&ccedil;&atilde;o ficam.</p><p>Se esta esta&ccedil;&atilde;o n&atilde;o tem internet, abra o link em outra m&aacute;quina e traga o arquivo.</p></span></span>
+  <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Verificar atualizações</p><p data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
   <p class="sub" style="margin:0 0 10px" data-radai-frase>Esta estação está na
    versão indicada acima. O instalador preserva a configuração, o acervo e
    os logs desta estação.</p>
-  <div class="linha">
-   <button type="button" class="sec" id="btConsultarVersao" onclick="if(window.radaiConsultarVersao) window.radaiConsultarVersao()" data-radai-frase>Verificar atualizações</button>
-   @BT_ATU_AGORA@
-   <a class="bt sec" id="lkAtu" target="_blank" rel="noopener"
-    href="@URL_VERSOES@"
-    data-radai-frase>Ver as versões publicadas</a>
-   @BT_INSTALADOR@
+  <div class="plugin-install">
+   <div class="pi-options">
+    <div class="pi-panel">
+     <strong data-radai-frase>Instalação automática</strong>
+     <div class="pi-row">
+      <button type="button" class="sec" id="btConsultarVersao" onclick="if(window.radaiConsultarVersao) window.radaiConsultarVersao()" data-radai-frase>Verificar atualizações</button>
+      @BT_ATU_AGORA@
+     </div>
+    </div>
+    <div class="pi-panel">
+     <strong data-radai-frase>Atualização offline</strong>
+     <input type="file" id="setupOfflineFile" accept=".zip,application/zip" hidden>
+     <button type="button" class="ui-envio pi-drop" id="btSetupOffline">
+      <span class="ui-envio-ic" aria-hidden="true">@CFG_ICO_SUBIR@</span>
+      <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
+      <span class="ui-envio-dica">Local Suite · SETUP (.zip)</span>
+     </button>
+     <output id="setupOfflineStatus" class="pi-source" role="status" aria-live="polite"></output>
+    </div>
+   </div>
+   <div class="pi-panel">
+    <h3 data-radai-frase>Esta instalação</h3>
+    <p class="pi-muted" data-radai-frase>Mostra a versão, a biblioteca de geometria e a pasta do acervo que este processo carregou.</p>
+    <div class="pi-row"><button type="button" class="sec" id="verDetalhesAmbiente" data-radai-frase>Verificar esta instalação</button></div>
+    <p class="sub" id="detalhesAmbiente" style="margin:8px 0 0;line-height:1.8" aria-live="polite"></p>
+   </div>
+   <div class="pi-panel">
+    <h3 data-radai-frase>Servidores de atualização do código</h3>
+    <ul class="pi-channel" id="consultaVersaoOrigens" aria-live="polite">
+     <li><span>GitHub</span><output data-versao-origem="github" data-radai-frase>Ainda não consultado</output></li>
+     <li><span data-radai-frase>Espelho</span><output data-versao-origem="espelho" data-radai-frase>Ainda não consultado</output></li>
+    </ul>
+    <p class="pi-muted" data-radai-frase>Espelho indisponível para o pacote de dependências.</p>
+   </div>
   </div>
-  <p class="sub" id="consultaVersaoOrigens" role="status" style="margin:10px 0 0" hidden></p>
   <pre class="sub" id="consultaVersaoErro" style="margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere" hidden></pre>
-  <p class="sub" style="margin:10px 0 0" data-radai-frase>Sem internet nesta
-   estação? Abra o link em outra máquina e traga o arquivo — o instalador
-   funciona sem rede.</p>
+  <p class="sub" style="margin:10px 0 0" data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p>
  </div>
 </section>
 
+@FAST_SECTION@
 <section class="ps-cx fechado" id="ps_limpar" hidden>
- <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numLimp">7</span>
+ <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numLimp">9</span>
   <span data-radai-frase>Diagnósticos e Registros</span>
-  <span class="ps-sub" id="subLimp">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>Diagnosticar</b> confere a instala&ccedil;&atilde;o e a esta&ccedil;&atilde;o num clique e escreve tudo no log da barra da direita. N&atilde;o muda nada.</p><p><b>O registro de casos</b> guarda o que cada série ensinou, sem identificação de paciente, e monta o pacote e o relatório para enviar.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
-  <h4 class="cfg-sub" data-radai-frase>Diagnosticar</h4>
-  <div class="linha">
-   <button class="bt pri" id="btDiag" onclick="diagnosticar()"
-    data-radai-frase>Diagnosticar</button>
-  </div>
-  <p class="sub" style="margin:10px 0 6px" data-radai-frase>Diagnosticar
-   confere a instalação e a estação num clique — versões, pesos, GPU,
-   travas clínicas, memória e disco — e escreve tudo no log da
-   barra da direita.</p>
-  <div id="cfBarra" class="cf-barra" style="display:none"></div>
-  <div id="cfRel" class="cf-rel" style="display:none"></div>
-
-  <h4 class="cfg-sub"><span data-radai-frase>Registro de casos</span> &#8212; <b id="reg_n">?</b> <span data-radai-frase>caso(s) registrado(s)</span></h4>
-  <p class="sub" style="margin:0 0 10px" data-radai-frase>Cada série contornada deixa aqui o que
-   ela ensinou: a máquina, a série, os tempos, os achados e o log completo.
-   <b>Sem identificação de paciente</b> — nem nome, nem registro, nem UID,
-   nem caminho de pasta.</p>
-  <label class="reg-campo"><span data-radai-frase>Esta máquina é</span>
-   <select id="reg_papel">
-    <option value="">(não declarado)</option>
-    <option value="servidor de radioterapia">servidor de radioterapia</option>
-    <option value="estacao de trabalho">estação de trabalho</option>
-    <option value="estacao de contorno dedicada">estação de contorno dedicada</option>
-    <option value="maquina pessoal">máquina pessoal</option>
-    <option value="servidor de TI">servidor de TI</option>
-   </select></label>
-  <label class="reg-campo"><span data-radai-frase>Nota para quem vai ler</span>
-   <input id="reg_nota" type="text" maxlength="200"
-          placeholder="opcional: o que você quer que eu olhe neste lote"></label>
-  <div class="linha">
-   <button class="bt pri" id="reg_bt" onclick="regExportar()"
-           data-radai-frase>Gerar pacote para enviar</button>
-   <button class="bt sec" id="reg_rel_bt" onclick="regRelatorio()"
-           data-radai-frase>Gerar relatório do período</button>
-  </div>
-  <p class="msg" id="reg_msg"></p>
-  <h3 class="reg-resumo-tit" data-radai-frase>Resumo da última noite</h3>
-  <div class="linha">
-   <button class="bt sec" id="reg_resumo_bt" onclick="regResumo()"
-           data-radai-frase>Copiar resumo</button>
-  </div>
-  <pre class="reg-resumo" id="reg_resumo" tabindex="0"
-       style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;font-size:12px;margin:8px 0 0"></pre>
-  <div class="linha" id="fila_falhas" hidden>
-   <p class="msg" id="fila_falhas_txt"></p>
-   <button class="bt sec" id="fila_liberar_bt" onclick="filaLiberar()"
-           data-radai-frase>Liberar</button>
-  </div>
+  <button type="button" class="bt pri" id="btDiag" onclick="diagnosticar()" data-radai-frase>Diagnosticar</button>
+  <p role="status" aria-live="polite" id="diagStatus" class="msg"></p>
+  <details id="diagRotas"><summary data-radai-frase>Histórico de memória dos modelos</summary>
+   <p id="rotasStatus" role="status"></p><ul id="rotasLista"></ul>
+   <button type="button" id="rotasEsquecer" hidden data-radai-frase>Esquecer o aprendizado desta estação</button>
+  </details>
  </div>
 </section>
 
+<section class="ps-cx fechado" id="ps_transferencia" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">10</span><span data-radai-frase>Importar e exportar configurações</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo"><div class="linha">   <button type="button" id="exi_exportar" data-radai-frase>Exportar configurações</button>
+   <button type="button" id="exi_importar" data-radai-frase>Importar configurações</button>
+   <button type="button" id="cfg_desfazer" hidden data-radai-frase>Desfazer importação</button>
+</div></div></section>
+<section class="ps-cx fechado" id="ps_sobre" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">11</span><span data-radai-frase>Sobre</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo"><div class="cfg-author"><img src="/porta/henrique-braga.jpg" width="96" height="96" alt="Henrique Braga"><div><strong>Dr. Henrique Braga</strong><p data-radai-frase>A Local Suite foi desenvolvida pelo médico radioterapeuta Henrique Braga, idealizador do radioterapia.ai. Graduado em Medicina pela USP, fez residências em Clínica Médica e Radioterapia na USP.</p><p><span data-radai-frase>Versão instalada</span> <b id="cfgBuild"></b></p><nav aria-label="Henrique Braga"><a href="https://radioterapia.ai/" target="_blank" rel="noopener noreferrer">radioterapia.ai</a> · <a href="https://github.com/drhenriquebraga" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://br.linkedin.com/in/henriquefbraga" target="_blank" rel="noopener noreferrer">LinkedIn</a> · <a href="https://www.instagram.com/radioterapia.ai/" target="_blank" rel="noopener noreferrer">Instagram · radioterapia.ai</a></nav><p><a href="/bibliografia" data-radai-frase>Referências e licenças</a></p></div></div></div></section>
 <section class="ps-cx fechado" id="secDesinst" hidden>
- <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numFerr">8</span>
+ <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numFerr">12</span>
   <span data-radai-frase>Desinstalar</span>
   <span class="ps-sub" data-radai-frase>&#8212; remover o programa desta estação</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Abre a ferramenta de remo&ccedil;&atilde;o, que fica na pasta do programa.</p><p>Ela mostra o que vai apagar, oferece <b>guardar</b> o acervo, a configura&ccedil;&atilde;o e os logs numa pasta ao lado, e pede a palavra <b>DESINSTALAR</b> digitada.</p><p>O programa precisa fechar antes: ele mesmo segura os arquivos.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
@@ -834,14 +832,13 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  </div>
 </section>
 
-<div class="rodape" id="rodape"></div>
+<div class="rodape"><span id="rodape">@VERSAO_CONFIG@</span></div>
 
 <footer class="cfg-docs">
  <span data-radai-frase>Documentos desta instala&ccedil;&atilde;o</span>
  <a href="/termos" data-radai-frase>Termos de uso</a>
  <a href="/politica-privacidade" data-radai-frase>Pol&iacute;tica de privacidade</a>
- <a href="/creditos" data-radai-frase>Cr&eacute;ditos e licen&ccedil;as</a>
- <a href="/procedencia" data-radai-frase>Proced&ecirc;ncia das estruturas</a>
+ <a href="/bibliografia" data-radai-frase>Referências e licenças</a>
 </footer>
 
 
@@ -874,74 +871,63 @@ function opcoes(k,v,pares){
  }).join('')+'</select>';
 }
 
-function cfBarra(txt, tom){
- var b=el('cfBarra'); if(!b) return;
- b.className='cf-barra'+(tom?' '+tom:'');
- b.style.display='';
- if(window.uiHTML) uiHTML(b, txt); else b.innerHTML = txt;
-}
-function cfPintar(d, soProblemas){
- var r=el('cfRel'); if(!r) return;
- var h='';
- (d.secoes||[]).forEach(function(s){
-  var itens = (s.itens||[]).filter(function(i){
-   return !soProblemas || (i.ok!==true && !i.nota);
-  });
-  if(!itens.length) return;
-  h+='<div class="cf-sec"><h4>'+esc(s.titulo)+'</h4>';
-  itens.forEach(function(i){
-   var cls = (i.ok===true) ? 'ok' : ((i.ok===false && i.grave) ? 'falta' : 'aviso');
-   var m = (i.ok===true) ? '✓' : ((i.ok===false && i.grave) ? '✕' : '!');
-   h+='<div class="cf-l '+cls+'"><span class="cf-m">'+m+'</span>'
-     +'<span class="cf-n">'+esc(i.nome)+'</span>'
-     +'<span class="cf-v">'+esc(i.valor||'')+'</span></div>';
-   if(i.detalhe) h+='<div class="cf-d">'+esc(i.detalhe)+'</div>';
-  });
-  h+='</div>';
- });
- if(!h){ r.style.display='none'; return; }
- if(window.uiHTML) uiHTML(r, h); else r.innerHTML = h;
- r.style.display='';
-}
-function limpBarra(pct){
- var cor = pct >= 85 ? 'var(--perigo,#E96A5C)'
-         : (pct >= 70 ? 'var(--aviso,#E1B23B)' : 'var(--ok,#12873F)');
- return '<div style="height:8px;border-radius:99px;overflow:hidden;'
-  + 'background:var(--panel-2,#0f1729);margin:6px 0 10px">'
-  + '<div style="height:100%;width:' + Math.min(100, pct) + '%;background:'
-  + cor + '"></div></div>';
-}
-
-function diagnosticar(){
- var b = el('btDiag'); if(b) b.disabled = true;
- cfBarra('diagnosticando... o relatório vai para o log da barra da direita');
- var rr = el('cfRel'); if(rr) rr.style.display = 'none';
+let consultaRotas = null;
+async function mostrarRotas(esquecer){
+ const painel = el('diagRotas'), status = el('rotasStatus'), lista = el('rotasLista'), botao = el('rotasEsquecer');
+ if(consultaRotas) consultaRotas.abort();
+ if(!painel.open || document.hidden) return;
+ const leitura = consultaRotas = new AbortController();
+ botao.disabled = true;
  try{
-  if(window.radaiAbrirLog) window.radaiAbrirLog();
-  else if(window.uiDireita) window.uiDireita('0');
- }catch(e){}
- fetch('/api/diagnosticar', {method:'POST'}).then(function(r){return r.json()})
- .then(function(d){
-  if(b) b.disabled = false;
-  if(d.erro){ cfBarra('ERRO: '+esc(d.erro), 'ruim'); return; }
-  var q = d.resumo || {}, m = d.memoria || {};
-  cfBarra('<b>'+(q.ok||0)+'</b> em ordem &middot; <b>'+(q.faltam||0)
-   +'</b> faltando &middot; <b>'+(q.avisos||0)+'</b> avisos'
-   +(m.total_mb ? (' &middot; <b>'+esc(m.livre_mb)+' MB</b> livres') : '')
-   +' &middot; '+(d.segundos||0)+' s'
-   +(m.total_mb ? limpBarra(m.pct||0) : ''),
-   (q.faltam||0) ? 'ruim' : 'ok');
-  cfPintar(d.conferencia || {}, true);
-  if(m.total_mb){
-   var st = el('subLimp');
-   if(st && window.uiTexto) uiTexto(st, '— ' + m.livre_mb + ' MB livres');
-   else if(st) st.textContent = '— ' + m.livre_mb + ' MB livres';
+  const resposta = await fetch('/api/diagnostico/rotas' + (esquecer ? '/esquecer' : ''), {
+   method: esquecer ? 'POST' : 'GET', headers:{'X-LocalSuite-Action':'diagnostico'}, signal:leitura.signal
+  });
+  if(!resposta.ok) throw Error(String(resposta.status));
+  const dados = await resposta.json();
+  if(consultaRotas !== leitura || !painel.open) return;
+  lista.replaceChildren(...dados.map(r=>{
+   const li=document.createElement('li');
+   li.textContent=[r.task,r.hw,r.driver,r.degrau].filter(Boolean).join(' · ')+' × '+r.series;
+   return li;
+  }));
+  status.textContent=dados.length ? '' : (window.radaiFrase ? window.radaiFrase('Nenhuma ocorrência registrada.') : 'Nenhuma ocorrência registrada.');
+  botao.hidden=!dados.length;
+ } catch(e){
+  if(e.name !== 'AbortError' && consultaRotas === leitura) status.textContent=String(e);
+ } finally {if(consultaRotas===leitura){consultaRotas=null;botao.disabled=false}}
+}
+el('diagRotas').addEventListener('toggle',()=>mostrarRotas(false));
+el('rotasEsquecer').addEventListener('click',()=>mostrarRotas(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden && consultaRotas)consultaRotas.abort()});
+async function diagnosticar(){
+ const button = el('btDiag'), status = el('diagStatus');
+ if(button.disabled) return;
+ function show(message){
+  if(window.uiTexto) window.uiTexto(status, message);
+  else status.textContent = message;
+ }
+ button.disabled = true;
+ button.setAttribute('aria-busy', 'true');
+ show('Preparando o diagnóstico…');
+ try {
+  const response = await fetch('/api/diagnosticar', {
+   method:'POST', headers:{'X-LocalSuite-Action':'diagnostico'}
+  });
+  const result = await response.json();
+  if(response.ok && result.ok){
+   show('Diagnóstico salvo em Downloads.');
+   status.appendChild(document.createTextNode(' ' + result.file));
+  } else if(result.code === 'BUSY') {
+   show('Diagnóstico em andamento.');
+  } else {
+   show('Não foi possível gravar o diagnóstico em Downloads.');
   }
-  try{ if(window.radaiTfLog) window.radaiTfLog(); }catch(e){}
- }).catch(function(e){
-  if(b) b.disabled = false;
-  cfBarra('falhou: '+esc(''+e), 'ruim');
- });
+ } catch(error) {
+  show('Não foi possível confirmar a gravação em Downloads.');
+ } finally {
+  button.disabled = false;
+  button.removeAttribute('aria-busy');
+ }
 }
 
 function abrirPasta(){
@@ -976,7 +962,7 @@ function desinstalar(){
 function carregar(manter){fetch('/api/config').then(function(r){return r.json()}).then(function(d){
  var pintar = manter ? function(){} : faixa;
  DADOS=d; el('arq').textContent=d.caminho||'(nao definido)';
- if(!d.editavel){ el('campos').innerHTML='<div class="campo">Este processo nao expos a configuracao para edicao.</div>';
+ if(!d.editavel){ el('msg').textContent=regFrase('Configuração indisponível para edição.');
    el('btsalvar').disabled=true; return; }
  if((d.divergente||[]).length){
    pintar('O arquivo ja tem mudancas que o vigia em execucao ainda nao usa: <b>'
@@ -989,6 +975,22 @@ function carregar(manter){fetch('/api/config').then(function(r){return r.json()}
  (d.chaves||[]).forEach(function(k){
   var v = (d.valores[k]!==undefined) ? d.valores[k] : (d.padroes[k]||'');
   var campo;
+  if(k==='FAST_NIVEL'||k==='FAST_TC_MM') return;
+  if(k==='ESFORCO_PADRAO'){
+   if(window.radaiEsforcoPreferido) window.radaiEsforcoPreferido(v);
+   return;
+  }
+  if(k==='PRIORIDADE_BAIXA_CPU'){
+   campoDe[k]='<div class="campo larga"><label class="sw"><input id="f_PRIORIDADE_BAIXA_CPU" type="checkbox" role="switch" data-bool="1" aria-describedby="cpu_prioridade_ajuda"'
+    +(String(v||'0').split('#')[0].trim()==='1'?' checked':'')+'><span class="tr"></span><span class="lb" data-radai-frase>Usar prioridade de CPU abaixo do normal na segmentação</span></label>'
+    +'<div class="ajuda" id="cpu_prioridade_ajuda" data-radai-frase>No Windows, outros programas ganham preferência quando disputam a CPU com os motores do ContourLab. A escolha vale para a próxima inferência.</div></div>';
+   return;
+  }
+  if(k==='MODO_DEDICADO'){
+   campoDe[k]='<div class="campo larga"><label class="sw"><input id="f_MODO_DEDICADO" type="checkbox" role="switch" data-bool="1"'
+    +(String(v||'1').split('#')[0].trim()==='1'?' checked':'')+'><span class="tr"></span><span class="lb" data-radai-frase>Oferecer o modo de processamento dedicado no INICIAR</span></label><span id="ded-cfg-status" role="status"></span></div>';
+   return;
+  }
   if(k==='DEVICE') campo=opcoes(k,v,[['auto','auto (recomendado)'],
                                      ['gpu','gpu'],['cpu','cpu']]);
   else if(LIGADESLIGA[k]) campo=chave(k,v,LIGADESLIGA[k]);
@@ -1003,6 +1005,7 @@ function carregar(manter){fetch('/api/config').then(function(r){return r.json()}
  });
 
  montarGrupos(d, campoDe);
+
 })}
 
 function procCarregar(){
@@ -1075,20 +1078,16 @@ function procCarregar(){
 }
 
 function montarGrupos(d, campoDe){
- var FORA_DESTA_TELA=['ROOT','MODALITIES','DAYS_BACK'];
  var GRUPOS=[
-  ['processamento', ['DEVICE']],
+  ['processamento', ['DEVICE','PRIORIDADE_BAIXA_CPU','MODO_DEDICADO']],
   ['ritmo', ['SCAN_EVERY_MIN','QUIET_MIN','MIN_SLICES','TIMEOUT_TASK_H',
              'TRAVA_SEM_PULSO_MIN','TRAVA_PAGINANDO_MIN','TRAVA_RAM_PCT',
              'MAX_RETRIES','LOCK_MAX_H','HEARTBEAT_MIN','LOCK_PARADO_MIN']],
   ['pastas', ['OUT_DIR','LOG_DIR','STATUS_DIR','PASTA_FAVORITA','PORT']]
  ];
- var usadas={};
- FORA_DESTA_TELA.forEach(function(k){usadas[k]=1});
  GRUPOS.forEach(function(g){
   var alvo=el('campos_'+g[0]); if(!alvo) return;
   var dentro=g[1].filter(function(k){return campoDe[k]});
-  dentro.forEach(function(k){usadas[k]=1});
   var corpo = dentro.map(function(k){
    var c = campoDe[k];
    if(k === 'DEVICE') c += '<div id="procLaudo" class="larga"></div>';
@@ -1100,11 +1099,6 @@ function montarGrupos(d, campoDe){
     + (dentro.length===1 ? 'chave' : 'chaves') + '</span>';
   if(sub){ if(window.uiHTML) window.uiHTML(sub, _sh); else sub.innerHTML = _sh }
  });
- var sobrando=(d.chaves||[]).filter(function(k){return !usadas[k] && campoDe[k]});
- el('campos').innerHTML = sobrando.length
-   ? cardModulo(0, 'Outras', sobrando.length,
-       sobrando.map(function(k){return campoDe[k]}).join(''))
-   : '';
  var val=function(k){ var v=(d.valores||{})[k];
    return (v===undefined||v===null||v==='') ? (d.padroes||{})[k] : v; };
  var cr=el('cst_ritmo');
@@ -1129,15 +1123,6 @@ function cfgFavoritaEstrela(){
  window.uiFavoritaLigar(b);
 }
 
-function cardModulo(n, titulo, qtd, campos){
- return '<section class="ps-cx fechado" id="ps_outras"' + (CFG_ATUAL === 'ps_pastas' ? '' : ' hidden') + '>'
-  +'<h2 class="ps-cab" tabindex="0" role="button">'
-  +'<span class="ps-num">'+n+'</span><span data-radai-frase>'+esc(titulo)+'</span>'
-  +'<span class="ps-sub">&#8212; '+qtd+' <span data-radai-frase>'+(qtd===1?'chave':'chaves')+'</span></span>'
-  +'<span class="ps-seta">&#9662;</span></h2>'
-  +'<div class="ps-corpo"><div class="campos">'+campos+'</div></div></section>';
-}
-
 function numerar(){
  var numeros = document.querySelectorAll('.ps-num');
  for(var i=0;i<numeros.length;i++) numeros[i].textContent = i+1;
@@ -1157,7 +1142,7 @@ function cfgMostrar(id){
  if(id && !s) return false;
  CFG_ATUAL = s ? id : '';
  Array.prototype.forEach.call(document.querySelectorAll('section.ps-cx'), function(x){
-  x.hidden = !s || (x !== s && !(x.id === 'ps_outras' && id === 'ps_pastas'));
+  x.hidden = x !== s;
  });
  var av = el('cfgAviso'); if(av) av.hidden = !CFG_COM_SALVAR[CFG_ATUAL];
  Array.prototype.forEach.call(document.querySelectorAll('a.cfg-card[data-alvo]'), function(c){
@@ -1221,90 +1206,23 @@ function recarregar(){
   faixa('ERRO: '+esc(''+e)); });
 }
 
-function regFalha(txt){
- var m = el('reg_msg'); if(!m) return;
- var h = '<span>não consegui ler o registro de casos:</span> <code>'
-   + esc(txt) + '</code>';
- if(window.uiHTML) uiHTML(m, h); else m.innerHTML = h;
-}
-function regEstado(){
- fetch('/api/registro').then(function(r){return r.json()}).then(function(d){
-  var n = el('reg_n'), c = el('cst_registro');
-  if(n) n.textContent = d.erro ? '?' : String(d.casos||0);
-  if(c) c.textContent = d.erro ? '?' : String(d.casos||0);
-  if(d.erro) regFalha(d.erro);
-  else if(d.aviso){
-   var m = el('reg_msg');
-   if(m && window.uiTexto) uiTexto(m, d.aviso); else if(m) m.textContent = d.aviso;
-   try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(e){}
-  }
-  var p = el('reg_papel');
-  if(p && d.papel) p.value = d.papel;
- }).catch(function(e){
-  var n = el('reg_n'); if(n) n.textContent = '?';
-  regFalha(String(e));
- });
-}
-function regExportar(){
- var bt = el('reg_bt');
- var m = el('reg_msg');
- bt.disabled = true;
- if(window.uiTexto) uiTexto(m, 'conferindo e empacotando');
- else m.textContent = 'conferindo e empacotando';
- fetch('/api/registro/exportar', {method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body: JSON.stringify({papel: el('reg_papel').value,
-                         nota: el('reg_nota').value})})
- .then(function(r){return r.json()}).then(function(d){
-  bt.disabled = false;
-  if(!d.ok){ m.textContent = (d.avisos||[]).join(' | ') || 'falhou';
-             return; }
-  var h = '<b>'+esc(d.casos)+'</b> <span>caso(s) no pacote</span> &middot; '
-    +esc(d.tamanho_kb)+' KB<br><code>'+esc(d.arquivo)+'</code>';
-  if(d.recusados && d.recusados.length)
-   h += '<br><b>'+d.recusados.length+'</b> <span>caso(s) ficaram de fora: a conferência recusou</span>';
-  if(window.uiHTML) uiHTML(m, h); else m.innerHTML = h;
-  regEstado();
- }).catch(function(e){ bt.disabled=false; m.textContent='falhou: '+e; });
-}
-function regRelatorio(){
- var bt = el('reg_rel_bt');
- var m = el('reg_msg');
- bt.disabled = true;
- if(window.uiTexto) uiTexto(m, 'montando o relatório do período');
- else m.textContent = 'montando o relatório do período';
- fetch('/api/registro/relatorio', {method:'POST',
-   headers:{'Content-Type':'application/json'}, body: '{}'})
- .then(function(r){return r.json()}).then(function(d){
-  bt.disabled = false;
-  if(!d.ok){ m.textContent = (d.avisos||[]).join(' | ') || 'falhou';
-             return; }
-  var h = '<b>'+esc(d.casos)+'</b> <span>caso(s) no relatório</span><br><code>'
-    +esc(d.html)+'</code><br><code>'+esc(d.md)+'</code>';
-  if(window.uiHTML) uiHTML(m, h); else m.innerHTML = h;
- }).catch(function(e){ bt.disabled=false; m.textContent='falhou: '+e; });
-}
-regEstado();
-
 function regFrase(pt){
  try{ return window.radaiFrase ? window.radaiFrase(pt) : pt }
  catch(e){ return pt }
 }
-function regResumo(){
- var bt = el('reg_resumo_bt'), pre = el('reg_resumo');
- bt.disabled = true;
- fetch('/api/registro/resumo').then(function(r){return r.json()})
- .then(function(d){
-  bt.disabled = false;
-  var t = (d && d.texto) || '';
-  pre.textContent = t;
-  if(t && navigator.clipboard){ navigator.clipboard.writeText(t)
-    .catch(function(){}) }
- }).catch(function(e){ bt.disabled = false;
-   if(window.uiTexto) uiTexto(pre, '—'); else pre.textContent = '—'; });
+var falhasCtl=null, falhasPendentes=false;
+function suspenderFalhas(){falhasPendentes=false;if(falhasCtl)falhasCtl.abort();falhasCtl=null;}
+function mostrandoFalhas(){
+ var sec=el('ps_ritmo');
+ return !document.hidden && sec && !sec.hidden && !sec.classList.contains('fechado');
 }
+window.addEventListener('pagehide',suspenderFalhas);
+document.addEventListener('visibilitychange',function(){if(document.hidden)suspenderFalhas();else filaFalhas()});
 function filaFalhas(){
- fetch('/api/status').then(function(r){return r.json()}).then(function(d){
+ if(!mostrandoFalhas()||!el('fila_falhas'))return;
+ if(falhasCtl){falhasPendentes=true;return}
+ var ctl=falhasCtl=new AbortController();
+ fetch('/api/status',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(d){
   var cx = el('fila_falhas'), tx = el('fila_falhas_txt');
   if(!cx || !tx) return;
   var partes = [];
@@ -1324,7 +1242,11 @@ function filaFalhas(){
   cx.hidden = !partes.length;
   if(window.uiTexto) uiTexto(tx, partes.join(' | '));
   else tx.textContent = partes.join(' | ');
- }).catch(function(){});
+ }).catch(function(){}).finally(function(){
+  if(falhasCtl!==ctl)return;
+  falhasCtl=null;
+  if(falhasPendentes){falhasPendentes=false;filaFalhas()}
+ });
 }
 function filaLiberar(){
  var bt = el('fila_liberar_bt');
@@ -1334,41 +1256,27 @@ function filaLiberar(){
  }).catch(function(){ bt.disabled = false; });
 }
 filaFalhas();
-[1200, 3500, 7000].forEach(function(ms){ setTimeout(filaFalhas, ms) });
-setInterval(filaFalhas, 15000);
-
-function salvar(){
- if(!DADOS) return;
- var vals={};
- (DADOS.chaves||[]).forEach(function(k){
-  var e=el('f_'+k); if(!e) return;
-  vals[k] = e.getAttribute('data-bool') ? (e.checked?'1':'0') : e.value;
- });
- msg('salvando...',true);
- fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({valores:vals})})
- .then(function(r){return r.json()}).then(function(d){
-  if(d.precisa_confirmar){
-   faixa('O ROOT n\u00e3o se grava por esta tela: a pasta que o vigia varre se escolhe em Overnight Run, na minip\u00e1gina do ContourLab.');
-   msg('',true); return;
-  }
-  if(d.nada_mudou){ msg('Nada mudou.',true); faixa(''); return; }
-  if(d.ok){
-   msg('');
-   el('btrei_cfg').style.display='';
-   carregar(true);
-   faixa('Gravado no arquivo: <b>'+(d.salvos||[]).map(esc).join(', ')+'</b>. '
-     +'O vigia em execucao ainda usa os valores antigos — clique em '
-     +'<b>Reiniciar agora</b>, ao lado, para aplicar.');
-  }
-  else faixa('ERRO: '+esc(d.erro||'nao consegui gravar'));
- }).catch(function(e){faixa('ERRO: '+esc(''+e));});
-}
+if(el('ps_ritmo'))new MutationObserver(function(){
+ if(mostrandoFalhas())filaFalhas();else suspenderFalhas();
+}).observe(el('ps_ritmo'),{attributes:true,attributeFilter:['class','hidden']});
+document.addEventListener('radai-estado-mudou',function(e){
+ if(!e.detail || e.detail.includes('fila'))filaFalhas();
+});
 
 carregar();
 
-(function(){
- fetch('/api/painel').then(function(r){return r.json()}).then(function(d){
+var detalhesAmbienteCtl=null;
+function suspenderDetalhesAmbiente(){
+ if(detalhesAmbienteCtl)detalhesAmbienteCtl.abort();
+ detalhesAmbienteCtl=null;
+}
+window.addEventListener('pagehide',suspenderDetalhesAmbiente);
+document.addEventListener('visibilitychange',function(){if(document.hidden)suspenderDetalhesAmbiente()});
+el('verDetalhesAmbiente').addEventListener('click',function(){
+ if(document.hidden || detalhesAmbienteCtl)return;
+ var ctl=detalhesAmbienteCtl=new AbortController();
+ fetch('/api/painel',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(d){
+  if(ctl.signal.aborted)return;
   var g=d.geom||{}, ac=d.acervo||{}, v=(d.vigia||{}), pes=[];
   pes.push(g.ok ? 'Biblioteca de geometria: v%s carregada.'.replace('%s', esc(g.versao))
     : '<span style="color:var(--perigo,#E96A5C)">Biblioteca de geometria NAO carrega: '
@@ -1378,13 +1286,14 @@ carregar();
   if(ac.erro) pes.push('<span style="color:var(--perigo,#E96A5C)">Erro lendo o acervo: '
     +esc(ac.erro)+'</span>');
   var ent=(d.entrega||{});
+  el('cfgBuild').textContent=ent.versao || d.versao_painel || '—';
   if(ent.rotulo) pes.push('<b>'+esc(ent.rotulo)+'</b>');
   pes.push(v.versao
     ? 'painel v%s · vigia v%s'.replace('%s', esc(d.versao_painel)).replace('%s', esc(v.versao))
     : 'painel v' + esc(d.versao_painel));
-  var r=el('rodape'); if(r) r.innerHTML=pes.join('<br>');
- }).catch(function(){});
-})();
+  var r=el('detalhesAmbiente'); if(r) r.innerHTML=pes.join('<br>');
+ }).catch(function(){}).finally(function(){if(detalhesAmbienteCtl===ctl)detalhesAmbienteCtl=null});
+});
 
 function pintarTema(){
  var t = uiTema();
@@ -1408,6 +1317,7 @@ PAGINA_CONFIG = PAGINA_CONFIG.replace(u"@CSS_REGISTRO@", CSS_REGISTRO)
 
 
 _ICONES_CFG = {
+    "subir": "ui:subir",
     u"geral": u'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>'
               u'<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     u"processamento": u'<rect x="7" y="7" width="10" height="10" rx="1.5"/>'
@@ -1472,6 +1382,8 @@ def _com_favorita(pagina):
 
 
 PAGINA_CONFIG = _com_favorita(PAGINA_CONFIG)
+from radai_fast_ui import page as _com_ajustes_fast
+PAGINA_CONFIG = _com_ajustes_fast(PAGINA_CONFIG)
 
 
 PAGINA_LOG = u"""<!doctype html><html><head><meta charset="utf-8">
@@ -1541,6 +1453,7 @@ label.chk{font-size:12px;color:var(--text-muted);display:flex;align-items:center
 
 <div class="cx">
  <h2>Ambiente</h2>
+ <button type="button" onclick="diagnosticoCompleto()" data-radai-frase>Verificar</button>
  <table id="amb"></table>
 </div>
 
@@ -1562,16 +1475,37 @@ function linhas(obj){return Object.keys(obj||{}).map(function(k){
  if(String(v).toLowerCase().indexOf('erro')>=0||String(v).toLowerCase().indexOf('falta')>=0) cls='err';
  return '<tr><td>'+esc(k)+'</td><td class="'+cls+'">'+esc(v)+'</td></tr>'}).join('')}
 
-function carregar(){fetch('/api/diagnostico').then(function(r){return r.json()}).then(function(d){
- LINHAS=d.log||[];
+var diagCtl=null, logCtl=null, logPendente=false;
+function cancelarDiagnostico(){
+ logPendente=false;
+ if(logCtl)logCtl.abort();logCtl=null;
+ if(diagCtl)diagCtl.abort();diagCtl=null;
+}
+window.addEventListener('pagehide',cancelarDiagnostico);
+document.addEventListener('visibilitychange',function(){if(document.hidden)cancelarDiagnostico();else if(el('auto').checked)carregar()});
+function diagnosticoCompleto(){if(document.hidden||diagCtl)return;
+ var ctl=diagCtl=new AbortController();fetch('/api/diagnostico',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(d){
+ if(ctl.signal.aborted)return;
  el('amb').innerHTML=linhas(d.ambiente);
  el('cfg').innerHTML=linhas(d.config);
+ }).catch(function(){}).finally(function(){if(diagCtl===ctl)diagCtl=null})}
+function carregar(){
+ if(document.hidden)return;
+ if(logCtl){logPendente=true;return}
+ var ctl=logCtl=new AbortController();
+ fetch('/api/diagnostico/log',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(d){
+ if(ctl.signal.aborted)return;
+ LINHAS=d.log||[];
  var modelo='{0} linha(s) em memória · arquivo: {1}';
  if(window.radaiFrase) modelo=window.radaiFrase(modelo);
  var valores=[LINHAS.length,d.arquivo||'—'];
  el('logmeta').textContent=modelo.replace(/[{]([01])[}]/g,function(_,i){return valores[i]})
   +(d.bytes_arquivo?(' ('+Math.round(d.bytes_arquivo/1024)+' KB)'):'');
  pinta();
+}).catch(function(){}).finally(function(){
+ if(logCtl!==ctl)return;
+ logCtl=null;
+ if(logPendente){logPendente=false;carregar()}
 })}
 
 function pinta(){
@@ -1587,7 +1521,10 @@ function copiar(){
  else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);
   a.select();document.execCommand('copy');a.remove()}
 }
-setInterval(function(){if(el('auto').checked) carregar()},3000);
+document.addEventListener('radai-estado-mudou',function(e){
+ if(el('auto').checked && (!e.detail || e.detail.includes('log'))) carregar();
+});
+el('auto').addEventListener('change',function(){if(this.checked)carregar();else cancelarDiagnostico()});
 carregar();
 </script></div></body></html>"""
 
@@ -1637,6 +1574,10 @@ def diagnostico(ler_vigia=None, config=None):
         "series puladas por falha": vigia.get("puladas", 0),
         "arquivo de log": vigia.get("log") or "(o vigia ainda nao abriu o log)",
     }
+    import radai_dedicado
+    pendentes = radai_dedicado.diagnostico_do_restauro()
+    if pendentes:
+        amb["Dedicado: restauração pendente"] = ", ".join(pendentes)
     try:
         g = estado_geom()
         amb["radai_geom"] = ("v%s" % g["versao"]) if g["ok"] else ("ERRO: " + g["erro"])
@@ -1793,6 +1734,8 @@ def _montar_bolus(app, modulo, registrar):
 def montar(app, ler_vigia=None, config=None):
     from fastapi import Request
     from fastapi.responses import HTMLResponse
+    import radai_fast_config
+    radai_fast_config.montar(app)
 
     cfg = dict(config or {})
     caminho = cfg.get("caminho") or ""
@@ -1814,7 +1757,7 @@ def montar(app, ler_vigia=None, config=None):
             import radai_config_estacao
             radai_config_estacao.montar(
                 app, caminho, chaves=list(cfg.get("chaves") or []),
-                modelo=modelo, registrar=registrar,
+                modelo=modelo, registrar=registrar, padroes=padroes, editaveis=chaves,
                 versao=lambda: _carimbo_entrega().get("versao") or u"")
         except Exception as e:
             _MONTAGEM["radai_config_estacao"] = "%s: %s" % (type(e).__name__,
@@ -1826,50 +1769,49 @@ def montar(app, ler_vigia=None, config=None):
             c = await request.json() or {}
         except Exception:
             c = {}
-        return radai_config.listar_pastas(str(c.get("caminho") or ""),
-                                          str(c.get("arquivos") or ""),
-                                          str(c.get("busca") or ""))
+        import radai_consulta_isolada
+        return await radai_consulta_isolada.consultar_pastas(request,
+            {k: str(c.get(k) or "") for k in ("caminho", "arquivos", "busca")}, "pastas_reserva")
 
-    def _log_do_vigia(msg):
-        try:
-            if registrar:
-                registrar(msg)
-        except Exception:
-            pass
+    @app.post("/api/desempenho/uso/{marco}")
+    def _api_perfil_de_uso(marco: str, request: Request):
+        from fastapi.responses import Response
+        if (request.headers.get("x-localsuite-action") != "perfil-uso" or
+                request.headers.get("sec-fetch-site") == "cross-site" or
+                request.headers.get("origin") not in (None, str(request.base_url).rstrip("/"))):
+            return Response(status_code=403)
+        if marco not in {"painel_pronto", "selecao_aceita", "primeira_imagem"}:
+            return Response(status_code=400)
+        from radai_station_report import use_event
+        use_event(marco)
+        return Response(status_code=204)
 
-    def _raiz_e_porta():
-        try:
-            vg = (ler_vigia() or {}) if ler_vigia else {}
-            return (str(vg.get("root") or ""),
-                    int(vg.get("port") or vg.get("porta") or 0))
-        except Exception:
-            return "", 0
+    @app.get("/api/diagnostico/rotas")
+    def _rotas_de_memoria():
+        from radai_rotas import diagnostico as rotas
+        return rotas()
+
+    @app.post("/api/diagnostico/rotas/esquecer")
+    async def _esquecer_rotas(request: Request):
+        from fastapi.responses import JSONResponse
+        from radai_rotas import diagnostico as rotas
+        if (request.headers.get("x-localsuite-action") != "diagnostico"
+                or request.headers.get("sec-fetch-site") == "cross-site"
+                or request.headers.get("origin") not in (None, str(request.base_url).rstrip("/"))):
+            return JSONResponse({"ok": False}, status_code=403)
+        return await radai_web.no_threadpool(rotas, True)
 
     @app.post("/api/diagnosticar")
-    async def _api_diagnosticar():
-        def _fazer():
-            import time as _t
-            t0 = _t.time()
-            raiz, porta = _raiz_e_porta()
-            cf, ld, eu = {}, {}, {}
-            try:
-                import radai_station_check as CE
-                cf = CE.conferir(root=raiz or "", porta=porta or 0)
-            except Exception as e:
-                _log_do_vigia("diagnostico: a conferencia da instalacao nao "
-                              "rodou (%s: %s)" % (type(e).__name__, e))
-            try:
-                import radai_cleaner as LP
-                ld = LP.laudo()
-                eu = LP.ler_em_uso()
-                for linha in LP.linhas_do_diagnostico(cf, ld, eu):
-                    _log_do_vigia(linha)
-            except Exception as e:
-                return {"erro": "%s: %s" % (type(e).__name__, e)}
-            return {"ok": True, "resumo": cf.get("resumo") or {},
-                    "conferencia": cf, "memoria": ld.get("memoria") or {},
-                    "segundos": round(_t.time() - t0, 1)}
-        return await radai_web.no_threadpool(_fazer)
+    async def _api_diagnosticar(request: Request):
+        from fastapi.responses import JSONResponse
+        import radai_station_report
+        if (request.headers.get("x-localsuite-action") != "diagnostico" or
+                request.headers.get("sec-fetch-site") == "cross-site" or
+                request.headers.get("origin") not in (None, str(request.base_url).rstrip("/"))):
+            return JSONResponse({"ok": False, "code": "ORIGIN"}, status_code=403)
+        result = await radai_web.no_threadpool(radai_station_report.collect)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"},
+                            status_code=200 if result["ok"] else 409 if result["code"] == "BUSY" else 500)
 
     @app.post("/api/desinstalar/pasta")
     def _api_desinst_pasta():
@@ -1902,11 +1844,12 @@ def montar(app, ler_vigia=None, config=None):
                             "(e anterior a ele). Apague a pasta a mao: %s"
                             % aqui}
         try:
+            import radai_job
             subprocess.Popen(
                 ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                  "-File", ps1, "-EsperarFechar", "30"],
                 cwd=aqui,
-                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0) | radai_job.flags_de_saida())
         except Exception as e:
             return {"erro": "%s: %s" % (type(e).__name__, e)}
 
@@ -1953,6 +1896,8 @@ def montar(app, ler_vigia=None, config=None):
                     mod.montar(app, cfg.get("lote"))
                 elif nome == "radai_todo":
                     mod.montar(app, ler_vigia)
+                elif nome == "radai_roteiro":
+                    mod.montar(app, caminho or None)
                 elif nome == "radai_provenance_screen":
                     mod.montar(app, cfg)
                 elif nome == "radai_bolus_screen":
@@ -1980,18 +1925,23 @@ def montar(app, ler_vigia=None, config=None):
 
     @app.get("/config", response_class=HTMLResponse)
     def _tela_config():
-        import radai_plugin_setup_ui
-        p = radai_plugin_setup_ui.config_page(PAGINA_CONFIG)
-        import radai_lung_plugin
-        p = radai_lung_plugin.config_page(p)
+        import radai_coronarias_ui
+        p = radai_coronarias_ui.config_page(PAGINA_CONFIG)
+        versao_local = _html.escape(_carimbo_entrega().get("versao") or VERSAO_PAINEL)
+        p = p.replace('id="cfgBuild"></b>', 'id="cfgBuild">'+versao_local+'</b>')
+        import radai_pacote
+        recursos = radai_pacote.ler(os.path.dirname(os.path.abspath(__file__)))
+        p = p.replace('id="cfgBuild">'+versao_local+'</b>',
+                      'id="cfgBuild">'+versao_local+'</b> · <span data-radai-frase>Pacote de dependências</span> <b>'+
+                      _html.escape(recursos.get("version") or "—")+'</b>')
+        p = p.replace("@VERSAO_CONFIG@", versao_local)
 
-        url, desligada = u"", False
+        desligada = False
         try:
             import radai_version
-            url = str(radai_version.URL_VERSOES or u"").strip()
             desligada = not str(radai_version.url_em_vigor() or u"").strip()
         except Exception:
-            url, desligada = u"", True
+            desligada = True
         pecas = []
         try:
             import radai_version
@@ -2004,34 +1954,12 @@ def montar(app, ler_vigia=None, config=None):
         sub = u" · ".join(
             u'<span data-radai-frase>%s</span>' % _html.escape(x)
             for x in pecas if x)
-        if not url:
-            url = u"#"
-        link = u""
-        try:
-            import radai_version
-            link = (radai_version.para_a_tela().get("link")
-                    or radai_version.link_do_instalador()) if url != u"#" else u""
-        except Exception:
-            link = u""
-        try:
-            import radai_version
-            nova = bool(radai_version.para_a_tela().get("nova"))
-        except Exception:
-            nova = False
+        nova = False
         agora = (u'<button type="button" class="pri" id="btAtuAgora" %s '
                  u'onclick="if(window.radaiAtualizarAgora) '
                  u'window.radaiAtualizarAgora()" data-radai-frase>'
                  u'Atualizar agora</button>') % (u"" if nova else u'hidden style="display:none"')
-        if link:
-            bt = (u'<a class="bt %s" id="lkInst" target="_blank" '
-                  u'rel="noopener" href="%s" data-radai-frase>Baixar o '
-                  u'instalador mais recente</a>'
-                  % (u"sec" if nova else u"pri", _html.escape(link)))
-        else:
-            bt = u""
-        p = (p.replace(u"@URL_VERSOES@", url)
-              .replace(u"@BT_ATU_AGORA@", agora)
-              .replace(u"@BT_INSTALADOR@", bt)
+        p = (p.replace(u"@BT_ATU_AGORA@", agora)
               .replace(u"@SUB_ATU@", sub or u"&#8212;"))
         try:
             import radai_languages
@@ -2054,6 +1982,17 @@ def montar(app, ler_vigia=None, config=None):
     @app.get("/api/diagnostico")
     def _api_diag():
         return diagnostico(ler_vigia, cfg)
+
+    @app.get("/api/diagnostico/log")
+    def _api_log_em_memoria():
+        import sys
+        motor = sys.modules.get("__main__")
+        if not hasattr(motor, "LOGBUF"):
+            motor = sys.modules.get("radai_watcher")
+        if not hasattr(motor, "LOGBUF"):
+            return {"log": [], "arquivo": ""}
+        with motor.LOCK_DO_LOG:
+            return {"log": list(motor.LOGBUF), "arquivo": str(motor.LOG_PATH or "")}
 
     @app.get("/api/registro")
     def _registro_estado():
@@ -2114,12 +2053,16 @@ def montar(app, ler_vigia=None, config=None):
                     "avisos": ["%s: %s" % (type(e).__name__, str(e)[:200])]}
 
     @app.get("/api/config")
-    def _api_config():
-        texto, valores = radai_config.ler_arquivo(caminho)
+    async def _api_config(request: Request):
+        from radai_consulta_isolada import ler, erro_da_consulta, PRAZO_PASTA
+        try:
+            texto, valores = await ler(request, "config_ler", {"caminho": caminho}, prazo=PRAZO_PASTA)
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "editavel": False, **erro_da_consulta(exc)}
         return {"caminho": caminho, "existe": bool(texto), "chaves": chaves,
                 "padroes": padroes, "valores": valores,
                 "ajuda": radai_config.comentarios(texto or modelo),
-                "divergente": divergencias(cfg),
+                "divergente": divergencias(cfg, valores),
                 "editavel": bool(caminho and chaves)}
 
     @app.post("/api/config/testar")
@@ -2128,7 +2071,8 @@ def montar(app, ler_vigia=None, config=None):
             corpo = await request.json()
         except Exception:
             corpo = {}
-        return radai_config.validar_pasta((corpo or {}).get("caminho", ""))
+        from radai_consulta_isolada import conferir_pasta
+        return await conferir_pasta(request, (corpo or {}).get("caminho", ""), escrita=True)
 
     @app.post("/api/config")
     async def _api_salvar(request: Request):
@@ -2140,22 +2084,25 @@ def montar(app, ler_vigia=None, config=None):
             corpo = {}
         entrada = (corpo or {}).get("valores") or {}
         novos = dict((k, str(entrada[k])) for k in chaves if k in entrada)
-        _, disco = radai_config.ler_arquivo(caminho)
-        mudou = dict((k, v) for k, v in novos.items()
-                     if str(v).strip() != str(disco.get(k, padroes.get(k, ""))).strip())
+        from radai_consulta_isolada import ler, erro_da_consulta, PRAZO_PASTA
+        try:
+            previa = await ler(request, "config_avaliar",
+                               {"arquivo": caminho, "padroes": padroes, "novos": novos,
+                                "confirmar_root": bool((corpo or {}).get("confirmar_root"))},
+                               prazo=PRAZO_PASTA)
+        except (OSError, ValueError) as exc:
+            return {"ok": False, **erro_da_consulta(exc)}
+        if previa.get("precisa_confirmar"):
+            return previa
+        mudou = previa["mudou"]
         if not mudou:
             return {"ok": True, "nada_mudou": True, "salvos": []}
 
-        if "ROOT" in mudou and not (corpo or {}).get("confirmar_root"):
-            return {"ok": False, "precisa_confirmar": True,
-                    "root_atual": disco.get("ROOT", padroes.get("ROOT", "")),
-                    "root_novo": mudou["ROOT"],
-                    "validacao": radai_config.validar_pasta(mudou["ROOT"])}
-
-        ok, erro = radai_config.escrever(caminho, mudou, modelo=modelo)
+        # Após a confirmação, concluir a gravação atômica mesmo se a janela fechar.
+        ok, erro = await radai_web.no_threadpool(radai_config.escrever, caminho, mudou, modelo)
         if ok and registrar:
             try:
-                registrar("configuracao alterada pela tela: %s (o processo em "
+                await radai_web.no_threadpool(registrar, "configuracao alterada pela tela: %s (o processo em "
                           "execucao segue com os valores antigos ate reiniciar)"
                           % ", ".join(sorted(mudou)))
             except Exception:

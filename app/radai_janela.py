@@ -6,7 +6,6 @@ import threading
 import time
 
 CLASSE_DA_JANELA = u"Chrome_WidgetWin_1"
-PASTA_DO_PERFIL = u"radai_janela"
 SW_MINIMIZE = 6
 SW_MAXIMIZE = 3
 SW_RESTORE = 9
@@ -124,7 +123,8 @@ class Plataforma(object):
         def cb(h, _):
             achadas.append(int(h or 0))
             return True
-        self.u.EnumWindows(self.enum_proc(cb), 0)
+        if not self.u.EnumWindows(self.enum_proc(cb), 0):
+            raise self.ctypes.WinError(self.ctypes.get_last_error())
         return [h for h in achadas if h]
 
     def titulo(self, h):
@@ -237,9 +237,10 @@ def perfil_da_linha(linha):
 
 
 def e_do_perfil_do_app(linha):
-    valor = perfil_da_linha(linha).rstrip(u"\\/")
-    return bool(valor) and (re.split(r"[\\/]", valor)[-1].lower()
-                            == PASTA_DO_PERFIL)
+    from radai_perfil_janela import perfis_conhecidos
+    perfil = perfil_comprovado_para_fechar(linha)
+    return bool(perfil and os.path.normcase(os.path.abspath(perfil)) in
+                {os.path.normcase(p) for p in perfis_conhecidos()})
 
 
 def ficha_valida(ficha):
@@ -440,9 +441,39 @@ def perfil_comprovado_para_fechar(linha):
 
 
 def perfil_esperado_do_app():
-    import tempfile
-    return os.path.join(os.environ.get("RADAI_TEMP_DO_USUARIO")
-                        or os.environ.get("TEMP") or tempfile.gettempdir(), PASTA_DO_PERFIL)
+    from radai_perfil_janela import perfil_da_janela
+    return perfil_da_janela()
+
+
+def perfil_tem_janela(perfil, pf=None):
+    """Janela visível ou minimizada do perfil exato. Processos em segundo plano não têm janela."""
+    pf = pf if pf is not None else plataforma()
+    if pf is None:
+        return None
+    esperado = os.path.normcase(os.path.abspath(perfil))
+    perfil_do_motor = esperado == os.path.normcase(os.path.abspath(perfil_esperado_do_app()))
+    with _TRAVA:
+        registradas = dict(_JANELAS) if perfil_do_motor else {}
+    indeterminado = False
+    por_pid = {}
+    try:
+        for h in pf.janelas():
+            if pf.classe(h) != CLASSE_DA_JANELA or not (pf.visivel(h) or pf.minimizada(h)):
+                continue
+            pid = pf.pid(h)
+            if (registradas.get(h) or {}).get("pid") == pid and pid:
+                return True
+            if pid not in por_pid:
+                linha = pf.linha_de_comando(pid)
+                if not linha:
+                    indeterminado = True
+                por_pid[pid] = perfil_comprovado_para_fechar(linha) if linha else ""
+            candidato = por_pid[pid]
+            if candidato and os.path.normcase(os.path.abspath(candidato)) == esperado:
+                return True
+    except OSError:
+        return None
+    return None if indeterminado else False
 
 
 def pronta_para_atualizacao(pf=None):
@@ -468,9 +499,19 @@ def fechar_para_atualizar(pf=None, perfil=None, teto_s=5.0,
     pf = pf if pf is not None else plataforma()
     if pf is None:
         return {"ok": False, "janelas": 0}
-    perfil = perfil or perfil_esperado_do_app()
+    from radai_perfil_janela import perfis_conhecidos
+    conhecidos = perfis_conhecidos()
+    if perfil is None:
+        total = {"ok": True, "janelas": 0}
+        for caminho in conhecidos:
+            r = fechar_para_atualizar(pf, caminho, teto_s, relogio, dormir)
+            total["janelas"] += r.get("janelas", 0)
+            if not r.get("ok"):
+                total["ok"] = False
+                total["pendentes"] = total.get("pendentes", 0) + r.get("pendentes", 1)
+        return total
     normal = lambda p: os.path.normcase(os.path.abspath(p)).rstrip("\\/")
-    if not perfil or not os.path.isabs(perfil) or os.path.basename(normal(perfil)).lower() != PASTA_DO_PERFIL:
+    if not perfil or normal(perfil) not in {normal(p) for p in conhecidos}:
         return {"ok": False, "janelas": 0}
     fechadas, pendentes = 0, 0
     for h in pf.janelas():
@@ -588,19 +629,31 @@ JS = u"""<script id="radai-janela-js">
   for(var i = 0; i < 18; i++) s += c.charAt(Math.floor(Math.random() * c.length));
   return s;
  }
- // GUARDA: o motor acha a janela pelo titulo; o tradutor reescreve o titulo
- // de tempos em tempos, e a ficha e reposta ate a resposta chegar.
+ // A ficha só precisa ser recolocada se algum componente realmente reescrever o título.
  function comFicha(rota){
-  var f = ficha(), t0 = document.title, marca = ' [' + f + ']';
+  var f = ficha(), marca = ' [' + f + ']';
   function por(){ if(document.title.indexOf(f) < 0) document.title = document.title + marca }
   por();
-  var laco = setInterval(por, 100);
+  var observador=null, titulo=document.querySelector('title');
+  if(titulo && window.MutationObserver){
+   observador=new MutationObserver(por);
+   observador.observe(titulo,{childList:true,characterData:true,subtree:true});
+  }
+  var ctl=window.AbortController ? new AbortController() : null;
+  var teto=setTimeout(function(){if(ctl)ctl.abort();fim()},5000);
   function fim(d){
-   clearInterval(laco);
+   clearTimeout(teto);
+   if(observador) observador.disconnect();
+   window.removeEventListener('pagehide',cancelar);
+   document.removeEventListener('visibilitychange',aoOcultar);
    if(document.title.indexOf(f) >= 0) document.title = document.title.replace(marca, '');
    return d || {ok:false};
   }
-  return fetch(rota, {method:'POST', headers:{'Content-Type':'application/json'},
+  function cancelar(){if(ctl)ctl.abort();fim()}
+  function aoOcultar(){if(document.hidden)cancelar()}
+  if(rota===ROT.estadoCheia)document.addEventListener('visibilitychange',aoOcultar);
+  window.addEventListener('pagehide',cancelar);
+  return fetch(rota, {method:'POST', signal:ctl ? ctl.signal : undefined,headers:{'Content-Type':'application/json'},
                       body: JSON.stringify({ficha: f, versao: VERSAO_TELA})})
    .then(function(r){ return r.ok ? r.json() : {ok:false} })
    .then(fim, function(){ return fim({ok:false}) });
@@ -612,17 +665,21 @@ JS = u"""<script id="radai-janela-js">
   return d;
  }
  window.radaiJanelaTelaCheia = function(){ return comFicha(ROT.cheia).then(avisarCheia) };
- var estadoTimer = null;
+ var estadoTimer = null, consultando=false;
  function conferirCheia(){
-  if(!window.radaiJanelaDoApp) return;
+  if(!window.radaiJanelaDoApp || document.hidden || !document.querySelector('details[data-radai-maximizar][open]')) return;
   if(estadoTimer) clearTimeout(estadoTimer);
-  estadoTimer=setTimeout(function(){comFicha(ROT.estadoCheia).then(avisarCheia)},300);
+  estadoTimer=setTimeout(function(){
+   if(consultando || document.hidden || !document.querySelector('details[data-radai-maximizar][open]'))return;
+   consultando=true;
+   comFicha(ROT.estadoCheia).then(avisarCheia).finally(function(){consultando=false});
+  },300);
  }
  window.addEventListener('resize',conferirCheia);
- window.addEventListener('focus',conferirCheia);
  function ligarTelaCheia(){
  var max = document.querySelector('[data-radai-maximizar]');
 var maxBt = document.querySelector('[data-radai-maximizar-acao]');
+  if(max)max.addEventListener('toggle',function(){if(max.open)conferirCheia();else clearTimeout(estadoTimer)});
   document.addEventListener('radai-janela-tela-cheia',function(e){
    var cheia = !!(e.detail && e.detail.tela_cheia), texto = cheia ? 'Restaurar' : 'Maximizar';
    if(max){
@@ -655,7 +712,7 @@ var maxBt = document.querySelector('[data-radai-maximizar-acao]');
     if(feito === String(d.pid)){ avisar(true); return }
     comFicha(ROT.registrar).then(function(r){
      if(r && r.ok){ try{ sessionStorage.setItem(k, String(d.pid)) }catch(e){} }
-     avisar(r && r.ok);
+     avisar(r && r.ok); avisarCheia(r);
     });
    }).catch(function(){ avisar(false) });
  }
@@ -671,6 +728,7 @@ PARA_A_CASCA = JS.replace("var VERSAO_TELA = '';", "var VERSAO_TELA = " + json.d
 if __name__ == "__main__":
     import json
     import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     if sys.argv[1:] == ["--fechar-para-atualizar"]:
         print(json.dumps(fechar_para_atualizar()))
     else:

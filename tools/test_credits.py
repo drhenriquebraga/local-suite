@@ -802,10 +802,10 @@ def teste_bibliografia_concorda_com_o_registro():
     checar(u"o numero de NAO COMERCIAIS bate com o registro (%d)" % len(reais),
            len(nc) == len(reais), u"bibliografia=%s registro=%s" % (nc, reais))
     html = B._pagina()
-    checar(u"e o selo «nao comercial» so aparece se houver algum",
-           (u"não comercial</span>" in html) == bool(reais),
-           u"selo na tela=%s, restritos no registro=%d"
-           % (u"não comercial</span>" in html, len(reais)))
+    checar(u"modelos têm apresentação uniforme e preservam as licenças de código e pesos",
+           u"não comercial</span>" not in html and
+           all(B._esc(m[campo]) in B._modelo(m) for m in mods
+               for campo in ("licenca_codigo", "licenca_pesos") if m.get(campo)))
 
 
 _NOME_NO_NOTICE = {"torch": u"PyTorch"}

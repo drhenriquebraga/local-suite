@@ -77,11 +77,27 @@ def teste_o_filtro_de_data_e_pela_pasta():
     d5 = V.iniciar("series", share, dias=5, em_segundo_plano=False)
     checar(u"um valor fora da lista (5) vira o padrão de 7 dias",
            d5.get("dias") == V.DIAS_PADRAO == 7)
-    checar(u"a lista do filtro é 1, 3, 7, 30 e todas",
-           tuple(V.DIAS_DO_FILTRO) == (1, 3, 7, 30, 0))
+    checar(u"a lista do filtro começa hoje, depois 1, 3, 7, 30 e todas",
+           tuple(V.DIAS_DO_FILTRO) == (-1, 1, 3, 7, 30, 0))
+    from datetime import datetime, timedelta
+    import radai_batch
+    # A seleção fica aberta perto da meia-noite e a leitura reutiliza a mesma referência.
+    base = datetime(2026, 1, 2)
+    referencia = (base + timedelta(hours=23, minutes=59)).timestamp()
+    calend = os.path.join(tmp, "calendario")
+    for nome, deslocamento in [("hoje", 0), ("ontem", -1), ("tres", -3), ("quatro", -4), ("amanha", 1)]:
+        pasta = _serie(os.path.join(calend, nome), n=5, pid=nome.upper())
+        hora = (base + timedelta(days=deslocamento)).timestamp()
+        os.utime(pasta, (hora, hora))
+    for dias, esperado in [(-1, {"hoje"}), (1, {"hoje", "ontem"}),
+                           (3, {"hoje", "ontem", "tres"}), (0, {"hoje", "ontem", "tres", "quatro", "amanha"})]:
+        lista = radai_batch.listar_pastas_do_explorador(calend, dias=dias, referencia=referencia)
+        lidas = V.iniciar("series", calend, dias=dias, opcoes={"referencia_filtro":referencia}, em_segundo_plano=False)
+        checar("datas de calendário %s: pastas e DICOMs coincidem" % dias,
+               {p["nome"] for p in lista["pastas"]} == esperado and lidas["series"] == len(esperado))
     original = V.dentro_da_data
     try:
-        V.dentro_da_data = lambda pasta, limite: True
+        V.dentro_da_data = lambda pasta, limite, fim=None: True
         isca = V.iniciar("series", share, dias=7, em_segundo_plano=False)
     finally:
         V.dentro_da_data = original
@@ -176,14 +192,13 @@ def teste_parar_e_os_tetos():
            fim and V.BUSCA_INTERROMPIDA in (fim.get("avisos") or []))
     _UsoLento(40, 0.2).registrar("teste_empilha")
     raiz2 = _pastas_de_um_arquivo(os.path.join(tmp, u"b"), 40)
-    vs = [V.iniciar("teste_empilha", raiz2)["v"] for _ in range(V.TETO_RODANDO + 1)]
-    time.sleep(0.3)
-    primeira = V.estado(vs[0])
-    checar(u"a %da varredura ao mesmo tempo para a mais antiga (clique "
-           u"repetido não empilha leitura)" % (V.TETO_RODANDO + 1),
-           primeira.get("parado"))
+    vs = [V.iniciar("teste_empilha", raiz2)["v"] for _ in range(V.TETO_RODANDO)]
+    excedente = V.iniciar("teste_empilha", raiz2)
+    checar(u"teto de varreduras: não inicia outra thread nem cancela a de outro usuário",
+           excedente.get("erro") and not excedente.get("v") and not V.estado(vs[0])["parado"])
     for v in vs:
         V.parar(v)
+        _acompanhar(v)
     checar(u"busca desconhecida diz que não existe mais",
            V.estado("x" * 32).get("desconhecida"))
     checar(u"sem pasta, recusa", V.iniciar("series", u"").get("erro") == V.SEM_PASTA)
@@ -304,12 +319,11 @@ def teste_as_rotas():
     r = V.mapear_unidade(dialogo=lambda: 1203, letras=letras)
     checar(u"mapear recusado diz o código do Windows",
            not r.get("ok") and u"1203" in (r.get("erro") or u""))
-    original = V.mapear_unidade
-    try:
-        V.mapear_unidade = lambda: {"ok": True, "novas": [u"Q:\\"]}
+    from unittest.mock import AsyncMock, patch
+    with patch("radai_consulta_isolada.ler",new_callable=AsyncMock) as processo:
+        processo.return_value = {"ok": True, "novas": [u"Q:\\"]}
         rr = cli.post("/api/pastas/mapear", json={}).json()
-    finally:
-        V.mapear_unidade = original
+        assert processo.await_args.args[1:]==("mapear_unidade",{})
     checar(u"a rota do mapeamento devolve o que o diálogo fez",
            rr.get("novas") == [u"Q:\\"], json.dumps(rr))
 
@@ -468,6 +482,39 @@ def _medir_envio(pg):
     })()""")
 
 
+def _conferir_cancelamento_visivel(pg, reg):
+    pg.evaluate("""() => {
+      const el=document.createElement('div');el.id='arquivo-oculto';el.hidden=true;
+      document.body.append(el);uiTabelaAcervo(el,{});
+    }""")
+    pg.wait_for_timeout(300)
+    checar(u"acervo oculto: zero consultas de tabela ou de detalhes",
+           not reg.get('/api/acervo/tabela') and not reg.get('/api/acervo/tabela/detalhes'))
+    reg["_fav"]="Z:/pasta-indisponivel"
+    anteriores=len(reg.get('/api/lote/pastas',[]))
+    pg.evaluate("window.__expl=uiExplorador({})")
+    pg.wait_for_timeout(300)
+    recentes=reg.get('/api/lote/pastas',[])[anteriores:]
+    checar(u"abrir o seletor enumera só as letras; a pasta favorita espera o clique",
+           len(recentes)==1 and recentes[0].get("unidades") and not recentes[0]["caminho"])
+    pg.evaluate("window.__expl.fechar()")
+    pg.evaluate("""() => {
+      const el=document.createElement('div');
+      el.innerHTML='<div id="busca-estado"></div><div id="busca-alvo"></div>';
+      window.__busca=uiModal({no:el});
+      window.__ctl=uiVarrerLista({alvo:'busca-alvo',estado:'busca-estado',uso:'series',pasta:'X'});
+    }""")
+    pg.wait_for_function("() => !!window.__ctl.v()")
+    pg.evaluate("window.__busca.fechar()")
+    pg.wait_for_timeout(250)
+    quant=len(reg.get('/api/varrer/estado',[]))
+    pg.wait_for_timeout(700)
+    checar(u"fechar o popup comunica a parada e encerra novas consultas de progresso",
+           bool(reg.get('/api/varrer/parar')) and quant==len(reg.get('/api/varrer/estado',[]))
+           and not pg.evaluate("window.__ctl.vivo()"))
+    reg.clear()
+
+
 def teste_os_componentes_no_navegador():
     secao(u"thinking-states, success-check, text-states-swap, filtro e lista, num Chromium")
     exe = _chromium()
@@ -491,6 +538,7 @@ def teste_os_componentes_no_navegador():
             erros = []
             pg.on("pageerror", lambda e: erros.append(str(e)))
             pg.goto(_BASE + u"/c", wait_until="networkidle")
+            _conferir_cancelamento_visivel(pg,reg)
             dd = pg.evaluate(u"document.getElementById('dd').value")
             checar(u"o filtro abre no valor lembrado pela estação (30)", dd == u"30", dd)
             a, b = _medir_pensando(pg)

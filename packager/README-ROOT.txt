@@ -7,7 +7,7 @@ COMO COMECAR
 
   1. Extraia este .zip inteiro  (botao direito -> "Extrair tudo...")
   2. Abra a pasta extraida
-  3. Dois cliques em  START_HERE.cmd
+  3. Dois cliques em  START_HERE_TO_INSTALL_LOCAL_SUITE.cmd
 
   So isso. Nao ha instalador para rodar antes.
 
@@ -71,14 +71,11 @@ O QUE VAI ACONTECER NO PREPARO
 
     baixa o Python portatil       nao instala nada no Windows
     baixa as bibliotecas          em versoes fixadas
-    baixa os pesos de TODOS os modelos
+    baixa os pesos das ferramentas selecionadas, direto da fonte
     confere o SHA-256 de cada um
     monta o pacote
 
-  O PACOTE E SEMPRE O COMPLETO: todas as tarefas do TotalSegmentator e
-  todos os modelos de comparacao. Nao ha versao reduzida para escolher.
-
-  O TAMANHO DELE esta em PACKAGE_SIZE.txt, ao lado do START_HERE.cmd, em
+  O TAMANHO DELE esta em PACKAGE_SIZE.txt, ao lado do START_HERE_TO_INSTALL_LOCAL_SUITE.cmd, em
   GB; a tela do preparador mostra o mesmo numero. A pasta de trabalho
   precisa de cerca do DOBRO disso livre: a montagem e o pacote convivem
   nela ate o fim.
@@ -86,63 +83,28 @@ O QUE VAI ACONTECER NO PREPARO
   Leva de 20 minutos a 2 horas, conforme a internet.
 
 
-E TUDO OU NADA
+TERMOS DOS COMPONENTES
 
-  O programa nao tem versao reduzida. Se voce recusar qualquer uma das
-  licencas, ele para e nao monta nada.
+A suite destina-se ao ensino e a pesquisa. O catalogo apresenta autoria,
+finalidade, licencas de codigo e pesos, e fontes de cada componente. O ROCardS
+tem uso restrito a pesquisa nao comercial (CC BY-NC 4.0). No JHU pelvico,
+a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
+licenca separada para os pesos. Os termos originais ficam em:
+  https://github.com/AIM-Harvard/ROCardS#license
+  https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
 
-  Nenhum componente do pacote e de uso nao comercial: o TotalSegmentator
-  e Apache-2.0, e os quatro modelos de comparacao (NV-Segment-CT, CADS,
-  MOOSE e os niveis cervicais) sao de licenca permissiva ou de uso
-  comercial permitido. O NOTICE diz qual licenca e de quem, e a tela das
-  licencas mostra cada uma antes de qualquer download.
+Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais
+entram conforme a selecao do operador. Na estacao de destino, o instalador
+pede uma decisao propria para instalar ou atualizar.
 
-
-================================================================
-SE OS SCRIPTS ESTIVEREM BLOQUEADOS
-================================================================
-
-  Acontece em estacao de clinica e de pesquisa. Nesse caso NAO tente
-  contornar por linha de comando: a instalacao vira uma copia de pasta,
-  e nao precisa de script nenhum.
-
-  1. Extraia o pacote (o .zip grande que o preparador montou)
-
-  2. Copie a pasta  LOCAL_SUITE  de dentro dele para
-
-         C:\RADIOTERAPIA_AI\LOCAL_SUITE\
-
-     Crie as pastas se nao existirem - isso nao precisa de
-     administrador.
-
-  3. Dentro dela, dois cliques em
-
-         RADIOTERAPIA_AI_LOCAL_SUITE.cmd
-
-     E esse o arquivo que abre o programa. Ele sobe o painel no
-     navegador, em  http://127.0.0.1:8777/
-
-  4. Para ter o atalho na area de trabalho: botao direito nesse arquivo
-     -> "Enviar para" -> "Area de trabalho (criar atalho)"
-
-  So isso. O programa funciona igual: a instalacao normal faz
-  exatamente essa copia, e mais o registro da versao.
-
-  SE PREFERIR PEDIR LIBERACAO AO TI, o pedido que costuma passar nao e
-  "liberar scripts na maquina". E:
-
-      "Liberar execucao para a pasta C:\RADIOTERAPIA_AI e suas
-       subpastas, para o usuario X."
-
-  E um pedido de escopo pequeno, para uma pasta que so existe para
-  receber estes aplicativos.
-
+Se a politica da estacao bloquear o instalador, consulte o TI para executar
+o instalador autorizado e revisar os termos no perfil do operador.
 
 ================================================================
 O QUE E ESTA PASTA
 ================================================================
 
-  START_HERE.cmd     o unico arquivo para clicar
+  START_HERE_TO_INSTALL_LOCAL_SUITE.cmd     o unico arquivo para clicar
   PACKAGE_SIZE.txt   o tamanho do pacote completo, em GB
   README.txt         o texto de entrada, em ingles
   LICENSE            a licenca deste programa (Apache-2.0)
@@ -155,14 +117,10 @@ O QUE E ESTA PASTA
 
 O QUE FICA GUARDADO
 
-  LICENCAS_ACEITAS.txt   o que voce aceitou, quando e em qual maquina
-  MANIFESTO.txt          cada componente: versao, origem e SHA-256
-  preparar_log.txt       o log completo do preparo
-
-  Os dois primeiros viajam DENTRO do pacote. O MANIFESTO responde "qual
-  versao esta instalada", que e o que o registro de validacao da RDC
-  657/2022 precisa dizer - guarde-o junto da documentacao do servico. A
-  retencao exigida e de dez anos.
+  MANIFESTO.txt registra os componentes, versoes, origens e hashes.
+  O recibo pertence ao operador da maquina. Ele fica no perfil local do
+  Windows. Cada estacao revisa os termos antes de instalar ou atualizar.
+  A pasta de trabalho tambem contem o preparar_log.txt.
 
 
 SE ALGO DER ERRADO

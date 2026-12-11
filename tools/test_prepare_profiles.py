@@ -22,6 +22,8 @@ def ps_run(body, names):
     prelude = r"""
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+# The production entrypoint initializes this before calling the extracted functions.
+$script:TesteLocal=$false
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $tokens=$null;$parseErrors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile('__SCRIPT__',[ref]$tokens,[ref]$parseErrors)
@@ -40,20 +42,89 @@ foreach($definition in $ast.FindAll({param($n) $n -is [System.Management.Automat
 
 @unittest.skipUnless(os.name == 'nt', 'PowerShell Windows contract')
 class PrepareProfileTests(unittest.TestCase):
+    def test_instalacao_confirmada_abre_uma_vez_pelo_lancador_da_estacao(self):
+        body = r"""
+function T($texto) { return $texto }
+$script:VERSAO_INSTALADOR = 'teste'
+$script:Modo = '1'
+$script:PastaInstalada = 'C:\Pasta de teste\Local Suite'
+$script:AtualizouSoCodigo = $null
+$script:ArquivoLog = $script:ResultadoModo3 = $script:ResumoPlugins = ''
+$script:TemLancador = $true
+function CaminhoDoPrograma {
+    if ($script:TemLancador) { return (Join-Path $script:PastaInstalada 'suite.cmd') }
+    return ''
+}
+$txt4 = [pscustomobject]@{Text=''}
+$btFechar = [pscustomobject]@{Left=0}
+$btAbrirPrograma = [pscustomobject]@{Visible=$false}
+$btAbrirPasta = [pscustomobject]@{Visible=$false; Enabled=$false}
+$form = [pscustomobject]@{}
+$script:pendente = $null
+$script:abriu = @()
+$script:fechou = 0
+$form | Add-Member ScriptMethod BeginInvoke { param($acao) $script:pendente = $acao }
+$form | Add-Member ScriptMethod Close { $script:fechou++ }
+function Start-Process {
+    param($FilePath, $WorkingDirectory, $WindowStyle, $ErrorAction)
+    $script:abriu += @{arquivo=$FilePath; pasta=$WorkingDirectory}
+}
+$handler = $ast.Find({
+    param($n)
+    $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+        $n.Expression.Extent.Text -eq '$btAbrirPrograma' -and $n.Member.Value -eq 'Add_Click'
+}, $true).Arguments[0].ScriptBlock.GetScriptBlock()
+$btAbrirPrograma | Add-Member ScriptMethod PerformClick $handler
+function ExecutarCliquePendente {
+    if ($script:pendente) {
+        $acao = $script:pendente
+        $script:pendente = $null
+        $acao.Invoke()
+    }
+}
+
+$env:RADAI_PREPARADOR_AUTOTESTE = '1'
+AtualizarConclusao 'estacao' '' -AbrirAoFinal
+ExecutarCliquePendente
+$env:RADAI_PREPARADOR_AUTOTESTE = $null
+AtualizarConclusao 'estacao' ''
+ExecutarCliquePendente
+$script:TemLancador = $false
+AtualizarConclusao 'estacao' '' -AbrirAoFinal
+ExecutarCliquePendente
+$script:TemLancador = $true
+$antes = $script:abriu.Count
+AtualizarConclusao 'estacao' '' -AbrirAoFinal
+ExecutarCliquePendente
+AtualizarConclusao 'estacao' ''
+ExecutarCliquePendente
+@{antes=$antes; chamadas=$script:abriu; fechou=$script:fechou} | ConvertTo-Json -Depth 3 -Compress
+"""
+        result = ps_run(body, ['AtualizarConclusao'])
+        self.assertEqual(result['antes'], 0)
+        self.assertEqual(result['chamadas'], [
+            {'arquivo': r'C:\Pasta de teste\Local Suite\suite.cmd',
+             'pasta': r'C:\Pasta de teste\Local Suite'},
+        ])
+        self.assertEqual(result['fechou'], 1)
+
     def route(self, folder, choice):
         body = r"""
 $script:Ocupado=$false
 $script:Instalado=@{pasta='__FOLDER__';como='synthetic';versao='8.14'}
 $script:calls=@()
 $script:PerfilPreparo='full'
+$script:erro=''
+function T($texto) { return $texto }
 function ConferirInstalacao {return $script:Instalado}
 function EscolherPerfilCompacto {return '__CHOICE__'}
-function IniciarAtualizarApp {param($Inst) $script:calls+='update'}
+function ContinuarComTermos {param($acao,$dados) if ($acao -eq 'atualizar') { $script:calls+='update' } }
+function HaRede {return $true}
 function Sessao {param($Texto)}
-function Falhar {param($Texto) $script:calls+='error'}
+function Falhar {param($Texto) $script:erro=$Texto; $script:calls+='error'}
 function MarcarModo {param([string]$Qual,[switch]$CompletarSuite) $script:calls+=('mode:'+ $Qual +':full='+[bool]$CompletarSuite)}
 $result=InstalarOuAtualizar
-@{result=$result;calls=@($script:calls);intent=$script:PerfilPreparo}|ConvertTo-Json -Compress
+@{result=$result;calls=@($script:calls);intent=$script:PerfilPreparo;erro=$script:erro}|ConvertTo-Json -Compress
 """.replace('__FOLDER__', str(folder).replace("'", "''")).replace('__CHOICE__', choice)
         return ps_run(body, ['InstalarOuAtualizar', 'PerfilDaInstalacao'])
 
@@ -75,7 +146,7 @@ $result=InstalarOuAtualizar
             before={p.relative_to(folder):p.read_bytes() for p in folder.rglob('*') if p.is_file()}
             result=self.route(folder,'manter')
             self.assertEqual(result['calls'],['update'])
-            self.assertEqual(result['intent'],'')
+            self.assertEqual(result['intent'],'lung-rt')
             self.assertEqual(PROFILE.perfil_do_destino(None,folder),'lung-rt')
             after={p.relative_to(folder):p.read_bytes() for p in folder.rglob('*') if p.is_file()}
             self.assertEqual(after,before)
@@ -95,7 +166,7 @@ $result=InstalarOuAtualizar
                 if value:(folder/'suite-profile.json').write_text(json.dumps(value))
                 result=self.route(folder,'full')
                 self.assertEqual(result['calls'],['update'])
-                self.assertEqual(result['intent'],'')
+                self.assertEqual(result['intent'],'full')
 
     def test_invalid_profile_fails_before_update_or_prepare(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,11 +176,18 @@ $result=InstalarOuAtualizar
                 result=self.route(folder,'full')
                 self.assertEqual(result['calls'],['error'])
                 self.assertEqual(result['result'],'erro')
+                self.assertIn('suite-profile.json', result['erro'])
 
     def test_new_install_enters_normal_install_mode(self):
         body=r"""
 $script:Ocupado=$false
 $script:calls=@()
+$form=[pscustomobject]@{UseWaitCursor=$false}
+$script:OpcoesPluginsCarregadas=$false
+$script:PlanoPlugins=$null
+function HaRede {return $true}
+function AlcancaOrigemDoPacote {return $true}
+function ContinuarComTermos {param($acao,$dados,$Plugins)}
 function ConferirInstalacao {return $null}
 function Sessao {param($Text)}
 function MarcarModo {param($Qual) $script:calls+=('mode:'+ $Qual)}
@@ -130,7 +208,7 @@ $btModo1=[pscustomobject]@{BackColor='';ForeColor=''}
 $btModo2=[pscustomobject]@{BackColor='';ForeColor=''}
 $btModo3=[pscustomobject]@{BackColor='';ForeColor=''}
 $rotModo=[pscustomobject]@{Text=''}
-$abas=[pscustomobject]@{SelectedTab=''};$aba1='before'
+$abas=[pscustomobject]@{SelectedTab=''};$aba1='before';$aba3='progress'
 $cases=@()
 foreach($step in @(@('7',$true),@('7',$false),@('1',$true),@('2',$true),@('3',$false))){
     MarcarModo $step[0] -CompletarSuite:$step[1]
@@ -140,7 +218,7 @@ foreach($step in @(@('7',$true),@('7',$false),@('1',$true),@('2',$true),@('3',$f
 """
         result=ps_run(body,['MarcarModo'])
         self.assertEqual([x['profile'] for x in result['cases']],['full','','','',''])
-        self.assertTrue(all(x['tab']=='before' for x in result['cases']))
+        self.assertTrue(all(x['tab']=='progress' for x in result['cases']))
 
     def test_actual_motor_arguments_select_all_tasks_only_for_explicit_full(self):
         body=r"""

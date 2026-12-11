@@ -11,6 +11,11 @@ PLUGINS = {
 }
 
 
+def progress_arc():
+    return ('<svg class="pi-arc" viewBox="0 0 32 32" fill="none" aria-hidden="true">'
+            '<circle cx="16" cy="16" r="12" pathLength="100"/></svg>')
+
+
 def help_html():
     return radai_ui.ajuda('<span data-radai-frase>' + HINT + '</span>',
                          '<span data-radai-frase>' + CODE_MANAGED + '</span>')
@@ -64,6 +69,14 @@ CSS = '''
 .plugin-install .pi-source{margin:10px 0;min-height:0;color:var(--text-muted)}
 .plugin-install .pi-source[data-state="error"]{color:var(--perigo)}
 .plugin-install .pi-source[data-state="ok"]{color:var(--success)}
+.plugin-install .pi-transfer{display:flex;align-items:center;gap:10px}
+.plugin-install .pi-transfer:has(.pi-source:empty){display:none}
+.pi-arc{display:none;width:27px;height:27px;flex:none;color:var(--pi-cor,var(--accent))}
+.pi-transfer[data-busy="true"] .pi-arc{display:block}
+.pi-arc circle{stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-dasharray:74 100;transform-origin:center;animation:pi-spin .82s linear infinite}
+@keyframes pi-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.pi-arc circle{animation:none}}
+
 .plugin-install .pi-terms{display:grid;gap:10px}
 .plugin-install :is(.pi-terms,#neuro-install-consent){margin:16px 0 10px}
 .plugin-install :is(.pi-terms,#neuro-install-consent) label{display:flex;align-items:flex-start;gap:8px}
@@ -94,7 +107,7 @@ def _choices(name, ids):
 
 <div class="pi-overview">
 <div class="pi-panel" data-pi-panel="auto">
-  <h3 data-radai-frase>Conexão com os servidores</h3>
+  <h3 data-radai-frase>Servidores de atualização do código</h3>
   <ul class="pi-channel">
     <li><span>GitHub</span><output data-pi-channel="github"><span data-radai-frase>Ainda não consultado</span></output></li>
     <li><span data-radai-frase>Espelho</span><output data-pi-channel="mirror"><span data-radai-frase>Ainda não consultado</span></output></li>
@@ -106,7 +119,7 @@ def _choices(name, ids):
 </div>
 <dl class="pi-versions" data-pi-versions>
   <div><dt data-radai-frase>Código carregado</dt><dd data-pi-code-version>—</dd></div>
-  <div><dt data-radai-frase>Pacote de pesos</dt><dd data-pi-weights-version>—</dd><small data-pi-weights-state></small></div>
+  <div><dt data-radai-frase>Pacote de pesos</dt><dd data-pi-weights-version>—</dd><small data-pi-weights-state></small><small data-radai-frase>Espelho indisponível para o pacote de pesos.</small></div>
 </dl>
 <p class="pi-source" data-pi-weight-check role="status" aria-live="polite" hidden></p>
 </div>
@@ -119,16 +132,9 @@ def _choices(name, ids):
     <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
     <span class="ui-envio-dica">{name} · BUNDLE (.zip)</span>
   </button>
-  <details><summary data-radai-frase>Usar uma pasta já extraída</summary>
-  <label for="{ids['folder']}" data-radai-frase>Pacote de pesos offline</label>
-  <div class="pi-row">
-    <input type="text" class="pi-field" id="{ids['folder']}" data-pi-folder autocomplete="off" spellcheck="false">
-    <button class="ui-bt" type="button" id="{ids['browse']}" data-neuro-host-browse="1" data-pi-browse data-radai-frase>Procurar…</button>
-    <button class="ui-bt" type="button" id="{ids['inspect']}" data-pi-inspect data-radai-frase>Conferir pacote local</button>
-  </div>
-  </details>
 </div>
-<p class="pi-source" id="{ids['source']}" data-pi-source role="status"></p>''')
+<div class="pi-transfer" data-pi-transfer>{progress_arc()}<p class="pi-source" id="{ids['source']}" data-pi-source role="status"></p></div>
+<button type="button" class="ui-bt" data-pi-change data-radai-frase hidden>Trocar ZIP</button>''')
 
 
 def controls(settings=False, *, plugin='neuro'):
@@ -148,11 +154,11 @@ def controls(settings=False, *, plugin='neuro'):
         status = '<p id="lp-status" role="status" data-radai-frase>Verificando a instalação do LUNG RT…</p>'
         actions = '''<div class="pi-actions">
   <button class="ui-bt pri" type="button" id="lp-install" disabled data-radai-frase>Instalar ou atualizar os pesos</button>
-  <a href="/lung/rastreio#config" data-radai-frase>Configurar rastreio e laudos</a>
 </div>'''
     return (f'<section class="plugin-install" {panel} data-plugin-install="{slug}">'
-            f'<div class="pi-status">{status}<div class="pi-feedback" data-pi-feedback role="status" hidden></div></div>'
-            + _choices(name, ids) + actions + '</section>')
+            f'<div class="pi-status">{status}</div>'
+            + _choices(name, ids) + actions
+            + '<div class="pi-feedback" data-pi-feedback role="alert" hidden></div></section>')
 
 
 SCRIPT = r'''
@@ -169,7 +175,7 @@ SCRIPT = r'''
   function messageFor(error) {
     const detail = error.detail;
     if (typeof detail === 'string') return t(detail);
-    const message = detail && (hints[detail.source_hint] || detail.message);
+    const message = detail && (detail.message || hints[detail.source_hint]);
     return t(message || 'Não foi possível concluir.');
   }
   function errorText(error) {
@@ -190,27 +196,27 @@ SCRIPT = r'''
     const find = selector => panel.querySelector(selector);
     const options = Array.from(panel.querySelectorAll('[data-pi-choice]'));
     const panels = Array.from(panel.querySelectorAll('[data-pi-panel]'));
-    const folder = find('[data-pi-folder]');
-    const browse = find('[data-pi-browse]');
-    const inspect = find('[data-pi-inspect]');
+    const change = find('[data-pi-change]');
     const source = find('[data-pi-source]');
     const weightDrop = find('[data-pi-weights-drop]');
     const weightFile = find('[data-pi-weights-file]');
     const probe = find('[data-pi-probe]');
     const feedback = find('[data-pi-feedback]');
-    let mode = 'auto', pending = false, probing = false;
+    let mode = 'auto', pending = false, probing = false, verified = false;
     let currentFailure = null, previousResult = null, ignoredResult = '';
 
     function sync() {
       const locked = pending || Boolean(hooks.isLocked());
-      for (const control of [...options, folder, browse, weightFile].filter(Boolean)) control.disabled = locked;
-      inspect.disabled = locked || !folder.value.trim();
+      for (const control of [...options, change, weightFile].filter(Boolean)) control.disabled = locked;
+      for (const part of panels) part.hidden = part.dataset.piPanel !== mode || (mode === 'folder' && verified);
+      change.hidden = mode !== 'folder' || !verified;
       if (weightDrop) weightDrop.setAttribute('aria-disabled', String(locked));
       probe.disabled = locked || probing;
     }
     function notice(text = '', status = '') {
       source.textContent = text;
       source.dataset.state = status;
+      source.closest('[data-pi-transfer]').dataset.busy = String(Boolean(text) && pending && !status);
     }
     function setMode(next) {
       if (next === mode || pending || hooks.isLocked()) return;
@@ -218,7 +224,7 @@ SCRIPT = r'''
       for (const option of options) {
         option.setAttribute('aria-pressed', String(option.dataset.piChoice === mode));
       }
-      for (const part of panels) part.hidden = part.dataset.piPanel !== mode;
+      verified = false;
       notice();
       clearFailure();
       hooks.reset();
@@ -274,6 +280,7 @@ SCRIPT = r'''
         const format = description.format || body.format ||
           'offline_bundle';
         hooks.accept(body.source_id, version, result.current, format);
+        verified = true;
         notice(t(formatNames[format] || 'Pacote local') + ' · ' + version + ' · ' + t('Pacote conferido'), 'ok');
       } catch (error) {
         failure(error);
@@ -285,8 +292,10 @@ SCRIPT = r'''
     }
     function zip(files, expectedMode = 'folder') {
       if (mode !== expectedMode || pending || hooks.isLocked() || !files.length) return;
+      verified = false;
       if (files.length !== 1 || !/\.zip$/i.test(files[0].name)) {
         hooks.reset();
+        sync();
         failure({detail:'Escolha um único arquivo ZIP.'});
         return;
       }
@@ -369,21 +378,13 @@ SCRIPT = r'''
       presentResult(value, feedback);
     }
     options.forEach(option => option.addEventListener('click', () => setMode(option.dataset.piChoice)));
-    browse.addEventListener('click', () => {
-      if (!window.uiExplorador) { folder.focus(); return; }
-      window.uiExplorador({
-        titulo: t('Pacote de pesos offline'), origem: browse, inicial: folder.value,
-        aoUsar(path) { folder.value = path; folder.dispatchEvent(new Event('input')); }
-      });
-    });
-    folder.addEventListener('input', () => {
+    change.addEventListener('click', () => {
+      verified = false;
       hooks.reset();
-      notice();
       clearFailure();
+      notice();
       sync();
-    });
-    inspect.addEventListener('click', () => {
-      if (folder.value.trim()) verify('local/inspect', {folder: folder.value.trim()});
+      weightDrop.focus();
     });
     function bindDrop(zone, input, expectedMode) {
     if (!zone || !input) return;
@@ -440,14 +441,19 @@ SCRIPT = r'''
       progress.setAttribute('aria-label', t('Conferindo os pesos…'));
       output.append(' ', progress);
       try {
-        const [data] = await Promise.all([read(), new Promise(resolve => setTimeout(resolve, 450))]);
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        let [data] = await Promise.all([read(), wait(450)]);
+        for (let i = 0; i < 4 && data?.weights?.state === 'checking'; i++) {
+          await wait(800);
+          data = await read();
+        }
         versions(data);
         const weights = data?.weights || {};
         const names = {ready:'Pesos prontos',missing:'Pacote de pesos ainda não instalado.',partial:'Pesos incompletos',checking:'Conferindo os pesos…'};
         const version = typeof weights.version === 'string' && /^\d+(?:\.\d+)*$/.test(weights.version) ? ' · ' + weights.version : '';
         output.textContent = t(names[weights.state] || 'Não foi possível conferir os pesos.') + version
           + ' · ' + new Intl.DateTimeFormat(document.documentElement.lang || 'pt-BR', {hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date());
-        output.dataset.state = weights.state === 'ready' ? 'ok' : 'missing';
+        output.dataset.state = ({ready:'ok',missing:'missing',partial:'partial',checking:'checking'})[weights.state] || 'error';
         return data;
       } catch (error) {
         output.textContent = t('Não foi possível conferir os pesos.');
@@ -466,11 +472,7 @@ SCRIPT = r'''
     };
   }
   async function confirmInstallation(data, name) {
-    if (data.accepted) return new Promise(resolve => {
-      window.uiConfirmar({titulo:t('Instalar ou atualizar %s').replace('%s',name),
-        corpo:t('A suíte será fechada para instalar o plugin e reaberta ao terminar. Continuar?'),
-        aoSim:() => resolve(true), aoNao:() => resolve(false)});
-    });
+    if (data.accepted) return true;
     const policy = data.policy;
     if (!policy || !Array.isArray(policy.clauses)) return false;
     return new Promise(resolve => {
@@ -540,7 +542,7 @@ def config_page(page):
     card = ''' <a class="cfg-card" href="#ps_neuro" data-alvo="ps_neuro">
 <span class="cab"><span class="ic">''' + radai_ui.icone('neuro_anatomia') + '''</span><span class="n">N</span></span>
 <h3 data-radai-frase>Plugin NEURO RT</h3>
-<p data-radai-frase>Instalar, atualizar e preparar com uma pasta offline.</p>
+<p data-radai-frase>Escolha o ZIP do bundle de pesos. O código carregado é preservado.</p>
 <span class="st" data-radai-frase>Instalação e atualização</span></a>
 '''
     section = '''<section class="ps-cx fechado" id="ps_neuro" hidden>

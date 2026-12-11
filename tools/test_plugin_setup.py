@@ -28,7 +28,7 @@ class ExternalInstall(unittest.TestCase):
   return self.process
  def manager(self,spawn=None):
   return P.ExternalInstaller(self.root,8777,lambda:self.closed.append(True),popen=spawn or self.spawn,
-      protect=self.protected.append,schedule=self.scheduled.append,wait_s=.02)
+      close_windows=lambda:None,protect=self.protected.append,schedule=self.scheduled.append,wait_s=.02)
  def launch(self,manager=None):
   return (manager or self.manager()).launch({'schema':'neuro-rt/external-plan/1','source':'online','version':'1.1.0'})
  def test_ack_antecede_fechamento_e_protege_supervisor_e_worker(self):

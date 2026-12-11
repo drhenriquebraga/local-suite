@@ -3,21 +3,26 @@ import hashlib
 import hmac
 import os
 import threading
+import tempfile
+from collections import OrderedDict
 
 LADO = 192
 
 LADO_VISOR = 512
 
 _TETO_CACHE = 240
+_TETO_PNG_BYTES = 32 * 1024 * 1024
+_TETO_INDICES = 24000
+_TETO_SERIES = 500
+_TETO_BILHETES = 4096
 
 SEM_IMAGEM = frozenset(["RTSTRUCT", "RTPLAN", "RTDOSE", "RTRECORD", "SR", "KO",
                         "PR", "REG", "SEG", "FID"])
 
 _SEGREDO = os.urandom(32)
-_MAPA = {}
-_CACHE = {}
-_SERIES = {}
-_ORDEM = []
+_MAPA = OrderedDict()
+_CACHE = OrderedDict()
+_SERIES = OrderedDict()
 _TRAVA = threading.Lock()
 
 
@@ -27,12 +32,22 @@ def bilhete(pasta, uid):
                  hashlib.sha256).hexdigest()[:32]
     with _TRAVA:
         _MAPA[b] = (pasta, uid)
+        _MAPA.move_to_end(b)
+        if len(_MAPA) > _TETO_BILHETES:
+            antigo, _ = _MAPA.popitem(last=False)
+            _SERIES.pop(antigo, None)
+            _JANELA_AUTO.pop(antigo, None)
+            _FONTE_AUTO.pop(antigo, None)
     return b
 
 
 def resolver(b):
     with _TRAVA:
-        return _MAPA.get(str(b or ""), (None, None))
+        chave = str(b or "")
+        if chave in _MAPA:
+            _MAPA.move_to_end(chave)
+            return _MAPA[chave]
+        return None, None
 
 
 def _reduzir(arr, lado):
@@ -54,7 +69,7 @@ def _ler_corte(caminho):
     from pydicom.dataset import FileMetaDataset
     from pydicom.uid import (ImplicitVRLittleEndian, ExplicitVRLittleEndian,
                              ExplicitVRBigEndian)
-    ds = pydicom.dcmread(caminho, force=True)
+    ds = pydicom.dcmread(caminho, force=True, defer_size=128 * 1024)
     # GUARDA: corte sem preâmbulo chega sem `TransferSyntaxUID`, e sem ela o pixel não decodifica.
     meta = getattr(ds, "file_meta", None)
     if meta is None or not getattr(meta, "TransferSyntaxUID", None):
@@ -69,12 +84,19 @@ def _ler_corte(caminho):
 
 def _hu(ds):
     import numpy as np
-    a = ds.pixel_array
+    frames = int(getattr(ds, "NumberOfFrames", 1) or 1)
+    if frames > 1:
+        from pydicom.pixels import pixel_array
+        origem = getattr(ds, "filename", None) or ds
+        a = pixel_array(origem, index=frames // 2,
+                        transfer_syntax_uid=ds.file_meta.TransferSyntaxUID)
+    else:
+        a = ds.pixel_array
     foto = str(getattr(ds, "PhotometricInterpretation", "") or "").upper()
     if foto.startswith("PALETTE"):
         from pydicom.pixels import apply_color_lut
         a = apply_color_lut(a, ds)
-    a = np.asarray(a).astype(np.float32)
+    a = np.asarray(a, dtype=np.float32)
     if a.ndim >= 3 and a.shape[-1] == 3 and (
             int(getattr(ds, "SamplesPerPixel", 1) or 1) > 1
             or foto.startswith("PALETTE")):
@@ -90,34 +112,52 @@ def _hu(ds):
     return a
 
 
-def _serie_do_bilhete(b, pasta, uid):
+def _mesmo_corte(ds, serie, arquivo):
+    if str(getattr(ds, "SeriesInstanceUID", "") or "") != str(serie["uid"]):
+        return False
+    return not arquivo.get("sop") or str(getattr(ds, "SOPInstanceUID", "") or "") == arquivo["sop"]
+
+
+def _lembrar_serie(b, serie):
+    _SERIES[b] = serie
+    _SERIES.move_to_end(b)
+    arquivos = sum(len(s.get("arquivos") or ()) for s in _SERIES.values())
+    while len(_SERIES) > _TETO_SERIES or arquivos > _TETO_INDICES:
+        antiga, removida = _SERIES.popitem(last=False)
+        arquivos -= len(removida.get("arquivos") or ())
+        _JANELA_AUTO.pop(antiga, None)
+        _FONTE_AUTO.pop(antiga, None)
+
+
+def _serie_do_bilhete(b, pasta, uid, parar=None):
     with _TRAVA:
         s = _SERIES.get(str(b))
-    if s is not None:
-        return s
+        if s is not None:
+            _SERIES.move_to_end(str(b))
+            return s
     import radai_dicom
-    r = radai_dicom.varrer(pasta)
+    r = radai_dicom.varrer(pasta, parar=parar) if parar else radai_dicom.varrer(pasta)
     for cand in r["series"]:
         if cand["uid"] == uid:
             with _TRAVA:
-                _SERIES[str(b)] = cand
+                if str(b) not in _SERIES:
+                    _lembrar_serie(str(b), cand)
+                else:
+                    return _SERIES[str(b)]
             return cand
     return None
 
 
-def png(b, corte, janela="mediastino", lado=LADO):
+def png(b, corte, janela="mediastino", lado=LADO, parar=None):
     import radai_recon3d
+    from radai_dicom import verificar_leitura
+    verificar_leitura(parar)
 
     pasta, uid = resolver(b)
     if pasta is None:
         return b"", {"erro": u"bilhete desconhecido (o programa reiniciou?)"}
 
-    chave = (str(b), int(corte), str(janela), int(lado))
-    with _TRAVA:
-        if chave in _CACHE:
-            return _CACHE[chave]
-
-    s = _serie_do_bilhete(b, pasta, uid)
+    s = _serie_do_bilhete(b, pasta, uid, parar)
     if s is None:
         return b"", {"erro": u"a série não está mais nesta pasta"}
 
@@ -132,32 +172,61 @@ def png(b, corte, janela="mediastino", lado=LADO):
         return b"", {"erro": u"série sem cortes"}
     i = int(corte)
     i = 0 if i < 0 else (n - 1 if i >= n else i)
+    tag = etiqueta(s, i, lado, janela)
+    if not tag:
+        return b"", {"erro": u"o corte não está mais disponível"}
+    chave = (str(b), tag)
+    with _TRAVA:
+        if chave in _CACHE:
+            _CACHE.move_to_end(chave)
+            return _CACHE[chave]
 
-    import pydicom
-    ds = _ler_corte(arqs[i]["caminho"])
+    from radai_pixels_lote import pixels
     try:
-        arr = _hu(ds)
+        verificar_leitura(parar)
+        def read_frame(index):
+            verificar_leitura(parar)
+            a=pixels.corte(s,index)
+            if a is None:
+                ds=_ler_corte(arqs[index]["caminho"])
+                if not _mesmo_corte(ds,s,arqs[index]): raise ValueError("Série alterada.")
+                a=_hu(ds)
+            return a
+        from radai_patient_view import dicom_grid,sample_files
+        oriented=dicom_grid(s)
+        if oriented:
+            grid,axis=oriented
+            k=round(i*(grid.shape[axis]-1)/max(1,n-1))
+            arr=sample_files(grid,axis,k,read_frame,grid.original_shape)
+        else:
+            arr=read_frame(i)
     except Exception as e:
         return b"", {"erro": u"não consegui decodificar o pixel (%s): %s"
                              % (arqs[i].get("sintaxe") or u"sintaxe ausente",
                                 type(e).__name__),
                      "cortes": n, "corte": i}
 
+    verificar_leitura(parar)
     if str(janela) == "auto":
-        centro, largura = _janela_auto(
-            b, s, arr if i == central(n) else None)
+        limites = _janela_auto(b, s, arr if i == central(n) else None)
+        if limites is None:
+            return b"", {"erro": u"a série mudou desde a seleção"}
+        centro, largura = limites
     else:
         centro, largura = radai_recon3d.JANELAS.get(
             janela, radai_recon3d.JANELAS["mediastino"])
     dados = radai_recon3d.para_png(_reduzir(arr, lado), centro, largura)
-    info = {"cortes": n, "corte": i, "janela": janela,
+    info = {"cortes": n, "corte": i, "janela": janela, "etag": tag,
             "descricao": s["descricao"], "modalidade": s["modalidade"]}
-
+    if tag != etiqueta(s, i, lado, janela):
+        return b"", {"erro": u"a série mudou durante a leitura do corte"}
     with _TRAVA:
         _CACHE[chave] = (dados, info)
-        _ORDEM.append(chave)
-        while len(_ORDEM) > _TETO_CACHE:
-            _CACHE.pop(_ORDEM.pop(0), None)
+        _CACHE.move_to_end(chave)
+        total = sum(len(v[0]) for v in _CACHE.values())
+        while len(_CACHE) > _TETO_CACHE or total > _TETO_PNG_BYTES:
+            _, removido = _CACHE.popitem(last=False)
+            total -= len(removido[0])
     return dados, info
 
 
@@ -192,49 +261,74 @@ def _uid8(uid):
     return hashlib.sha256(u.encode("utf-8", "replace")).hexdigest()[:24]
 
 
+def _fonte(a):
+    caminho = os.path.normcase(os.path.abspath(a["caminho"]))
+    st = os.stat(caminho)
+    return caminho, a.get("sop") or "", st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino
+
+
 def etiqueta(serie, corte, lado=LADO, janela=JANELA_GRADE):
     arqs = (serie or {}).get("arquivos") or []
     i = max(0, min(int(corte), len(arqs) - 1)) if arqs else 0
     try:
-        carimbo = int(os.path.getmtime(arqs[i]["caminho"]))
-    except Exception:
-        carimbo = 0
-    crua = u"%s|%d|%d|%d|%s" % (_uid8((serie or {}).get("uid")), i, carimbo,
-                                int(lado), str(janela or JANELA_GRADE))
-    return u'"%s"' % hashlib.sha256(crua.encode("utf-8")).hexdigest()[:20]
+        from radai_patient_view import dicom_grid
+        oriented=dicom_grid(serie)
+        if oriented:
+            import itertools,math
+            grid,axis=oriented
+            k=round(i*(grid.shape[axis]-1)/max(1,len(arqs)-1))
+            corners=itertools.product(*[(k,) if j==axis else (0,v-1) for j,v in enumerate(grid.shape)])
+            native=[sum(grid.matrix[0,j]*c[j] for j in range(3))+grid.offset[0] for c in corners]
+            lo=max(0,math.floor(min(native)+1e-7))
+            hi=min(len(arqs)-1,math.ceil(max(native)-1e-7))
+            fonte=tuple(_fonte(arqs[j]) for j in range(lo,hi+1))
+        else:
+            fonte = _fonte(arqs[i])
+        centro = central(len(arqs))
+        meio = _fonte(arqs[centro]) if janela == "auto" and centro != i else fonte
+    except (OSError, IndexError, TypeError, KeyError, ValueError):
+        return ""
+    crua = repr(("patient-grid-v1",serie.get("uid"), len(arqs), i, fonte, meio, lado, janela))
+    return '"' + hashlib.sha256(crua.encode("utf-8", "surrogatepass")).hexdigest()[:32] + '"'
 
 
-def _arquivo_no_cache(cache, serie, corte, janela, lado):
+def _arquivo_no_cache(cache, serie, corte, lado, tag):
     return os.path.join(cache, "%s_c%d_%s_%d.png" % (
-        _uid8(serie.get("uid")), int(corte), str(janela), int(lado)))
+        _uid8(serie.get("uid")), corte, tag.strip('"'), lado))
 
 
-def _do_disco(cache, serie, corte, janela=JANELA_GRADE, lado=LADO):
-    if not cache:
+def _do_disco(cache, serie, corte, lado, tag):
+    if not cache or not tag:
         return b""
-    arq = _arquivo_no_cache(cache, serie, corte, janela, lado)
     try:
-        arqs = serie.get("arquivos") or []
-        i = max(0, min(int(corte), len(arqs) - 1))
-        if os.path.getmtime(arq) < os.path.getmtime(arqs[i]["caminho"]):
+        arq = _arquivo_no_cache(cache, serie, corte, lado, tag)
+        if os.path.getmtime(arq) < os.path.getmtime(serie["arquivos"][corte]["caminho"]):
             return b""
         with open(arq, "rb") as f:
-            return f.read()
+            dados = f.read(1024 * 1024 + 1)
+        return dados if len(dados) <= 1024 * 1024 and dados.startswith(b"\x89PNG\r\n\x1a\n") else b""
     except Exception:
         return b""
 
 
-def _para_disco(cache, serie, corte, dados, janela=JANELA_GRADE, lado=LADO):
-    if not cache or not dados:
+def _para_disco(cache, serie, corte, lado, tag, dados):
+    if not cache or not tag or not dados:
         return
-    arq = _arquivo_no_cache(cache, serie, corte, janela, lado)
+    tmp = None
     try:
-        tmp = arq + ".parcial"
-        with open(tmp, "wb") as f:
+        with tempfile.NamedTemporaryFile(dir=cache, suffix=".parcial", delete=False) as f:
+            tmp = f.name
             f.write(dados)
-        os.replace(tmp, arq)
+        os.replace(tmp, _arquivo_no_cache(cache, serie, corte, lado, tag))
+        tmp = None
     except Exception:
         pass
+    finally:
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def registrar_series(pasta, series):
@@ -242,16 +336,18 @@ def registrar_series(pasta, series):
     for s in series or ():
         b = bilhete(pasta, s.get("uid"))
         with _TRAVA:
-            _SERIES[str(b)] = s
+            _lembrar_serie(str(b), s)
         fora[s.get("uid")] = b
     return fora
 
 
-def png_central(b, lado=LADO):
+def png_central(b, lado=LADO, parar=None):
+    from radai_dicom import verificar_leitura
+    verificar_leitura(parar)
     pasta, uid = resolver(b)
     if pasta is None:
         return b"", {"erro": u"bilhete desconhecido (o programa reiniciou?)"}
-    s = _serie_do_bilhete(b, pasta, uid)
+    s = _serie_do_bilhete(b, pasta, uid, parar)
     if s is None:
         return b"", {"erro": u"a série não está mais nesta pasta"}
     if (s.get("modalidade") or "").upper() in SEM_IMAGEM:
@@ -270,16 +366,19 @@ def png_central(b, lado=LADO):
             "etag": etiqueta(s, i, lado, janela)}
 
     cache = _pasta_cache(s)
-    guardado = _do_disco(cache, s, i, janela, lado)
+    verificar_leitura(parar)
+    guardado = _do_disco(cache, s, i, lado, info["etag"])
     if guardado:
         info["de"] = "disco"
         return guardado, info
 
-    dados, info2 = png(b, i, janela, lado)
+    dados, info2 = png(b, i, janela, lado, parar=parar)
     if not dados:
         info2.setdefault("etag", info["etag"])
         return dados, info2
-    _para_disco(cache, s, i, dados, janela, lado)
+    info["etag"] = info2["etag"]
+    verificar_leitura(parar)
+    _para_disco(cache, s, i, lado, info["etag"], dados)
     info["de"] = "lido"
     return dados, info
 
@@ -313,22 +412,30 @@ def ordem_de_bisseccao(n):
 
 
 _JANELA_AUTO = {}
+_FONTE_AUTO = {}
 
 
 def _janela_auto(b, serie, arr_central=None):
+    arqs = serie.get("arquivos") or []
+    fonte = _fonte(arqs[central(len(arqs))]) if arqs else None
     with _TRAVA:
-        if str(b) in _JANELA_AUTO:
+        if str(b) in _JANELA_AUTO and _FONTE_AUTO.get(str(b)) == fonte:
             return _JANELA_AUTO[str(b)]
     import numpy as np
-    import pydicom
-    arqs = serie.get("arquivos") or []
     centro, largura = 0.0, 1.0
     if arqs:
         if arr_central is not None:
             a = arr_central
         else:
-            ds = _ler_corte(arqs[central(len(arqs))]["caminho"])
-            a = _hu(ds)
+            from radai_pixels_lote import pixels
+            i = central(len(arqs))
+            a = pixels.corte(serie, i)
+            if a is None:
+                arquivo = arqs[i]
+                ds = _ler_corte(arquivo["caminho"])
+                if not _mesmo_corte(ds, serie, arquivo):
+                    return None
+                a = _hu(ds)
         if a.ndim == 2 and a.size:
             lo, hi = np.percentile(a, [1.0, 99.0])
             lo, hi = float(lo), float(hi)
@@ -337,14 +444,15 @@ def _janela_auto(b, serie, arr_central=None):
             centro, largura = (lo + hi) / 2.0, hi - lo
     with _TRAVA:
         _JANELA_AUTO[str(b)] = (centro, largura)
+        _FONTE_AUTO[str(b)] = fonte
     return centro, largura
 
 
-def serie_do_bilhete(b):
+def serie_do_bilhete(b, parar=None):
     pasta, uid = resolver(b)
     if pasta is None:
         return None
-    return _serie_do_bilhete(b, pasta, uid)
+    return _serie_do_bilhete(b, pasta, uid, parar)
 
 
 def etiqueta_do_corte(b, corte, janela, lado=LADO_VISOR):
@@ -393,6 +501,9 @@ def _z_do_corte(a):
 
 
 def sentido_cranial(serie):
+    from radai_patient_view import dicom_grid
+    oriented=dicom_grid(serie or {})
+    if oriented and oriented[1]==0 and oriented[0].shape[0]>1: return 1
     arqs = (serie or {}).get("arquivos") or ()
     if len(arqs) < 2:
         return 0

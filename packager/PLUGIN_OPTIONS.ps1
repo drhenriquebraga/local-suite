@@ -37,9 +37,23 @@ function Ler-PacotesSuite {
     return @{ Base = $bases[0]; Plugins = $plugins }
 }
 
+function PlanoDosZipsPlugins($Catalogo,[string[]]$Pacotes) {
+    $escolhas=@(foreach ($pacote in $Pacotes) {
+        $zip=[IO.Compression.ZipFile]::OpenRead($pacote)
+        try {
+            $man=@($zip.Entries | Where-Object {$_.FullName -match '^(?:[^/]+/){0,2}release-manifest\.json$'})
+            if ($man.Count -ne 1 -or $man[0].Length -gt 8MB) { throw (T 'A seleção dos plugins é inválida.') }
+            $leitor=[IO.StreamReader]::new($man[0].Open())
+            try { $id=($leitor.ReadToEnd() | ConvertFrom-Json).plugin_id } finally { $leitor.Dispose() }
+            @{id=$id;source=$pacote;accepted=$true}
+        } finally { $zip.Dispose() }
+    })
+    return (Novo-PlanoPluginsSuite -Catalogo $Catalogo -Escolhas $escolhas -TermosInstalador)
+}
+
 function Novo-PlanoPluginsSuite {
     param([Parameter(Mandatory = $true)]$Catalogo,
-          [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Escolhas)
+          [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Escolhas, [switch]$TermosInstalador)
     $plugins = @()
     foreach ($escolha in $Escolhas) {
         $id = [string]$escolha.id
@@ -64,11 +78,16 @@ function Novo-PlanoPluginsSuite {
                 throw (T 'O pacote offline deve ser um arquivo ZIP ou uma pasta extraída.')
             }
         }
-        $plugins += [ordered]@{ id = $id; source = $origem; accepted = $true
-            consent = [ordered]@{ accepted = $true; version = [string]$politica.version
-                                  digest = [string]$politica.digest } }
+        $row = [ordered]@{ id = $id; source = $origem }
+        if (-not $TermosInstalador) {
+            $row.accepted = $true
+            $row.consent = [ordered]@{ accepted = $true; version = [string]$politica.version; digest = [string]$politica.digest }
+        }
+        $plugins += $row
     }
-    return @{ plugins = @($plugins) }
+    $plano=@{ plugins = @($plugins) }
+    if ($TermosInstalador) { $plano.terms_mode='installer-v2' }
+    return $plano
 }
 
 function Selecionar-PluginsSuite {
@@ -79,8 +98,8 @@ function Selecionar-PluginsSuite {
     $janela = New-Object System.Windows.Forms.Form
     $janela.Name = 'plugin-options-suite'
     $janela.Text = (T 'Local Suite · plugins opcionais')
-    $janela.ClientSize = New-Object System.Drawing.Size(900, 675)
-    $janela.MinimumSize = New-Object System.Drawing.Size(916, 714)
+    $janela.ClientSize = New-Object System.Drawing.Size(900, 465)
+    $janela.MinimumSize = New-Object System.Drawing.Size(916, 504)
     $janela.StartPosition = 'CenterParent'
     $janela.BackColor = [System.Drawing.Color]::FromArgb(10, 17, 32)
     $janela.ForeColor = [System.Drawing.Color]::FromArgb(230, 237, 247)
@@ -103,7 +122,7 @@ function Selecionar-PluginsSuite {
         $grupo.Name = 'plugin-' + $id
         $grupo.Text = $(if ($id -eq 'neuro-rt') { 'NEURO RT' } else { 'LUNG RT' })
         $grupo.ForeColor = $janela.ForeColor
-        $grupo.SetBounds((20 + $n * 440), 98, 420, 468); $janela.Controls.Add($grupo)
+        $grupo.SetBounds((20 + $n * 440), 98, 420, 258); $janela.Controls.Add($grupo)
         $selecionado = New-Object System.Windows.Forms.CheckBox
         $selecionado.Name = 'selecionado'
         $selecionado.Text = (T 'Incluir este plugin')
@@ -151,29 +170,8 @@ function Selecionar-PluginsSuite {
             $botao.FlatStyle = 'Flat'; $botao.BackColor = $modelos.BackColor
             $botao.ForeColor = $janela.ForeColor
         }
-        $termos = New-Object System.Windows.Forms.RichTextBox
-        $termos.Name = 'termos'
-        $termos.ReadOnly = $true; $termos.DetectUrls = $true
-        $termos.BackColor = $modelos.BackColor; $termos.ForeColor = $janela.ForeColor
-        $termos.BorderStyle = 'FixedSingle'; $termos.SetBounds(14, 254, 390, 145)
-        $clausulas = @($politica.clauses | ForEach-Object {
-            if ($_ -is [string]) { [string]$_ } else { [string]$_.text }
-        })
-        $termos.Text = [string]$politica.title + ' · v' + [string]$politica.version + "`r`n`r`n" +
-            ($clausulas -join "`r`n`r`n") + "`r`n`r`nSHA-256: " + [string]$politica.digest
-        if ($politica.PSObject.Properties['notes']) {
-            $termos.AppendText("`r`n`r`n" + (@($politica.notes) -join "`r`n`r`n"))
-        }
-        $termos.Add_LinkClicked({ param($controle, $ev)
-            if ($ev.LinkText -match '^https?://') { Start-Process $ev.LinkText }
-        })
-        $grupo.Controls.Add($termos)
-        $aceite = New-Object System.Windows.Forms.CheckBox
-        $aceite.Name = 'aceite'
-        $aceite.Text = (T 'Li e aceito os termos e as licenças deste plugin.')
-        $aceite.SetBounds(14, 407, 390, 42); $grupo.Controls.Add($aceite)
         $linha = @{ id = $id; Selecionado = $selecionado; Origem = $origem
-            Arquivo = $arquivo; Procurar = $procurar; Pasta = $pasta; Aceite = $aceite }
+            Arquivo = $arquivo; Procurar = $procurar; Pasta = $pasta }
         $estado.Linhas += $linha
         $alterar = { $Arquivo.Enabled = ($Origem.SelectedIndex -eq 1)
             $Procurar.Enabled = $Arquivo.Enabled; $Pasta.Enabled = $Arquivo.Enabled }.GetNewClosure()
@@ -202,16 +200,17 @@ function Selecionar-PluginsSuite {
     }
     $nota = New-Object System.Windows.Forms.Label
     $nota.Text = (T 'Sem internet: selecione o pacote de cada plugin. Nenhum modelo é baixado sem seu aceite.')
-    $nota.SetBounds(20, 578, 860, 40); $janela.Controls.Add($nota)
+    $nota.SetBounds(20, 368, 860, 40); $janela.Controls.Add($nota)
     $instalar = New-Object System.Windows.Forms.Button
     $instalar.Name = 'instalar-plugins'
     $instalar.Text = (T 'Instalar os selecionados')
-    $instalar.SetBounds(635, 625, 245, 32); $instalar.FlatStyle = 'Flat'
+    $instalar.SetBounds(635, 415, 245, 32); $instalar.FlatStyle = 'Flat'
     $instalar.BackColor = [System.Drawing.Color]::FromArgb(18, 135, 63)
     $instalar.ForeColor = [System.Drawing.Color]::White; $janela.Controls.Add($instalar)
+
     $pular = New-Object System.Windows.Forms.Button
     $pular.Text = (T 'Continuar somente com a suíte')
-    $pular.SetBounds(320, 625, 300, 32); $pular.FlatStyle = 'Flat'
+    $pular.SetBounds(320, 415, 300, 32); $pular.FlatStyle = 'Flat'
     $pular.BackColor = [System.Drawing.Color]::FromArgb(15, 23, 41)
     $pular.ForeColor = $janela.ForeColor; $janela.Controls.Add($pular)
     $pular.DialogResult = 'Cancel'; $janela.CancelButton = $pular
@@ -219,10 +218,12 @@ function Selecionar-PluginsSuite {
         try {
             $escolhas = @($estado.Linhas | Where-Object { $_.Selecionado.Checked } | ForEach-Object {
                 @{ id = $_.id; source = $(if ($_.Origem.SelectedIndex -eq 0) { 'online' } else { $_.Arquivo.Text })
-                   accepted = [bool]$_.Aceite.Checked }
+                   accepted = $true }
             })
             if (-not $escolhas.Count) { throw (T 'Selecione um plugin ou continue somente com a suíte.') }
-            $estado.Plano = Novo-PlanoPluginsSuite -Catalogo $Catalogo -Escolhas $escolhas
+            $plano = Novo-PlanoPluginsSuite -Catalogo $Catalogo -Escolhas $escolhas -TermosInstalador
+
+            $estado.Plano = $plano
             $janela.DialogResult = 'OK'; $janela.Close()
         } catch {
             [void][System.Windows.Forms.MessageBox]::Show($janela, $_.Exception.Message,
@@ -288,9 +289,11 @@ function Instalar-PluginsSuite {
     param([Parameter(Mandatory = $true)][string]$SuiteRoot,
           [Parameter(Mandatory = $true)]$Plano)
     $python = Join-Path $SuiteRoot 'python\python.exe'
-    $motor = Join-Path $SuiteRoot 'radai_plugin_bootstrap.py'
+    # Use the backend that displayed the terms even when installing resources
+    # after restoring a portable bundle created with the previous installer.
+    $motor = Join-Path (Split-Path -Parent $PSScriptRoot) 'app/radai_plugin_bootstrap.py'
     if (-not (Test-Path -LiteralPath $motor -PathType Leaf)) {
-        $motor = Join-Path $SuiteRoot 'app\radai_plugin_bootstrap.py'
+        $motor = Join-Path $SuiteRoot 'radai_plugin_bootstrap.py'
     }
     if (-not (Test-Path -LiteralPath $python -PathType Leaf) -or
         -not (Test-Path -LiteralPath $motor -PathType Leaf)) {

@@ -37,8 +37,15 @@ class PanelPluginUploadTests(unittest.TestCase):
         original_panel=radai_panel.montar
         def panel(app,ler_vigia=None,config=None):
             return original_panel(app,ler_vigia,dict(config or {},suite_root=str(cls.root),arranque={'PORT':8777}))
-        with patch.object(radai_panel,'montar',side_effect=panel):
-            cls.watcher=importlib.import_module('radai_watcher')
+        # O app pode ter sido importado por outra bateria. Monte as rotas
+        # desta fixture no diretório temporário, nunca na árvore da distribuição.
+        anterior = sys.modules.pop('radai_watcher', None)
+        try:
+            with patch.object(radai_panel,'montar',side_effect=panel):
+                cls.watcher=importlib.import_module('radai_watcher')
+        finally:
+            if anterior is not None:
+                sys.modules['radai_watcher'] = anterior
         if (CONTOUR/'app/radai_watcher.py').is_file():
             assert Path(cls.watcher.__file__).resolve()==(CONTOUR/'app/radai_watcher.py').resolve()
         cls.app=cls.watcher.app
@@ -62,7 +69,7 @@ class PanelPluginUploadTests(unittest.TestCase):
         cls.stack.close();cls.directory.cleanup()
 
     def request(self,path,*,data=b'',headers=None,client_host='127.0.0.1'):
-        import httpx
+        from starlette.testclient import httpx
         async def send():
             transport=httpx.ASGITransport(app=self.app,client=(client_host,50000))
             async with httpx.AsyncClient(transport=transport,base_url='http://127.0.0.1:8777') as client:
@@ -176,6 +183,9 @@ class PanelPluginUploadTests(unittest.TestCase):
              patch.object(radai_queue_state,'quem_tem_a_vez',return_value={'dono':None}), \
              patch.object(radai_queue_state,'fechando_ao_fim',return_value=False), \
              patch.object(radai_queue_state,'pedir_fechar_ao_fim'), \
+             patch.object(radai_queue_state,'reservar_manutencao_ociosa',return_value=True), \
+             patch.object(radai_queue_state,'resumo',return_value={}), \
+             patch('radai_consent.ferramenta_autorizada',return_value=True), \
              patch.object(radai_atualizar,'etapa',return_value='idle'), \
              patch.object(radai_plugin_setup,'ExternalInstaller',Installer):
             self.lung.run_external(fixture.plan(new),None,suite_root=self.root,host_python=sys.executable)

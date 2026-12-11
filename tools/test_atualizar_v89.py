@@ -223,7 +223,8 @@ class Atualizacao89(unittest.TestCase):
                 return 'msedge.exe --user-data-dir="%s"' % perfil
             def fechar(self,h): self.fechadas.append(h);return True
         pf=PF()
-        self.assertEqual(J.fechar_para_atualizar(pf=pf,perfil=perfil), {"ok":True,"janelas":1})
+        with patch("radai_perfil_janela.perfis_conhecidos", return_value=[perfil]):
+            self.assertEqual(J.fechar_para_atualizar(pf=pf,perfil=perfil), {"ok":True,"janelas":1})
         self.assertEqual(pf.fechadas,[1])
         self.assertFalse(J.fechar_para_atualizar(pf=pf,perfil=str(BASE/"pessoal"))["ok"])
 
@@ -244,7 +245,8 @@ class Atualizacao89(unittest.TestCase):
                 return 'chrome.exe "--user-data-dir=%s"' % (outro if p==1 and self.linhas[p]>1 else perfil)
             def fechar(self,h): self.fechadas.append(h);return True
         pf=PF()
-        d=J.fechar_para_atualizar(pf=pf,perfil=perfil,teto_s=0)
+        with patch("radai_perfil_janela.perfis_conhecidos", return_value=[perfil]):
+            d=J.fechar_para_atualizar(pf=pf,perfil=perfil,teto_s=0)
         self.assertEqual(pf.fechadas,[3])
         self.assertEqual(d,{"ok":False,"janelas":0,"pendentes":1})
 

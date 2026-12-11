@@ -21,12 +21,14 @@ import zipfile
 PLUGIN_ID = 'lung-rt'
 VERSION = '1.1.0'
 CONSENT_POLICY = {'schema': 'lung-rt/consent-policy/1', 'version': '1.0', 'title': 'LUNG RT — fase de testes', 'clauses': ['LUNG RT está em fase de testes. As estruturas são sugestões UNAPPROVED e exigem revisão médica.', 'Pré-laudos experimentais podem omitir ou inventar achados e não constituem laudo final. O PDF é identificado como rascunho não verificado; o SR é PRELIMINARY/UNVERIFIED.', 'O processamento é local. NV-Reason-CT int4 requer GPU de pelo menos 6 GB e WebGPU; pode falhar ou ser truncado, com limite de uma hora.', 'O código usa MIT e os pesos NV-Reason-CT OpenMDW 1.1; cada recurso mantém sua licença. Sem serviço pago, nuvem ou fallback CPU.', 'Backup e sincronização são opcionais e devem usar uma pasta autorizada pelo serviço.'], 'digest': '5814e205a7647595e8b5ea5b29e44b7ceb988fe6953ca8e369694c9d48969918'}
-TRUSTED_CODE_INVENTORIES = frozenset(['0f2a55cff22b15fb0b786784c0cd548b8d6946ab7eecf2c3b91c525b8defb782', '151c6bbb34f31385bee4edb5b34a2ae32ac76e4a5390c405db78297d56199ba2', '2f14ca1784ae6465f0b7f95020a850359ac80d95b3bdbf5f67165e9c270db4d3', '48d61bbfa8670dd3bca474cd5228f16800a46c47c8bbfdb2a3cbb28ba1954568', '4f7d98ce711a5d7852c69cfb8c8437f93ad2c63a9aacc960d6801e8939419a6a', '60b594f6b1a7c0d9a7fb05a91fd54cd4320f7d77059a00c95c33fc294b3639fd', '65238a8bdf7e1f786faaa4194689c9a3f4091ca690b19f19c928560afb1f0d7a', '8e488c48cd089096fd2d159d579b3c243e2042b4f0ec97d31a3c9b4c8bc224cc', 'a1f1439f83edf1007d3cdb2274f96d08ddfb1d82658a29f38a840bff1b9f1c24', 'acb4dd5473dea4bb328e0fce7b57e1fbcf5dc5435ce045f3d8910df1aa633008', 'b9de130360e87b82994c6773d6446ec71490d35fc1178ad522c9f3601e2049ad', 'e2831bb01be0ce0bcf98dba1b8eb827f7b801d09467e6f9c9011d0981607494d', 'e43df36e728292003401785e8e75d1b3eadc3e9cfdd26ac31b3788a4a1269f3b', 'fe1b5b7866940c7366f858cb20371d9d2c7dfab3a3dfc61078c0e107fa15bbd3'])
-GITHUB = 'https://api.github.com/repos/drhenriquebraga/lung-rt/releases/latest'
-MIRROR = 'https://drhenriquebraga.com.br/_distribuicao/radioterapia-ai/lung-rt/atualizacoes'
-LATEST = 'LUNG_RT_SETUP_LATEST.zip'
+TRUSTED_CODE_INVENTORIES = frozenset(['0f2a55cff22b15fb0b786784c0cd548b8d6946ab7eecf2c3b91c525b8defb782', '151c6bbb34f31385bee4edb5b34a2ae32ac76e4a5390c405db78297d56199ba2', '2f14ca1784ae6465f0b7f95020a850359ac80d95b3bdbf5f67165e9c270db4d3', '3d15207db18b0d9613990708edeb4b9a9c10999122947196b77d8d8dabe0a05c', '4659221ebf6e0765c5d1a7661f698c0b36b31cbc01a0a7365bd29f61c0ce4c8a', '48d61bbfa8670dd3bca474cd5228f16800a46c47c8bbfdb2a3cbb28ba1954568', '4f7d98ce711a5d7852c69cfb8c8437f93ad2c63a9aacc960d6801e8939419a6a', '60b594f6b1a7c0d9a7fb05a91fd54cd4320f7d77059a00c95c33fc294b3639fd', '65238a8bdf7e1f786faaa4194689c9a3f4091ca690b19f19c928560afb1f0d7a', '6eb743dbfb1b7a92e54aa0b53563d52a174243de9d6efa6c26c8781b16cf4ab8', '8e488c48cd089096fd2d159d579b3c243e2042b4f0ec97d31a3c9b4c8bc224cc', '952af838984b507515349e47542763c3d65f00a59cd74bedd2b228da7daf586f', 'a1f1439f83edf1007d3cdb2274f96d08ddfb1d82658a29f38a840bff1b9f1c24', 'acb4dd5473dea4bb328e0fce7b57e1fbcf5dc5435ce045f3d8910df1aa633008', 'b772e5ba45efb35213696588ebd81c9c001515169401cda10e2bd95164a74a09', 'b9de130360e87b82994c6773d6446ec71490d35fc1178ad522c9f3601e2049ad', 'd0130afb7a44bf3ed7ee03ca2960004af858bb094869248d933e3236be5706d2', 'e2831bb01be0ce0bcf98dba1b8eb827f7b801d09467e6f9c9011d0981607494d', 'e43df36e728292003401785e8e75d1b3eadc3e9cfdd26ac31b3788a4a1269f3b', 'fe1b5b7866940c7366f858cb20371d9d2c7dfab3a3dfc61078c0e107fa15bbd3'])
 MAX_SETUP = 256 * 1024**2
 MAX_BUNDLE = 16 * 1024**3
+HAI_DEF_REVISION = 'hai-def/2024-11'
+HAI_DEF_NOTICES = {
+    'notices/HAI-DEF-Terms.html': {'size': 12721, 'sha256': '39f867ae120001d8bb92491d0f5f8d10dfe6b08b0d1c9f300bffcfc41eb478d1'},
+    'notices/HAI-DEF-Prohibited-Use-Policy.html': {'size': 4576, 'sha256': 'e401d97e8a4ea6f41931387133c2e1169df6f1f69bf565568682406b2069a86d'},
+}
 
 
 class LungInstallError(ValueError):
@@ -123,59 +125,17 @@ def _atomic(path, value):
 
 
 def _request(url, timeout=12):
+    import radai_config
+    radai_config.exigir_envio_externo()
     parsed = urlparse(url)
     if parsed.scheme != 'https' or parsed.username or parsed.password:
         raise ValueError('Endereço de download inválido.')
     return urlopen(Request(url, headers={'User-Agent':'LocalSuite-LungRT/1.0', 'Accept':'application/json'}), timeout=timeout)
 
 
-def _remote_json(url):
-    with _request(url) as stream:
-        raw = stream.read(1024**2 + 1)
-    if len(raw) > 1024**2:
-        raise ValueError('Resposta de atualização excede o limite.')
-    value = json.loads(raw)
-    if not isinstance(value, dict):
-        raise ValueError('Resposta de atualização inválida.')
-    return value
-
-
-def _release(version, size, digest, urls, origin):
-    _version(version)
-    if type(size) is not int or not 0 < size <= MAX_SETUP or not re.fullmatch('[0-9a-f]{64}', str(digest)):
-        raise ValueError('Integridade da release não está disponível.')
-    return {'version':version,'size':size,'sha256':digest,'urls':urls,'origin':origin}
-
-
-def lookup_origin(source, fetch=_remote_json):
-    if source == 'github':
-        data = fetch(GITHUB)
-        if data.get('draft') or data.get('prerelease'):
-            raise ValueError('Release ainda não publicada.')
-        version = str(data['tag_name']).lstrip('v')
-        asset = next(a for a in data.get('assets', ()) if a.get('name') == LATEST)
-        url = asset['browser_download_url']
-        if not url.startswith('https://github.com/drhenriquebraga/lung-rt/releases/download/'):
-            raise ValueError('Origem GitHub inválida.')
-        return _release(version, asset['size'], str(asset.get('digest','')).removeprefix('sha256:'),
-                        [url, MIRROR+'/v'+version+'/'+LATEST], source)
-    data = fetch(MIRROR+'/latest.json')
-    if data.get('schema') != 'lung-rt-update/1':
-        raise ValueError('Manifesto do espelho inválido.')
-    version = data['version']
-    return _release(version,data['size'],data['sha256'],[MIRROR+'/v'+version+'/'+LATEST],source)
-
-
 def check_latest(installed=None):
-    errors = []
-    for source in ('github', 'mirror'):
-        try:
-            release = lookup_origin(source, _remote_json)
-            release['state'] = 'available' if not installed or _version(release['version']) > _version(installed) else 'current'
-            return release
-        except (OSError, ValueError, KeyError, StopIteration, TypeError):
-            errors.append(source)
-    return {'state':'unavailable','reason':'Não foi possível consultar os dois servidores. Use um SETUP local ou um bundle offline.','failed_origins':errors}
+    from radai_plugin_bootstrap import bundled_release
+    return bundled_release(PLUGIN_ID, installed)
 
 
 def _download(urls, destination, size, digest, progress=None, cancelled=None):
@@ -334,6 +294,16 @@ def _offline(root, digest, package=None):
         if (record.get('schema') != 'lung-rt/offline-preparation/1' or
                 record.get('complete') is not True or record.get('code_pin') != digest):
             raise LungInstallError('BUNDLE_INCOMPLETE', 'Termine de preparar o bundle no START HERE.')
+        if 'suite_notices' in record:
+            if record['suite_notices'] != HAI_DEF_REVISION or package is None:
+                raise LungInstallError('PACKAGE_INTEGRITY', 'Versão dos avisos do pacote não reconhecida.')
+            for name, info in HAI_DEF_NOTICES.items():
+                try:
+                    content = package.read(name, limit=info['size'])
+                except (KeyError, OSError, ValueError) as exc:
+                    raise LungInstallError('PACKAGE_INTEGRITY', 'Documento de licença ausente ou inválido.') from exc
+                if len(content) != info['size'] or hashlib.sha256(content).hexdigest() != info['sha256']:
+                    raise LungInstallError('PACKAGE_INTEGRITY', 'Integridade do documento de licença não confirmada.')
         return True
     return False
 
@@ -386,7 +356,7 @@ def prepare_external_plan(payload, *, source_folder=None):
         source = check_latest(payload.get('installed_version'))
         if source.get('state') not in ('available','current'):
             raise ValueError(source.get('reason','Release indisponível.'))
-        source['source'] = 'online'
+        source['source'] = 'suite'
     return dict(source,schema='lung-rt/external-plan/1',
                 reports=resources_only or payload.get('reports') is True,resources_only=resources_only)
 
@@ -524,6 +494,118 @@ def _prepare_report_resources(plugin, code, previous, package, offline, progress
             'reports_installed':True,'weights_prepared_at':time.time()}
 
 
+_ATIVACAO_DO_MODULO = 'config/module-installation.json'
+_ORIGENS_DO_MODULO = ('standalone', 'compact', 'online', 'offline_bundle')
+
+
+def _timestamp_valido(value):
+    import math
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def _consentimento_ativo(plugin):
+    state = _json(_inside(plugin, 'config/consent.json'), 8192)
+    return (state.get('schema') == 'lung-rt/consent-receipt/1'
+            and state.get('accepted') is True
+            and state.get('version') == CONSENT_POLICY['version']
+            and state.get('digest') == CONSENT_POLICY['digest'])
+
+
+def _comprovante_do_modulo(state, origin):
+    if origin not in _ORIGENS_DO_MODULO:
+        raise ValueError('Origem de instalação do LUNG RT inválida.')
+    return {'schema': 'lung-rt/module-installation/1', 'plugin': 'lung-rt',
+            'origin': origin, 'version': state['active_version'],
+            'inventory_sha256': state['inventory_sha256'], 'completed_at': time.time()}
+
+
+def registrar_modulo_instalado(suite_root, origem):
+    """Finalização explícita do instalador avulso, inclusive na instalação sem laudos."""
+    plugin = _inside(suite_root, 'Plugins/LUNG RT')
+    state, _ = _active_code(plugin)
+    if not _consentimento_ativo(plugin):
+        raise ValueError('Aceite pendente para a instalação do LUNG RT.')
+    _atomic(_inside(plugin, _ATIVACAO_DO_MODULO), _comprovante_do_modulo(state, origem))
+
+
+def _ativacao_valida(record, state):
+    if not isinstance(record, dict):
+        return False
+    version = _version(record.get('version'))
+    current = _version(state['active_version'])
+    pin = record.get('inventory_sha256')
+    return (record.get('schema') == 'lung-rt/module-installation/1'
+            and record.get('plugin') == 'lung-rt'
+            and record.get('origin') in _ORIGENS_DO_MODULO
+            and version <= current and pin in TRUSTED_CODE_INVENTORIES
+            and (version < current or pin == state['inventory_sha256'])
+            and _timestamp_valido(record.get('completed_at')))
+
+
+def _recibo_de_pesos_legado(plugin, state, code):
+    if state.get('reports_installed') is not True:
+        return False
+    digest = state.get('resource_recipe_sha256')
+    resource_path = state.get('resources_path')
+    if not isinstance(resource_path, str) or not re.fullmatch(
+            r'resources/[0-9a-f]{64}(?:-[0-9a-f]{32})?', resource_path):
+        return False
+    _inside(plugin, resource_path)
+    if digest is not None:
+        if not isinstance(digest, str) or resource_path.split('/')[1].split('-')[0] != digest:
+            return False
+
+
+        if digest not in ('3508facae3c8f4a2166924574218129b0bccf558ff4dba845800b4cd410de03d',
+                          _sha(code/'catalog/resource_recipe.json')):
+            return False
+        if state.get('resource_source') not in ('online', 'offline_bundle') or not _timestamp_valido(state.get('weights_prepared_at')):
+            return False
+        if state.get('resource_bundle_version') is not None:
+            _version(state['resource_bundle_version'])
+        return True
+
+
+    if any(k in state for k in ('resource_source','resource_bundle_version','weights_prepared_at')):
+        return False
+    return resource_path.split('/')[1].split('-')[0] == _sha(code/'catalog/resource_recipe.json')
+
+
+def _perfil_compacto_confirmado(suite_root, plugin):
+    try:
+        profile = _json(_inside(suite_root, 'suite-profile.json'), 4096)
+        return (profile.get('schema') == 'local-suite/profile/1'
+                and profile.get('profile') == 'lung-rt' and _consentimento_ativo(plugin))
+    except (AttributeError, KeyError, TypeError, ValueError, OSError):
+        return False
+
+
+def modulo_instalado_para_vigia(suite_root):
+    """Confere o módulo local sem abrir os pesos de laudo ou iniciar preparo."""
+    try:
+        plugin = _inside(suite_root, 'Plugins/LUNG RT')
+        record = _inside(plugin, _ATIVACAO_DO_MODULO)
+        if not record.exists():
+            resumo = _json(_inside(plugin, 'installation.json'), 8192)
+            if resumo.get('schema') != 'lung-rt/installation/1' or resumo.get('state') != 'ready':
+                return False
+            if ('module_activation' not in resumo and resumo.get('reports_installed') is not True
+                    and not _perfil_compacto_confirmado(suite_root, plugin)):
+                return False
+
+
+        state, code = _active_code(plugin)
+        record = _inside(plugin, _ATIVACAO_DO_MODULO)
+        if record.exists():
+            return record.is_file() and _ativacao_valida(_json(record, 8192), state)
+        if 'module_activation' in state:
+            return _ativacao_valida(state['module_activation'], state)
+        return (_recibo_de_pesos_legado(plugin, state, code)
+                or _perfil_compacto_confirmado(suite_root, plugin))
+    except (AttributeError, KeyError, TypeError, ValueError, OSError):
+        return False
+
+
 def _run_resources_only(plan, progress, root):
     plugin = _inside(root,'Plugins/LUNG RT')
     previous,code = _active_code(plugin)
@@ -554,6 +636,7 @@ def _run_resources_only(plan, progress, root):
                 raise ValueError('O código ativo mudou durante o preparo. Reabra e confira a instalação.')
         if not version and previous.get('resource_recipe_sha256') != updates['resource_recipe_sha256']:
             current.pop('resource_bundle_version',None)
+        updates['module_activation'] = _comprovante_do_modulo(current, updates['resource_source'])
         _atomic(plugin/'installation.json',dict(current,**updates))
         progress({'stage':'complete'})
         return {'state':'ready','active_version':current['active_version'],'resource_bundle_version':version}
@@ -601,12 +684,9 @@ def run_external(plan, progress, *, suite_root, host_python):
     progress = progress or (lambda value:None)
     progress({'stage':'checking'})
     source = plan.get('path')
-    if plan.get('source') == 'online':
-        current = check_latest()
-        if current.get('state') != 'available' or current.get('version') != plan.get('version'):
-            raise ValueError('A versão disponível mudou. Confira novamente antes de instalar.')
-        source = _inside(plugin,'staging/downloads/'+uuid.uuid4().hex+'.zip')
-        _download(current['urls'],source,current['size'],current['sha256'],progress)
+    if plan.get('source') in ('suite', 'online'):
+        from radai_plugin_bootstrap import seed_for_install
+        source = seed_for_install(root, PLUGIN_ID)
     elif plan.get('source') != 'local':
         raise ValueError('Origem inválida.')
     package = Package(source)
@@ -685,7 +765,7 @@ def run_external(plan, progress, *, suite_root, host_python):
                  'code_path':code_path,'inventory_sha256':digest,
                  'reports_installed':bool(plan.get('reports') or previous.get('reports_installed')),
                  'activated_at':time.time()}
-        for key in ('resource_bundle_version','resource_recipe_sha256','resource_source','weights_prepared_at'):
+        for key in ('resource_bundle_version','resource_recipe_sha256','resource_source','weights_prepared_at','module_activation'):
             if key in previous:
                 state[key] = previous[key]
         if plan.get('reports'):
@@ -693,6 +773,7 @@ def run_external(plan, progress, *, suite_root, host_python):
             state.update(resource_recipe_sha256=recipe_sha,
                          resource_source='offline_bundle' if plan.get('offline') else 'online',
                          weights_prepared_at=time.time())
+            state['module_activation'] = _comprovante_do_modulo(state, state['resource_source'])
             if plan.get('offline'):
                 state['resource_bundle_version']=version
             elif previous.get('resource_recipe_sha256') != recipe_sha:

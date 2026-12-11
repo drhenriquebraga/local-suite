@@ -2,6 +2,25 @@
   "_nota": "A chave `modelos` lista os COMPONENTES creditados, e `registro` diz o identificador deles em `app/radai_models.MODELOS`. Ela tem UMA entrada a mais que o registro, de propósito: o nnU-Net é ARQUITETURA e não tem pesos próprios — os autores pedem que seja citado junto do modelo que a usa, e tirá-lo daqui apagaria a única atribuição dele nesta tela. Quem responde «quantas licenças restritivas» sem depender de ninguém lembrar é `build/artefatos.restritivas()`. Modelo que entra no registro e não entra aqui vira crédito que não existe na tela. `artigos` segue duas condições: (1) `lido` diz ONDE está a evidência de que o TEXTO foi lido — o PDF ou o texto integral, com o trecho citado conferido, ou o trecho citado no código conferido na origem; título plausível, resumo e DOI conferido NÃO são leitura. (2) `influencia` lista o que existe HOJE no programa por causa dela: `arquivo::símbolo` (a bateria confere que o símbolo existe e que ele, ou o comentário logo acima dele, cita a referência) ou `modelo:<registro>` — a ficha do componente cita a referência em `citar`, que é o artigo do próprio componente, ou em `citar_tambem`, e aí a `nota` da ficha tem de citá-la também: o ponteiro sozinho não é influência, a frase da ficha é. Etapa futura não é influência: ela descreve o que ainda não existe. Fila de leitura não mora aqui: ela é o que AINDA NÃO foi lido. `mudou` é o texto que a tela mostra; `doi_lido_em` diz onde o NÚMERO do DOI foi lido, na FONTE — o PDF, o texto integral, o CrossRef ou o DataCite —, e nunca uma linha do nosso próprio código, que é circular e envelhece com a numeração. DOI de memória não falha como link quebrado: ele resolve, abre um artigo plausível, e entra com o nome errado. `cita_como` acrescenta o nome pelo qual o código cita a obra quando não é o sobrenome do primeiro autor nem o DOI: TG-132, DoseRAD2026. `categoria: \"diretriz\"` põe a entrada na seção de Diretrizes de contorno.",
   "artigos": [
     {
+      "id": "cubero25", "titulo": "nnUNet segmentation of 25 organs at risk on head and neck cancer CT images",
+      "autores": "Cubero L, Castelli J, de Crevoisier R, Acosta O, Pascau J",
+      "revista": "Zenodo · depósito de pesos", "ano": "2025", "doi": "10.5281/zenodo.17303778",
+      "peso": "fundamental", "mudou": "Fonte dos pesos e do mapa das classes utilizados pela suíte.",
+      "influencia": ["modelo:cubero_hn"]
+    },
+    {
+      "id": "guthier2025rocards",
+      "titulo": "Clinical Validation and Prospective Deployment of an Automated Deep Learning-Based Coronary Segmentation and Cardiac Toxicity Risk Prediction System",
+      "autores": "Guthier CV, Kehayias CE, Ciausu C, Gasho JO, He J, Oorloff M, Zhang SC, Bitterman DS, Bredfeldt JS, Fitzgerald K, Kann BH, Kozono DE, Steers J, Tonneau M, Nohria A, Aerts HJWL, Atkins KM, Mak RH",
+      "revista": "arXiv (preprint)",
+      "ano": "2025",
+      "doi": "10.48550/arXiv.2511.14971",
+      "peso": "importante",
+      "mudou": "O modelo focal LAD do ROCardS fornece a descendente anterior na TC de planejamento. A caixa definida pelo Heart_ai e o acabamento da suíte são adaptações locais.",
+      "influencia": ["modelo:rocards_lad"],
+      "temas": ["descendente anterior", "TC", "radioterapia torácica"]
+    },
+    {
       "id": "wasserthal2023",
       "titulo": "TotalSegmentator: Robust Segmentation of 104 Anatomic Structures in CT Images",
       "autores": "Wasserthal J, Breit HC, Meyer MT, Pradella M, Hinck D, Sauter AW, Heye T, Boll DT, Cyriac J, Yang S, Bach M, Segeroth M",
@@ -61,7 +80,13 @@
       "influencia": [
         "app/radai_geom.py::_apl_de"
       ],
-      "doi_lido_em": "no próprio artigo"
+      "doi_lido_em": "no próprio artigo",
+      "temas": [
+        "tempo de edição",
+        "validação",
+        "tórax"
+      ],
+      "localizador": "p. 2–3 — Métodos, tempo de ajustes e definição de comprimento de contorno acrescentado · p. 3–5 — Resultados e discussão das correlações"
     },
     {
       "id": "taubin1995a",
@@ -122,7 +147,13 @@
       "influencia": [
         "modelo:totalsegmentator"
       ],
-      "doi_lido_em": "no CrossRef (o título devolvido pela consulta do DOI)"
+      "doi_lido_em": "no CrossRef (o título devolvido pela consulta do DOI)",
+      "temas": [
+        "costelas",
+        "junção costovertebral",
+        "SBRT"
+      ],
+      "localizador": "p. 3–5 — Seções 2.1 a 2.3, definição do osso, referência corrigida, cabeça costal e atribuição por vértebra · p. 8–9 — Seção 3.1 e Tabela 2, teste contra máscaras revisadas · p. 12 — Discussão"
     },
     {
       "id": "boukerroui2023",
@@ -153,7 +184,13 @@
         "app/radai_dicom.py::laudo_de_espessura",
         "app/radai_dicom.py::ESPESSURA_REFERENCIA_MM"
       ],
-      "doi_lido_em": "no CrossRef (o título devolvido pela consulta do DOI)"
+      "doi_lido_em": "no CrossRef (o título devolvido pela consulta do DOI)",
+      "temas": [
+        "resolução",
+        "TC",
+        "validação"
+      ],
+      "localizador": "p. 2–3 — Configuração de imagem e teste · p. 4–6 — Tabela 2, resultados e discussão"
     },
     {
       "id": "isensee2021",
@@ -236,7 +273,13 @@
       "lido": "texto integral (10 p.), em PDF; a frase da pele (p. 6) conferida no texto em 27/09/2026. O Apêndice A (suplemento on-line) NÃO foi lido — não está no PDF",
       "influencia": [
         "app/radai_skin.py::ESPESSURA_PELE_MM"
-      ]
+      ],
+      "temas": [
+        "atlas",
+        "reto baixo",
+        "definições de OAR"
+      ],
+      "localizador": "p. 2–3 — Método de harmonização das definições · p. 4–7 — Tabelas e recomendações regionais"
     },
     {
       "id": "brock2017",
@@ -275,7 +318,12 @@
       "influencia": [
         "app/radai_hnlnl_engine.py::TAREFA",
         "modelo:hnlnl"
-      ]
+      ],
+      "temas": [
+        "cabeça e pescoço",
+        "níveis cervicais"
+      ],
+      "localizador": "p. 3–4 — Tabela 1, coortes de treinamento e teste · p. 5 — Figura 1, fluxo do método · p. 7 — Figura 2, delineação dos níveis · p. 8 — Figuras 3 e 4, ajuste aos planos axiais e nota dos especialistas · p. 12 — Limitações do teste temporal na mesma instituição"
     },
     {
       "id": "buti2025",
@@ -504,9 +552,40 @@
       "influencia": [
         "app/radai_bolus_aplicador.py::EXIGENCIAS_DA_CURVA"
       ]
+    },
+    {
+      "id": "pemmaraju2024",
+      "titulo": "Cascaded cross-attention transformers and convolutional neural networks for multi-organ segmentation in male pelvic computed tomography",
+      "autores": "Rahul Pemmaraju, Gayoung Kim, Lina Mekki, Daniel Y. Song e Junghoon Lee",
+      "revista": "Journal of Medical Imaging",
+      "ano": "2024",
+      "doi": "10.1117/1.JMI.11.2.024009",
+      "peso": "importante",
+      "mudou": "O reto nas TCs de pelve usa o localizador e o refinador do JHU. A população estudada foi a de planejamento prostático masculino.",
+      "lido": "Texto integral PMC11001270, seções de dados e método em duas etapas.",
+      "doi_lido_em": "Cabeçalho do artigo, PMC11001270.",
+      "influencia": [
+        "modelo:jhu_rectum"
+      ],
+      "temas": [
+        "reto baixo",
+        "pelve",
+        "TC"
+      ]
     }
   ],
   "modelos": [
+    {
+      "registro": "rocards_lad",
+      "nome": "ROCardS · descendente anterior",
+      "papel": "Segmentação focal da artéria descendente anterior na TC de planejamento.",
+      "licenca_codigo": "CC BY-NC 4.0",
+      "licenca_pesos": "CC BY-NC 4.0",
+      "uso": "nao_comercial",
+      "url": "https://github.com/AIM-Harvard/ROCardS",
+      "citar": "guthier2025rocards",
+      "nota": "AIM-Harvard disponibiliza o algoritmo e seus pesos para pesquisa sem fins comerciais. A documentação do projeto e a licença dos pesos descrevem os termos de uso."
+    },
     {
       "nome": "TotalSegmentator 2.18",
       "papel": "o motor do fluxo principal — a base de TC que a estação elege (`total_v3`, os pesos v3.0.0 do TotalSegmentator, quando o peso dele está no disco, senão `total`) e as tasks do catálogo do pacote",
@@ -517,6 +596,8 @@
       "citar": "wasserthal2023",
       "nota": "O próprio autor declara que NÃO é dispositivo médico. E ele NÃO anota a cabeça da costela — a extremidade posterior, junto à vértebra: Möller et al. (2026) mediram Dice 0,751 contra 0,997 de um modelo a 0,8 mm (45 casos corrigidos à mão), e atribuem a diferença a isso e à resolução de 1,5 mm. Não é defeito do nosso pós-processamento, e não se conserta nele.\n\nA versão do nome é a do pino do pacote (`build/requirements-demo.txt`). As tasks que o pacote traz saem de `radai_tasks.CATALOGO`, e não desta nota: lista copiada para cá envelhece calada.",
       "citar_tambem": "moller2026",
+      "url_pesos": "https://github.com/wasserth/TotalSegmentator/blob/v2.18.0/totalsegmentator/map_tasks_config.py",
+      "pesos": "total_v3 (831–837) · body (299, 300) · breasts (527) · trunk_cavities (343) · pleural_pericard_effusion (315) · lung_vessels (117)",
       "registro": "totalsegmentator"
     },
     {
@@ -541,8 +622,27 @@
       "nota": "É O MESMO PESO DO MONAI VISTA-3D — sha256 idêntico, byte a byte — sob OUTRO contrato: a NVIDIA License 3.3 do VISTA-3D diz «research or evaluation purposes only», e a Open Model License declara «Models are commercially usable». O peso é o mesmo; a permissão é outra, e é ela que decide se um serviço pode instalar."
     },
     {
+      "nome": "Cubero · 25 OAR em TC de cabeça e pescoço",
+      "registro": "cubero_hn",
+      "papel": "Contornos de cabeça e pescoço",
+      "licenca_codigo": "nnU-Net (Apache-2.0)",
+      "licenca_pesos": "CC BY 4.0",
+      "uso": "livre",
+      "url": "https://doi.org/10.5281/zenodo.17303778",
+      "citar": "cubero25",
+      "nota": "Cubero L, Castelli J, de Crevoisier R, Acosta O, Pascau J. Pesos de Task355_CTseg, dobra 0, convertidos de nnU-Net v1 para o formato v2 pela Local Suite. Fornece as parótidas do STUDY de cabeça e pescoço. A suíte separa os lados, suaviza os contornos e retira a interseção com as máscaras ósseas disponíveis."
+    },
+    {
+      "nome": "CADS Open · Dataset558",
+      "registro": "cads_558",
+      "papel": "Mandíbula, cócleas e estruturas da laringe na TC",
+      "licenca_codigo": "Apache-2.0", "licenca_pesos": "CC BY-SA 4.0", "uso": "livre",
+      "url": "https://github.com/murong-xu/CADS", "citar": "",
+      "nota": "Xu et al. CADS, variante open v1.0.0. Os autores descrevem rótulos de cabeça e pescoço obtidos por modelos treinados em HaN-Seg (DOI 10.1002/mp.16197)."
+    },
+    {
       "nome": "CADS (variante open) — tarefa 556",
-      "papel": "terceiro motor — reto, próstata, vesícula seminal, sigmoide",
+      "papel": "vesículas seminais no STUDY do protocolo Próstata e comparador pélvico para reto, próstata, vesículas seminais e sigmoide",
       "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "CC BY-SA 4.0",
       "uso": "livre",
@@ -560,7 +660,7 @@
       "uso": "livre",
       "url": "https://github.com/ENHANCE-PET/MOOSE",
       "citar": "",
-      "nota": "A CC BY 4.0 permite uso comercial e EXIGE atribuição — o `NOTICE` o cita, e `test_moose` confere. Dos 29 modelos que o MOOSE publica entram DOIS: o cardíaco e o de composição corporal. A gordura visceral não existe em task nenhuma do TotalSegmentator, e as outras duas exigiriam chave comercial."
+      "nota": "Os modelos cardíaco e de composição corporal formam este grupo. O complemento dos arcos costais tem seleção e ficha próprias. A atribuição consta no NOTICE."
     },
     {
       "nome": "Níveis linfonodais de cabeça e pescoço (Weissmann et al.)",
@@ -571,7 +671,7 @@
       "uso": "livre",
       "url": "https://github.com/putzfn/HNLNL_autosegmentation_trained_models",
       "citar": "weissmann2023",
-      "nota": "Domínio público — a licença mais permissiva do pacote, mais que a Apache-2.0 do TotalSegmentator: não exige sequer atribuição, que damos assim mesmo. DSC 0,78 por nível e 0,86 na união no artigo. O nome de cada nível vem do mapa publicado pelos autores (o script de revisão do material suplementar), preso à versão dos pesos: saem `Lvl_Ia`…`Lvl_VIIb` e a união dos 18 primeiros (`LNL_UNION`), e o nível VIII vira a parótida. Com outros pesos os nomes voltam ao neutro, `LNL01`…`LNL20`. O artigo é de Weissmann et al. (2023); o repositório dos pesos, de Putz F, último autor do artigo, não traz seção de citação."
+      "nota": "Domínio público — a licença mais permissiva do pacote, mais que a Apache-2.0 do TotalSegmentator: não exige sequer atribuição, que damos assim mesmo. DSC 0,78 por nível e 0,86 na união no artigo. O nome de cada nível vem do mapa publicado pelos autores (o script de revisão do material suplementar), preso à versão dos pesos: saem `Lvl_Ia`…`Lvl_VIIb` e a união dos 18 primeiros (`LNL_UNION`), e o nível VIII identifica o compartimento linfonodal parotídeo. A parótida do STUDY de cabeça e pescoço vem do Cubero. Com outros pesos os nomes voltam ao neutro, `LNL01`…`LNL20`. O artigo é de Weissmann et al. (2023); o repositório dos pesos, de Putz F, último autor do artigo, não traz seção de citação."
     },
     {
       "nome": "CT Brain Segmentation Radiotherapy (Buti et al.)",
@@ -583,6 +683,198 @@
       "url": "https://huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy",
       "citar": "buti2025",
       "nota": "Treinado em 79 TCs do GLIS-RT (Shusharina N, Bortfeld T, The Cancer Imaging Archive 2021, doi:10.7937/TCIA.T905-ZQ20; Shusharina N et al., LNCS 2021, pp. 3–15, doi:10.1007/978-3-030-71827-5_1), que a TCIA pede para citar junto. O GLIS-RT está hoje sob a política de acesso controlado do NIH, e nenhuma cláusula sobre modelo derivado foi achada. O encéfalo e os nervos ópticos do pacote continuam os do TotalSegmentator."
+    },
+    {
+      "url_pesos": "https://github.com/ENHANCE-PET/MOOSE/releases/tag/moosez-v.3.1.3",
+      "pesos": "MOOSE · Dataset444_Ribs · clin_ct_ribs_ras_08052025.zip",
+      "registro": "moose_ribs",
+      "nome": "MOOSE · arcos costais",
+      "papel": "Complemento posterior das costelas do TotalSegmentator em TC.",
+      "licenca_codigo": "Apache-2.0",
+      "licenca_pesos": "CC BY 4.0",
+      "uso": "livre",
+      "url": "https://github.com/ENHANCE-PET/MOOSE",
+      "citar": "",
+      "nota": "O Dataset444 identifica costelas por lado e nível. A tarefa usa as costelas e vértebras já segmentadas para avaliar o complemento posterior."
+    },
+    {
+      "registro": "jhu_rectum",
+      "nome": "Johns Hopkins MICA · reto",
+      "papel": "Reto em TC de pelve com localização e refinamento.",
+      "licenca_codigo": "MIT",
+      "licenca_pesos": "A distribuição consultada não especifica uma licença separada para os checkpoints.",
+      "uso": "nao_especificado",
+      "url": "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg",
+      "citar": "pemmaraju2024",
+      "nota": "Pemmaraju et al. (2024) estudaram TCs de planejamento prostático. A aplicação em outras pelves exige revisão do contorno."
+    }
+  ],
+  "leituras_em_avaliacao": [
+    {
+      "id": "finnegan2023",
+      "titulo": "Open-source, fully-automated hybrid cardiac substructure segmentation: development and optimisation",
+      "autores": "Robert N. Finnegan et al.",
+      "ano": "2023",
+      "doi": "10.1007/s13246-023-01231-w",
+      "temas": [
+        "coronárias",
+        "tórax",
+        "mama"
+      ],
+      "localizador": "p. 2–3 — Coortes de mama e pulmão e Figura 1 · p. 4 — Figura 2, combinação de aprendizagem profunda, atlas e geometria · p. 7 — Figura 4, construção das válvulas · p. 10 — Figura 6, resultados por estrutura · p. 13 — Discussão e limites de generalização",
+      "nota": "Propõe 18 subestruturas. A sobreposição das coronárias exige leitura por vaso e a avaliação de pulmão inclui apenas dez casos."
+    },
+    {
+      "id": "billot2023",
+      "titulo": "Robust machine learning segmentation for large-scale analysis of heterogeneous clinical brain MRI datasets",
+      "autores": "Benjamin Billot et al.",
+      "ano": "2023",
+      "doi": "10.1073/pnas.2216399120",
+      "temas": [
+        "RM de crânio",
+        "SynthSeg+",
+        "controle de qualidade"
+      ],
+      "localizador": "p. 2 — Figura 1, módulos de segmentação e controle regional · p. 3–4 — Figuras 2 e 3, falhas e comparação em exames heterogêneos · p. 4 — Tabela 1, controle automático em 594 exames · p. 6 — Figura 5, trajetórias volumétricas e exames aprovados por região · p. 7–9 — Materiais, métodos e acesso aos dados",
+      "nota": "O trabalho avalia resultados regionais de SynthSeg+. Seu controle não valida automaticamente o registro de atlas do CerebrA."
+    },
+    {
+      "id": "xu2026",
+      "titulo": "CADS: a comprehensive anatomical dataset and segmentation for whole-body anatomy in computed tomography",
+      "autores": "Murong Xu et al.",
+      "ano": "2026",
+      "doi": "10.1038/s41467-026-78732-1",
+      "temas": [
+        "CADS",
+        "costelas",
+        "reto baixo",
+        "abdome"
+      ],
+      "localizador": "p. 5 — Figura 1, taxonomia dos 167 alvos · p. 6 — Figura 2, geração e filtragem de pseudorrótulos · p. 9 — Figura 4, avaliação e coorte oncológica · p. 10 — Figura 5a, junção costovertebral, e 5c, reto com extensão curta · p. 12 — Discussão do reto curto e da filtragem por forma",
+      "nota": "Arquivo editorial Article in Press. A descrição do reto curto não identifica uma extremidade universal e o nome do PDF não identifica a variante do checkpoint."
+    },
+    {
+      "id": "mann2025",
+      "titulo": "Evaluating Skellytour for Automated Skeleton Segmentation from Whole-Body CT Images",
+      "autores": "Daniel C. Mann et al.",
+      "ano": "2025",
+      "doi": "10.1148/ryai.240050",
+      "temas": [
+        "costelas",
+        "esqueleto",
+        "TC"
+      ],
+      "localizador": "p. 2–4 — Coortes, anatomia dos rótulos e comparação com TotalSegmentator · p. 5 — Figura 2, isotropia e resolução · p. 8 — Figura 4, resultados por osso · p. 9 — Figura 5, extremidades costais e diferenças entre modelos",
+      "nota": "O resultado varia com o conjunto usado como referência. A Figura 5 remete às figuras suplementares, que não fazem parte do PDF principal."
+    },
+    {
+      "id": "jin2023",
+      "titulo": "RibSeg v2: A Large-scale Benchmark for Rib Labeling and Anatomical Centerline Extraction",
+      "autores": "Liang Jin et al.",
+      "ano": "2023",
+      "doi": "10.1109/TMI.2023.3313627",
+      "temas": [
+        "costelas",
+        "linha central"
+      ],
+      "localizador": "p. 1–3 — Tarefa de rotulação e extração da linha central · p. 6–9 — Resultados para identificação por instância e extração da trajetória",
+      "nota": "O arquivo é a versão arXiv v4. Para o início da costela conferir também as correções de Möller."
+    },
+    {
+      "id": "duane2017",
+      "titulo": "A cardiac contouring atlas for radiotherapy",
+      "autores": "Frances Duane et al.",
+      "ano": "2017",
+      "doi": "10.1016/j.radonc.2017.01.008",
+      "temas": [
+        "coronárias",
+        "atlas",
+        "mama"
+      ],
+      "localizador": "p. 2–4 — Métodos, atlas e definição dos segmentos cardíacos · p. 4–6 — Resultados de variação espacial e discussão",
+      "nota": "Referência anatômica para nomear tronco e ramos e discutir o volume esperado em TC de planejamento."
+    },
+    {
+      "id": "moignier2026",
+      "titulo": "Comparative analysis of artificial intelligence-based contouring of cardiac substructures on computed tomography scans for radiation therapy",
+      "autores": "Alexandra Moignier et al.",
+      "ano": "2026",
+      "doi": "10.1016/j.phro.2026.100935",
+      "temas": [
+        "coronárias",
+        "validação",
+        "tórax"
+      ],
+      "localizador": "p. 2–3 — Métodos, soluções e estruturas comparadas · p. 4–5 — Resultados e Figura 1 · p. 5–8 — Discussão dos limites das comparações",
+      "nota": "Comparar desempenho por subestrutura cardíaca antes de escolher um modelo para o plugin."
+    },
+    {
+      "id": "gooding2026",
+      "titulo": "The impact of DICOM import/export on radiotherapy structures in commercial systems",
+      "autores": "Mark J. Gooding et al.",
+      "ano": "2026",
+      "doi": "10.1016/j.phro.2026.100981",
+      "temas": [
+        "RTSTRUCT",
+        "gravação",
+        "TPS"
+      ],
+      "localizador": "p. 2 — Tabela 1 e métodos de importação e exportação · p. 3 — Figura 1 e resultados · p. 4–6 — Discussão da interpretação das diferenças",
+      "nota": "Comparar nos cortes nativos a máscara de origem e o RTSTRUCT reimportado na suíte e no TPS."
+    },
+    {
+      "id": "dunlap2010",
+      "titulo": "Chest wall volume receiving >30 Gy predicts risk of severe pain and/or rib fracture after lung stereotactic body radiotherapy",
+      "autores": "Neal E. Dunlap et al.",
+      "ano": "2010",
+      "doi": "10.1016/j.ijrobp.2009.02.027",
+      "temas": [
+        "costelas",
+        "parede torácica",
+        "SBRT"
+      ],
+      "localizador": "p. 2 — Métodos da coorte e delineação da parede · p. 3 — Figura 1, tabelas e resultados clínicos",
+      "nota": "Contexto dosimétrico para determinar se uma diferença geométrica chega à região irradiada. A população estudada estabelece o alcance dos resultados."
+    },
+    {
+      "id": "arjmandi2026",
+      "titulo": "Clinical validation of AI-assisted contouring in prostate radiation therapy treatment planning: Highlighting automation bias and the need for standardized quality assurance",
+      "autores": "Najmeh Arjmandi et al.",
+      "ano": "2026",
+      "doi": "10.1002/acm2.70425",
+      "temas": [
+        "pelve",
+        "reto baixo",
+        "validação"
+      ],
+      "localizador": "p. 4–6 — Critérios de avaliação, observadores e exemplos · p. 7–11 — Resultados geométricos e avaliação das correções",
+      "nota": "Avaliação no contexto prostático. Útil para desenhar revisão de reto e reduzir o viés de aceitar uma máscara pronta."
+    },
+    {
+      "id": "pang2025",
+      "titulo": "Multicentre evaluation of deep learning CT autosegmentation of the head and neck region for radiotherapy",
+      "autores": "Eric Pei Ping Pang et al.",
+      "ano": "2025",
+      "doi": "10.1038/s41746-025-01624-z",
+      "temas": [
+        "cabeça e pescoço",
+        "validação"
+      ],
+      "localizador": "p. 2–3 — Tabela 1, Figura 1 e resultados multicêntricos · p. 5–6 — Discussão e Tabela 2",
+      "nota": "Complemento externo para avaliar aplicabilidade dos modelos cervicais entre serviços."
+    },
+    {
+      "id": "maierhein2024",
+      "titulo": "Metrics reloaded: recommendations for image analysis validation",
+      "autores": "Lena Maier-Hein et al.",
+      "ano": "2024",
+      "doi": "10.1038/s41592-023-02151-z",
+      "temas": [
+        "validação",
+        "métricas"
+      ],
+      "localizador": "p. 2–4 — Fluxo de escolha das métricas e caracterização do problema · p. 10–11 — Tabela 1 e discussão",
+      "nota": "Escolher métricas que captem o erro relevante, como extremidades de órgãos, continuidade e trabalho de edição."
     }
   ]
 }

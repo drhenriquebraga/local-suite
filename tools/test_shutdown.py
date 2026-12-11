@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _consentimento_teste import confirmacoes
 import _cleanup
 import _componentes
 _cleanup.adotar_prefixo('radai_fechar_')
@@ -701,7 +702,7 @@ def teste_lock():
            u'"sdir": s["dir"], "uid_cheio": s["uid"]' in fonte)
 
     checar(u"o servidor e guardado para poder sair",
-           u'SERVIDOR["s"] = uvicorn.Server(config)' in fonte)
+           u'SERVIDOR["s"] = ServidorDoPainel(config)' in fonte)
     codigo = u"\n".join(l for l in fonte.splitlines()
                         if not l.lstrip().startswith("#"))
     checar(u"e a saida e limpa (should_exit), nao os._exit",
@@ -752,7 +753,8 @@ def _no_navegador(base):
         nav = pw.chromium.launch(executable_path=exe, headless=True)
         try:
             pg = nav.new_page(viewport={"width": 1366, "height": 800})
-            pg.goto(base + "/", wait_until="networkidle")
+            pg.add_init_script("localStorage.setItem('radai_idioma','pt-BR')")
+            pg.goto(base + "/", wait_until="domcontentloaded")
             bt = _fechar_da_porta(pg)
             checar(u"[navegador] o FECHAR APP aparece no menu do power da porta",
                    bt.count() == 1 and bt.is_visible(), str(bt.count()))
@@ -771,7 +773,7 @@ def _no_navegador(base):
             for tema in (u"escuro", u"claro"):
                 pg.evaluate(u"localStorage.setItem('radai_tema', '%s'); true"
                             % tema)
-                pg.reload(wait_until="networkidle")
+                pg.reload(wait_until="domcontentloaded")
                 _fechar_da_porta(pg)
                 cor = pg.evaluate(
                     u"(function(){var b=document.querySelector('.rx-fechar');"
@@ -784,7 +786,7 @@ def _no_navegador(base):
                 checar(u"[navegador] tema %s: o texto do botao passa a AA "
                        u"(%.2f:1)" % (tema, r), r >= 4.5, repr(cor))
             pg.evaluate(u"localStorage.removeItem('radai_tema'); true")
-            pg.reload(wait_until="networkidle")
+            pg.reload(wait_until="domcontentloaded")
             pedidos = []
             pg.on("request", lambda rq: pedidos.append(rq.url))
             _fechar_da_porta(pg).click()
@@ -822,6 +824,8 @@ def _no_navegador(base):
                        u"%s %s" % (vb.get_attribute(u"data-radai-destino"),
                                    vb.get_attribute(u"href")))
                 popup = pg2.locator(u".ui-modal-veu.vis .ui-ps-modal")
+                if not popup.is_visible():
+                    pg2.locator('#cd_add').click()
                 try:
                     popup.wait_for(state=u"visible", timeout=8000)
                     abriu = True
@@ -835,7 +839,7 @@ def _no_navegador(base):
                     sumiu = True
                 except Exception:
                     sumiu = False
-                checar(u"[navegador] /lote abre o popup de series sozinho, e o "
+                checar(u"[navegador] /lote permite abrir o popup de séries, e o "
                        u"X dele o fecha antes de usar o trilho",
                        abriu and sumiu, u"abriu=%s sumiu=%s" % (abriu, sumiu))
                 with pg2.expect_navigation():
@@ -866,7 +870,7 @@ import uvicorn
 from fastapi import FastAPI
 s = socket.socket(); s.bind(("127.0.0.1", 0)); porta = s.getsockname()[1]; s.close()
 cfg = W.config_do_servidor(FastAPI(), porta)
-srv = uvicorn.Server(cfg)
+srv = W.ServidorDoPainel(cfg)
 t = threading.Thread(target=srv.run, daemon=True)
 t.start()
 for _ in range(150):
@@ -895,7 +899,7 @@ def teste_a_saida_tem_teto():
     trab = tempfile.mkdtemp(prefix="radai_fechar_teto_")
     cfg = os.path.join(trab, "teste.config")
     io.open(cfg, "w", encoding="utf-8").write(
-        "\n".join(["ROOT=", "TPS_DESTINO=eclipse", "PORT=%d" % PORTA, "DRY_RUN=1", ""]))
+        "\n".join(["ROOT=", "TPS_DESTINO=eclipse", "ENVIO_EXTERNO=0", "PORT=%d" % PORTA, "DRY_RUN=1", ""]))
     env = dict(os.environ)
     env.update({"RADAI_CONFIG": cfg, "RADAI_CALIB_DIR": trab,
                 "RADAI_APP_TESTE": APP, "PYTHONIOENCODING": "utf-8:replace"})
@@ -940,7 +944,7 @@ def teste_vivo():
     trab = tempfile.mkdtemp(prefix="radai_fechar_")
     cfg = os.path.join(trab, "teste.config")
     io.open(cfg, "w", encoding="utf-8").write(
-        "\n".join(["ROOT=", "TPS_DESTINO=eclipse", "PORT=%d" % PORTA, "DRY_RUN=1", "DAYS_BACK=1", ""]))
+        "\n".join(["ROOT=", "TPS_DESTINO=eclipse", "ENVIO_EXTERNO=0", "PORT=%d" % PORTA, "DRY_RUN=1", "DAYS_BACK=1", ""]))
     env = dict(os.environ)
     env["RADAI_CONFIG"] = cfg
     env["RADAI_CALIB_DIR"] = trab
@@ -949,6 +953,7 @@ def teste_vivo():
     env["RADAI_REGISTRO_DIR"] = os.path.join(trab, "registro")
     env["RADAI_URL_VERSOES"] = "0"
     env["RADAI_NOTIFICACAO"] = "0"
+    env["RADAI_PULSO_S"] = "0"
 
     p = subprocess.Popen([sys.executable, _componentes.fonte("app/radai_watcher.py")],
                          cwd=APP, env=env, stdout=subprocess.PIPE,
@@ -996,10 +1001,9 @@ def teste_vivo():
         with urllib.request.urlopen("http://127.0.0.1:%d/api/reabrir" % PORTA,
                                     timeout=10) as r:
             reab = r.read().decode("utf-8", "replace")
-        checar(u"a pergunta da reabertura e servida, com as duas saidas e o "
-               u"pulso", all(m in reab for m in (u'id="rr-continuar"',
-                                                u'id="rr-reabrir"',
-                                                u"radai-pulso-js")))
+        checar(u"a pergunta da reabertura em console oferece as duas saídas sem armar o pulso",
+               not est["armado"] and 'id="rr-continuar"' in reab and 'id="rr-reabrir"' in reab
+               and _P.MARCA not in reab)
 
         def tela(rota):
             return urllib.request.urlopen(
@@ -1009,15 +1013,26 @@ def teste_vivo():
         import json as _json
         sys.path.insert(0, APP)
         import radai_consent as _CS
-        io.open(os.path.join(trab, _CS.ARQUIVO_ACEITE), "w",
-                encoding="utf-8").write(_json.dumps(
-                    _CS.montar_registro(u"bateria",
-                                        [k for k, _t, _d in _CS.PONTOS]),
-                    ensure_ascii=False))
-        checar(u"sem aceite, a home e o portao",
-               u'id="ac_ok"' in tela("/aceite"))
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", PORTA, timeout=10)
+        try:
+            conn.request("GET", "/")
+            r = conn.getresponse()
+            destino = r.getheader("Location")
+            r.read()
+            checar("sem aceite, a home redireciona ao portão antes de mostrar a interface",
+                   (r.status, destino) == (303, "/aceite?de=/"), repr((r.status, destino)))
+        finally:
+            conn.close()
+        checar("o portão mostra o botão de aceitar todos os termos",
+               'id="ac_bt"' in _sem_script(tela("/aceite")))
+        with io.open(os.path.join(trab, _CS.ARQUIVO_ACEITE), "w", encoding="utf-8") as f:
+            f.write(_json.dumps(_CS.montar_registro(u"bateria", **confirmacoes(_CS)), ensure_ascii=False))
 
-        home = tela("/")
+        with urllib.request.urlopen("http://127.0.0.1:%d/" % PORTA, timeout=10) as r:
+            checar("após o aceite válido, a home é servida sem redirecionamento ao portão",
+                   r.status == 200 and r.geturl() == "http://127.0.0.1:%d/" % PORTA, r.geturl())
+            home = r.read().decode("utf-8")
         home_m = _sem_script(home)
         checar(u"o botao chega na porta da suite",
                u"data-radai-encerrar" in home_m,
@@ -1190,15 +1205,41 @@ def teste_pulso_e_vigilancia():
         checar(u"perfil que nao existe: nao se sabe (None)",
                P.navegador_do_programa_aberto(os.path.join(base, u"x")) is None)
         checar(u"perfil sem lockfile: navegador fechado",
-               P.navegador_do_programa_aberto(base) is False)
+               P.navegador_do_programa_aberto(base,lambda p:False) is False)
         io.open(os.path.join(base, u"lockfile"), "w").close()
-        checar(u"perfil com lockfile (o Chromium o apaga ao fechar): aberto",
-               P.navegador_do_programa_aberto(base) is True)
+        checar(u"lockfile remanescente sem janela não mantém o motor aberto",
+               P.navegador_do_programa_aberto(base,lambda p:False) is False)
+        checar(u"janela minimizada do perfil conserva o motor",
+               P.navegador_do_programa_aberto(base,lambda p:True) is True)
+        import radai_janela as J
+        from unittest.mock import Mock
+        pf = Mock()
+        pf.janelas.return_value = [7]
+        pf.classe.return_value = J.CLASSE_DA_JANELA
+        pf.visivel.return_value = False
+        pf.minimizada.return_value = True
+        pf.pid.return_value = 11
+        pf.linha_de_comando.return_value = subprocess.list2cmdline(
+            [os.path.join(base, "chrome.exe"), "--user-data-dir="+base])
+        checar(u"janela real pelo PID e diretório exato, mesmo minimizada",
+               J.perfil_tem_janela(base,pf) is True)
+        checar(u"outra pasta de perfil não mantém esta estação aberta",
+               J.perfil_tem_janela(os.path.join(base,"outro"),pf) is False)
+        pf.minimizada.return_value = False
+        checar(u"janela oculta de fundo não substitui uma janela do operador",
+               J.perfil_tem_janela(base,pf) is False)
+        pf.visivel.return_value = True
+        pf.linha_de_comando.return_value = ""
+        checar(u"falha de acesso não prova que o navegador fechou",
+               J.perfil_tem_janela(base,pf) is None)
+        pf.janelas.return_value = []
+        checar(u"sem janela o lockfile não cobre o fechamento",
+               J.perfil_tem_janela(base,pf) is False)
     finally:
         shutil.rmtree(base, ignore_errors=True)
-    checar(u"o perfil e o mesmo do lancador (%TEMP%\\radai_janela)",
+    checar(u"na ausencia de LOCALAPPDATA o perfil legado e o recuo; o CMD usa o resolvedor",
            P.perfil_da_janela({u"TEMP": u"C:\\T"}) == os.path.join(u"C:\\T", u"radai_janela")
-           and u'set "PERFIL=%TEMP%\\radai_janela"' in ler("app", "launchers",
+           and u'radai_perfil_janela.py" --abrir' in ler("app", "launchers",
                                                           "open_browser.cmd"))
 
     fonte = ler("app", "radai_pulso.py")
@@ -1224,31 +1265,16 @@ def teste_o_pulso_vai_em_toda_tela():
     checar(u"o script e ES5 (pulsa ate na pagina do portao do IE11)",
            es5(P.SCRIPT))
     checar(u"  (isca) um arrow no script seria acusado",
-           not es5(P.SCRIPT.replace(u"function p(){", u"var p=()=>{")))
-    checar(u"ele pulsa na rota que o servidor monta",
-           (u'"%s"' % P.ROTA) in P.SCRIPT)
-    checar(u"  e pelo menos tres vezes dentro da tolerancia",
-           P.INTERVALO_DA_TELA_S * 3 <= P.TOLERANCIA_S)
-    checar(u"  e tres vezes dentro da graca do fechar (aba visivel)",
-           P.INTERVALO_DA_TELA_S * 3 <= P.GRACA_DO_FECHAR_S)
-    checar(u"a graca do fechar e de 15 s", P.GRACA_DO_FECHAR_S == 15.0)
-    checar(u"cada aba se identifica no pulso",
-           u"o={aba:aba}" in P.SCRIPT and u"Math.random()" in P.SCRIPT)
-    checar(u"ao fechar, a aba avisa por beacon, na rota do pulso",
-           u'addEventListener("pagehide"' in P.SCRIPT
-           and (u'navigator.sendBeacon("%s",corpo(1))' % P.ROTA) in P.SCRIPT
-           and u"o.saindo=true" in P.SCRIPT
-           and u"JSON.stringify(o)" in P.SCRIPT)
-    checar(u"  e acorda as irmas pelo canal, que pulsam na hora",
-           (u'new BroadcastChannel("%s")' % P.CANAL) in P.SCRIPT
-           and u"c.onmessage=function(){p();" in P.SCRIPT
-           and u'c.postMessage("saindo")' in P.SCRIPT)
-    checar(u"  e a pagina que volta do cache pulsa",
-           u'addEventListener("pageshow"' in P.SCRIPT
-           and u"e.persisted" in P.SCRIPT)
-    checar(u"o beacon e o canal sao opcionais (o IE11 nao tem)",
-           u"if(navigator.sendBeacon)" in P.SCRIPT
-           and u"if(window.BroadcastChannel)" in P.SCRIPT)
+           not es5(P.SCRIPT + u"var fn=()=>1"))
+    checar(u"as telas usam um unico fluxo passivo sem relogio de batidas",
+           "new SharedWorker" in P.SCRIPT and "new EventSource" in P.SCRIPT
+           and "setInterval" not in P.SCRIPT and "sendBeacon" not in P.SCRIPT)
+    checar(u"o navegador legado tem transporte XHR para o mesmo fluxo",
+           'x.open("GET","/api/pulso/conexao"' in P.SCRIPT)
+    checar(u"o fechamento libera a porta e a volta do cache reconecta",
+           'addEventListener("pagehide",fechar)' in P.SCRIPT
+           and 'postMessage("sair")' in P.SCRIPT and 'if(e.persisted)' in P.SCRIPT)
+    checar(u"a graça de 10 s reserva os últimos 5 s para saída do servidor", P.GRACA_DO_FECHAR_S == 10.0)
     checar(u"o corpo do pulso e lido sem confiar no que vem",
            P.ler_corpo_do_pulso(b'{"aba":"ab12","saindo":true}') == (u"ab12", True)
            and P.ler_corpo_do_pulso(b"{}") == (None, False)
@@ -1269,8 +1295,8 @@ def teste_o_aviso_de_saida():
     p.bater(u"A")
     p.bater(u"B")
     agora[0] += 4.0
-    checar(u"duas abas: a irma que pulsou ha mais de 3 s deixa a saida "
-           u"pendente", p.sair(u"A") is True and p.saida_pendente())
+    checar(u"duas abas: a outra aba continua viva entre batidas mesmo sem o canal",
+           p.sair(u"A") is False and not p.saida_pendente())
     agora[0] += 1.0
     p.bater(u"B")
     checar(u"  e o pulso dela (acordada pelo canal) a cancela",
@@ -1318,10 +1344,10 @@ def teste_o_aviso_de_saida():
     agora[0] += 60.0
     checar(u"desarmado (motor com janela), a saida nunca vence",
            not p7.saida_vencida())
-    checar(u"RADAI_PULSO_GRACA_S manda (bateria), e lixo volta aos 15 s",
+    checar(u"RADAI_PULSO_GRACA_S manda (bateria), e valor inválido volta ao padrão de 10 s",
            P.graca_do_ambiente({P.VARIAVEL_GRACA: u"3"}) == 3.0
-           and P.graca_do_ambiente({P.VARIAVEL_GRACA: u"x"}) == 15.0
-           and P.graca_do_ambiente({}) == 15.0)
+           and P.graca_do_ambiente({P.VARIAVEL_GRACA: u"x"}) == 10.0
+           and P.graca_do_ambiente({}) == 10.0)
 
     def vig(pulso, aberto, oc=False):
         enc, lin = [], []
@@ -1687,7 +1713,8 @@ def teste_o_estado_da_outra_instancia():
                 55, base=base, exe=exe, vivo=kw.get("vivo", lambda p: True),
                 imagem=lambda p: imagens.get(p, u""),
                 criado=lambda p: criados.get(p),
-                processos=lambda: kw.get("procs", procs))
+                processos=lambda: kw.get("procs", procs),
+                pode_recuperar=lambda p: p not in kw.get("protegidos", ()))
         gravar({u"estado": u"rodando", u"pid": 500, u"criado": 1000,
                 u"exe": exe})
         r = achar()
@@ -1700,10 +1727,22 @@ def teste_o_estado_da_outra_instancia():
         checar(u"o motor morto deixa os filhos orfaos para derrubar",
                (r or {}).get(u"pid") is None and (r or {}).get(u"orfaos") == [600],
                repr(r))
+        atual = os.getpid()
+        arvore = [(atual, 500, "python.exe"), (610, atual, "python.exe"),
+                  (611, 500, "python.exe"), (612, 611, "python.exe"),
+                  (620, 500, "python.exe"), (621, 620, "python.exe"),
+                  (630, 599, "python.exe")]
+        for i, (p, _, _) in enumerate(arvore):
+            criados[p], imagens[p] = 1101 + i, exe
+        for vivo in (True, False):
+            r = achar(procs=arvore, vivo=lambda p: vivo, protegidos={611})
+            checar(u"motor %s: so recupera worker e neto; preserva o atual, "
+                   u"outro lancador, seus ramos e a estacao alheia" %
+                   ("vivo" if vivo else "morto"), r["orfaos"] == [620, 621], repr(r))
         gravar({u"estado": u"rodando", u"pid": 500, u"criado": 999,
                 u"exe": exe})
         checar(u"PID reaproveitado (instante de criacao diferente): nao e "
-               u"nosso", achar(procs=[]) is None)
+               u"nosso, nem os filhos do novo dono", achar() is None)
         gravar({u"estado": u"rodando", u"pid": 602, u"criado": 1200,
                 u"exe": exe})
         checar(u"o PID gravado com outro Python (outra instalacao): nao e "
@@ -1721,6 +1760,10 @@ def teste_o_estado_da_outra_instancia():
     checar(u"derrubar leva o PID e os orfaos, uma vez cada",
            L.derrubar({u"pid": 5, u"orfaos": [6, 5]},
                       matar=mortos.append) == [5, 6] and mortos == [5, 6])
+    mortos = []
+    checar(u"um registro antigo incluindo o proprio PID nao encerra o lancador",
+           L.derrubar({"pid": os.getpid(), "orfaos": [os.getpid(), 620]},
+                      matar=mortos.append) == [620] and mortos == [620])
 
     passos = []
 
@@ -1790,6 +1833,13 @@ def teste_o_estado_da_outra_instancia():
         checar(u"  e a imagem dele e o Python desta pasta",
                _norm(L.imagem_do_processo(filho.pid))
                == _norm(L.python_deste_processo()))
+        nascimento, imagem = r["identidades"][filho.pid]
+        checar(u"no instante da derrubada, mesmo PID mas criacao diferente sobrevive",
+               not L._encerrar_identidade(filho.pid, (nascimento + 1, imagem))
+               and filho.poll() is None)
+        checar(u"no instante da derrubada, mesmo PID mas imagem diferente sobrevive",
+               not L._encerrar_identidade(filho.pid, (nascimento, imagem + ".outro"))
+               and filho.poll() is None)
         L.derrubar(r or {})
         checar(u"  derrubado, ele sai", L.esperar_sair(filho.pid, 10.0)
                and filho.wait(10) is not None)
@@ -1799,6 +1849,62 @@ def teste_o_estado_da_outra_instancia():
         if filho.poll() is None:
             filho.kill()
         shutil.rmtree(base, ignore_errors=True)
+
+    # Esta árvore vive só na pasta temporária. Até em caso de falha todos
+    # os seus processos saem sozinhos em 20 s.
+    from pathlib import Path
+    import radai_janela
+    with tempfile.TemporaryDirectory(prefix="radai_fechar_arvore_") as pasta:
+        raiz = Path(pasta)
+        worker = raiz / "worker_qa.py"
+        lancador = raiz / "radai_lancador.py"
+        script = """import os, subprocess, sys, time
+from pathlib import Path
+raiz = Path(__file__).parent
+papel = sys.argv[1]
+(raiz / (papel + '.pid')).write_text(str(os.getpid()))
+def iniciar(nome, funcao):
+    subprocess.Popen([sys.executable, str(raiz / nome), funcao])
+if papel == 'antigo':
+    iniciar('worker_qa.py', 'segmentador')
+    iniciar('radai_lancador.py', 'sucessor')
+elif papel in ('segmentador', 'sucessor'):
+    iniciar('worker_qa.py', 'filho_' + papel)
+time.sleep(20)
+"""
+        worker.write_text(script, encoding="utf-8")
+        lancador.write_text(script, encoding="utf-8")
+        python = getattr(sys, "_base_executable", None) or sys.executable
+        externo = _sp.Popen([python, str(worker), "outra_estacao"])
+        antigo = _sp.Popen([python, str(worker), "antigo"])
+        try:
+            fim = time.monotonic() + 6
+            while time.monotonic() < fim and len(list(raiz.glob("*.pid"))) < 6:
+                time.sleep(.05)
+            pids = {a.stem: int(a.read_text()) for a in raiz.glob("*.pid")}
+            cam = Path(L.arquivo_de_estado(57, pasta))
+            cam.parent.mkdir(exist_ok=True, parents=True)
+            cam.write_text(__import__("json").dumps({"estado": "rodando", "pid": antigo.pid,
+                                                      "criado": L._criado(antigo.pid)}))
+            registro = L.instancia_registrada(57, base=pasta)
+            encerrados = set(L.derrubar(registro or {}))
+            checar(u"[arvore real] motor interrompido, segmentador e neto saem",
+                   encerrados == {antigo.pid, pids["segmentador"], pids["filho_segmentador"]}
+                   and all(L.esperar_sair(p, 2) for p in encerrados), repr(encerrados))
+            checar(u"[arvore real] sucessor, painel que ele abriu e outra estacao sobrevivem",
+                   all(L.processo_vivo(pids[k])
+                       for k in ("sucessor", "filho_sucessor", "outra_estacao")))
+        finally:
+            # Restrita por caminho único da fixture e criação do processo.
+            for a in raiz.glob("*.pid"):
+                pid = int(a.read_text())
+                identidade = (L._criado(pid), L._norm(python))
+                if pasta.lower() in radai_janela.plataforma().linha_de_comando(pid).lower():
+                    L._encerrar_identidade(pid, identidade)
+            for proc in (externo, antigo):
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(3)
 
 
 _TRAVA_NO_FILHO = u'''
@@ -1963,7 +2069,7 @@ def teste_o_navegador_e_o_sucessor():
            u"LOCALAPPDATA": u"C:\\LA", u"TEMP": u"C:\\T"}
     chamadas, padrao = [], []
     exe = L.abrir_navegador(u"file:///C:/T/p.html", arquivo=u"C:\\T\\p.html",
-                            ambiente=amb,
+                            ambiente=amb, preparar=L.perfil_da_janela,
                             popen=lambda c, **kw: chamadas.append(c),
                             existe=lambda c: c.endswith(u"msedge.exe"),
                             padrao=padrao.append)
@@ -1972,14 +2078,13 @@ def teste_o_navegador_e_o_sucessor():
     c = chamadas[0] if chamadas else []
     checar(u"  em modo app, com a pagina e o perfil proprio do programa",
            u"--app=file:///C:/T/p.html" in c
-           and (u"--user-data-dir=" + os.path.join(u"C:\\T", u"radai_janela")) in c,
+           and (u"--user-data-dir=" + os.path.join(u"C:\\LA", "RADIOTERAPIA_AI", "janela")) in c,
            repr(c))
     checar(u"  o perfil e o mesmo que a vigilancia confere",
-           os.path.join(u"C:\\T", P.PASTA_DO_PERFIL)
-           == L.perfil_da_janela(amb))
+           P.perfil_da_janela(amb) == L.perfil_da_janela(amb))
     chamadas[:] = []
     exe = L.abrir_navegador(u"http://x/", ambiente=amb,
-                            popen=lambda c, **kw: chamadas.append(c),
+                            popen=lambda c, **kw: chamadas.append(c), preparar=L.perfil_da_janela,
                             existe=lambda c: c.endswith(u"chrome.exe"),
                             padrao=padrao.append)
     checar(u"sem Edge (LTSB 2016), o Chrome", exe.endswith(u"chrome.exe"))
@@ -2079,9 +2184,14 @@ def teste_a_rota_de_reabrir():
     checar(u"a pagina da pergunta tem as duas saidas, e o foco no Continuar",
            u'id="rr-continuar"' in h and u'id="rr-reabrir"' in h
            and u"continuar.focus()" in h)
-    checar(u"  o Continuar so volta para a sessao aberta",
-           u"continuar.addEventListener('click', function(){ "
-           u"location.replace('/') });" in h)
+    import radai_pulso as pulso
+    app_armado = FastAPI()
+    E.montar(app_armado, lambda: None)
+    pulso.montar(app_armado, pulso.Pulso(30))
+    with TestClient(app_armado) as cliente:
+        pergunta = cliente.get("/api/reabrir")
+        checar("a pergunta servida pelo motor com vigilância armada recebe o pulso",
+               pergunta.status_code == 200 and pulso.MARCA in pergunta.text)
     checar(u"  o Encerrar pede a reabertura ao motor",
            u"JSON.stringify({modo:'tudo', reabrir:true})" in h)
     checar(u"  e entra no novo quando o PID muda",
@@ -2106,7 +2216,7 @@ def teste_a_rota_de_reabrir():
            u"%d / %d" % (h.count(u"<script"), h.count(u"<" + u"/script>")))
 
 
-def _pergunta_no_navegador(nav, pagina, botao, pulsos):
+def _pergunta_no_navegador(nav, pagina, botao, pulsos, convite=None):
     import json as _json
     from urllib.parse import urlsplit as _us
     ctx = nav.new_context(viewport={"width": 1366, "height": 800})
@@ -2149,6 +2259,9 @@ def _pergunta_no_navegador(nav, pagina, botao, pulsos):
             pg.wait_for_function(u"document.title === 'painel'", timeout=15000)
         except Exception:
             pass
+        if convite is not None:
+            recebido = pg.evaluate("sessionStorage.getItem('suite.guia.abertura')")
+            checar("Continuar leva o convite para a sessão aberta", recebido == convite, repr(recebido))
         return agora, foco, encerrar, pg.evaluate(u"document.title"), \
             pg.evaluate(u"location.pathname")
     finally:
@@ -2213,7 +2326,7 @@ def teste_a_pergunta_no_navegador():
         nav = pw.chromium.launch(executable_path=exe, headless=True)
         try:
             agora, foco, enc, titulo, onde = _pergunta_no_navegador(
-                nav, h, u"rr-continuar", [7])
+                nav, E.pagina_de_reabrir("convite-de-teste"), u"rr-continuar", [7], convite="convite-de-teste")
             checar(u"a pagina diz o que esta rodando agora",
                    u"02:15" in agora and u"contornando" in agora, agora[:160])
             checar(u"  o foco nasce no Continuar (Enter por reflexo nao "
@@ -2453,7 +2566,7 @@ def teste_fechar_pelo_x_no_navegador():
             return
         base = u"http://127.0.0.1:%d" % porta
         sem_relogio = u"window.setInterval = function(){ return 0 };"
-        sem_canal = sem_relogio + u" window.BroadcastChannel = undefined;"
+        sem_canal = sem_relogio + u" window.SharedWorker = undefined;"
         with sync_playwright() as pw:
             nav = pw.chromium.launch(executable_path=exe, headless=True)
             try:
@@ -2465,48 +2578,26 @@ def teste_fechar_pelo_x_no_navegador():
                 b.goto(base + u"/", wait_until="domcontentloaded")
                 time.sleep(4.0)
                 d0 = _jload(_pedir(porta, "/api/pulso"))
-                avisos0 = d0.get("avisos_de_saida", 0)
-                checar(u"  (isca) antes de fechar, a saida ja nao esta "
-                       u"pendente: a espera que olhasse so esse campo "
-                       u"passaria sem o aviso, por isso ela espera o "
-                       u"contador de avisos subir",
-                       d0.get("saida_pendente") is False, repr(d0))
+                checar(u"duas abas do mesmo contexto compartilham uma conexão",
+                       d0.get("conexoes") == 1 and not d0["saida_pendente"], repr(d0))
                 a.close()
-                d = _esperar_o_pulso(porta, lambda e: e.get(
-                    "avisos_de_saida", 0) > avisos0 and e.get(
-                    "saida_pendente") is False)
-                checar(u"uma aba fecha: o aviso dela chega ao motor",
-                       d.get("avisos_de_saida", 0) > avisos0, repr(d))
-                checar(u"  e a irma (sem relogio, so com o canal) acorda e "
-                       u"responde na hora", d.get("saida_pendente") is False,
-                       repr(d))
+                d = _jload(_pedir(porta, "/api/pulso"))
+                checar(u"fechar uma aba mantém sua irmã conectada", d["conexoes"] == 1
+                       and not d["saida_pendente"], repr(d))
                 ctx2 = nav.new_context()
                 c = ctx2.new_page()
                 c.add_init_script(sem_canal)
                 c.goto(base + u"/", wait_until="domcontentloaded")
                 x = ctx2.new_page()
                 x.goto(base + u"/", wait_until="domcontentloaded")
-                import radai_pulso as _P
-                calmo = _esperar_o_pulso(porta, lambda e: float(e.get(
-                    "silencio_s") or 0) > _P.JANELA_DE_CORRIDA_S + 0.5,
-                    teto_s=20.0)
-                checar(u"  antes de fechar a aba, nenhuma pulsou na janela "
-                       u"de corrida (a irma que pulsou nela conta como viva)",
-                       float(calmo.get("silencio_s") or 0)
-                       > _P.JANELA_DE_CORRIDA_S, repr(calmo))
-                avisos1 = calmo.get("avisos_de_saida", 0)
+                d = _esperar_o_pulso(porta, lambda e: e.get("conexoes") == 3)
+                checar(u"uma aba sem SharedWorker usa conexão própria",
+                       d.get("conexoes") == 3, repr(d))
                 x.close()
-                d = _esperar_o_pulso(porta, lambda e: e.get(
-                    "avisos_de_saida", 0) > avisos1 and e.get(
-                    "saida_pendente") is True)
-                checar(u"  (isca) a irma sem o canal nao responde: a saida "
-                       u"fica pendente", d.get("saida_pendente") is True,
-                       repr(d))
+                d = _esperar_o_pulso(porta, lambda e: e.get("conexoes") == 2)
+                checar(u"o fechamento libera o canal mesmo em total silêncio",
+                       d.get("conexoes") == 2 and not d["saida_pendente"], repr(d))
                 c.reload(wait_until="domcontentloaded")
-                d = _esperar_o_pulso(porta, lambda e: e.get(
-                    "saida_pendente") is False)
-                checar(u"  e qualquer pagina que pulsa a cancela",
-                       d.get("saida_pendente") is False, repr(d))
                 time.sleep(5.0)
                 checar(u"  passada a graca, o motor continua vivo",
                        p.poll() is None)
@@ -2670,7 +2761,7 @@ def _porta_livre():
 def _motor_oculto(trab, porta, tolerancia, extra=None):
     cfg = os.path.join(trab, "teste.config")
     io.open(cfg, "w", encoding="utf-8").write(
-        u"\n".join([u"ROOT=", u"TPS_DESTINO=eclipse", u"PORT=%d" % porta, u"DRY_RUN=1", u""]))
+        u"\n".join([u"ROOT=", u"TPS_DESTINO=eclipse", "ENVIO_EXTERNO=0", u"PORT=%d" % porta, u"DRY_RUN=1", u""]))
     env = dict(os.environ)
     env.update({"RADAI_CONFIG": cfg, "RADAI_CALIB_DIR": trab,
                 "PYTHONIOENCODING": "utf-8:replace",
@@ -2685,7 +2776,7 @@ def _motor_oculto(trab, porta, tolerancia, extra=None):
     import radai_consent as _CS
     io.open(os.path.join(trab, _CS.ARQUIVO_ACEITE), "w",
             encoding="utf-8").write(_json.dumps(
-                _CS.montar_registro(u"bateria", [k for k, _t, _d in _CS.PONTOS]),
+                _CS.montar_registro(u"bateria", **confirmacoes(_CS)),
                 ensure_ascii=False))
     p = subprocess.Popen([sys.executable, _componentes.fonte("app/radai_watcher.py")],
                          cwd=APP, env=env, stdout=subprocess.PIPE,
@@ -2813,14 +2904,17 @@ def teste_o_perfil_da_janela_depois_do_temp_reapontado():
     import radai_pulso as P
     usuario = tempfile.mkdtemp(prefix=u"radai_fechar_usr_")
     outra = tempfile.mkdtemp(prefix=u"radai_fechar_tmp_")
-    perfil = os.path.join(usuario, P.PASTA_DO_PERFIL)
+    from radai_perfil_janela import LEGADO
+    perfil = os.path.join(usuario, LEGADO)
     os.makedirs(perfil)
+    io.open(os.path.join(perfil, "Local State"), "w").close()
     io.open(os.path.join(perfil, P.TRAVA_DO_CHROMIUM), "w").close()
-    chaves = ("TEMP", "TMP", "TMPDIR", P.VARIAVEL_TEMP_DO_USUARIO)
+    chaves = ("LOCALAPPDATA", "TEMP", "TMP", "TMPDIR", P.VARIAVEL_TEMP_DO_USUARIO)
     antes = dict((k, os.environ.get(k)) for k in chaves)
     try:
         for k in ("TEMP", "TMP", "TMPDIR"):
             os.environ[k] = usuario
+        os.environ["LOCALAPPDATA"] = os.path.join(usuario, "local")
         os.environ.pop(P.VARIAVEL_TEMP_DO_USUARIO, None)
         A._marcar_ambiente(outra)
         checar(u"o TEMP do processo foi reapontado",
@@ -2828,7 +2922,7 @@ def teste_o_perfil_da_janela_depois_do_temp_reapontado():
         checar(u"o perfil continua o do %TEMP% do usuario",
                P.perfil_da_janela() == perfil, P.perfil_da_janela())
         checar(u"  e o navegador aberto e visto",
-               P.navegador_do_programa_aberto() is True)
+               P.navegador_do_programa_aberto(verificar_janelas=lambda p:p==perfil) is True)
         A._marcar_ambiente(os.path.join(outra, u"x"))
         checar(u"uma segunda marcacao nao troca o TEMP do usuario",
                P.perfil_da_janela() == perfil)

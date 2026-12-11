@@ -4,13 +4,13 @@
     "neuro-rt": {
       "schema": "neuro-rt/consent-policy/1",
       "plugin_id": "neuro-rt",
-      "version": "1.1",
+      "version": "1.2",
       "language": "pt-BR",
       "title": "Termo do plugin NEURO RT",
       "clauses": [
         {
           "id": "scope",
-          "text": "NEURO RT é um plugin de estudo e pesquisa da Local Suite. Nesta entrega, Nidus, Glioma, Metastasis, Meningioma e Anatomia estão em fase de testes. As ferramentas ainda estão sendo moldadas; a participação é voluntária e cada entrada solicita a confirmação desta fase."
+          "text": "NEURO RT é um plugin de estudo e pesquisa da Local Suite."
         },
         {
           "id": "nidus",
@@ -33,7 +33,9 @@
           "text": "Este documento complementa os Termos, a Política e os Créditos da Local Suite. O aceite permite instalar e conhecer a ferramenta; não constitui validação clínica nem aprovação de qualquer resultado."
         }
       ],
-      "digest": "65a214a9a3bd2a02e3014020792f671b2d6d7b45825c0ab80704bafec91308d0",
+      "digest": "161b4b34992a5d2302b39c90379d4dae8acb16f75e5af1d31217367ce8f58bc9",
+      "code_version": "1.3.20",
+      "minimum_offline_bundle_version": "1.3.0",
       "models": [
         "Glioma – Attention U-Net 3D",
         "Glioblastoma pós-operatório (3 sequências)",
@@ -62,6 +64,8 @@
         "Backup e sincronização são opcionais e devem usar uma pasta autorizada pelo serviço."
       ],
       "digest": "5814e205a7647595e8b5ea5b29e44b7ceb988fe6953ca8e369694c9d48969918",
+      "code_version": "1.1.17",
+      "minimum_offline_bundle_version": "1.1.2",
       "models": [
         "NV-Reason-CT int4 (TC)",
         "MedGemma 1.5 4B Q4_K_M (RX)"

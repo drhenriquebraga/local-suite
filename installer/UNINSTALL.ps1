@@ -136,7 +136,9 @@ Diga ("  " + $narq + " arquivos, " + ("{0:N2}" -f ($bytes / 1GB)) + " GB")
 
 $PRESERVAVEL = @("radai_watcher.config", "_dados.txt", "_bundle.txt",
                  "calibracao", "registro", "radai_status.json",
-                 "nomes_proprios.json", "protocolos_proprios.json")
+                 "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
+                    ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
+                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json")
 $achados = @()
 foreach ($n in $PRESERVAVEL) {
     if (Test-Path -LiteralPath (Join-Path $AQUI $n)) { $achados += $n }
@@ -194,6 +196,7 @@ foreach ($t in ($tmps | Select-Object -Unique)) {
     if (-not (Test-Path -LiteralPath $t)) { continue }
     foreach ($i in (Get-ChildItem -LiteralPath $t -Filter "radai_*" -Force -ErrorAction SilentlyContinue)) {
         if ($i.Name -like "radai_desinstalar_*" -or $i.Name -like "radai_rm_*") { continue }
+        if ($i.Name -eq "radai_janela") { continue }
         if (_DentroDaPasta $i.FullName) { continue }
         $FORA += $i.FullName
     }
@@ -205,6 +208,50 @@ if ($env:LOCALAPPDATA) {
             $FORA += $i.FullName
         }
     }
+}
+# Somente índices do Vigia. Uma pasta com atributos de redirecionamento
+# pode apontar para outro acervo e não é candidata à limpeza.
+function _IndicesDoVigia {
+    foreach ($base in (@($env:LOCALAPPDATA, $env:TEMP) | Where-Object { $_ } | Select-Object -Unique)) {
+        $pasta = Join-Path $base 'RadAI_Watcher'
+        if (-not [IO.Path]::IsPathRooted($pasta) -or $pasta.StartsWith('\\')) { continue }
+        try {
+            $dir = [IO.DirectoryInfo]::new([IO.Path]::GetFullPath($pasta))
+            if (-not $dir.Exists) { continue }
+            $ok = $true
+            for ($d = $dir; $null -ne $d; $d = $d.Parent) {
+                if (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $ok = $false; break }
+            }
+            if (-not $ok) { continue }
+            foreach ($nome in @('vigia-turno.sqlite3','vigia-consulta.sqlite3')) {
+                foreach ($sufixo in @('', '-journal', '-wal', '-shm')) {
+                    $alvo = [IO.FileInfo]::new((Join-Path $dir.FullName ($nome + $sufixo)))
+                    if ($alvo.Exists -and ($alvo.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+                        $alvo.FullName
+                    }
+                }
+            }
+        } catch { }
+    }
+}
+$indicesDoVigia = @(_IndicesDoVigia)
+$FORA += $indicesDoVigia
+$perfisDaSuite = @()
+$pythonPerfil = Join-Path $AQUI 'python\python.exe'
+$scriptPerfil = Join-Path $AQUI 'radai_perfil_janela.py'
+if (-not (Test-Path -LiteralPath $scriptPerfil -PathType Leaf) -and
+    (Split-Path -Leaf $PSScriptRoot) -ieq 'installer') {
+    $scriptPerfil = Join-Path (Split-Path -Parent $PSScriptRoot) 'app\radai_perfil_janela.py'
+}
+if ((Test-Path -LiteralPath $pythonPerfil -PathType Leaf) -and
+    (Test-Path -LiteralPath $scriptPerfil -PathType Leaf)) {
+    try {
+        $lista = & $pythonPerfil -B $scriptPerfil --listar
+        if ($LASTEXITCODE -eq 0) {
+            $perfisDaSuite = @($lista | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_ })
+            $FORA += $perfisDaSuite
+        }
+    } catch { }
 }
 $dadosEm = ""
 foreach ($p in @($AQUI, (Split-Path -Parent $AQUI))) {
@@ -227,7 +274,7 @@ if ($dadosEm) {
 $apagarFora = $false
 if ($FORA.Count -gt 0) {
     Diga "  OUTSIDE THIS FOLDER (temporary series copies, the task cache,"
-    Diga "  the engine console and the browser profile of the panel):"
+    Diga "  the engine console, watcher indexes and the browser profile of the panel):"
     foreach ($f in $FORA) { Diga ("    " + $f) }
     Anote ("fora da pasta: " + $FORA.Count + " item(ns)")
     if ($ApagarFora) {
@@ -297,7 +344,15 @@ if ($apagarFora) {
     Diga "  Removing what was outside the folder"
     foreach ($f in $FORA) {
         try {
-            Remove-Item -LiteralPath $f -Recurse -Force
+            if ($indicesDoVigia -contains $f) {
+                if (@(_IndicesDoVigia) -notcontains $f) { throw 'watcher index identity changed' }
+                Remove-Item -LiteralPath $f -Force
+            } elseif ($perfisDaSuite -contains $f) {
+                & $pythonPerfil -B $scriptPerfil --remover $f
+                if ($LASTEXITCODE -ne 0) { throw 'profile is in use or its identity changed' }
+            } else {
+                Remove-Item -LiteralPath $f -Recurse -Force
+            }
             Diga ("    " + $f)
         } catch { Diga ("    could not remove (in use?): " + $f) }
     }

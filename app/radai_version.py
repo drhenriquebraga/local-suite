@@ -13,11 +13,11 @@ def _entrega_txt():
         p = os.path.join(d, "entrega.txt")
         if os.path.isfile(p):
             try:
-                for linha in io.open(p, encoding="utf-8-sig",
-                                     errors="replace"):
-                    linha = linha.strip()
-                    if linha.upper().startswith("VERSAO="):
-                        return linha.split("=", 1)[1].strip()
+                with io.open(p, encoding="utf-8-sig", errors="replace") as fonte:
+                    for linha in fonte:
+                        linha = linha.strip()
+                        if linha.upper().startswith("VERSAO="):
+                            return linha.split("=", 1)[1].strip()
             except Exception:
                 return ""
         pai = os.path.dirname(d)
@@ -33,11 +33,11 @@ def _projeto_txt():
         p = os.path.join(d, "entrega.txt")
         if os.path.isfile(p):
             try:
-                for linha in io.open(p, encoding="utf-8-sig",
-                                     errors="replace"):
-                    linha = linha.strip()
-                    if linha.upper().startswith("PROJETO="):
-                        return linha.split("=", 1)[1].strip()
+                with io.open(p, encoding="utf-8-sig", errors="replace") as fonte:
+                    for linha in fonte:
+                        linha = linha.strip()
+                        if linha.upper().startswith("PROJETO="):
+                            return linha.split("=", 1)[1].strip()
             except Exception:
                 return ""
         pai = os.path.dirname(d)
@@ -149,7 +149,15 @@ VARIAVEL_URL_VERSOES = "RADAI_URL_VERSOES"
 _DESLIGADA = ("0", "off", "desligado", "desligada", "nao", "no", "false")
 
 
-def url_em_vigor():
+def envio_externo_permitido():
+    try:
+        import radai_config
+        return radai_config.envio_externo() is True
+    except Exception:
+        return False
+
+
+def url_configurada():
     amb = os.environ.get(VARIAVEL_URL_VERSOES)
     if amb is not None:
         amb = amb.strip()
@@ -158,6 +166,13 @@ def url_em_vigor():
         if amb:
             return amb
     return URL_VERSOES
+
+
+def url_em_vigor():
+    # GUARDA: a consulta de versão é conexão externa e depende do aceite gravado no primeiro uso.
+    if not envio_externo_permitido():
+        return u""
+    return url_configurada()
 
 
 def _url(url_pagina):
@@ -231,11 +246,11 @@ def _campo_da_entrega(chave):
         p = os.path.join(d, "entrega.txt")
         if os.path.isfile(p):
             try:
-                for linha in io.open(p, encoding="utf-8-sig",
-                                     errors="replace"):
-                    linha = linha.strip()
-                    if linha.upper().startswith(chave.upper() + "="):
-                        return linha.split("=", 1)[1].strip()
+                with io.open(p, encoding="utf-8-sig", errors="replace") as entrega:
+                    for linha in entrega:
+                        linha = linha.strip()
+                        if linha.upper().startswith(chave.upper() + "="):
+                            return linha.split("=", 1)[1].strip()
             except Exception:
                 return u""
             return u""
@@ -283,6 +298,8 @@ def consultar_espelho(timeout=None, forcar=False):
     d = {"estado": "erro", "versao": u"", "erro": u"", "url": ESPELHO_LATEST,
          "fonte": "espelho", "instalador": {}}
     try:
+        import radai_config
+        radai_config.exigir_envio_externo()
         url = ESPELHO_LATEST + ("?consulta=" + str(time.time_ns()) if forcar else "")
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
                                       "Accept": "application/json", "Cache-Control": "no-cache"})
@@ -311,18 +328,22 @@ def consultar_espelho(timeout=None, forcar=False):
     return d
 
 
-def consultar(url_pagina=None, timeout=None, forcar=False):
+def consultar(url_pagina=None, timeout=None, forcar=False, ambas=False):
     url = _url(url_pagina)
     r = _consultar_primario(url, timeout, forcar=forcar)
     if not _distribuicao_oficial(url):
         return r
     r["fonte"] = "github"
     origens = {'github': {k: r.get(k) for k in ('estado', 'erro', 'versao')}}
-    if r["estado"] not in ("erro", "nao_achada"):
+    primario_respondeu = r["estado"] not in ("erro", "nao_achada")
+    if primario_respondeu and not ambas:
         r['origens'] = origens
         return r
     espelho = consultar_espelho(timeout, forcar=forcar)
     origens['espelho'] = {k: espelho.get(k) for k in ('estado', 'erro', 'versao')}
+    if primario_respondeu:
+        r['origens'] = origens
+        return r
     if espelho["estado"] in ("nova", "atual"):
         espelho['origens'] = origens
         return espelho
@@ -451,6 +472,10 @@ def baixar_instalador(inst, pasta, timeout=None, progresso=None,
     if not (url.lower().startswith("https://") or _endereco_local(url)):
         r["motivo"] = u"o endereço do instalador não é https"
         return r
+    if not _endereco_local(url) and not envio_externo_permitido():
+        import radai_config
+        r["motivo"] = radai_config.FRASE_ENVIO_DESLIGADO
+        return r
     if tam <= 0 or tam > TETO_DO_INSTALADOR_BYTES:
         r["motivo"] = u"a release diz um tamanho fora do esperado"
         return r
@@ -526,7 +551,8 @@ def _maior(a, b):
     return _n(a) > _n(b)
 
 
-def iniciar_consulta(url_pagina=None, timeout=None, ao_terminar=None, forcar=False):
+def iniciar_consulta(url_pagina=None, timeout=None, ao_terminar=None, forcar=False,
+                     ambas=False):
     url_pagina = _url(url_pagina)
     import datetime
     import threading
@@ -534,15 +560,24 @@ def iniciar_consulta(url_pagina=None, timeout=None, ao_terminar=None, forcar=Fal
     if _TRAVA_CONSULTA is None:
         _TRAVA_CONSULTA = threading.Lock()
     def _rodar():
-        try:
-            r = consultar(url_pagina, timeout, forcar=True) if forcar else consultar(url_pagina, timeout)
-        except Exception as e:
-            r = {"estado": "erro", "erro": type(e).__name__,
-                 "versao": "", "fonte": "", "instalador": {}, "origens": {}}
-        with _TRAVA_CONSULTA:
-            _CONSULTA.update(r)
-            _CONSULTA["quando"] = datetime.datetime.now()
-            _CONSULTA["consultando"] = False
+        checar_ambas, ignorar_cache = ambas, forcar
+        while True:
+            try:
+                opcoes = {"forcar": True} if ignorar_cache else {}
+                if checar_ambas:
+                    opcoes["ambas"] = True
+                r = consultar(url_pagina, timeout, **opcoes)
+            except Exception as e:
+                r = {"estado": "erro", "erro": type(e).__name__,
+                     "versao": "", "fonte": "", "instalador": {}, "origens": {}}
+            with _TRAVA_CONSULTA:
+                repetir = _CONSULTA.pop("diagnostico_pendente", False) and not checar_ambas
+                if not repetir:
+                    _CONSULTA.update(r)
+                    _CONSULTA["quando"] = datetime.datetime.now()
+                    _CONSULTA["consultando"] = False
+                    break
+            checar_ambas, ignorar_cache = True, True
         if ao_terminar:
             try:
                 ao_terminar(ultima_consulta())
@@ -550,7 +585,9 @@ def iniciar_consulta(url_pagina=None, timeout=None, ao_terminar=None, forcar=Fal
                 pass
     with _TRAVA_CONSULTA:
         anterior = globals().get("_THREAD_CONSULTA")
-        if anterior is not None and anterior.is_alive():
+        if anterior is not None and anterior.is_alive() and _CONSULTA.get("consultando"):
+            if ambas:
+                _CONSULTA["diagnostico_pendente"] = True
             return anterior
         _CONSULTA["consultando"] = True
         _CONSULTA['origens'] = {}

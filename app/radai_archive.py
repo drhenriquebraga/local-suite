@@ -2,6 +2,7 @@
 import io
 import json
 import os
+from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
@@ -321,7 +322,7 @@ def ler_comparacoes(limite=None):
     p = caminho_comparacoes()
     if not p.exists():
         return []
-    ultimo, ordem = {}, []
+    ultimo = {}
     try:
         with open(str(p), "r", encoding="utf-8", errors="replace") as f:
             for linha in f:
@@ -335,98 +336,322 @@ def ler_comparacoes(limite=None):
                 if not isinstance(reg, dict):
                     continue
                 k = _chave_comp(reg)
-                if k in ultimo:
-                    ordem.remove(k)
+                # A última ocorrência define tanto o valor quanto sua posição.
+                ultimo.pop(k, None)
                 ultimo[k] = reg
-                ordem.append(k)
     except Exception:
         return []
-    regs = [ultimo[k] for k in reversed(ordem)]
+    regs = list(reversed(ultimo.values()))
     return regs[:limite] if limite else regs
 
 
+@contextmanager
+def _travar_indice(p):
+    # Registrar e compactar precisam compartilhar a trava entre processos.
+    # O SO libera o bloqueio quando uma estação encerra o processo.
+    with open(str(p) + ".lock", "a+b") as f:
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def registrar_serie(uid, pasta, rs, date="", pid="", estruturas=0, secs=0,
-                    maquina="", ver=""):
-    reg = {"uid": str(uid or ""), "pasta": str(pasta or ""), "rs": str(rs or ""),
+                    maquina="", ver="", modalidade="", esforco=None):
+    from radai_velocidade_tc import NIVEIS
+    modalidade = str(modalidade or "").upper()
+    reg = {"modalidade": modalidade,
+           "esforco": esforco if modalidade == "CT" and isinstance(esforco, str) and esforco in NIVEIS else None,
+           "uid": str(uid or ""), "pasta": str(pasta or ""), "rs": str(rs or ""),
            "date": str(date or ""), "pid": str(pid or ""),
            "estruturas": int(estruturas or 0), "secs": int(secs or 0),
            "maquina": str(maquina or ""), "ver": str(ver or ""),
            "quando": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     try:
-        with open(str(caminho_acervo(criar=True)), "a", encoding="utf-8") as f:
+        p = caminho_acervo(criar=True)
+        with _travar_indice(p), open(p, "a", encoding="utf-8") as f:
             f.write(json.dumps(reg, ensure_ascii=False) + "\n")
         return True
     except Exception:
         return False
 
 
-def ler_acervo(limite=None):
-    p = caminho_acervo()
-    if not p.exists():
-        return []
-    ultimo, ordem = {}, []
+def _linhas_recentes(arquivo, parar):
+    restante = arquivo.seek(0, os.SEEK_END)
+    sobra = b""
+    while restante and not (parar and parar()):
+        tamanho = min(restante, 64 * 1024)
+        restante -= tamanho
+        arquivo.seek(restante)
+        linhas = (arquivo.read(tamanho) + sobra).split(b"\n")
+        sobra = linhas.pop(0)
+        yield from reversed(linhas)
+    if sobra and not (parar and parar()):
+        yield sobra
+
+
+def iterar_acervo(parar=None):
+    vistos = set()
     try:
-        with open(str(p), "r", encoding="utf-8", errors="replace") as f:
-            for linha in f:
-                linha = linha.strip()
-                if not linha:
-                    continue
+        with open(caminho_acervo(), "rb") as arquivo:
+            for linha in _linhas_recentes(arquivo, parar):
+                if parar and parar():
+                    return
                 try:
                     reg = json.loads(linha)
-                except Exception:
+                except (ValueError, UnicodeError):
                     continue
                 if not isinstance(reg, dict):
                     continue
-                uid = reg.get("uid") or ""
-                if uid in ultimo:
-                    ordem.remove(uid)
-                ultimo[uid] = reg
-                ordem.append(uid)
-    except Exception:
-        return []
-    regs = [ultimo[u] for u in reversed(ordem)]
-    return regs[:limite] if limite else regs
+                uid = str(reg.get("uid") or "")
+                if uid not in vistos:
+                    vistos.add(uid)
+                    yield reg
+    except OSError:
+        return
 
 
-def conferir_acervo(podar=False, limite=None, log=None):
-    regs = ler_acervo()
-    fora = []
-    for reg in regs:
-        pasta = str(reg.get("pasta") or "")
-        rs = str(reg.get("rs") or "")
-        item = dict(reg)
+def ler_acervo(limite=None):
+    from itertools import islice
+    with closing(iterar_acervo()) as registros:
+        if limite is not None and limite < 0:
+            return list(registros)[:limite]
+        return list(islice(registros, limite or None))
+
+
+def _estado_no_disco(pasta, rs):
+    import stat
+
+    def ausencia(exc):
+        codigo = getattr(exc, "winerror", None)
+        return codigo in (2, 3) if codigo is not None else isinstance(exc, FileNotFoundError)
+
+    if not pasta or not os.path.isabs(pasta):
+        return "inacessivel"
+    try:
+        if not stat.S_ISDIR(os.stat(pasta).st_mode):
+            return "inacessivel"
+    except OSError as exc:
+        return "sem_pasta" if ausencia(exc) else "inacessivel"
+    if rs:
         try:
-            if not pasta or not os.path.isdir(pasta):
-                item["estado"] = "sem_pasta"
-            elif rs and not os.path.exists(os.path.join(pasta, rs)):
-                item["estado"] = "sem_rs"
-            else:
-                item["estado"] = "ok"
-        except Exception:
-            item["estado"] = "ok"
-        fora.append(item)
+            os.stat(os.path.join(pasta, rs))
+        except OSError as exc:
+            return "sem_rs" if ausencia(exc) else "inacessivel"
+    return "ok"
+
+
+def _raiz_da_serie(pasta, raizes):
+    if not pasta or not os.path.isabs(pasta):
+        return ""
+    alvo = os.path.normcase(os.path.normpath(pasta))
+    for raiz_d in raizes:
+        try:
+            if os.path.commonpath((alvo, raiz_d)) == raiz_d:
+                return raiz_d
+        except ValueError:  # unidades diferentes
+            continue
+    # Uma série pode ter sido aberta fora das raízes configuradas. Para
+    # podá-la precisamos alcançar o pai real; a unidade sozinha não basta.
+    return os.path.dirname(alvo)
+
+
+def _podar_confirmados(mortos, log):
+    if not mortos:
+        return set()
+    p = caminho_acervo(criar=True)
+    try:
+        with _travar_indice(p):
+            # A sondagem pode ter demorado. Protege novos registros e uma
+            # série que outro processo já moveu para uma pasta diferente.
+            atuais = ler_acervo()
+            remocoes = {reg.get("uid") for reg in atuais
+                        if mortos.get(reg.get("uid")) == reg}
+            if remocoes:
+                import tempfile
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                        dir=p.parent, prefix="acervo-", suffix=".novo", delete=False) as f:
+                    tmp = Path(f.name)
+                    try:
+                        for reg in reversed(atuais):
+                            if reg.get("uid") not in remocoes:
+                                f.write(json.dumps(reg, ensure_ascii=False) + "\n")
+                        f.flush()
+                        os.fsync(f.fileno())
+                    except BaseException:
+                        f.close()
+                        tmp.unlink(missing_ok=True)
+                        raise
+                try:
+                    os.replace(tmp, p)
+                finally:
+                    tmp.unlink(missing_ok=True)
+            return remocoes
+    except OSError as exc:
+        if log:
+            log("acervo: a poda foi adiada (%s)" % type(exc).__name__)
+        return set()
+
+
+
+from threading import BoundedSemaphore
+_VAGAS_DE_SONDAGEM = BoundedSemaphore(3)
+_SONDAGENS_DE_REDE = BoundedSemaphore(2)
+
+
+def _sondar_acervo(regs, bases, orcamento_s, cursor):
+    """Limite por processo, inclusive se o sistema ainda estiver atendendo uma chamada de rede anterior."""
+    from functools import lru_cache
+    from queue import Queue, Empty
+    from threading import Thread
+    from time import monotonic
+
+    total = len(regs)
+    if not total:
+        return [], {}
+    from radai_leitura_ativa import Leitura, LeituraCancelada
+    leitura = Leitura()
+    estados = ["pendente"] * total
+    saidas, tarefas = Queue(), Queue()
+    fim = monotonic() + orcamento_s
+    inicio = 0
+    try:
+        inicio = int(cursor.read_text(encoding="ascii")) % total
+    except (ValueError, OSError):
+        pass
+
+    @lru_cache(maxsize=None)
+    def raiz_online(base):
+        return _estado_no_disco(base, None) == "ok"
+
+    def ler_pastas():
+        while True:
+            i = tarefas.get()
+            if i is None or leitura.evento.is_set() or monotonic() >= fim:
+                return
+            reg = regs[i]
+            pasta = str(reg.get("pasta") or "")
+            rede = _parece_rede(pasta)
+            if rede and not _SONDAGENS_DE_REDE.acquire(False):
+                saidas.put((i, "pendente"))
+                continue
+            try:
+                estado = _estado_no_disco(pasta, reg.get("rs"))
+                if estado == "sem_pasta":
+                    if monotonic() >= fim:
+                        return
+                    base = _raiz_da_serie(pasta, bases)
+                    if not raiz_online(base):
+                        estado = "inacessivel"
+            except (OSError, ValueError):
+                estado = "inacessivel"
+            finally:
+                if rede:
+                    _SONDAGENS_DE_REDE.release()
+            saidas.put((i, estado))
+
+    def trabalhador():
+        try:
+            with leitura.participante():
+                ler_pastas()
+        except LeituraCancelada:
+            pass
+        finally:
+            _VAGAS_DE_SONDAGEM.release()
+
+    n = 0
+    while n < min(total, 3) and monotonic() < fim and _VAGAS_DE_SONDAGEM.acquire(False):
+        try:
+            Thread(target=trabalhador, daemon=True, name="radai-sonda-acervo").start()
+        except RuntimeError:
+            _VAGAS_DE_SONDAGEM.release()
+            break
+        tarefas.put((inicio + n) % total)
+        n += 1
+    if not n:
+        return [dict(r, estado="pendente") for r in regs], {}
+    enviados, recebidos = n, 0
+    try:
+        while recebidos < total:
+            restante = fim - monotonic()
+            if restante <= 0:
+                break
+            try:
+                i, estado = saidas.get(timeout=restante)
+            except Empty:
+                break
+            estados[i] = estado
+            recebidos += 1
+            if enviados < total:
+                tarefas.put((inicio + enviados) % total)
+                enviados += 1
+    finally:
+        leitura.parar()
+        for _ in range(n):
+            tarefas.put(None)
+    # O cursor só leva um número; a ordem pública da lista permanece a mesma.
+    try:
+        from tempfile import NamedTemporaryFile
+        with NamedTemporaryFile(mode="w", encoding="ascii", delete=False,
+                                dir=cursor.parent, prefix=".sonda-", suffix=".tmp") as f:
+            f.write(str((inicio + enviados) % total))
+        try:
+            os.replace(f.name, cursor)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+    except OSError:
+        pass
+    fora = [dict(r, estado=e) for r, e in zip(regs, estados)]
+    mortos = {r.get("uid"): r for r, e in zip(regs, estados) if e == "sem_pasta"}
+    return fora, mortos
+
+
+def conferir_acervo(podar=False, limite=None, log=None, raizes=None, orcamento_s=None):
+    regs = ler_acervo(limite=limite)
+    candidatas = [r for r in (raizes or ()) if r]
+    configurada = _root_configurado()
+    if configurada:
+        candidatas.append(configurada)
+    bases = sorted({os.path.normcase(os.path.normpath(r)) for r in candidatas
+                    if os.path.isabs(r)}, key=len, reverse=True)
+    if orcamento_s is not None:
+        cursor = caminho_acervo().with_suffix(".sondagem")
+        fora, mortos = _sondar_acervo(regs, bases, max(0., float(orcamento_s)), cursor)
+    else:
+        raizes_online = {}
+        fora, mortos = [], {}
+        for reg in regs:
+            pasta = str(reg.get("pasta") or "")
+            estado = _estado_no_disco(pasta, reg.get("rs"))
+            if estado == "sem_pasta":
+                base = _raiz_da_serie(pasta, bases)
+                if base not in raizes_online:
+                    raizes_online[base] = _estado_no_disco(base, None) == "ok"
+                if raizes_online[base]:
+                    mortos[reg.get("uid")] = reg
+                else:
+                    estado = "inacessivel"
+            fora.append(dict(reg, estado=estado))
 
     if podar:
-        mortos = [x for x in fora if x.get("estado") == "sem_pasta"]
-        if mortos:
-            vivos = [x for x in fora if x.get("estado") != "sem_pasta"]
-            try:
-                p = caminho_acervo(criar=True)
-                tmp = str(p) + ".novo"
-                with open(tmp, "w", encoding="utf-8") as f:
-                    for x in reversed(vivos):
-                        y = dict(x)
-                        y.pop("estado", None)
-                        f.write(json.dumps(y, ensure_ascii=False) + "\n")
-                os.replace(tmp, str(p))
-                fora = vivos
-                if log:
-                    log("acervo: %d serie(s) sem pasta saíram do índice, %d "
-                        "continuam" % (len(mortos), len(vivos)))
-            except Exception as e:
-                if log:
-                    log("acervo: nao consegui podar (%s) — o indice segue "
-                        "como estava" % str(e)[:120])
+        removidos = _podar_confirmados(mortos, log)
+        if removidos:
+            fora = [x for x in fora if x.get("uid") not in removidos]
+            if log:
+                log("acervo: %d serie(s) sem pasta sairam do indice, %d continuam"
+                    % (len(removidos), len(fora)))
     return fora[:limite] if limite else fora
 
 
@@ -459,10 +684,10 @@ def estado():
 
 
 def pasta_temporaria_local(marcar_ambiente=True):
-    import tempfile
     explicita = (os.environ.get("RADAI_TMP") or "").strip()
     chave = (explicita,
-             (os.environ.get("RADAI_RAIZ_INSTALACAO") or "").strip())
+             (os.environ.get("RADAI_RAIZ_INSTALACAO") or "").strip(),
+             os.environ.get("RADAI_RAIZES_NUVEM") or "")
     # GUARDA: uma escolha por processo. Refeita a cada chamada, ela trocava
     # de disco no meio do trabalho, e as faxinas viam so o disco da vez.
     with _ESCOLHA_TRAVA:
@@ -473,7 +698,7 @@ def pasta_temporaria_local(marcar_ambiente=True):
             if not alvo:
                 alvo = escolher_temporaria(candidatos_temporarios())
             if not alvo:
-                alvo = tempfile.gettempdir()
+                raise OSError("Escolha em RADAI_TMP uma pasta local gravável fora da sincronização em nuvem.")
             _ESCOLHA["chave"], _ESCOLHA["alvo"] = chave, alvo
     if marcar_ambiente:
         _marcar_ambiente(alvo)
@@ -520,8 +745,8 @@ def raizes_temporarias():
 
 def _marcar_ambiente(caminho):
     import tempfile
-    # GUARDA: o %TEMP% do usuario fica guardado; o perfil da janela do
-    # navegador mora nele (radai_pulso.perfil_da_janela).
+    # O sucessor precisa do TEMP original. A migração do perfil do navegador
+    # de versões anteriores também procura o diretório antigo nesse caminho.
     original = os.environ.get("TEMP") or os.environ.get("TMP")
     if original and not os.environ.get("RADAI_TEMP_DO_USUARIO"):
         os.environ["RADAI_TEMP_DO_USUARIO"] = original
@@ -725,18 +950,58 @@ _SISTEMAS_LOCAIS = ("NTFS", "REFS")
 _AMBIENTE_ORIGINAL = dict((k, os.environ.get(k)) for k in ("TEMP", "TMP", "TMPDIR"))
 
 
-def _e_rede(caminho):
-    c = str(caminho).replace("/", "\\")
-    if c.startswith("\\\\"):
-        return not c.startswith("\\\\?\\") or c.upper().startswith("\\\\?\\UNC\\")
+def _destino_dos(unidade):
+    # QueryDosDeviceW consulta nomes do gerenciador de objetos local.
+    import ctypes
+    resposta = ctypes.create_unicode_buffer(32768)
+    if ctypes.windll.kernel32.QueryDosDeviceW(ctypes.c_wchar_p(unidade), resposta, len(resposta)):
+        return resposta.value.casefold()
+    # Alguns ambientes Windows restringem a leitura do namespace DOS. O disco
+    # do próprio Windows pode ser reconhecido sem consultar a unidade.
+    if ctypes.windll.kernel32.GetSystemWindowsDirectoryW(resposta, len(resposta)):
+        import ntpath
+        if ntpath.splitdrive(resposta.value)[0].casefold() == unidade.casefold():
+            return "\\device\\harddisk"
+    return ""
+
+
+def _parece_rede(caminho):
+    """UNC, letra mapeada ou origem indeterminada compartilham o limite de rede."""
+    import ntpath
+    c = str(caminho or "").replace("/", "\\")
+    if not c:
+        return False
+    if c.startswith("\\\\?\\"):
+        c = c[4:]
+        if not ((len(c) >= 2 and c[1] == ":") or c.upper().startswith("VOLUME{")):
+            return True
+    elif c.startswith("\\\\"):
+        return True
     if os.name != "nt":
         return False
-    try:
-        import ctypes
-        raiz = os.path.splitdrive(os.path.abspath(c))[0] + "\\"
-        return ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(raiz)) == 4
-    except Exception:
-        return False
+    unidade = ntpath.splitdrive(c)[0] or ntpath.splitdrive(os.getcwd())[0]
+    if c.upper().startswith("VOLUME{"):
+        unidade = c.split("\\", 1)[0]
+    vistas = set()
+    while unidade and unidade.upper() not in vistas:
+        vistas.add(unidade.upper())
+        try:
+            destino = _destino_dos(unidade)
+        except (OSError, ValueError, AttributeError):
+            return True
+        if destino.startswith(("\\device\\harddisk", "\\device\\cdrom", "\\device\\floppy", "\\device\\ramdisk")):
+            return False
+        # SUBST pode apontar para uma unidade mapeada.
+        if destino.startswith("\\??\\") and len(destino) > 5 and destino[5] == ":":
+            unidade = destino[4:6]
+            continue
+        # Inclui Mup, redirectores diversos e letras persistidas mas desconectadas.
+        return True
+    return True
+
+
+def _e_rede(caminho):
+    return _parece_rede(caminho)
 
 
 _BARRAMENTOS_EXTERNOS = (7, 4, 12, 13)
@@ -790,6 +1055,8 @@ def _unidades_locais(e_externa=None):
             continue
         raiz = u"%s:\\" % chr(65 + i)
         try:
+            if _parece_rede(raiz):
+                continue
             if k32.GetDriveTypeW(ctypes.c_wchar_p(raiz)) != 3:
                 continue
             fs = ctypes.create_unicode_buffer(64)
@@ -1006,7 +1273,7 @@ def espaco_da_serie_gb(bytes_da_serie, n_tasks=1):
 def conferir_espaco_da_serie(arquivos, pasta=None, n_tasks=1):
     import tempfile
     total = 0
-    for a in arquivos or ():
+    for a in itens_da_precarga(arquivos or ()):
         try:
             total += os.path.getsize(str(a))
         except OSError:
@@ -1052,3 +1319,215 @@ def conferir_escrita_no_destino(pasta, subir=False):
             u"nao consigo gravar na pasta da serie (%s): o RTSTRUCT nao teria "
             u"onde ser entregue. Confira a permissao de escrita; nada foi "
             u"processado" % (e.strerror or type(e).__name__))
+
+
+import ctypes
+import shutil
+import tempfile
+import threading
+
+
+def _chave_da_precarga(dono, serie):
+    return (dono, serie.get("uid"), os.path.normcase(os.path.abspath(str(
+            serie.get("pasta") or serie.get("dir") or ""))))
+
+
+if os.name == "nt":
+    import msvcrt
+    from ctypes import wintypes
+    class _Basica(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_longlong) for n in
+                    ("criacao", "acesso", "escrita", "alteracao")] + [("atributos", wintypes.DWORD)]
+    _info = ctypes.WinDLL("kernel32", use_last_error=True).GetFileInformationByHandleEx
+    _info.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    _info.restype = wintypes.BOOL
+
+
+_CONTEXTO_PRECARGA = threading.local()
+
+
+def leitura_da_precarga():
+    return getattr(_CONTEXTO_PRECARGA, "leitura", None)
+
+
+def itens_da_precarga(itens):
+    leitura = leitura_da_precarga()
+    if leitura is None:
+        return itens
+
+    def ate_cancelar():
+        it = iter(itens)
+        fim = object()
+        while not leitura.evento.is_set():
+            item = next(it, fim)
+            if item is fim:
+                return
+            if leitura.evento.is_set():
+                break
+            yield item
+        raise InterruptedError("Pré-carga cancelada.")
+    return ate_cancelar()
+
+
+def _assinatura_da_precarga(arquivos):
+    # NTFS/SMB ChangeTime changes even if copy2 restores LastWriteTime.
+    # Do not use a prefetched series if the file server cannot attest it.
+    saida = []
+    for caminho in itens_da_precarga(arquivos):
+        with open(caminho, "rb") as f:
+            st = os.fstat(f.fileno())
+            if os.name == "nt":
+                dados = _Basica()
+                if not _info(msvcrt.get_osfhandle(f.fileno()), 0, ctypes.byref(dados), ctypes.sizeof(dados)) or not dados.alteracao:
+                    raise OSError("metadados de alteração indisponíveis")
+                mudanca = dados.alteracao
+            else:
+                mudanca = st.st_ctime_ns
+            saida.append((os.path.normcase(os.path.abspath(caminho)), st.st_ino,
+                          st.st_size, st.st_mtime_ns, mudanca))
+    return tuple(saida)
+
+
+def _limpar_precarga(pasta):
+    if pasta is not None:
+        try:
+            shutil.rmtree(pasta, ignore_errors=True)
+        finally:
+            soltar_em_uso(pasta)
+
+
+class PreCarga:
+    def __init__(self):
+        self.fila = threading.local()
+        self.trava = threading.Lock()
+        self.atual = None
+
+    def cancelar(self, dono=None):
+        with self.trava:
+            atual = self.atual
+            if not atual or (dono and atual["chave"][0] != dono):
+                return
+            atual["cancelada"] = True
+            pronto = atual["fim"].is_set()
+            if pronto:
+                self.atual = None
+        atual["leitura"].parar()
+        if pronto:
+            _limpar_precarga(atual.get("pasta"))
+
+    def iniciar(self, dono, serie, localizar, copiar, reserva_atual, permitido=None):
+        if not serie or not serie.get("uid") or serie.get("zip") or serie.get("so_pos"):
+            return
+        from radai_rotas import precarga_permitida
+        if not precarga_permitida():
+            return
+        from radai_leitura_ativa import Leitura
+        leitura = Leitura()
+        with self.trava:
+            if self.atual is not None or (permitido and not permitido()):
+                return
+            item = {"chave": _chave_da_precarga(dono, serie), "fim": threading.Event(),
+                    "cancelada": False, "leitura": leitura}
+            self.atual = item
+
+        def preparar():
+            pasta = None
+            pronto = False
+            try:
+                _CONTEXTO_PRECARGA.leitura = leitura
+                with leitura.participante():
+                    raiz = pasta_temporaria_local(marcar_ambiente=False)
+                    if _e_rede(raiz) or em_pasta_sincronizada(raiz)[0]:
+                        return
+                    arquivos = localizar(serie)
+                    if not arquivos or item["cancelada"]:
+                        return
+                    precisa, livre = conferir_espaco_da_serie(arquivos, pasta=raiz)
+                    if livre is None or livre < precisa + reserva_atual - GB_FOLGA:
+                        return
+                    antes = _assinatura_da_precarga(arquivos)
+                    if item["cancelada"]:
+                        return
+                    pasta = Path(tempfile.mkdtemp(prefix="radai_precarga_", dir=raiz))
+                    marcar_em_uso(pasta)
+                    copiar(arquivos, str(pasta / "serie"))
+                    if not item["cancelada"] and _assinatura_da_precarga(arquivos) == antes:
+                        item.update(pasta=pasta, assinatura=antes)
+                        pronto = True
+            except Exception:
+                # The normal, foreground pipeline owns all user-visible errors.
+                pass
+            finally:
+                _CONTEXTO_PRECARGA.leitura = None
+                with self.trava:
+                    limpar = item["cancelada"] or not pronto
+                    if not limpar:
+                        item["fim"].set()
+                if limpar:
+                    try:
+                        _limpar_precarga(pasta)
+                    finally:
+                        with self.trava:
+                            self.atual = None
+                            item["fim"].set()
+
+        threading.Thread(target=preparar, name="radai-precarga", daemon=True).start()
+
+    def copiar(self, dono, serie, arquivos, destino, copiar):
+        with self.trava:
+            item = self.atual
+        if not item:
+            return copiar(arquivos, destino)
+        if item["chave"] != _chave_da_precarga(dono, serie):
+            self.cancelar()
+            # A queue reorder must not reserve disk for a third series.
+            item["fim"].wait()
+            return copiar(arquivos, destino)
+        # Reuse the only in-flight copy when the active series finished early.
+        item["fim"].wait()
+        with self.trava:
+            reutilizar = self.atual is item and not item["cancelada"]
+            if reutilizar:
+                self.atual = None
+        if reutilizar:
+            pasta = item["pasta"]
+            try:
+                if _assinatura_da_precarga(arquivos) == item["assinatura"]:
+                    # The destination was just made by the caller. Moving a
+                    # directory is atomic and needs no second copy on disk.
+                    os.rmdir(destino)
+                    try:
+                        os.replace(pasta / "serie", destino)
+                    except OSError:
+                        os.makedirs(destino, exist_ok=True)
+                        raise
+                    return
+            except OSError:
+                pass
+            finally:
+                _limpar_precarga(pasta)
+        return copiar(arquivos, destino)
+
+
+    @contextmanager
+    def durante_serie(self, proxima):
+        anterior = getattr(self.fila, "proxima", None)
+        self.fila.proxima = proxima
+        try:
+            yield
+        finally:
+            self.fila.proxima = anterior
+
+
+    def adiantar(self, dono, localizar, copiar, reserva, permitido=None):
+        proxima = getattr(self.fila, "proxima", None)
+        if proxima is not None:
+            self.fila.proxima = None
+            try:
+                self.iniciar(dono, proxima(), localizar, copiar, reserva, permitido=permitido)
+            except Exception:
+                pass
+
+
+
+precarga = PreCarga()

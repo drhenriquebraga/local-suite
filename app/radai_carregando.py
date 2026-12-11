@@ -124,6 +124,15 @@ html.parou .cg-fundo::before,html.parou .cg-fundo::after{animation-play-state:pa
  var bt = document.getElementById('cg-tentar');
  var feito = false, noAr = false, respondeu = false, tentarEm = '';
  var desde = 0, troca = null, ultimoRc = '?';
+ var timerSinal=null,timerEstado=null,imagemSinal=null,scriptEstado=null;
+ function pararConsultas(){
+  clearInterval(timerSinal);clearInterval(timerEstado);timerSinal=timerEstado=null;
+  if(imagemSinal){imagemSinal.onload=imagemSinal.onerror=null;imagemSinal.removeAttribute('src');imagemSinal=null;}
+  if(scriptEstado){scriptEstado.onload=scriptEstado.onerror=null;if(scriptEstado.parentNode)scriptEstado.parentNode.removeChild(scriptEstado);scriptEstado=null;}
+ }
+ window.addEventListener('pagehide',pararConsultas);
+ window.addEventListener('pageshow',function(e){if(e.persisted&&!feito)comecar()});
+ document.addEventListener('visibilitychange',function(){if(document.hidden)pararConsultas();else if(!feito)comecar()});
  var calmo = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
  function classe(c, sim){
   var l = (' ' + raiz.className + ' ').replace(' ' + c + ' ', ' ');
@@ -146,13 +155,13 @@ html.parou .cg-fundo::before,html.parou .cg-fundo::after{animation-play-state:pa
  }
  function entrar(){
   if(feito) return;
-  feito = true;
+  feito = true;pararConsultas();
   classe('saindo', true);
   setTimeout(function(){ location.replace(BASE + '/') }, @SAIDA@);
  }
  function parar(rc, tentar){
   if(feito) return;
-  feito = true;
+  feito = true;pararConsultas();
   tentarEm = tentar || '';
   ultimoRc = String(rc);
   classe('parou', true);
@@ -166,7 +175,7 @@ html.parou .cg-fundo::before,html.parou .cg-fundo::after{animation-play-state:pa
   feito = false; noAr = false; respondeu = false;
   classe('parou', false); classe('pode-tentar', false); classe('sem-tentar', false);
   st.className = 'cg-st';
-  st.textContent = F.abrindo;
+  st.textContent = F.abrindo;comecar();
  }
  bt.addEventListener('click', function(){
   if(!tentarEm || bt.disabled) return;
@@ -214,24 +223,26 @@ html.parou .cg-fundo::before,html.parou .cg-fundo::after{animation-play-state:pa
   lerVersao();
  }
  function sondar(){
-  if(feito || noAr) return;
-  var i = new Image();
-  i.onload = noArAgora;
+  if(feito || noAr || imagemSinal || document.hidden) return;
+  var i = imagemSinal = new Image();
+  i.onload = function(){imagemSinal=null;noArAgora()};
+  i.onerror = function(){imagemSinal=null};
   i.src = SINAL + '?t=' + new Date().getTime();
  }
  function lerEstado(){
-  if(feito) return;
-  var s = document.createElement('script');
+  if(feito || scriptEstado || document.hidden) return;
+  var s = scriptEstado = document.createElement('script');
   s.src = ESTADO + '?t=' + new Date().getTime();
-  s.onload = s.onerror = function(){ if(s.parentNode) s.parentNode.removeChild(s) };
+  s.onload = s.onerror = function(){ scriptEstado=null;if(s.parentNode) s.parentNode.removeChild(s) };
   document.getElementsByTagName('head')[0].appendChild(s);
  }
  // GUARDA: a sondagem começa depois do load; imagem e script pedidos antes
  // dele o adiam a cada volta, e a página nunca termina de carregar.
  function comecar(){
+  if(timerSinal!==null||feito||document.hidden)return;
   sondar();
-  setInterval(sondar, @INTERVALO@);
-  setInterval(lerEstado, @LEITURA@);
+  timerSinal=setInterval(sondar, @INTERVALO@);
+  timerEstado=setInterval(lerEstado, @LEITURA@);
  }
  if(document.readyState === 'complete') comecar();
  else window.addEventListener('load', comecar);

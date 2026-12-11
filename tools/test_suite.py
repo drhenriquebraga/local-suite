@@ -523,14 +523,14 @@ def teste_o_registro_diz_o_que_a_tela_aceita():
                u"gera a camada de N mm (Anatômico) ou o bloco que encaixa",
                {"ESPESSURA_MIN_MM": 1, "ESPESSURA_MAX_MM": 30,
                 "CASCA_MIN_MM": 1, "CASCA_MAX_MM": 4})) == 3)
-    rotulos = re.findall(r'"cod":\s*"(?:fast|auto|perso)",\s*"rotulo":\s*'
-                         r'u?"([^"]+)"', ler("app/radai_batch.py"))
-    checar("li os rotulos dos modos na tela do «Rodar agora» (%s)" % rotulos,
-           len(rotulos) == 3, str(rotulos))
+    import radai_batch
+    rotulos = [m["rotulo"] for m in radai_batch.opcoes_da_tela("CT")["modos"]]
+    checar("os modos atuais do Rodar agora sao AUTO e PERSONALIZADO",
+           rotulos == ["AUTO", "PERSONALIZADO"], str(rotulos))
     # GUARDA: o cartão não nomeia modo; quem os nomeia é o `?` do ContourLab, ao lado do título.
     lote = u" ".join(u" ".join(v) for v in M.secoes_de_ajuda("autocontorno").values())
     faltam = [r for r in rotulos if r not in lote]
-    checar("o `?` do ContourLab nomeia os tres modos", not faltam,
+    checar("o `?` do ContourLab nomeia os dois modos atuais", not faltam and not re.search(r"\bFAST\b", lote),
            ", ".join(faltam))
     checar("  isca: o cartao de antes («cada motor entrega o conjunto dele») "
            "reprova",

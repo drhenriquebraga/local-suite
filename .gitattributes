@@ -15,3 +15,17 @@
 # its hash.
 app/porta/** -text
 build/porta/** -text
+
+# Keep the installed sources byte-identical across Git platforms.
+app/** -text
+installer/** -text
+packager/** -text
+tools/** -text
+build/* -text
+LICENSE -text
+NOTICE -text
+PACKAGE_SIZE.txt -text
+README.md -text
+VERSION.txt -text
+_requisitos.json -text
+entrega.txt -text

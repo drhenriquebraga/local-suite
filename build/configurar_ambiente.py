@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -138,7 +139,7 @@ def modelos_levados(bundle):
         return []
     try:
         import radai_models
-        conhecidos = set(radai_models.MODELOS)
+        conhecidos = {m.get("pasta", ident): ident for ident, m in radai_models.MODELOS.items()}
     except Exception:
         conhecidos = None
     saida = []
@@ -146,15 +147,14 @@ def modelos_levados(bundle):
         p = mdir / d
         if not p.is_dir() or not os.listdir(str(p)):
             continue
-        saida.append(d if (conhecidos is None or d in conhecidos)
-                     else d + "(?)")
+        saida.append(d if conhecidos is None else conhecidos.get(d, d + "(?)"))
     return saida
 
 
-def escrever_recibo_medido(bundle):
+def escrever_recibo_medido(bundle, omitidos=(), destino_recibo=None):
     levadas = tasks_levadas(bundle)
-    achados = modelos_levados(bundle)
-    sel = Path(str(bundle)) / "plugins.txt"
+    achados = [m for m in modelos_levados(bundle) if m not in omitidos]
+    sel = Path(str(destino_recibo or bundle)) / "plugins.txt"
     if not sel.is_file():
         return levadas, achados
 
@@ -166,7 +166,9 @@ def escrever_recibo_medido(bundle):
                    "# A pasta acumula entre preparos, entao as duas podem\n"
                    "# diferir, e a diferenca e o que o suporte precisa.\n"
                  + "LEVADO=%s\n" % ",".join(levadas))
-    if "MODELOS_LEVADOS=" not in atual:
+    if "MODELOS_LEVADOS=" in atual:
+        atual = re.sub(r"(?m)^MODELOS_LEVADOS=[^\r\n]*", "MODELOS_LEVADOS=" + ",".join(achados), atual)
+    else:
         atual = (atual.rstrip("\n")
                  + "\n\n# MEDIDO em `modelos\\`, pelo mesmo motivo do\n"
                    "# `LEVADO` acima: a pasta acumula, e `MODELOS=` so\n"
@@ -190,7 +192,7 @@ def tasks_do_perfil(ctx):
 
 
 def modelos_do_perfil(ctx):
-    return () if ctx.get('profile') == 'lung-rt' else modelos_exigidos()
+    return ('moose_ribs',) if ctx.get('profile') == 'lung-rt' else modelos_exigidos()
 
 
 def perfil_do_destino(requested, destination):
@@ -370,6 +372,25 @@ def erro_do_servidor(exc):
 class ServidorFora(SemRede):
     cabecalho = "O SERVIDOR DE ORIGEM RESPONDEU ERRO"
     codigo = 5
+
+
+class OrigemBloqueada(SemRede):
+    cabecalho = "A REDE DESTA MAQUINA RECUSOU O SERVIDOR DE ORIGEM"
+    codigo = 6
+
+
+CODIGOS_DE_BLOQUEIO = (403, 407, 451)
+
+
+def codigo_de_bloqueio(exc):
+    import urllib.error as _ue
+    vistos = 0
+    while exc is not None and vistos < 6:
+        if isinstance(exc, _ue.HTTPError) and getattr(exc, "code", None) in CODIGOS_DE_BLOQUEIO:
+            return exc.code
+        exc = getattr(exc, "__cause__", None) or getattr(exc, "__context__", None)
+        vistos += 1
+    return None
 
 
 class DivergeDaOrigem(RuntimeError):
@@ -634,6 +655,14 @@ def _transferir(url, parcial, progresso, py_recuo=None):
     _cod = erro_do_servidor(e)
     if _cod:
         raise ServidorFora(texto_do_servidor(url, len(_ESPERAS) + 1, _cod, e))
+    _bloq = codigo_de_bloqueio(e)
+    if _bloq:
+        raise OrigemBloqueada(
+            "%s respondeu HTTP %d: a rede desta maquina (proxy ou firewall) "
+            "recusa esse endereco.\n"
+            "     Sem ele o pacote de dados nao pode ser montado aqui.\n"
+            "     Monte o pacote numa rede que alcance o GitHub e instale "
+            "pelo pacote trazido." % (_host(url), _bloq))
     if falha_de_rede(e):
         if corte_no_aperto_de_mao(e):
             raise SemRede(texto_do_corte(url, len(_ESPERAS) + 1, e))
@@ -724,7 +753,7 @@ def tamanho_pasta(p):
 
 
 def etapa_runtime(ctx):
-    titulo("1/8 · Runtime Python %s embeddable (portatil, sem admin)" % PY_VERSAO)
+    titulo("1/%d · Runtime Python %s embeddable (portatil, sem admin)" % (7 if ctx.get("instalar") else 8, PY_VERSAO))
     py_dir = ctx["bundle"] / "python"
     if (py_dir / "python.exe").exists():
         log("  runtime ja existe em %s" % py_dir)
@@ -764,7 +793,7 @@ def pip_responde(py):
 
 
 def etapa_pip(ctx):
-    titulo("2/8 · pip dentro do runtime portatil")
+    titulo("2/%d · pip dentro do runtime portatil" % (7 if ctx.get("instalar") else 8))
     py = ctx["py"]
     ok, qual = pip_responde(py)
     if ok:
@@ -789,7 +818,7 @@ def etapa_pip(ctx):
     log("  pip extraido: %d arquivos em Lib/site-packages" % len(membros))
 
     rodar([py, "-m", "pip", "--version"], "pip --version")
-    rodar([py, "-m", "pip", "install", "--no-warn-script-location", "setuptools<81"],
+    rodar([py, "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple", "--no-warn-script-location", "setuptools<81"],
           "setuptools<81")
 
 
@@ -873,7 +902,7 @@ def conferir_pinos_contra_runtime(linhas, alvo=PY_VERSAO):
 
 
 def etapa_libs(ctx):
-    titulo("3/8 · Bibliotecas (torch %s, TotalSegmentator, DICOM...)" % ctx["cuda"])
+    titulo("3/%d · Bibliotecas (torch %s, TotalSegmentator, DICOM...)" % (7 if ctx.get("instalar") else 8, ctx["cuda"]))
     py = ctx["py"]
     req = RAIZ / "build" / "requirements-demo.txt"
     if not req.exists():
@@ -898,15 +927,36 @@ def etapa_libs(ctx):
     for l in linhas:
         log("     %s" % l)
 
+    if ctx.get("instalar") and bibliotecas_instaladas(py, req_efetivo):
+        log("  As versões instaladas e suas dependências conferem. Bibliotecas reutilizadas.")
+        return
     conferir_pinos_contra_runtime(linhas)
 
-    cmd = [py, "-m", "pip", "install", "--no-warn-script-location", "-r", str(req_efetivo)]
+    cmd = [py, "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple", "--no-warn-script-location", "-r", str(req_efetivo)]
     if not ctx["so_cpu"]:
         cmd += ["--extra-index-url", "https://download.pytorch.org/whl/%s" % ctx["cuda"]]
     rodar(cmd, "pip install -r requirements", timeout=7200)
     if not ctx.get("instalar"):
         tirar_lib_do_torch(ctx["bundle"])
     log("  tamanho do runtime: %s" % gb(tamanho_pasta(ctx["bundle"] / "python")))
+
+
+def bibliotecas_instaladas(py, requisitos):
+    """Verifica a instalação com o Python de destino antes de consultar o índice online."""
+    verificar = (
+        "from importlib.metadata import version\nfrom pathlib import Path\nimport sys\n"
+        "for linha in Path(sys.argv[1]).read_text(encoding='utf8').splitlines():\n"
+        " nome, _, esperado = linha.partition('#')[0].strip().partition('==')\n"
+        " if nome and (not esperado or version(nome) != esperado): sys.exit(1)\n")
+    for args in (["-c", verificar, str(requisitos)], ["-m", "pip", "check"]):
+        try:
+            prova = subprocess.run([str(py), "-B", *args], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        if prova.returncode:
+            return False
+    return True
 
 
 def tirar_lib_do_torch(bundle):
@@ -1029,6 +1079,19 @@ def _peso_completo(pasta):
     pasta = Path(str(pasta))
     if not pasta.is_dir():
         return False
+    if pasta.name == 'Dataset299_body_1559subj':
+        import radai_tasks
+        try:
+            return radai_tasks.exigir_peso_body_ultra(pasta.parent) == 299
+        except RuntimeError:
+            return False
+    ident = re.fullmatch(r"Dataset(836|837)_TotalSegmentator_total_(3|6)mm_1559subj", pasta.name)
+    if ident:
+        import radai_tasks
+        try:
+            return radai_tasks.exigir_peso_resolucao_ct(int(ident[2]), pasta.parent) == int(ident[1])
+        except RuntimeError:
+            return False
     for _raiz, _pastas, arquivos in os.walk(str(pasta)):
         if any(a.endswith(".pth") for a in arquivos):
             return True
@@ -1078,7 +1141,8 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
     if alvo.exists():
         log("  %s: a pasta existe SEM checkpoint (extracao interrompida?). "
             "Refaco." % rot)
-        shutil.rmtree(str(alvo), ignore_errors=True)
+        if item["id"] not in (299, 836, 837):
+            shutil.rmtree(str(alvo), ignore_errors=True)
     zdir = Path(str(cache)) / "pesos_ts"
     zdir.mkdir(parents=True, exist_ok=True)
     zip_ = zdir / item["zip"]
@@ -1514,7 +1578,8 @@ class FaltaModeloExigido(RuntimeError):
 def modelos_exigidos():
     _ligar_caminho()
     import radai_motores_full
-    return radai_motores_full.modelos_do_entregue()
+    return tuple(sorted(set(radai_motores_full.modelos_do_entregue()) | {
+        "moose_ribs", "jhu_rectum", "moose", "cads_open", "cads_558", "cubero_hn"}))
 
 
 def conferir_modelos_exigidos(bundle, exigidos=None):
@@ -1533,7 +1598,10 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
             d = radai_models.pasta_do_modelo(ident)
             antes = len(problemas)
             m = radai_models.MODELOS[ident]
+            arquivos_extraidos = set(radai_models.zips_a_extrair(m)) if m.get("conteudo") else set()
             for rel, sha in sorted((m.get("sha256") or {}).items()):
+                if rel in arquivos_extraidos:
+                    continue
                 aceitas = {sha}
                 enxuto = (m.get("enxuto") or {}).get(rel)
                 if enxuto:
@@ -1543,6 +1611,9 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
                                      % (ident, rel))
             if len(problemas) == antes:
                 log("  %-16s pesos conferidos (alimenta o entregue)" % ident)
+                if ident == "rocards_lad":
+                    import runtime_rocards
+                    runtime_rocards.verificar(Path(bundle) / "python" / "python.exe", d / "runtime")
     finally:
         if velho is None:
             os.environ.pop("RADAI_MODELOS_DIR", None)
@@ -1555,7 +1626,7 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
 
 
 def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
-                               exigidos=None):
+                               exigidos=None, permitidos=None):
     exigidos = set(modelos_exigidos() if exigidos is None else exigidos)
     oficina = ctx.get("destino")
     enxutos = _ler_recibo_do_enxugar(oficina) if oficina else {}
@@ -1564,6 +1635,8 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
         os.environ["RADAI_MODELOS_DIR"] = str(ctx["bundle"] / "modelos")
         faltaram = []
         for ident, m in radai_models.MODELOS.items():
+            if permitidos is not None and ident not in permitidos:
+                continue
             if m.get("embutido"):
                 continue
             if ident in exigidos and (ident in fora_por_escolha or not (
@@ -1588,7 +1661,18 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                 pasta = radai_models.pasta_do_modelo(ident)
                 antes = dict((rel, _assinatura(Path(str(pasta)) / rel))
                              for rel in (m.get("enxuto") or {}))
-                r = radai_models.baixar(ident)
+                if ident == "cubero_hn":
+                    conversor_anterior = os.environ.get("RADAI_PY_CONVERSAO")
+                    os.environ["RADAI_PY_CONVERSAO"] = str(ctx["py"])
+                    try:
+                        r = radai_models.baixar(ident)
+                    finally:
+                        if conversor_anterior is None:
+                            os.environ.pop("RADAI_PY_CONVERSAO", None)
+                        else:
+                            os.environ["RADAI_PY_CONVERSAO"] = conversor_anterior
+                else:
+                    r = radai_models.baixar(ident)
                 log("     baixados: %s | ja tinha: %s"
                     % (", ".join(r.get("baixados") or []) or "nada",
                        len(r.get("pulados") or [])))
@@ -1619,6 +1703,7 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                                                antes, enxutos)
         entraram = [i for i, m in radai_models.MODELOS.items()
                     if not m.get("embutido")
+                    and (permitidos is None or i in permitidos)
                     and (m.get("repo") or m.get("url_direta"))
                     and i not in faltaram and i not in fora_por_escolha]
         log("  ── o que este pacote leva ──")
@@ -1651,8 +1736,8 @@ def etapa_pesos(ctx):
         custo = radai_tasks.custo_mb(list(alvo), base="__vazio__")
     except Exception:
         custo = 0
-    titulo("4/8 · Pesos do TotalSegmentator (%d task(s), ~%.1f GB)"
-           % (len(alvo), custo / 1024.0))
+    titulo("4/%d · Pesos do TotalSegmentator (%d task(s), ~%.1f GB)"
+           % (7 if ctx.get("instalar") else 8, len(alvo), custo / 1024.0))
     pesos = ctx["bundle"] / "ts_weights"
     pesos.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, TOTALSEG_WEIGHTS_PATH=str(pesos))
@@ -1691,22 +1776,16 @@ def etapa_pesos(ctx):
     _ligar_caminho()
     import radai_models
 
-    fora_por_escolha = []
-    try:
-        _arq = Path(ctx["preparo"]) / "LICENCAS_ACEITAS.txt"
-        for _nome in dispensados(_arq):
-            _id = IDENT_DISPENSAVEL.get(_nome)
-            if _id:
-                fora_por_escolha.append(_id)
-    except Exception as _e:
-        log("  nao consegui ler a escolha de licencas (%s): baixando o que "
-            "tiver rota" % type(_e).__name__)
-
+    # O acervo de pesquisa só é obtido diretamente na estação solicitante.
+    fora_por_escolha = sorted(set(ctx.get("modelos_omitidos", ())) | {"rocards_lad"})
 
     if ctx.get('profile') == 'lung-rt':
-        log('  Perfil LUNG RT: motores externos e pesos de outras áreas não são baixados.')
+        selecionados = modelos_do_perfil(ctx)
+        baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
+                                  exigidos=selecionados, permitidos=selecionados)
     else:
         baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha)
+
 
 
 
@@ -1746,10 +1825,9 @@ def _exigir_aceite_completo(arquivo):
             "PAREI: ha licenca RECUSADA no %s.\n\n"
             "%s\n\n"
             "Estes componentes sao OBRIGATORIOS: sem eles nao ha programa\n"
-            "nenhum a montar, e nada e instalado.\n\n"
-            "Nenhum componente do pacote e de uso restrito, entao nao\n"
-            "ha o que marcar como [DISPENSADO]."
+            "nenhum a montar, e nada e instalado."
             % (arquivo, "\n".join("  " + r for r in recusadas[:8])))
+
 
 
 if str(RAIZ / "build") not in sys.path:
@@ -1758,6 +1836,16 @@ if str(RAIZ / "build") not in sys.path:
 
 def _texto_entrega(projeto, versao, produto=""):
     import carimbo
+    # O SETUP publicado já tem identidade própria, inclusive quando o
+    # operador o descompacta dentro de outro repositório Git.
+    carimbado = RAIZ / "entrega.txt"
+    if carimbado.is_file() and not carimbo._raiz_do_git(RAIZ):
+        texto = carimbado.read_text(encoding="utf-8-sig")
+        campos = dict(linha.split("=", 1) for linha in texto.splitlines()
+                      if "=" in linha and not linha.startswith("#"))
+        if (campos.get("PROJETO") == projeto and campos.get("VERSAO") == versao
+                and campos.get("PRODUTO", "") == produto and campos.get("BUILD")):
+            return texto
     return carimbo.texto(projeto, versao, produto, raiz=RAIZ)
 
 
@@ -1776,15 +1864,119 @@ def gravar_impressao(b, versao):
 
 
 def etapa_app(ctx):
-    titulo("5/8 · Aplicacao (worker, motor, libs e ferramentas)")
+    direto = bool(ctx.get("instalar"))
+    titulo(("6/7" if direto else "5/8") + " · Aplicacao (worker, motor, libs e ferramentas)")
+    if not direto:
+        _montar_codigo(ctx)
+        return
+
+    destino = ctx["bundle"]
+    with tempfile.TemporaryDirectory(dir=ctx["destino"], prefix="app-") as pasta:
+        preparo = Path(pasta)
+        novo = preparo / "novo"
+        novo.mkdir()
+        _montar_codigo(dict(ctx, bundle=novo, reutilizar_instalacao=destino))
+        # A lista nasce só dos arquivos distribuídos. O import pode gerar dados locais.
+        arquivos = [p.relative_to(novo) for p in sorted(novo.rglob("*")) if p.is_file()]
+        validar_codigo_instalado(ctx["py"], novo)
+        obsoletos = [Path("data", "ajuda-tasks", n) for n in _FIGURAS_ANTIGAS]
+        _publicar_arquivos(novo, destino, arquivos, preparo / "anterior", obsoletos,
+                            conferir=lambda: validar_codigo_instalado(ctx["py"], destino))
+
+
+def _publicar_arquivos(origem, destino, arquivos, backup, obsoletos=(), conferir=None):
+    """Instala cada arquivo por troca atômica e restaura os já trocados se houver falha."""
+    import filecmp
+    alterados = []
+    try:
+        for rel in list(arquivos) + list(obsoletos):
+            alvo = destino / rel
+            novo = origem / rel
+            existe = alvo.is_file()
+            if novo.is_file() and existe and filecmp.cmp(alvo, novo, shallow=False):
+                continue
+            if not existe and not novo.is_file():
+                continue
+            anterior = backup / rel
+            if existe:
+                anterior.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(alvo, anterior)
+            if novo.is_file():
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(novo, alvo)
+            else:
+                alvo.unlink()
+            alterados.append((alvo, anterior if existe else None))
+        if conferir:
+            conferir()
+    except BaseException:
+        for alvo, anterior in reversed(alterados):
+            if anterior is None:
+                alvo.unlink(missing_ok=True)
+            else:
+                os.replace(anterior, alvo)
+        raise
+
+
+_FIGURAS_ANTIGAS = ("costelas-modelos.png", "costelas-complemento.png", "da-rocards.png", "pulmoes.png")
+
+
+def _previas_publicadas(pasta):
+    """Confere as imagens públicas dos seis esforços antes de distribuir a galeria."""
+    _ligar_caminho()
+    from radai_fast_config import ORIGEM_STUDY_PUBLICO, estudo_de_referencia, ler_study_fast
+
+    pasta = Path(pasta)
+    estudo = ler_study_fast(pasta)
+    if estudo.get("version") not in (3, 4) or estudo.get("case_id") != "s0102":
+        raise ValueError("A galeria pública exige os seis STUDYs completos do caso s0102.")
+    fontes = json.loads((pasta.parent / "fast_preview_sources.json").read_text(encoding="utf-8-sig"))
+    recibo = fontes.get("study_public", {})
+    if not isinstance(recibo, dict):
+        raise ValueError('A procedência das imagens públicas do STUDY está ausente.')
+    for nome, esperado in dict(ORIGEM_STUDY_PUBLICO, version=estudo["version"]).items():
+        if estudo.get(nome) != esperado or recibo.get(nome) != esperado:
+            raise ValueError(f'A procedência das imagens públicas diverge no campo {nome}.')
+    if not estudo_de_referencia(pasta, fontes):
+        raise ValueError('A demonstração não tem os créditos necessários para o visor da suíte.')
+    arquivos = {"tc-study.json", *estudo.get("basePages", [])}
+    for perfil in estudo["profiles"].values():
+        arquivos.update(perfil["pages"])
+    hashes = recibo.get("sha256")
+    if not isinstance(hashes, dict) or arquivos != hashes.keys():
+        raise ValueError("A relação de páginas do STUDY no registro público não confere.")
+    for nome in arquivos:
+        arquivo = pasta / nome
+        if arquivo.is_symlink() or sha256_de(arquivo) != hashes[nome]:
+            raise ValueError(f"A prévia pública {nome} diverge do SHA-256 registrado.")
+    return arquivos
+
+
+def validar_codigo_instalado(py, pasta):
+    modulos = ("radai_batch", "radai_rocards_worker", "radai_rotas", "radai_pos_filho",
+               "radai_v9_motores", "radai_fontes_v9", "radai_pacote",
+               "radai_nv_click", "radai_nv_click_worker", "radai_patient_view")
+    script = """import importlib, sys
+from pathlib import Path
+raiz = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(raiz))
+for nome in sys.argv[2:]:
+    modulo = importlib.import_module(nome)
+    if Path(modulo.__file__).resolve().parent != raiz:
+        raise ImportError('Origem inesperada de ' + nome)
+"""
+    rodar([py, "-B", "-c", script, str(pasta), *modulos], "importação da fila, motores, editor e gravador")
+
+
+def _montar_codigo(ctx):
     b = ctx["bundle"]
-    obrigatorios = ["engine.py", "radai_watcher.py", "radai_geom.py",
+    obrigatorios = ["engine.py", "radai_watcher.py", "radai_rotas.py", "radai_pos_filho.py", "radai_geom.py", "radai_task_classes.json",
                     "RADIOTERAPIA_AI_LOCAL_SUITE.cmd"]
     sys.path.insert(0, str(RAIZ / "tools"))
     import _componentes
     origens = {}
     for pasta_app in _componentes.pastas_base("app", str(RAIZ)):
-        for padrao in ("radai_*.py", "*.cmd"):
+        for padrao in ("radai_*.py", "*.cmd", "radai_task_classes.json"):
             for p in Path(pasta_app).glob(padrao):
                 if p.name in origens:
                     raise RuntimeError("app/%s existe em dois projetos: %s e %s"
@@ -1806,13 +1998,29 @@ def etapa_app(ctx):
     if dados.is_dir():
         alvo_dados = b / "data"
         alvo_dados.mkdir(parents=True, exist_ok=True)
-        n_dados = 0
-        for p in sorted(dados.glob("*.json")):
-            shutil.copy2(str(p), str(alvo_dados / p.name))
-            n_dados += 1
-        log("  data/  %d arquivo(s) de referencia (bibliografia, desempenho "
-            "publicado)" % n_dados)
-        if not n_dados:
+        referencias = sorted(dados.glob("*.json"))
+        ajuda = dados / "ajuda-tasks"
+        if not (ajuda / "fontes.json").is_file():
+            raise RuntimeError("A ajuda das tarefas precisa do catálogo de figuras e atribuições.")
+        recursos = referencias + sorted(p for p in ajuda.rglob("*") if p.is_file())
+        import galeria_publica
+        estacao = ctx.get("reutilizar_instalacao")
+        candidatas = [Path(estacao) / "data" / "fast_previews"] if estacao else []
+        candidatas.append(dados / "fast_previews")
+        if not ctx.get("galeria_adiada"):
+            galeria_publica.instalar(dados, alvo_dados / "fast_previews", candidatas,
+                                     ctx.get("cache"), baixar, log)
+        recursos += [dados / "roteiro-suite.js", dados / "roteiro-suite.css"]
+        for obsoleto in _FIGURAS_ANTIGAS:
+            (alvo_dados / "ajuda-tasks" / obsoleto).unlink(missing_ok=True)
+        recursos += [dados / "LICENCA-JHU-MICA.txt", dados / "requirements-rocards.txt"]
+        recursos += [dados / "licencas_lung" / nome for nome in ("HAI-DEF-Terms.html", "HAI-DEF-Prohibited-Use-Policy.html")]
+        for p in recursos:
+            alvo = alvo_dados / p.relative_to(dados)
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(p), str(alvo))
+        log("  data/  %d arquivo(s) de referencia, ajuda e licenca" % len(recursos))
+        if not referencias:
             log("  ATENCAO: `app\\data\\` existe e esta sem .json — a tela de "
                 "Procedencia e o desempenho publicado saem vazios")
 
@@ -1853,9 +2061,12 @@ def etapa_app(ctx):
     if not origem_plugin.is_file():
         raise RuntimeError("falta packager/PLUGIN_INSTALL.ps1")
     shutil.copy2(str(origem_plugin), str(ferramentas / origem_plugin.name))
+    shutil.copy2(RAIZ / "packager" / "TERMOS_SUITE.ps1", ferramentas / "TERMOS_SUITE.ps1")
+    shutil.copy2(RAIZ / "build" / "consentimento_instalador.py", ferramentas / "consentimento_instalador.py")
     log("  maintenance/%s" % origem_plugin.name)
 
-    gravar_perfil(ctx)
+    if not ctx.get("instalar"):
+        gravar_perfil(ctx)
 
     if ctx.get("instalar"):
         log("  a impressao de requisitos sai no fim, junto com o entrega.txt")
@@ -1872,7 +2083,8 @@ def etapa_app(ctx):
 
     destino_tools = b / "tools"
     destino_tools.mkdir(exist_ok=True)
-    for p in sorted((RAIZ / "tools").glob("*.py")):
+    coletores = ("Diagnostico-Local-Suite.ps1", "DIAGNOSTICO_LOCAL_SUITE.cmd")
+    for p in [*sorted((RAIZ / "tools").glob("*.py")), *(RAIZ / "tools" / nome for nome in coletores)]:
         shutil.copy2(str(p), str(destino_tools / p.name))
         log("  tools/%s" % p.name)
 
@@ -1886,17 +2098,48 @@ def etapa_app(ctx):
         shutil.copy2(str(origem), str(b / nome))
         log("  %s  (exigido pela Apache-2.0)" % nome)
 
+    if not ctx.get("instalar"):
+        _copiar_versao_publicada(ctx, b)
 
-_PASTAS_DE_MODELO = ("nv_segment_ct", "cads_open", "hnlnl",
-                     "nninteractive", "moose", "cranio_buti")
+
+def _copiar_versao_publicada(ctx, b):
+    versao_publicada = RAIZ / "VERSION.txt"
+    if versao_publicada.is_file():
+        linhas = versao_publicada.read_text(encoding="utf-8-sig").splitlines()
+        campos = {}
+        for linha in linhas:
+            partes = linha.split(None, 1)
+            if len(partes) == 2 and not linha.startswith("#"):
+                campos[partes[0]] = partes[1]
+        identidade = _texto_entrega(ctx["projeto"], ctx["versao"], ctx.get("produto") or ctx["projeto"])
+        if (campos.get("VERSION") == ctx["versao"]
+                and ("BUILD=" + campos.get("BUILD", "")) in identidade.splitlines()):
+            shutil.copy2(versao_publicada, b / "VERSION.txt")
+
+
+_PASTAS_DE_MODELO = ("nv_segment_ct", "cads_open", "cads_558", "cubero_hn", "hnlnl",
+                     "nninteractive", "moose", "moose_ribs", "jhu_rectum", "rocards", "cranio_buti")
+
+
+def conferir_resolucoes_ct_no_perfil(ctx):
+    import radai_tasks
+    pesos = ctx["bundle"] / "ts_weights"
+    if "total_v3" in tasks_do_perfil(ctx) and radai_tasks.base_no_disco("CT", str(pesos)) == "total_v3":
+        for mm in radai_tasks.DATASETS_RESOLUCAO_CT:
+            radai_tasks.exigir_peso_resolucao_ct(mm, pesos)
+    if any(t in radai_tasks.BASES_CT for t in tasks_do_perfil(ctx)):
+        radai_tasks.exigir_peso_body_ultra(pesos)
 
 
 def etapa_validar(ctx):
-    titulo("6/8 · Validacao (se falhar aqui, NAO empacota)")
+    direto = bool(ctx.get("instalar"))
+    titulo("5/7 · Validação do runtime e dos pesos" if direto else "6/8 · Validação do pacote")
     py = ctx["py"]
     script = "; ".join("__import__('%s')" % m for m in IMPORTS_OBRIGATORIOS)
     script += "; print('IMPORTS OK')"
     rodar([py, "-c", script], "validacao de imports")
+    if not direto:
+        validar_codigo_instalado(py, ctx["bundle"])
 
     pesos = ctx["bundle"] / "ts_weights"
     tam = tamanho_pasta(pesos)
@@ -1904,6 +2147,19 @@ def etapa_validar(ctx):
     if tam < 1.5 * 1073741824:
         raise RuntimeError("pesos com apenas %s — esperado ~2 GB. Rode a etapa 4 de novo." % gb(tam))
     conferir_recorte_no_corpo(pesos)
+    conferir_resolucoes_ct_no_perfil(ctx)
+    if direto:
+        import radai_tasks
+        tarefas = []
+        for tarefa in tasks_do_perfil(ctx):
+            modalidade = radai_tasks.modalidade_da_base(tarefa)
+            if modalidade:
+                tarefa = radai_tasks.base_no_disco(modalidade, str(pesos)) or tarefa
+            tarefas.append(tarefa)
+        faltam = sorted(set(radai_tasks.datasets_do_pacote(tarefas)) - radai_tasks.baixados(str(pesos)))
+        if faltam:
+            raise RuntimeError("Faltam pesos do perfil: %s. Use Instalar / Atualizar para completar os downloads."
+                               % ", ".join("Dataset%d" % n for n in faltam))
     conferir_modelos_exigidos(ctx["bundle"], exigidos=modelos_do_perfil(ctx))
 
     env = dict(os.environ, TOTALSEG_WEIGHTS_PATH=str(pesos))
@@ -1926,7 +2182,10 @@ def etapa_validar(ctx):
     log("  ATENCAO: 'cuda_disponivel False' aqui e ESPERADO se esta maquina nao")
     log("  tem placa NVIDIA. O que importa e 'cuda_compilada' bater com o driver")
     log("  da estacao de destino (rode nvidia-smi la).")
-    log("  tamanho total do bundle montado: %s" % gb(tamanho_pasta(ctx["bundle"])))
+    if direto:
+        ctx["pesos_validados"] = True
+    else:
+        log("  tamanho total do bundle montado: %s" % gb(tamanho_pasta(ctx["bundle"])))
 
 
 _NOMES_SUSPEITOS = ("chave", "key", "token", "secret", "senha", "password",
@@ -2004,8 +2263,9 @@ def _escrever_manifesto(ctx, pasta=None):
     linhas.append("Projeto ....: %s" % ctx["projeto"])
     linhas.append("Versao .....: %s" % ctx["versao"])
     linhas.append("Preparado em: %s" % datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-    linhas.append("Maquina ....: %s" % os.environ.get("COMPUTERNAME", "?"))
-    linhas.append("Usuario ....: %s" % os.environ.get("USERNAME", "?"))
+    if not ctx.get("manifesto_distribuivel"):
+        linhas.append("Maquina ....: %s" % os.environ.get("COMPUTERNAME", "?"))
+        linhas.append("Usuario ....: %s" % os.environ.get("USERNAME", "?"))
     linhas.append("Runtime ....: Python %s embeddable" % PY_VERSAO)
     linhas.append("Aceleracao .: %s" % ("CPU" if ctx["so_cpu"] else ctx["cuda"]))
     linhas.append("")
@@ -2026,8 +2286,11 @@ def _escrever_manifesto(ctx, pasta=None):
         linhas.append("LICENCAS")
         linhas.append("-" * 78)
         linhas.append("")
+        linhas.append("  Catalogo de componentes e fontes: data/licencas_suite.json")
+        linhas.append("  Finalidade da suite: ensino e pesquisa.")
         for lic in artefatos.LICENCAS:
-            marca = "  [RESTRITIVA] " if lic["restritiva"] else "  [permissiva] "
+            marca = {True: "  [RESTRITIVA] ", False: "  [permissiva] ",
+                     None: "  [não especificada] "}[lic["restritiva"]]
             linhas.append(marca + lic["componente"] + "  " + lic["licenca"])
             linhas.append("        origem: " + lic["origem"])
         linhas.append("")
@@ -2044,6 +2307,8 @@ def _escrever_manifesto(ctx, pasta=None):
     if artefatos:
         base = ctx["bundle"]
         for chave in sorted(artefatos.ARTEFATOS):
+            if chave.split("/", 1)[0] in ctx.get("modelos_omitidos", ()):
+                continue
             if chave.startswith("cache/"):
                 caminho = ctx["cache"] / chave.split("/", 1)[1]
             elif chave.split("/", 1)[0] in _PASTAS_DE_MODELO:
@@ -2173,14 +2438,17 @@ def _linha_do_enxuto(artefatos, chave, caminho, reg):
 def _avulsos_do_pacote(ctx):
     inst = RAIZ / "installer"
     leia = ctx["destino"] / "LEIA-ME.txt"
+    aviso = "LOCAL SUITE | ENSINO E PESQUISA\n\n"
     leia.write_text(
-        LEIA_ME % {"projeto": ctx["projeto"], "versao": ctx["versao"],
+        aviso + LEIA_ME % {"projeto": ctx["projeto"], "versao": ctx["versao"],
                    "quando": datetime.now().strftime("%d/%m/%Y %H:%M"),
                    "cuda": "CPU" if ctx["so_cpu"] else ctx["cuda"]},
         encoding="utf-8")
 
     texto = _texto_entrega(ctx["projeto"], ctx["versao"],
                            ctx.get("produto") or ctx["projeto"])
+    if aviso:
+        texto = texto.rstrip() + "\nFINALIDADE=ENSINO_PESQUISA\n"
     try:
         import carimbo as _car
         _aviso_sujo = _car.aviso_de_arvore_suja(texto)
@@ -2194,12 +2462,10 @@ def _avulsos_do_pacote(ctx):
     (ctx["bundle"] / "entrega.txt").write_text(texto, encoding="utf-8")
 
     manifesto = _escrever_manifesto(ctx)
-
-    aceite = None
-    if ctx.get("preparo"):
-        cand = Path(ctx["preparo"]) / "LICENCAS_ACEITAS.txt"
-        if cand.is_file():
-            aceite = cand
+    if ctx.get("profile") != "lung-rt":
+        import radai_pacote
+        requisitos_pacote = json.loads((ctx["bundle"] / "_requisitos.json").read_text(encoding="utf-8-sig"))
+        radai_pacote.gravar(ctx["bundle"], ctx["versao"], requisitos_pacote)
 
     prep = RAIZ / "packager"
     opcionais = [("languages.ps1", prep / "languages.ps1"),
@@ -2244,8 +2510,8 @@ def _avulsos_do_pacote(ctx):
              ("entrega.txt", ent),
              ("MANIFESTO.txt", manifesto),
              ("LEIA-ME.txt", leia)]
-    if aceite is not None:
-        pares.append(("LICENCAS_ACEITAS.txt", aceite))
+    # Recibos pessoais permanecem com o operador. O catálogo público acompanha o payload.
+    pares.append(("LICENCAS_DO_PACOTE.txt", RAIZ / "NOTICE"))
     faltando = [r for r, o in pares if not o.exists()]
     if faltando:
         raise SystemExit(
@@ -2255,15 +2521,56 @@ def _avulsos_do_pacote(ctx):
     return pares
 
 
+def _privativo_da_estacao(partes):
+    norm = tuple(parte.casefold() for parte in partes)
+    return norm[:1] in (("registro",), ("plugins",)) or norm[:2] == ("modelos", "rocards")
+
+
+def _arquivos_do_bundle(raiz, omitidos=()):
+    from empacotar_instalador import ARQUIVOS_DA_ESTACAO
+    ajuda = RAIZ / "app" / "data" / "ajuda-tasks"
+    ajuda_publicada = {p.relative_to(ajuda) for p in ajuda.rglob("*") if p.is_file()}
+    previas = _previas_publicadas(raiz / "data" / "fast_previews")
+    if previas:
+        indice = raiz / "data" / "fast_preview_sources.json"
+        if (not indice.is_file() or indice.is_symlink()
+                or sha256_de(indice) != sha256_de(ajuda.parent / indice.name)):
+            raise ValueError("O registro de procedência da galeria pública está ausente ou incorreto na montagem.")
+        for nome in previas:
+            if not (indice.parent / "fast_previews" / nome).is_file():
+                raise ValueError(f"A galeria pública da montagem está incompleta: {nome}.")
+    for p in sorted(raiz.rglob("*")):
+        partes = p.relative_to(raiz).parts
+        normalizadas = tuple(v.casefold() for v in partes)
+        if _privativo_da_estacao(partes):
+            continue
+        if "ajudas-locais" in normalizadas:
+            continue
+        if partes[:2] == ("data", "ajuda-tasks") and Path(*partes[2:]) not in ajuda_publicada:
+            continue
+        if "fast_previews" in normalizadas:
+            if len(partes) != 3 or partes[:2] != ("data", "fast_previews") or partes[2] not in previas:
+                continue
+
+        if len(partes) > 1 and partes[0] == "modelos" and partes[1] in omitidos:
+            continue
+        if (p.is_file() and p.name.lower() not in ARQUIVOS_DA_ESTACAO
+                and not p.name.lower().startswith("licencas_aceitas")
+                and "__pycache__" not in p.parts and p.suffix.lower() not in (".pyc", ".pyo")
+                and not _peso_aposentado(p.relative_to(raiz))):
+            yield p
+
+
 def etapa_empacotar(ctx):
+    import consentimento_instalador
+    ctx["modelos_omitidos"] = consentimento_instalador.exigir(ctx.get("profile") or "full")
     projeto, versao = ctx["projeto"], ctx["versao"]
     produto = ctx.get("produto") or projeto
     titulo("7/8 · Empacotando %s_BUNDLE_v%s.zip (SEM compressao)"
            % (produto, versao))
-    alvo = ctx["saida"] / ("%s_BUNDLE_v%s.zip" % (produto, versao))
-    if alvo.exists():
-        log("  removendo .zip anterior")
-        alvo.unlink()
+    finalidade = "_PESQUISA" if ctx.get("finalidade") == "pesquisa" else ""
+    alvo = ctx["saida"] / ("%s_BUNDLE%s_v%s.zip" % (produto, finalidade, versao))
+    parcial = alvo.with_name(alvo.name + ".parcial")
     t0 = time.time()
     n = [0]
 
@@ -2278,9 +2585,11 @@ def etapa_empacotar(ctx):
     log("  varredura de credenciais: limpa")
 
     conferir_recorte_no_corpo(ctx["bundle"] / "ts_weights")
+    conferir_resolucoes_ct_no_perfil(ctx)
+    conferir_modelos_exigidos(ctx["bundle"], exigidos=modelos_do_perfil(ctx))
 
     try:
-        levadas, achados = escrever_recibo_medido(ctx["bundle"])
+        levadas, achados = escrever_recibo_medido(ctx["bundle"], set(ctx.get("modelos_omitidos", ())) | {"rocards_lad"})
         log("  recibo: %d task(s) com peso completo no pacote" % len(levadas))
         log("  recibo: %d modelo(s) com peso no pacote" % len(achados))
         _faltam = [t for t in tasks_do_perfil(ctx) if t not in set(levadas)]
@@ -2304,7 +2613,7 @@ def etapa_empacotar(ctx):
     total = sum(1 for _ in ctx["bundle"].rglob("*") if _.is_file())
     log("  %d arquivos na montagem" % total)
 
-    with zipfile.ZipFile(str(alvo), "w", compression=zipfile.ZIP_STORED,
+    with zipfile.ZipFile(str(parcial), "w", compression=zipfile.ZIP_STORED,
                          allowZip64=True) as z:
         for rotulo, origem in avulsos:
             if origem is None:
@@ -2312,14 +2621,13 @@ def etapa_empacotar(ctx):
             z.write(str(origem), rotulo)
             log("  + %s" % rotulo)
         raiz = ctx["bundle"]
-        for p in sorted(raiz.rglob("*")):
-            if not p.is_file():
-                continue
+        for p in _arquivos_do_bundle(raiz, ctx.get("modelos_omitidos", ())):
             z.write(str(p), "%s/%s" % (projeto, p.relative_to(raiz).as_posix()))
             n[0] += 1
             if n[0] % 2000 == 0:
                 log("    ... %d de %d arquivos" % (n[0], total))
 
+    os.replace(parcial, alvo)
     tam = alvo.stat().st_size
     log("  %s  (%s, %d arquivos, %ds)" % (alvo.name, gb(tam), n[0], int(time.time() - t0)))
     ctx["pacote"] = alvo
@@ -2342,8 +2650,9 @@ administrador, nem de Python instalado: o runtime vem aqui dentro.
  3. Dois cliques em  INSTALL.cmd
     Instala em  C:\\RADIOTERAPIA_AI\\%(projeto)s
     Se ja houver uma versao instalada, ele PRESERVA o que voce
-    configurou: a pasta das tomografias, o acervo da calibracao e
-    o aceite. Cria o atalho e registra a versao em
+    configurou, incluindo protocolos, nomes de estruturas e calibracao.
+    Revise os termos de cada ferramenta nesta estacao. O instalador
+    cria o atalho e registra a versao em
     C:\\RADIOTERAPIA_AI\\_instalados.json.
 
  4. Abra a suite pelo atalho, e em Configuracoes ->
@@ -2384,6 +2693,10 @@ administrador, nem de Python instalado: o runtime vem aqui dentro.
 """
 
 
+def _peso_aposentado(caminho):
+    return any(p.casefold().startswith("dataset258_") for p in Path(caminho).parts)
+
+
 def etapa_distribuir(ctx):
     titulo("8/8 · Conferindo o pacote")
     pacote = ctx.get("pacote")
@@ -2398,6 +2711,10 @@ def etapa_distribuir(ctx):
     projeto = ctx["projeto"]
     with zipfile.ZipFile(str(pacote)) as z:
         nomes = z.namelist()
+        if any(_privativo_da_estacao(nome.replace(chr(92), "/").split("/")[1:]) for nome in nomes):
+            raise SystemExit("Pacote contém arquivos de plugins privados ou registros de outra estação. Refaça a etapa de empacotamento.")
+        if any(_peso_aposentado(nome) for nome in nomes):
+            raise SystemExit("O pacote contém um peso descontinuado. Refaça a etapa de empacotamento.")
         ruins = z.testzip()
         if ruins is not None:
             raise SystemExit("PAREI: o .zip esta corrompido em %s" % ruins)
@@ -2524,21 +2841,11 @@ def conferir_pasta_de_instalacao(destino):
 
 
 def etapa_finalizar_no_lugar(ctx):
-    titulo("7/8 · Finalizando na pasta final (sem .zip e sem extracao)")
+    titulo("7/7 · Finalizando a instalação")
     b = ctx["bundle"]
-    conferir_recorte_no_corpo(b / "ts_weights")
-    conferir_modelos_exigidos(b, exigidos=modelos_do_perfil(ctx))
-    try:
-        levadas, achados = escrever_recibo_medido(b)
-        log("  recibo: %d task(s) com peso completo" % len(levadas))
-        log("  recibo: %d modelo(s) com peso" % len(achados))
-    except Exception as e:
-        log("  nao consegui medir o que foi instalado (%s)" % e)
-    gravar_impressao(b, ctx["versao"])
-    texto = _texto_entrega(ctx["projeto"], ctx["versao"],
-                           ctx.get("produto") or ctx["projeto"])
-    (b / "entrega.txt").write_text(texto, encoding="utf-8")
-    log("  entrega.txt (v%s)" % ctx["versao"])
+    if not ctx.get("pesos_validados"):
+        conferir_recorte_no_corpo(b / "ts_weights")
+        conferir_modelos_exigidos(b, exigidos=modelos_do_perfil(ctx))
     idioma = str(ctx.get("idioma") or "").strip()
     if not idioma:
         try:
@@ -2546,9 +2853,26 @@ def etapa_finalizar_no_lugar(ctx):
         except OSError:
             idioma = u""
     idioma = idioma or u"pt-BR"
-    (b / "idioma.txt").write_text(idioma, encoding="utf-8")
-    log("  idioma.txt: %s" % idioma)
-    _escrever_manifesto(ctx, b)
+    with tempfile.TemporaryDirectory(dir=ctx["destino"], prefix="identidade-") as temporario:
+        pasta = Path(temporario)
+        novo = pasta / "novo"
+        novo.mkdir()
+        _gravar_selecao_modelos(ctx, novo)
+        levadas, achados = escrever_recibo_medido(b, ctx.get("modelos_omitidos", ()), destino_recibo=novo)
+        log("  Recibo: %d tarefas e %d modelos presentes." % (len(levadas), len(achados)))
+        _escrever_manifesto(ctx, novo)
+        gravar_perfil(dict(ctx, bundle=novo))
+        gravar_impressao(novo, ctx["versao"])
+        if ctx.get("profile") != "lung-rt":
+            import radai_pacote
+            radai_pacote.gravar(novo, ctx["versao"], json.loads((novo / "_requisitos.json").read_text(encoding="utf-8-sig")))
+        _copiar_versao_publicada(ctx, novo)
+        (novo / "idioma.txt").write_text(idioma, encoding="utf-8")
+        texto = _texto_entrega(ctx["projeto"], ctx["versao"], ctx.get("produto") or ctx["projeto"])
+        (novo / "entrega.txt").write_text(texto, encoding="utf-8")
+        nomes = sorted(p.name for p in novo.iterdir() if p.name != "entrega.txt")
+        _publicar_arquivos(novo, b, nomes + ["entrega.txt"], pasta / "anterior")
+    log("  entrega.txt (v%s)" % ctx["versao"])
     _limpar_oficina_no_lugar(ctx)
 
 
@@ -2571,6 +2895,23 @@ def sha256_de(caminho):
         for bloco in iter(lambda: f.read(1048576), b""):
             h.update(bloco)
     return h.hexdigest()
+
+
+def marcar_preparo_de_dependencias(estacao, etapas):
+    """Invalidate the last receipt before directly preparing runtime, libraries or weights."""
+    if not estacao or (etapas is not None and etapas.isdisjoint((1, 2, 3, 4))):
+        return
+    destino = Path(estacao) / "bundle-origem.json"
+    recibo = {"schema": "local-suite/installed-bundle/1", "product": "principal",
+              "source": "pending", "method": "online"}
+    with tempfile.NamedTemporaryFile("w", dir=destino.parent, prefix=".bundle-origem-",
+                                     suffix=".tmp", delete=False, encoding="utf8") as arq:
+        parcial = Path(arq.name)
+        json.dump(recibo, arq)
+    try:
+        os.replace(parcial, destino)
+    finally:
+        parcial.unlink(missing_ok=True)
 
 
 def etapas_do_modo(instalar=False):
@@ -2618,8 +2959,26 @@ def _disco_para_preparar_gib():
     return float(_bloco_pacote().get("disco_gib") or 42.0)
 
 
+def _gravar_selecao_modelos(ctx, destino):
+    linhas = [
+        "# O que este pacote levou. Gerado pelo preparo; nao editar.",
+        "# Perfil e ferramentas selecionados no preparo.",
+        "# LEVADO e MODELOS_LEVADOS informam o conteudo medido do pacote.",
+        "",
+        "VERSAO=%s" % ctx["versao"],
+        "NUCLEO=%s" % ",".join(NUCLEO),
+        "TASKS=%s" % ",".join(tasks_do_perfil(ctx)),
+        "MODELOS=%s" % (",".join(modelos_do_perfil(ctx)) if ctx["profile"] == "lung-rt" else "(conforme selecao no catalogo)"),
+    ]
+    (destino / "plugins.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+
+
 def main(argv=None):
     global LOG
+    import socket
+    # GUARDA: sem prazo, uma conexao que o firewall segura sem responder trava o
+    # preparo para sempre e o preparador nunca mostra o recuo.
+    socket.setdefaulttimeout(PRAZO_SEM_DADO_S)
     ap = argparse.ArgumentParser(description="Configurador do Ambiente Radioterapia.AI")
     ap.add_argument("--destino", default="deploy",
                     help="deploy (o unico; a raiz sai de destino_de_entrega)")
@@ -2633,6 +2992,8 @@ def main(argv=None):
                     help="pasta de trabalho do preparador (modo usuario final)")
     ap.add_argument('--profile', choices=('full','lung-rt'), default=None,
                     help='Perfil completo ou instalação independente do LUNG RT.')
+    ap.add_argument("--reutilizar-instalacao", type=Path, help="Estação usada somente para leitura ao montar um ZIP.")
+    ap.add_argument("--cache-portatil", type=Path, action="append", default=[], help="Cache local adicional, pasta ou ZIP.")
     ap.add_argument("--tasks", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--modelos", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--instalar", default="",
@@ -2646,11 +3007,13 @@ def main(argv=None):
     if a.tasks is not None or a.modelos is not None:
         raise SystemExit(
             "PAREI: --tasks e --modelos nao sao mais opcoes do preparo.\n"
-            "O pacote e' sempre o COMPLETO (pipeline unico): todas as tasks\n"
-            "do catalogo e todos os modelos de comparacao, ~%s GB.\n"
-            "Tire as duas opcoes e rode de novo." % _tamanho_do_pacote_txt())
+            "Selecione o perfil e os componentes opcionais no catalogo "
+            "de termos do instalador.")
 
     projeto, versao, produto = ler_entrega(RAIZ)
+    import consentimento_instalador
+    perfil_aceito = perfil_do_destino(a.profile, a.instalar) if a.instalar else (a.profile or "full")
+    omitidos = consentimento_instalador.exigir(perfil_aceito)
     no_lugar = None
     if a.instalar:
         no_lugar = Path(a.instalar).resolve()
@@ -2659,28 +3022,17 @@ def main(argv=None):
             raise SystemExit("PAREI antes de baixar: %s" % motivo)
         oficina = no_lugar / OFICINA_NO_LUGAR
         saida = oficina
-        aceite = no_lugar / "LICENCAS_ACEITAS.txt"
-        _exigir_aceite_completo(aceite)
-        if not aceite.is_file():
-            raise SystemExit(
-                "Nao achei o LICENCAS_ACEITAS.txt em %s.\n"
-                "A instalacao direta exige o aceite gravado ANTES do download. "
-                "Rode pelo instalador (START_HERE)." % no_lugar)
         oficina.mkdir(parents=True, exist_ok=True)
         (oficina / MARCA_DO_MOTOR).write_text(
             u"instalacao direta iniciada em %s\n" % datetime.now().strftime("%d/%m/%Y %H:%M"),
             encoding="utf-8")
     elif a.preparo:
         base = Path(a.preparo).resolve()
+        _ligar_caminho()
+        import bundle_portatil
+        bundle_portatil.exigir_destino_local(base)
         oficina = base / "_montagem"
         saida = base / ("%s_v%s" % (projeto, versao))
-        aceite = base / "LICENCAS_ACEITAS.txt"
-        _exigir_aceite_completo(aceite)
-        if not aceite.is_file():
-            raise SystemExit(
-                "Nao achei o LICENCAS_ACEITAS.txt em %s.\n"
-                "O modo --preparo exige o aceite gravado ANTES do download. "
-                "Rode pelo PREPARAR_AUTO_CONTORNO.cmd." % base)
     else:
         oficina = RAIZ / "_montagem"
         saida = oficina / ("%s_v%s" % (projeto, versao))
@@ -2698,34 +3050,30 @@ def main(argv=None):
            "preparo": str(no_lugar) if no_lugar else a.preparo,
            "instalar": str(no_lugar) if no_lugar else ""}
     ctx['profile'] = perfil_do_destino(a.profile, ctx['bundle'])
+    ctx['modelos_omitidos'] = set(omitidos)
+    if a.preparo and not a.etapas and not a.so_cpu and a.cuda == "cu121":
+        import bundle_portatil
+        try:
+            bundle_portatil.montar(sys.modules[__name__], ctx, a.reutilizar_instalacao, a.cache_portatil)
+            return 0
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+            log("Falha ao montar o pacote portátil: %s" % exc)
+            return getattr(exc, "codigo", 1)
     ctx["bundle"].mkdir(parents=True, exist_ok=True)
     ctx["cache"].mkdir(parents=True, exist_ok=True)
     ctx["saida"].mkdir(parents=True, exist_ok=True)
     ctx["py"] = ctx["bundle"] / "python" / "python.exe"
 
-    try:
-        _sel = ctx["bundle"] / "plugins.txt"
-        _linhas = [
-            "# O que este pacote levou. Gerado pelo preparo; nao editar.",
-            "#",
-            "# O pacote e' sempre o COMPLETO (pipeline unico): todas",
-            "# as tasks do catalogo e todos os modelos de",
-            "# comparacao. NUCLEO e o que gera o RadAI_Full; o resto e'",
-            "# material de comparacao. As linhas LEVADO, abaixo, sao MEDIDAS",
-            "# no pacote -- se diferirem de TASKS, o pacote saiu incompleto.",
-            "",
-            "VERSAO=%s" % versao,
-            "NUCLEO=%s" % ",".join(NUCLEO),
-            "TASKS=%s" % ",".join(tasks_do_perfil(ctx)),
-            "MODELOS=%s" % ("(nenhum externo)" if ctx["profile"] == "lung-rt" else "(todos)"),
-        ]
-        _sel.write_text("\n".join(_linhas) + "\n", encoding="utf-8")
-    except Exception:
-        pass
+    if not no_lugar:
+        _gravar_selecao_modelos(ctx, ctx["bundle"])
 
     escolhidas = set(int(x) for x in a.etapas.replace(" ", "").split(",") if x) if a.etapas else None
+    # Também atende o comando --etapas 5 indicado pela 8.30 após a falha do worker.
+    # A publicação direta de versão depende de validar o ambiente, copiar o app e validar a cópia.
+    if no_lugar and escolhidas and escolhidas.intersection((5, 6, 7)):
+        escolhidas.update((5, 6, 7))
 
-    titulo("Configurador do Ambiente · Radioterapia.AI")
+    titulo("Local Suite")
     log("  projeto ....... %s v%s   (entrega.txt)" % (projeto, versao))
     if no_lugar:
         log("  modo ......... instalacao DIRETA na pasta final")
@@ -2753,6 +3101,7 @@ def main(argv=None):
             "completo (~%s GB cada) convivem nesta pasta."
             % (_disco, _tamanho_do_pacote_txt()))
 
+    marcar_preparo_de_dependencias(no_lugar, escolhidas)
     t0 = time.time()
     for i, (nome, fn) in enumerate(etapas_do_modo(bool(no_lugar)), start=1):
         if escolhidas and i not in escolhidas:

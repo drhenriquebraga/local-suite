@@ -1,6 +1,7 @@
 ﻿param([string]$Destino = "", [string]$Python = "", [switch]$SemPerguntar,
       [switch]$SoEncerrar, [switch]$SoDecidir, [int]$EsperarPid = 0,
-      [switch]$Reabrir, [string]$SinalPronto = "", [string]$ChavePronto = "", [int]$TetoReabrirS = 300)
+      [switch]$Reabrir, [string]$SinalPronto = "", [string]$ChavePronto = "", [int]$TetoReabrirS = 300,
+      [string]$ReciboDoPreparo = "", [switch]$SomenteLocal)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -587,6 +588,7 @@ if ($achados.Count -eq 0) {
 }
 $INST = $achados[0]
 $script:PastaAlvo = $INST
+
 if ($achados.Count -gt 1) {
     Diga "  achei mais de uma instalacao:"
     foreach ($a in $achados) { Diga ("    " + $a) }
@@ -620,9 +622,7 @@ $script = @'
 import json, os, sys
 sys.path.insert(0, sys.argv[1])
 import requisitos as R
-pacote = R.calcular(sys.argv[2])
-instalado = R.ler(sys.argv[3])
-pode, motivos = R.comparar(instalado, pacote)
+pode, motivos = R.comparar_estacao(sys.argv[2], sys.argv[3])
 print(json.dumps({"pode": pode, "motivos": motivos}, ensure_ascii=False))
 '@
 $tmp = Join-Path $env:TEMP ("radai_decidir_" + (Get-Random) + ".py")
@@ -683,8 +683,21 @@ if (-not $pode) {
     Sair 3
 }
 
+. (Join-Path $AQUI 'TERMOS_SUITE.ps1')
+$perfilAtual = 'full'
+$carimboPerfil = Join-Path $INST 'suite-profile.json'
+if (Test-Path -LiteralPath $carimboPerfil) { $perfilAtual = (Get-Content -LiteralPath $carimboPerfil -Raw -Encoding UTF8 | ConvertFrom-Json).profile }
+$catalogoTermos = Join-Path $PACOTE 'app/data/licencas_suite.json'
+if ($ReciboDoPreparo) {
+    $catalogo = Ler-CatalogoSuite $catalogoTermos $perfilAtual
+    if (-not (Testar-ReciboInstalador $ReciboDoPreparo $catalogo)) {
+        Diga 'O recibo do preparo não corresponde aos termos vigentes desta instalação.'
+        exit 2
+    }
+} elseif (-not (Solicitar-TermosSuite $catalogoTermos $perfilAtual)) { exit 2 }
+
 Diga "  Da para atualizar AQUI: so o codigo mudou."
-Diga "  Sem internet, sem administrador."
+Diga "  A galeria publica existente sera reaproveitada sempre que estiver atualizada."
 Diga ""
 
 $novos = 0
@@ -696,9 +709,28 @@ function _Relativos($de, $so) {
     foreach ($f in (Get-ChildItem -LiteralPath $de -File -Recurse -ErrorAction SilentlyContinue)) {
         if ($f.FullName -like '*\__pycache__\*') { continue }
         $rel = $f.FullName.Substring($raiz.Length).TrimStart('\')
-        $iniciadorPlugin = ($rel -ieq 'maintenance\PLUGIN_INSTALL.ps1' -and $so -contains '.cmd')
-        if ($so -and ($f.Extension -notin $so) -and -not $iniciadorPlugin) { continue }
+        if ($rel.StartsWith('data\fast_previews\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+        if ($rel -in @("bundle-origem.json", "pacote.json", "LICENCAS_COMPONENTES.json", "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
+                    ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
+                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json")) { continue }
+        $iniciadorPlugin = ($rel -in @('maintenance\PLUGIN_INSTALL.ps1','maintenance\TERMOS_SUITE.ps1') -and $so -contains '.cmd')
+        $coletor = ($rel -ieq 'Diagnostico-Local-Suite.ps1' -and (Split-Path -Leaf $de) -ieq 'tools')
+        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt','data\requirements-rocards.txt','data\licencas_lung\HAI-DEF-Terms.html','data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html') -and $so -contains '.py')
+        $recursoDeAjuda = ($rel.StartsWith('data\ajuda-tasks\', [StringComparison]::OrdinalIgnoreCase) -and $so -contains '.py')
+        if ($so -and ($f.Extension -notin $so) -and -not $iniciadorPlugin -and -not $coletor -and -not $documentoDoApp -and -not $recursoDeAjuda) { continue }
         $fora += @{ f = $f; rel = $rel }
+    }
+    if ((Split-Path -Leaf $de) -ieq 'app' -and $so -contains '.cmd') {
+        # The full bundle puts these two installer files in maintenance; use the same
+        # destinations in a code-only update. Older installations also had a root CMD.
+        $legado = Test-Path -LiteralPath (Join-Path $INST 'UNINSTALL.cmd') -PathType Leaf
+        foreach ($nome in @('UNINSTALL.cmd', 'UNINSTALL.ps1')) {
+            $fonte = Join-Path (Split-Path -Parent $de) ('installer\' + $nome)
+            if (-not (Test-Path -LiteralPath $fonte -PathType Leaf)) { continue }
+            $arquivo = Get-Item -LiteralPath $fonte
+            $fora += @{ f = $arquivo; rel = ('maintenance\' + $nome); desinstalador = $true }
+            if ($legado) { $fora += @{ f = $arquivo; rel = $nome; desinstalador = $true } }
+        }
     }
     return $fora
 }
@@ -714,10 +746,10 @@ function Copiar($de, $para, $so) {
     }
     return @($n, $t)
 }
-$EXT_APP   = @(".py", ".cmd", ".ico", ".png", ".svg", ".json", ".js", ".ttf")
+$EXT_APP   = @(".py", ".cmd", ".ico", ".png", ".webp", ".svg", ".json", ".js", ".css", ".ttf")
 $EXT_TOOLS = @(".py")
 
-$DOCUMENTOS = @("NOTICE", "LICENSE")
+$DOCUMENTOS = @("NOTICE", "LICENSE", "VERSION.txt")
 function ContarAvulsos($de, $para, $nomes) {
     $n = 0; $t = 0
     foreach ($nm in $nomes) {
@@ -752,12 +784,29 @@ if (-not $SemPerguntar) {
     }
 }
 
+$galeria = Join-Path $PACOTE "build\galeria_publica.py"
+$opcoesGaleria = @()
+if ($SomenteLocal) { $opcoesGaleria += '--somente-local' }
+& $py -B $galeria conferir $INST @opcoesGaleria
+$conferidaGaleria = $LASTEXITCODE
+$adiarGaleria = $SomenteLocal -and $conferidaGaleria -eq 3
+if ($adiarGaleria) { Diga "  Galeria demonstrativa indisponivel offline. Continuando a atualizacao do codigo." }
+if ($conferidaGaleria -ne 0 -and -not $adiarGaleria) { Pare "Falha ao obter ou conferir a galeria publica. A atualizacao ainda nao alterou o aplicativo." }
+
 $porta = PortaDaInstalacao $INST
 Diga "  2/5  Conferindo gravacao antes de fechar o app..."
 $fontesDaCopia = @(_Relativos (Join-Path $PACOTE "app") $EXT_APP) + @(_Relativos (Join-Path $PACOTE "tools") $EXT_TOOLS)
 foreach ($grupo in @(@((Join-Path $PACOTE "app"), $INST, $EXT_APP), @((Join-Path $PACOTE "tools"), (Join-Path $INST "tools"), $EXT_TOOLS))) {
     foreach ($item in (_Relativos $grupo[0] $grupo[2])) {
         $alvoTeste = Join-Path $grupo[1] $item.rel
+        if ($item.desinstalador) {
+            foreach ($p in @((Split-Path -Parent $alvoTeste), $alvoTeste)) {
+                $entrada = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+                if ($entrada -and ($entrada.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    Pare "O destino do desinstalador e um link. Nenhum arquivo foi trocado."
+                }
+            }
+        }
         if (Test-Path -LiteralPath $alvoTeste -PathType Leaf) {
             $testeAcesso = [IO.File]::Open($alvoTeste, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
             $testeAcesso.Dispose()
@@ -880,6 +929,10 @@ function Aplicar($de, $para, $so) {
         if ($it.f.Extension -eq '.py') { $script:CachesDoCodigo[(Join-Path (Split-Path -Parent $alvo) '__pycache__')] = $true }
     }
 }
+if (-not $adiarGaleria) {
+    & $py -B $galeria instalar $INST @opcoesGaleria
+    if ($LASTEXITCODE -ne 0) { Pare "Falha ao instalar o recorte publico do visor de esforcos." }
+}
 Aplicar (Join-Path $PACOTE "app") $INST $EXT_APP
 Aplicar (Join-Path $PACOTE "tools") (Join-Path $INST "tools") $EXT_TOOLS
 
@@ -913,6 +966,10 @@ foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
 }
 
 $ORFAOS = @(
+    "data\ajuda-tasks\costelas-modelos.png",
+    "data\ajuda-tasks\costelas-complemento.png",
+    "data\ajuda-tasks\da-rocards.png",
+    "data\ajuda-tasks\pulmoes.png",
     "radai_nidus.py",
     "radai_nidus_screen.py",
     "radai_calibrator.py",
@@ -1102,6 +1159,20 @@ if (Test-Path -LiteralPath $icoNovo) {
 }
 
 Diga ""
+$raizPyc = $INST
+$pythonPyc = $py
+$tempoPyc = [Diagnostics.Stopwatch]::StartNew()
+Diga "  Preparando o cache do codigo Python para a primeira abertura..."
+try {
+    # As fontes instaladas ficam na raiz. O Python, os pesos e os componentes
+    # externos sao diretorios irmaos, com ciclo de instalacao proprio.
+    if (-not (Test-Path -LiteralPath $pythonPyc -PathType Leaf)) { throw 'python' }
+    & $pythonPyc -I -m compileall -q -r 0 -j 1 $raizPyc
+    if ($LASTEXITCODE -ne 0) { throw 'compileall' }
+    Diga ("  Cache do codigo pronto ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+} catch {
+    Diga ("  A primeira abertura vai preparar o cache ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+}
 $script:CodigoCompleto = $true
 if ($Reabrir) {
     Diga "  5/5  Iniciando a versao nova do Local Suite..."

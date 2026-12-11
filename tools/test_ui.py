@@ -2251,15 +2251,11 @@ def teste_ver_segmentacao_compara_dois_axiais():
     checar(u"«AI completo» não aparece no texto da tela",
            u"AI completo" not in visivel and u"AI_completo" not in visivel,
            visivel[max(0, visivel.find(u"AI completo") - 60):][:140])
-    m = re.search(r"var VR_CONJ = (\[.*?\]);", p, re.S)
-    lista = json.loads(m.group(1)) if m else []
-    por = dict((c["cod"], c) for c in lista)
-    checar(u"o chip do FULL diz FULL", (por.get(u"full") or {}).get(
-        u"rotulo_curto") == u"FULL", str(por.get(u"full"))[:120])
-    checar(u"o OAR_Fast é reconhecido, e só aparece quando está na pasta",
-           (por.get(u"fast") or {}).get(u"infixo") == u"FAST_"
-           and (por.get(u"fast") or {}).get(u"so_se_tem") is True,
-           str(por.get(u"fast"))[:120])
+    full = radai_viewseg.rotulo_do_arquivo(u"RS_RadAI_FULL_20261118_12345678.dcm")
+    fast = radai_viewseg.rotulo_do_arquivo(u"RS_RadAI_FAST_20261118_12345678.dcm")
+    checar(u"o chip do FULL diz FULL", full.get(u"curto") == u"FULL")
+    checar(u"o STUDY_Fast é reconhecido pelo registro do servidor",
+           fast.get(u"cod") == u"fast" and fast.get(u"curto") == u"STUDY_Fast")
     checar(u"o /ver chama o comparador para abrir a série",
            u"cpAbrirSerie(" in _corpo_js(radai_view.JS, u"vrAbrirSerie"))
     checar(u"o encaixe do palco repinta as abas da janela",
@@ -2940,8 +2936,8 @@ def teste_c3_as_animacoes_da_casca_no_navegador():
            u"uiTreme 280ms" in folha and u"25%{transform:translateX(6px)}" in folha
            and u"50%{transform:translateX(-6px)}" in folha
            and u"75%{transform:translateX(4px)}" in folha)
-    checar(u"  e o brilho do verde mora na casca",
-           u"@keyframes uiBrilhoVerde" in folha)
+    checar(u"o botão de ação parado não agenda brilho contínuo",
+           u"uiBrilhoVerde" not in folha)
     checar(u"o JS da casca tem o ajudante de tremor e o mínimo do carregamento",
            u"window.uiTremer = function" in U.COMPONENTES_JS
            and u"window.UI_CARREGANDO_MINIMO_MS = 2000;" in U.COMPONENTES_JS)
@@ -2971,8 +2967,8 @@ def teste_c3_as_animacoes_da_casca_no_navegador():
                    and u"100%" not in (m.get(u"traco_depois") or u"x100%"), repr(m))
             checar(u"  e a chave (role=switch) continua com a roupa dela",
                    m.get(u"chave_nativa") is True, repr(m))
-            checar(u"o botão verde tem o brilho, e o desligado não",
-                   m.get(u"brilho") == u"uiBrilhoVerde"
+            checar(u"os botões disponíveis e desligados ficam estáticos em repouso",
+                   m.get(u"brilho") in (u"none", u"normal")
                    and m.get(u"brilho_off") in (u"none", u"normal"), repr(m))
             t = m.get(u"tremeu") or {}
             checar(u"o tremor treme 280 ms e dá o foco ao campo",

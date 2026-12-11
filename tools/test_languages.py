@@ -227,6 +227,181 @@ CHAVES_OPCIONAIS_APLICADOR = frozenset((
 ))
 
 
+# Compatibilidade dos catálogos com textos das versões 8.13–8.26.
+# Cada frase teve sua tela de origem confirmada no SETUP histórico.
+# Uma chave nova sem origem continua sendo falha.
+CHAVES_HISTORICAS = frozenset((
+    # Configurações e diagnóstico da estação (tela de registros anterior à 8.26).
+    'Conferir a instalação, e o registro de casos para enviar.',
+    'O registro de casos guarda o que cada série ensinou, sem identificação de paciente, e monta o pacote e o relatório para enviar.',
+    'Gerar relatório',
+    'Cada série contornada deixa aqui o que ela ensinou: a máquina, a série, os tempos, os achados e o log completo. Sem identificação de paciente — nem nome, nem registro, nem UID, nem caminho de pasta.',
+    '(não declarado)',
+    'servidor de radioterapia',
+    'estação de contorno dedicada',
+    'máquina pessoal',
+    'servidor de TI',
+    'Registro de casos',
+    'caso(s) registrado(s)',
+    'conferindo e empacotando',
+    'caso(s) no pacote',
+    'caso(s) ficaram de fora: a conferência recusou',
+    'não consegui ler o registro de casos:',
+    'Esta máquina é',
+    'Nota para quem vai ler',
+    'Gerar pacote para enviar',
+    'Gerar relatório do período',
+    'montando o relatório do período',
+    'caso(s) no relatório',
+    'Diagnosticar confere a instalação e a estação num clique e escreve tudo no log da barra da direita. Não muda nada.',
+    'Diagnosticar confere a instalação e a estação num clique — versões, pesos, GPU, travas clínicas, memória e disco — e escreve tudo no log da barra da direita.',
+    'diagnosticando... o relatório vai para o log da barra da direita',
+    'Resumo da última noite',
+    'Copiar resumo',
+    # Escolha de séries, lotes e fusão (seletores anteriores à 8.26).
+    'Procurar séries',
+    'Buscar contornadas',
+    '«Procurar séries» substitui a lista; «Adicionar outra pasta» soma a ela. As duas séries da fusão não precisam estar na mesma pasta.',
+    'Carregue imagens a partir de uma pasta e adicione à fila segmentações',
+    'Esta busca não existe mais — o programa pode ter sido reiniciado. Clique em «Procurar séries» de novo.',
+    # Configuração e estado dos plugins (telas anteriores à 8.26).
+    'Pasta do instalador ou pacote offline',
+    'O plugin LUNG RT ainda não está instalado.',
+    'Nova versão disponível: %s',
+    'LUNG RT está atualizado.',
+    'Configurar rastreio e laudos',
+    'Preparar também o piloto local de laudos (aproximadamente 3 GB)',
+    'Instalar ou atualizar LUNG RT',
+    # Anatomia torácica e detecção pulmonar (reorganizadas a partir da 8.25).
+    'estudo torácico',
+    'Nenhuma série desta estação rodou o protocolo Anatomia Torácica.',
+    'Rastreio de nódulos pulmonares',
+    'Reconstrua os lobos, mediastino, vasos e vias aéreas a partir das segmentações.',
+    'Processe uma TC ou vigie uma pasta, usando só a tarefa de nódulos pulmonares.',
+    'Anatomia torácica, rastreio de nódulos e estudo do movimento na TC 4D.',
+    'Única tarefa: Nódulos pulmonares (ACHADO). Rode uma série ou vigie a pasta para processar novas séries de TC.',
+    # Texto anterior das tasks, dos achados e do termo do Vigia.
+    'Lesões hepáticas em RM — ACHADO',
+    'achado: só com a chave da própria task',
+    'opcional: o que você quer que eu olhe neste lote',
+    'Declarada no envio à fila, pelo protocolo próprio da série. O resultado sai no arquivo próprio do achado, nunca no STUDY.',
+    'Detecção depende da seleção e do início explícito.',
+    'Vigia+: incluir nódulos pulmonares (ACHADO)',
+))
+
+
+# Catálogos preservados durante as revisões 8.27–8.30.5. A origem de cada bloco
+# é a tela no SETUP histórico onde seu literal estava em uso.
+CHAVES_HISTORICAS |= frozenset((
+    # 8.26 — radai_batch.py
+    "%s estruturas no STUDY, %s fora",
+    "A saída do TotalSegmentator como ela é, sem nenhum pós-processamento nosso, num arquivo próprio (RadAI_TS). É a linha de base para comparar com o FULL.",
+    "As tarefas do protocolo alimentam os RTSTRUCT e o mapa de rótulos das Reconstruções 3D.",
+    "Cada modelo grava um arquivo próprio; nenhum entra no RadAI_STUDY.",
+    "Cada protocolo liga só as tasks dele e desliga o resto. Mexer à mão numa task desliga o protocolo e liga a Seleção livre: daí em diante vale o que estiver marcado.",
+    "O que a anatomia pede: a base roda primeiro, mede as regiões do corpo na série e roda as tasks que completam o FULL naquela região, e os níveis cervicais quando o pescoço aparece. Grava o FULL e o RadAI_STUDY. É o que o vigia roda toda noite.",
+    "Os três modos",
+    "Você escolhe: protocolos, task a task e a comparação com outros modelos. Grava o FULL, o RadAI_STUDY (menos o que você tirar com o «x»), um arquivo por plugin pedido e, se ligados, o TS cru e os modelos de comparação.",
+    "estruturas no STUDY desta série",
+    "fora do STUDY desta série (continuam no FULL)",
+    "tirar %s do STUDY desta série",
+    # 8.26 — radai_bridge.py
+    # 8.26 — radai_config_estacao.py
+    "Ao importar, você marca as seções; caminho que não existe na outra máquina é avisado e não é gravado.",
+    "Gravado: o STUDY sai com as tags próprias.",
+    "Gravado: o STUDY sai com os nomes padrão.",
+    "Gravado: vale para o próximo RTSTRUCT.",
+    "Importado. Clique em Reiniciar agora para o vigia reler o arquivo.",
+    "Levar estas configurações para outra máquina",
+    "Marque pelo menos uma seção.",
+    "Nada foi gravado: confira as linhas marcadas.",
+    "Nenhuma chave muda.",
+    "Nesta estação",
+    "No arquivo",
+    "Não viajam a placa de vídeo, o dispositivo e a porta, que são desta máquina, nem a chave do pseudônimo, o acervo e a fila.",
+    "Protocolo gravado.",
+    "Protocolo gravado. Ele procura achado: a confirmação aparece a cada execução.",
+    "Salvar o protocolo",
+    "Salvar os nomes",
+    "Viajam a configuração desta estação, os nomes próprios das estruturas e os protocolos próprios, num arquivo .json.",
+    "nome(s) próprio(s)",
+    # 8.26 — radai_consent.py
+    "Este é um projeto de estudo e comparação de modelos.",
+    "Li e aceito os documentos abaixo — inclusive que recebi os pesos de terceiros listados acima, cada um com a sua licença.",
+    "Não é software médico registrado, não tem marcação regulatória e não substitui nenhuma etapa do fluxo clínico do serviço.",
+    "Quem reconhece o órgão — e sob que licença",
+    "Um protótipo de estudo e comparação de modelos de contorno, que roda inteiro na sua estação. Não é software médico registrado, e nada que ele produz pode ser usado para tratar sem revisão e aprovação médica no sistema de planejamento.",
+    "Você recebeu pesos de terceiros, e cada um tem a sua licença.",
+    # 8.26 — radai_menu.py
+    "de onde vem cada decisão, e sob que licença",
+    # 8.26 — radai_modes.py
+    "A cavidade abdominal, de onde saem a Bag_Bowel_OAR (no OAR; a Bag_Bowel fica só no FULL) e o recorte da parede, os segmentos hepáticos, num arquivo próprio, e os músculos do tronco.",
+    "A cavidade do tronco, a glândula mamária e o derrame: com elas saem o coração com o pericárdio, a parede torácica e as mamas (Breast_L e Breast_R) como o TotalSegmentator as entrega, suavizadas.",
+    "As cinco bibliotecas acima da clavícula, os níveis cervicais separados e a LNL_UNION no FULL e no STUDY, além das parótidas do nível VIII e do encéfalo em TC. A união não é OAR nem CTV. Órbita e dentes são tasks avulsas, cada uma no seu arquivo.",
+    "As vértebras C1 a L5 e os discos na RM, num arquivo próprio — a total_mr não as nomeia.",
+    "O corpo vertebral, separado dos elementos posteriores, e os discos intervertebrais, num arquivo próprio.",
+    "Os oito segmentos de Couinaud na RM, num arquivo próprio.",
+    "SBRT Fígado",
+    "anatomia completa para comparação, num arquivo próprio (sufixo _nv). Pesos sob NVIDIA Open Model License, de uso comercial — e o cartão do modelo diz que é para pesquisa, não para uso clínico",
+    "câmaras cardíacas e composição corporal, num arquivo próprio (sufixo _mse). Nove estruturas que nenhuma outra fonte do pacote tem: as quatro câmaras, o miocárdio, a artéria pulmonar, o músculo esquelético e as duas gorduras. Pesos CC BY 4.0",
+    "reto, próstata, vesículas seminais e sigmoide, num arquivo próprio (sufixo _cds). Pesos CC BY-SA 4.0. É o mais lento do acervo — numa TC de planejamento ele sozinho costuma custar mais que todo o resto junto",
+    # 8.26 — radai_panel.py
+    "O ROOT não se grava por esta tela: a pasta que o vigia varre se escolhe em Overnight Run, na minipágina do ContourLab.",
+    "Salvar no arquivo",
+    # 8.26 — radai_review.py
+    "Reconstruções 3D, sem RTSTRUCT",
+    "nenhuma série da fila pede: o TS cru só sai no modo PERSONALIZADO, com a chave «TS cru (não corrigido)»",
+    "nenhuma série da fila pede: o arquivo próprio dos níveis só sai no PERSONALIZADO, pelo protocolo Cabeça e Pescoço avançado ou pela chave própria; no AUTO, com o pescoço no campo, eles entram no FULL",
+    "nenhuma série da fila pede: o motor roda só no modo PERSONALIZADO, com a chave dele ligada em Comparação de modelos",
+    "no vigia (AUTO) os níveis entram no FULL quando o pescoço está no campo; o arquivo próprio deles só sai no PERSONALIZADO do «Rodar agora»",
+    "pedido; só sai em série com a cabeça no campo — o portão mede o encéfalo depois da biblioteca principal, e numa TC de tórax ele não sai, o que não é erro",
+    "pós-processamento voltado para radioterapia; é o que vai para o plano",
+    # 8.26 — radai_tasks.py
+    "Vasos e vias aéreas (modelo clássico)",
+    # 8.26 — radai_view.py
+    "Aparecem só as séries que já têm contorno ao lado — um RTSTRUCT ou o mapa de rótulos dos estudos 3D. Série sem contorno é o assunto do Rodar agora.",
+    # 8.27 — radai_config_estacao.py
+    "Adicionados",
+    "Exportar configurações personalizadas",
+    "Importar configurações personalizadas",
+    "Manter as minhas",
+    "Manter os protocolos locais",
+    "Mantidos",
+    "Protocolos com o mesmo nome e modalidade",
+    "Prévia da importação",
+    "Substituídos",
+    # 8.27 — radai_consent.py
+    # 8.27 — radai_modules.py
+    "Carregue os casos segmentados pelo módulo ContourLab para análise tridimensional",
+    "Superfície, trajeto dos vasos e projeções bidimensionais sintéticas a partir da segmentação de vasos",
+    "angiografia sintética",
+    "laje 1-100 mm",
+    # 8.27 — radai_panel.py
+    "Salvo",
+    # 8.27 — radai_todo.py
+    "todas as gravações feitas — pronta para o TPS",
+    # 8.30.4 — radai_roteiro.py
+    "A reconstrução 3D dos casos já segmentados, para estudar a anatomia girando o modelo.",
+    "Aqui ficam a pasta favorita, o idioma, o tema e o ritmo do vigia. Para rever este guia: Configurações › Geral › Ver o guia de novo.",
+    "Arraste o exame para cá, escolha a série, leia os alertas do diagnóstico e entregue numa pasta nova. Imagem JPEG ou PNG também entra aqui.",
+    "Bem-vindo à Local Suite",
+    "Carrega arquivos, uma pasta ou um CD, confere cada série e converte para um DICOM que o sistema de planejamento aceita.",
+    "Carregar, conferir, converter",
+    "Concluir",
+    "Configurações principais",
+    "ContourLab: a segmentação automática",
+    "DicomBridge: o exame externo até o TPS",
+    "Escolha uma série do acervo e compare os conjuntos lado a lado, em dois visores travados.",
+    "Próximo",
+    "Pular guia",
+    "Reconstruções 3D: anatomia geral",
+    "Seis apps de radioterapia que rodam inteiros nesta estação: nenhuma imagem sai daqui. Este guia mostra os primeiros passos sobre as telas de verdade.",
+    "«Rodar agora» segmenta a série que você escolher; «Ver segmentações» abre o que já saiu, para revisar.",
+    # fonte histórica local — radai_bibliography.py
+    "Os artigos que sustentam o que este programa faz, e os modelos que reconhecem os órgãos. Cada referência diz o que mudou aqui — referência que não mudou nada é leitura, não bibliografia. E só entra o que foi lido.",
+))
+
+
 def _texto_de_tela():
     import radai_phrases as F
 
@@ -254,7 +429,8 @@ def _texto_de_tela():
 
     partes = []
     for n in _componentes.nomes("app"):
-        if n.endswith(".py") and n != "radai_phrases.py":
+        if n.endswith(".py") and n not in ("radai_phrases.py", "radai_plugin_setup_i18n.py",
+                                            "radai_plugin_seeds.py"):
             partes.extend(literais(_componentes.fonte("app/" + n)))
 
     try:
@@ -364,6 +540,7 @@ FORA_DA_MEDIDA = {
     "/termos": u"documento legal — não se traduz por dicionário",
     "/politica-privacidade": u"documento legal — idem",
     "/bibliografia": u"229 frases, 225 delas citação bibliográfica",
+    "/licencas-ferramentas": u"aba de termos da mesma bibliografia; catálogo conferido no aceite",
     "/torax": u"responde 410 — o módulo saiu para projeto próprio",
 }
 
@@ -604,17 +781,107 @@ def teste_rotas_medidas():
            "/lote" not in _rotas_sem_dono(achadas))
 
 
+def _diferencas_catalogo(linhas, compacto, codigos):
+    import radai_phrases as F
+    # Estas células do catálogo original usam o próprio texto português.
+    grafias_iguais = {"Sala": {"es", "it", "pl"}, "tubos": {"es"},
+                      "montando…": {"es"}, "detector": {"en", "es"}, "tubo": {"es", "it"}}
+    posicoes = {pt: i for i, pt in enumerate(compacto["k"])}
+    erros = []
+    for pt, linha in linhas.items():
+        pos = posicoes.get(pt)
+        for coluna, codigo in enumerate(codigos, 1):
+            valores = compacto["t"].get(codigo, ())
+            esperado = F.normalizar(linha[coluna]) if coluna < len(linha) else None
+            if esperado == "" and codigo in grafias_iguais.get(pt, ()):
+                esperado = pt
+            recebido = valores[pos] if pos is not None and pos < len(valores) else None
+            if (recebido or pt) != esperado:
+                erros.append((pt, codigo))
+    return erros
+
+
+def _chaves_locais_da_pagina(pagina):
+    """Somente linhas com todos os idiomas presentes no HTML enviado ao navegador."""
+    import json
+    import radai_phrases as F
+    chaves = set()
+    for dados in re.findall(r'<script[^>]* data-radai-frases-locais[^>]*>(.*?)</script>', pagina, re.S):
+        local = json.loads(dados)
+        if local["idiomas"] == list(F.CODIGOS):
+            chaves.update(F.normalizar(linha[0]) for linha in local["frases"]
+                          if len(linha) == 12 and all(linha))
+    dicionario = re.search(r'const words=(\{[^\n]+\});', pagina)
+    if dicionario:
+        palavras = json.loads(dicionario.group(1))
+        pt = palavras.get("pt-BR") or palavras.get("pt") or {}
+        for chave in pt:
+            if all(palavras.get(c, {}).get(chave) for c in F.CODIGOS):
+                chaves.add(F.normalizar(pt[chave]))
+    return chaves
+
+
+def _identificador_do_catalogo(frase):
+    if re.fullmatch(r"(TotalSegmentator|CADS open|MOOSE) · [\w_]+", frase):
+        return True
+    # Identificadores SPDX e títulos oficiais exibidos como publicados pelos autores.
+    if re.fullmatch(r"(?:Apache-2\.0|MIT|BSD-2-Clause|BSD-3-Clause|MPL-2\.0)(?: (?:AND|OR) (?:Apache-2\.0|MIT|BSD-2-Clause|BSD-3-Clause))?", frase):
+        return True
+    return frase in {
+        "Apache-2.0 (ANTsPy)", "BSD-2-Clause (Raidionics-models)", "BSD-2-Clause (RaidionicsSeg)",
+        "CC BY 4.0", "CC BY-NC 4.0", "CC BY-SA 4.0", "CPython embeddable", "CT Brain Segmentation Radiotherapy",
+        "CUDA Runtime 12.1", "Framer Motion", "MIT (ONNX Runtime Web); Apache-2.0 (Hugging Face Tokenizers)",
+        "Microsoft Visual C++ Runtime", "Microsoft Visual C++ Runtime 2015–2022 License Terms.",
+        "Motion DOM", "Motion Utils", "NVIDIA Open Model License Agreement", "ONNX Runtime",
+    }
+
+
 def teste_toda_frase_tem_chave():
     secao(u"toda frase da tela tem chave (a checagem inversa)")
     import radai_phrases as F
-    chaves = set(F.normalizar(l[0]) for l in F.TABELA)
+    import radai_languages as I
+    from radai_plugin_setup_i18n import TABELA as instalacao
 
+    linhas = {F.normalizar(l[0]): l for l in F.TABELA}
+    linhas.update((F.normalizar(l[0]), l) for l in instalacao)
+    import json
+    compacto = I._frases_compactas()
+    carga = json.dumps(compacto, ensure_ascii=False, separators=(",", ":"))
+    checar(u"o recurso JavaScript entregue contém de fato esse dicionário", carga in I.corpo_js())
+    chaves = linhas.keys()
+    checar(u"o catálogo adicional do instalador tem linhas únicas com 12 colunas preenchidas",
+           len({F.normalizar(l[0]) for l in instalacao}) == len(instalacao)
+           and all(len(l) == 12 and all(F.normalizar(x) for x in l) for l in instalacao))
+    checar(u"o dicionário do navegador possui todos os idiomas do seletor",
+           set(compacto["t"]) | {I.PADRAO} == {c for c, *_ in I.IDIOMAS}
+           and all(len(valores) == len(compacto["k"]) for valores in compacto["t"].values()))
+    erros = _diferencas_catalogo(linhas, compacto, F.CODIGOS)
+    checar(u"cada tradução da suíte e do instalador chega ao navegador",
+           not erros, str(erros[:6]))
+    chave = "Atualização offline"
+    pos = compacto["k"].index(chave) if chave in compacto["k"] else None
+    exemplo = {"k": [chave], "t": {c: [v[pos] if pos is not None else None]
+                                   for c, v in compacto["t"].items()}}
+    exemplo["t"]["de"][0] = None
+    checar(u"remover apenas o alemão do instalador é acusado no idioma certo",
+           chave in linhas and _diferencas_catalogo({chave: linhas[chave]}, exemplo, F.CODIGOS) == [(chave, "de")])
+
+    local = {"idiomas": list(F.CODIGOS), "frases": [["Texto local"] + ["tradução"] * 11]}
+    def amostra():
+        return '<script type="application/json" data-radai-frases-locais>' + json.dumps(local) + '</script>'
+    checar("a medição lê o dicionário local realmente entregue", "Texto local" in _chaves_locais_da_pagina(amostra()))
+    local["frases"][0][4] = ""
+    checar("uma tradução ausente no catálogo local reprova o texto", "Texto local" not in _chaves_locais_da_pagina(amostra()))
+    checar("o identificador oficial não isenta texto ao lado", _identificador_do_catalogo("TotalSegmentator · total_v3")
+           and not _identificador_do_catalogo("TotalSegmentator · não há tradução da explicação"))
     telas = _telas()
     checar(u"as telas montam", len(telas) >= 6, str(len(telas)))
     total, faltando = 0, 0
     for chave, p in telas:
         frases = list(_frases_visiveis(p))
-        sem = [f for f in frases if f not in chaves]
+        locais = _chaves_locais_da_pagina(p)
+        sem = [f for f in frases if f not in chaves and f not in locais
+               and not (chave == "aceite" and _identificador_do_catalogo(f))]
         total += len(frases)
         faltando += len(sem)
         if not frases:
@@ -733,7 +1000,11 @@ def teste_frase_que_chega_por_json():
         if not frases:
             checar(u"[%s] a fonte tem frase" % chave, False, u"vazia")
             continue
-        checar(*_regra_da_fonte(chave, frases, chaves, piso))
+        disponiveis = chaves
+        if chave == "json:aceite":
+            import radai_consent
+            disponiveis = chaves | _chaves_locais_da_pagina(radai_consent.pagina_aceite())
+        checar(*_regra_da_fonte(chave, frases, disponiveis, piso))
 
     import radai_modes as M
     linhas = sorted(set(_linhas_do_motor(M)))
@@ -838,6 +1109,11 @@ def _molde_vivo(chave, tela):
             and all(p in tela for p in partes))
 
 
+def _sem_origem(chaves, tela, diferidas):
+    return {chave for chave in chaves if chave not in diferidas and chave not in tela
+            and not _molde_vivo(chave, tela)}
+
+
 def teste_chave_viva():
     secao(u"toda chave aparece nas telas (chave morta nunca casa)")
     import radai_phrases as F
@@ -862,16 +1138,19 @@ def teste_chave_viva():
         diferidas = diferidas | CHAVES_OPCIONAIS_APLICADOR
     if diferidas:
         print(u"  OPCIONAL: %d chaves de ferramentas ausentes no conjunto em teste." % len(diferidas))
-    mortas = [F.normalizar(l[0]) for l in F.TABELA
-              if F.normalizar(l[0]) not in diferidas
-              and F.normalizar(l[0]) not in tela
-              and not _molde_vivo(F.normalizar(l[0]), tela)]
-    checar(u"nenhuma chave morta", not mortas,
-           u"\n         · " + u"\n         · ".join(m[:70] for m in mortas[:8]))
-
+    conhecidas = {F.normalizar(l[0]) for l in F.TABELA}
+    mortas = _sem_origem(conhecidas, tela, diferidas)
+    novas = mortas - CHAVES_HISTORICAS
+    checar(u"nenhuma chave órfã sem origem histórica", not novas,
+           u" | ".join(sorted(novas)[:8]))
+    checar(u"as exceções históricas ainda identificam chaves reais",
+           CHAVES_HISTORICAS <= conhecidas,
+           str(sorted(CHAVES_HISTORICAS - conhecidas)[:8]))
+    print(u"         · %d chaves de telas anteriores" % len(mortas & CHAVES_HISTORICAS))
     isca = u"ZZQX frase que não existe em tela nenhuma ZZQX"
-    checar(u"a checagem ainda sabe reprovar (isca)",
-           F.normalizar(isca) not in tela)
+    checar(u"uma nova chave órfã é acusada mesmo ao lado das históricas",
+           _sem_origem({isca, "Vigia de Auto-Contorno", "Gerar relatório"},
+                       tela, diferidas) - CHAVES_HISTORICAS == {isca})
     checar(u"o molde montado por concatenação vale pelas partes fixas (isca)",
            _molde_vivo(u"parte fixa um %s e parte fixa dois",
                        u"x = 'parte fixa um ' + v + ' e parte fixa dois';")
@@ -1721,26 +2000,25 @@ def teste_texto_repintado_por_js_perde_a_marca():
 
     import radai_panel
 
-    def _corpo_fn(fonte, nome):
-        i = fonte.find(u"function %s(" % nome)
-        if i < 0:
-            return u""
-        j = fonte.find(chr(10) + u"function ", i + 10)
-        return fonte[i:(j if j > 0 else len(fonte))]
+    def repinta(fonte, funcao, chamada):
+        inicio = re.search(r"^(?:async )?function " + re.escape(funcao) + r"\(", fonte, re.M)
+        if not inicio:
+            return False
+        restante = fonte[inicio.end():]
+        proxima = re.search(r"^(?:async )?function \w+\(", restante, re.M)
+        corpo = restante[:proxima.start()] if proxima else restante
+        return chamada in corpo
 
-    def _pelo_tradutor(corpo):
-        return u"uiHTML(" in corpo or u"uiTexto(" in corpo
-
-    _cfg = radai_panel.PAGINA_CONFIG
-    for _fn in (u"cfBarra", u"cfPintar"):
-        _c = _corpo_fn(_cfg, _fn)
-        checar(u"radai_panel: `%s` repinta pelo tradutor" % _fn,
-               bool(_c) and _pelo_tradutor(_c), _c[:120] or u"(ausente)")
-    _velho = _corpo_fn(_cfg, u"cfPintar").replace(
-        u"if(window.uiHTML) uiHTML(r, h); else r.innerHTML = h;",
-        u"r.innerHTML=h;")
-    checar(u"  (isca) o `cfPintar` de antes, com `innerHTML` cru, e acusado",
-           not _pelo_tradutor(_velho), _velho[-80:])
+    cfg = radai_panel.PAGINA_CONFIG
+    alvos = (("diagnosticar", "window.uiTexto(status, message)", "status.textContent = message"),
+             ("pintarTema", "window.uiHTML(e, _h)", "e.innerHTML = _h"),
+             ("pintarTema", "window.uiTexto(c, _tm)", "c.textContent = _tm"))
+    for funcao, chamada, escrita_crua in alvos:
+        checar(u"%s repinta %s pelo tradutor" % (funcao, chamada),
+               repinta(cfg, funcao, chamada))
+        sem_tradutor = cfg.replace(chamada, escrita_crua)
+        checar(u"(isca) a escrita direta no destino %s é detectada" % chamada,
+               sem_tradutor != cfg and not repinta(sem_tradutor, funcao, chamada))
 
 
 def _selos_sem_traducao(tabela, codigos):
@@ -1886,7 +2164,7 @@ def teste_o_tradutor_por_molde():
         return
     try:
         a = js.index(u" var MARCA=")
-        b = js.index(u" function traduzir(cod){")
+        b = js.index(u" function traduzir(cod,raiz){")
     except ValueError:
         checar(u"o trecho do molde achado no JS", False)
         return

@@ -64,53 +64,59 @@ def resolve_folder(value, cancelled=None):
         with _LOCK:
             if key in _EXTRACTED:
                 return _EXTRACTED[key][0], ''
-            owner = tempfile.mkdtemp(prefix='radai_series_')
-            target = Path(owner)
-            with zipfile.ZipFile(path) as archive:
-                entries = archive.infolist()
-                if len(entries) > MAX_FILES:
-                    raise ValueError('O ZIP excede o limite de arquivos.')
-                seen, total, files = set(), 0, []
-                for entry in entries:
-                    name = entry.filename.rstrip('/') if entry.is_dir() else entry.filename
-                    parts = _relative(name)
-                    norm = '/'.join(parts).casefold()
-                    mode = entry.external_attr >> 16
-                    if norm in seen or stat.S_ISLNK(mode) or entry.flag_bits & 1:
-                        raise ValueError('O ZIP contém entradas repetidas, links ou arquivos protegidos.')
-                    seen.add(norm)
-                    if not entry.is_dir():
-                        total += entry.file_size
-                        files.append((entry, parts))
-                if not files or total > MAX_BYTES or total > shutil.disk_usage(target).free - 256 * 1024**2:
-                    raise ValueError('Não há espaço para extrair este ZIP ou seu tamanho excede o limite.')
-                for entry, parts in files:
-                    if cancelled():
-                        raise ValueError('Busca interrompida.')
-                    dest = target.joinpath(*parts)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(entry) as source, dest.open('xb') as output:
-                        written = 0
-                        while True:
-                            if cancelled():
-                                raise ValueError('Busca interrompida.')
-                            chunk = source.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            written += len(chunk)
-                            if written > entry.file_size:
-                                raise ValueError('O tamanho extraído diverge do ZIP.')
-                            output.write(chunk)
-                    if written != entry.file_size:
-                        raise ValueError('O ZIP está incompleto.')
-            after = path.stat()
-            if (after.st_size, after.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
-                raise ValueError('O ZIP foi alterado durante a leitura. Procure novamente.')
-            import radai_archive
+        owner = tempfile.mkdtemp(prefix='radai_series_')
+        target = Path(owner)
+        with zipfile.ZipFile(path) as archive:
+            entries = archive.infolist()
+            if len(entries) > MAX_FILES:
+                raise ValueError('O ZIP excede o limite de arquivos.')
+            seen, total, files = set(), 0, []
+            for entry in entries:
+                if cancelled():
+                    raise ValueError("Busca interrompida.")
+                name = entry.filename.rstrip('/') if entry.is_dir() else entry.filename
+                parts = _relative(name)
+                norm = '/'.join(parts).casefold()
+                mode = entry.external_attr >> 16
+                if norm in seen or stat.S_ISLNK(mode) or entry.flag_bits & 1:
+                    raise ValueError('O ZIP contém entradas repetidas, links ou arquivos protegidos.')
+                seen.add(norm)
+                if not entry.is_dir():
+                    total += entry.file_size
+                    files.append((entry, parts))
+            if not files or total > MAX_BYTES or total > shutil.disk_usage(target).free - 256 * 1024**2:
+                raise ValueError('Não há espaço para extrair este ZIP ou seu tamanho excede o limite.')
+            for entry, parts in files:
+                if cancelled():
+                    raise ValueError('Busca interrompida.')
+                dest = target.joinpath(*parts)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(entry) as source, dest.open('xb') as output:
+                    written = 0
+                    while True:
+                        if cancelled():
+                            raise ValueError('Busca interrompida.')
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        if written > entry.file_size:
+                            raise ValueError('O tamanho extraído diverge do ZIP.')
+                        output.write(chunk)
+                if written != entry.file_size:
+                    raise ValueError('O ZIP está incompleto.')
+        after = path.stat()
+        if (after.st_size, after.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
+            raise ValueError('O ZIP foi alterado durante a leitura. Procure novamente.')
+        import radai_archive
+        with _LOCK:
+            pronto = _EXTRACTED.get(key)
+            if pronto:
+                return pronto[0], ""
             radai_archive.marcar_em_uso(str(target))
             _EXTRACTED[key] = (str(target), owner)
             owner = None
-            return str(target), ''
+        return str(target), ''
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError):
         return '', 'Não foi possível abrir o ZIP com segurança. Confira o arquivo e o espaço disponível.'
     finally:

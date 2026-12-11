@@ -97,7 +97,7 @@ def faixa(c):
         return FAIXA_RODANDO
     if estado in TERMINAIS:
         return FAIXA_FIM
-    if executor(c) == VIGIA:
+    if executor(c) == VIGIA or c.get("tipo") == "lung_screening":
         return FAIXA_VIGIA
     return FAIXA_MANUAL
 
@@ -154,6 +154,8 @@ def mover(cards, indice, direcao):
 
 def pode_tirar(c):
     c = c or {}
+    if c.get("tipo") == "lung_screening":
+        return False
     if e_turno(c):
         return c.get("estado") != RODANDO
     if c.get("estado") == RODANDO:

@@ -12,6 +12,35 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
 
 
+
+
+
+OFFLINE_BUNDLE_COMPATIBILITY = {
+    'neuro-rt': ('1.3.0', {
+        'resource_recipe.json': '649081c3aba1f188851ed6e3133413f3f0bef40f5c85b5b4f974bc2417a8c413',
+    }),
+    'lung-rt': ('1.1.2', {
+        'resource_recipe.json': '3508facae3c8f4a2166924574218129b0bccf558ff4dba845800b4cd410de03d',
+        'xray_resources.json': 'f62f755f734a16e81a22ff5a7389ea7be5b99318e3f98baa0d2d902bf31df945',
+    }),
+}
+
+
+def minimum_offline_bundle_version(plugin_id, seed):
+    minimum, recipes = OFFLINE_BUNDLE_COMPATIBILITY[plugin_id]
+    raw = zlib.decompress(base64.b64decode(seed['archive'], validate=True))
+    if hashlib.sha256(raw).hexdigest() != seed['sha256']:
+        raise ValueError(f'{plugin_id}: checksum da seed divergente.')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        manifest = json.loads(archive.read('release-manifest.json'))
+        if (manifest['plugin_id'], manifest['version']) != (plugin_id, seed['version']):
+            raise ValueError(f'{plugin_id}: identidade do código embutido divergente.')
+        for filename, expected in recipes.items():
+            if hashlib.sha256(archive.read('code/catalog/' + filename)).hexdigest() != expected:
+                raise ValueError(f'{plugin_id}: confirme o bundle mínimo da nova receita {filename}.')
+    return minimum
+
+
 def collect(path, plugin_id):
     import radai_plugin_bootstrap as bootstrap
     import tempfile
@@ -50,8 +79,8 @@ def collect(path, plugin_id):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--neuro', required=True)
-    parser.add_argument('--lung', required=True)
+    parser.add_argument('--neuro', type=Path, default=ROOT / 'modulos/NEURO_RT')
+    parser.add_argument('--lung', type=Path, default=ROOT / 'modulos/LUNG_RT')
     args = parser.parse_args()
     seeds = {key: collect(path, key) for key, path in [('neuro-rt', args.neuro), ('lung-rt', args.lung)]}
     (ROOT / 'app/radai_plugin_seeds.py').write_text('SEEDS = ' + repr(seeds) + '\n', encoding='utf8')
@@ -62,7 +91,9 @@ def main():
         'lung-rt': {'models': ['NV-Reason-CT int4 (TC)', 'MedGemma 1.5 4B Q4_K_M (RX)'],
                     'disk_bytes_max': 6376654748, 'payload_bytes': 6376654748, 'cache_bytes': 0}}
     for key, seed in seeds.items():
-        catalog['plugins'][key] = dict(seed['policy'], **details[key])
+        catalog['plugins'][key] = dict(seed['policy'], code_version=seed['version'],
+                                       minimum_offline_bundle_version=minimum_offline_bundle_version(key, seed),
+                                       **details[key])
     (ROOT / 'packager/plugin-options.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
     print(json.dumps({key: {'version': value['version'], 'sha256': value['sha256']} for key, value in seeds.items()}))
 

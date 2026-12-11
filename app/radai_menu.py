@@ -17,9 +17,9 @@ ITENS = [
     ("vigia",       "/vigia",       u"lua",      u"Overnight Run · Vigia", u"o lote automático da noite"),
     ("lote",        "/lote",        u"rodar",      u"Rodar agora",   u"escolher series e contornar"),
     ("ver",         "/ver",         u"olho",      u"Ver segmentações", u"abrir o que já está contornado"),
-    ("procedencia", "/procedencia", u"lapis",      u"Procedência",   u"o que o programa faz com cada estrutura"),
+    ("procedencia", "/procedencia", u"lapis",      u"Procedência das estruturas", u"o que o programa faz com cada estrutura"),
     ("recon3d",     "/recon3d",     u"cubo",      u"Reconstruções 3D", u"MIP, MinIP e superfície do que já foi contornado"),
-    ("bibliografia", "/bibliografia", u"manual",  u"Bibliografia",   u"de onde vem cada decisão, e sob que licença"),
+    ("bibliografia", "/bibliografia", u"manual", u"Referências e licenças", u"Bibliografia e procedência"),
     ("config",      "/config",      u"engrenagem",      u"Configurações", u"o vigia, os modelos e o diagnóstico"),
 ]
 
@@ -83,8 +83,6 @@ body{margin-left:var(--ui-lado) !important}
  position:static;top:auto;left:auto;
  font-size:13px;font-weight:600;white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis;padding-right:6px}
-:root[data-trilho="aberto"] .radai-menu .lado-dobra{
- justify-content:flex-start;padding-left:4px;gap:6px}
 .radai-menu a{display:grid;place-items:center;width:38px;height:38px;
  border-radius:var(--r-lg,8px);color:var(--text-dim,#72829b);
  text-decoration:none;font-size:16px;line-height:1;flex:0 0 auto;
@@ -110,13 +108,11 @@ body{margin-left:var(--ui-lado) !important}
 .radai-menu a[data-mod="bolus"]{--mod-cor:var(--mod-bolus,#B5D65A);
  --mod-cor-fraca:var(--mod-bolus-fraco,rgba(181,214,90,.14))}
 
-.radai-menu .lado-dobra{display:flex;justify-content:center;width:100%%;box-sizing:border-box;
- padding:0 0 6px;margin:0 0 4px;border-bottom:1px solid var(--line,#1e293b)}
-.radai-menu .lado-dobra button{background:none;
+#ladoDobra{background:none;flex:none;
  border:1px solid var(--line,#1e293b);color:var(--text-dim,#72829b);
  border-radius:var(--r-md,6px);cursor:pointer;width:30px;height:30px;
  line-height:1;font-size:13px;padding:0}
-.radai-menu .lado-dobra button:hover{color:var(--text,#e6edf7);
+#ladoDobra:hover,#ladoDobra:focus-visible{color:var(--text,#e6edf7);
  border-color:var(--accent,#4DA3FF)}
 
 .radai-menu .pe ~ .pe{margin-top:0;border-top:0;padding-top:2px}
@@ -130,7 +126,6 @@ body{margin-left:var(--ui-lado) !important}
   flex-direction:row;flex-wrap:wrap;align-items:center;padding:6px;gap:6px}
  .radai-menu .pe{margin-top:0;width:auto;border-top:0;padding-top:0;
   margin-left:auto}
- .radai-menu .lado-dobra{width:auto;border-bottom:0;padding:0;margin:0 4px 0 0}
 
  :root[data-trilho="aberto"] .radai-menu{align-items:center;
   padding:6px;flex-direction:row;flex-wrap:wrap}
@@ -140,20 +135,21 @@ body{margin-left:var(--ui-lado) !important}
  :root[data-trilho="aberto"] .radai-menu a .rot{font-size:12px}
  :root[data-trilho="aberto"] .radai-menu .pe{margin-top:0;width:auto;
   border-top:0;padding-top:0;margin-left:auto}
- :root[data-trilho="aberto"] .radai-menu .lado-dobra{width:auto;
-  border-bottom:0;padding:0;margin:0 4px 0 0}
 }
 </style>"""
 
 ALIAS = {
     "elastic": "elastic_fusao",
     "recon_torax": "recon_anatomia",
+    "recon_vascular": "recon_anatomia",
     "diagnostico": "config",
     "creditos": "bibliografia",
+    "licencas": "bibliografia",
+    "termos": "bibliografia",
 }
 
 MODULOS = ("bridge", "autocontorno", "recon3d", "neuro", "lung", "bolus")
-NO_PE = ("bibliografia", "config")
+NO_PE = ("config",)
 
 GRUPOS = [(u"", MODULOS), (u"", NO_PE)]
 
@@ -327,12 +323,7 @@ def html(ativo=""):
     if modulo in NO_PE:
         ativo = modulo
     ramo = u' data-trilho-ramo="1"' if modulo in MODULOS else u""
-    partes = [u'<nav class="radai-menu" aria-label="m&oacute;dulos"%s>' % ramo +
-              u'<div class="lado-dobra">'
-              u'<button type="button" id="ladoDobra" onclick="uiLado()" '
-              u'aria-label="expandir o menu" aria-expanded="false" '
-              u'title="expandir o menu">&#9776;</button>'
-              u'</div>']
+    partes = [u'<nav class="radai-menu" id="radaiMenu" aria-label="m&oacute;dulos"%s>' % ramo]
 
     def _ico(txt):
         try:
@@ -416,7 +407,7 @@ def aplicar_porta(pagina):
 
 def aplicar(pagina, ativo="", com_tarefas=True, com_pendencias=False):
     pagina = _com_ui(pagina)
-    if ativo in ('ver', 'lote', 'recon_anatomia', 'recon_torax', 'recon_vascular',
+    if ativo in ('ver', 'editor_contornos', 'lote', 'recon_neuro', 'recon_anatomia', 'recon_torax', 'recon_vascular',
                  'nidus_projecao', 'neuro_glioma', 'neuro_metastasis',
                  'neuro_meningioma', 'neuro_anatomia', 'elastic_fusao',
                  'lung_4d', 'lung_nodulos',
@@ -442,7 +433,15 @@ def aplicar(pagina, ativo="", com_tarefas=True, com_pendencias=False):
         return pagina
 
     pagina = marcar_tela(pagina, ativo)
-    pagina = _com_cabecalho(pagina, ativo)
+    pagina = _com_cabecalho(pagina, ativo, com_seletor=ativo == "bibliografia")
+    topo = pagina.find(u'<header class="rc-topo"')
+    if topo >= 0 and u'id="ladoDobra"' not in pagina:
+        fim_topo = pagina.find(u">", topo) + 1
+        pagina = (pagina[:fim_topo]
+                  + u'<button type="button" id="ladoDobra" onclick="uiLado()" '
+                    u'aria-label="expandir o menu" aria-expanded="false" '
+                    u'aria-controls="radaiMenu" title="expandir o menu">&#9776;</button>'
+                  + pagina[fim_topo:])
 
     folha = folha_do_trilho()
     fim_head = pagina.lower().find(u"</head>")

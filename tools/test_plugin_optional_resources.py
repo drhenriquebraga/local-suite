@@ -89,7 +89,7 @@ class OptionalResourceTests(unittest.TestCase):
                     canonical=b'SYNTHETIC RX ONLY mmproj.test'+b' '*600 if bad_key.startswith('xray/') else old_payloads[bad_key]
                     damaged=canonical[:-1] if corruption=='size' else b'X'*len(canonical)
                     new=self.folder/'new.zip';new_pin,_=bundle(new,version='1.1.2',revision='b'*40,damage={bad_key:damaged})
-                    # Force the CT path through the package as well, instead of a valid existing model cache.
+
                     existing_ct=plugin/state['resources_path']/'models/nv-reason-ct-int4/model.test'
                     saved=existing_ct.read_bytes();existing_ct.unlink()
                     try:
@@ -117,7 +117,6 @@ class OptionalResourceTests(unittest.TestCase):
 
     def test_actual_frozen_code_mounts_without_extra_models(self):
         if not SEED.is_file():self.skipTest('Set LUNG_RT_CODE_SEED to the frozen code-only ZIP.')
-        sys.path.insert(0,r'C:\AI_PROJETOS\CONTOURLAB\app')
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         import radai_plugins

@@ -40,7 +40,8 @@ def montar():
         tasks.append({
             "task": d["task"],
             "rotulo": d.get("rotulo", d["task"]),
-            "mb": int(d.get("mb") or 0),
+            "mb": int(round((d.get("mb") or 0) + (sum(radai_tasks.CUSTO_RESOLUCAO_CT_MB.values())
+                                                   if d["task"] == "total_v3" else 0))),
             "classes": int(d.get("classes") or 0),
             "modalidade": d.get("modalidade", "CT"),
             "nucleo": bool(engine.alimenta_o_entregue(d["task"])),
@@ -88,11 +89,11 @@ FOLGA_GIB = 2
 
 def disco_para_preparar(pacote_gib):
     import math
-    return float(math.ceil(2 * pacote_gib - 1e-9) + FOLGA_GIB)
+    return float(math.ceil(pacote_gib - 1e-9) + FOLGA_GIB)
 
 
 def tamanho_do_pacote(tasks, modelos):
-    comparacao = [m for m in modelos if not m["nucleo"]]
+    comparacao = [m for m in modelos if not m["nucleo"] and m["id"] != "rocards_lad"]
     mb = sum(t["mb"] for t in tasks) + sum(m["mb"] for m in comparacao)
     download = mb / 1024.0
     pacote = round(BASE_GIB + FATOR_DISCO * download, 1)
@@ -108,8 +109,8 @@ def tamanho_do_pacote(tasks, modelos):
         "_leia": ("pacote = base + fator x download, em GiB (o que o Explorer "
                   "mostra). base e fator medidos numa montagem completa do "
                   "pacote; download = soma do catalogo. disco = "
-                  "teto(2 x pacote) + folga (montagem e .zip convivem; a "
-                  "folga e nossa). Ver build/gerar_catalogo.py."),
+                  "teto(pacote) + folga indicativa. O preparador calcula o destino e a "
+                  "area temporaria conforme a selecao e os componentes locais."),
     }
 
 

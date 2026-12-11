@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _consentimento_teste import confirmacoes
 import _cleanup
 import _componentes
 OFICINA = _componentes.oficina("consent", __file__)
@@ -114,8 +115,9 @@ def _portao_por_comportamento():
         CS.aceito = lambda: True
         CS.LIVRES = _Livres()
         r = _cliente().get("/tela", follow_redirects=False)
-        checar(u"falha do proprio portao nao tranca a estacao",
-               r.status_code == 200, str(r.status_code))
+        checar(u"falha do proprio portao informa a indisponibilidade e como rever o aceite",
+               r.status_code == 503 and r.json().get("aceite") == "/aceite",
+               str(r.status_code))
         CS.aceito, CS.LIVRES = (lambda: False), guardado_livres
         r = _cliente().get("/tela", follow_redirects=False)
         checar(u"  isca: sem aceite e com o portao inteiro, a tela FECHA",
@@ -146,15 +148,15 @@ def teste_falha_fechado():
            u"303 troca o metodo para GET; 302 pode repetir um POST")
 
     import radai_consent as CS
-    for rota in ("/aceite", "/termos", "/politica-privacidade", "/creditos"):
+    for rota in ("/aceite", "/termos", "/politica-privacidade", "/creditos", "/licencas-ferramentas"):
         checar(u"`%s` passa sem aceite" % rota, rota in CS.LIVRES,
                u"e o que a pessoa precisa LER para poder aceitar")
     checar(u"e nenhuma tela que nao seja de leitura passa sem aceite",
            set(CS.LIVRES) <= {"/aceite", "/termos", "/politica-privacidade",
-                              "/creditos", "/favicon.ico",
+                              "/creditos", "/licencas-ferramentas", "/favicon.ico",
                               "/radai-idiomas.js"}, str(CS.LIVRES))
-    checar(u"a API passa sempre", u'caminho.startswith("/api/")' in corpo,
-           u"o lote da noite nao para por documento novo")
+    checar(u"leituras da API permanecem acessiveis", u'caminho.startswith("/api/")' in corpo,
+           u"o acompanhamento de um lote ja iniciado continua disponivel")
     _portao_por_comportamento()
 
     v = ler("app/radai_watcher.py")
@@ -170,10 +172,17 @@ def teste_falha_fechado():
                morto not in p)
 
 
+def _avisa_restricao(texto, modelo):
+    marca = (modelo.get("nome") or "").split(" ")[0]
+    return bool(marca and re.search(re.escape(marca) + r".{0,175}?(?:não[- ]comercial|CC BY-NC)",
+                                    texto, re.I))
+
+
 def teste_documento_honesto():
     secao(u"os documentos descrevem o pacote que existe")
     termos = ler("app/radai_consent.py")
-    creditos = ler("app/radai_credits.py")
+    import radai_credits as _CR
+    creditos = _plano(_CR.pagina())
     sys.path.insert(0, os.path.join(RAIZ, "app"))
     sys.path.insert(0, os.path.join(RAIZ, "build"))
     import radai_models as M
@@ -199,25 +208,15 @@ def teste_documento_honesto():
             checar(u"%s: nomeia `%s`" % (nome, marca),
                    marca.lower() in plano.lower(), chave)
 
-    import re
-    AFIRMA = re.compile(
-        u"(?i)(este pacote|o pacote)[^.]{0,40}"
-        u"(embarca|traz|tem|carrega|contém|contem)[^.]{0,60}"
-        u"não[- ]comercial")
     import radai_consent as _CS
-    import radai_credits as _CR
     lidos = ((u"termos", _plano(_CS.TERMOS) + u" " + _plano(_CS.POLITICA)
               + u" " + u" ".join(t + u" " + d for (_c, t, d) in _CS.PONTOS)),
              (u"creditos", _plano(_CR.pagina())))
     for nome, txt in lidos:
         plano = u" ".join(txt.split())
-        achou = AFIRMA.search(plano)
-        if restritos:
-            checar(u"%s: com componente restrito, ele e ANUNCIADO" % nome,
-                   bool(achou), u"%d restrito(s) no registro" % len(restritos))
-        else:
-            checar(u"%s: sem componente restrito, nada e anunciado" % nome,
-                   not achou, (achou.group(0)[:80] if achou else u""))
+        for chave in restritos:
+            checar(u"%s: nomeia a restrição de %s" % (nome, chave),
+                   _avisa_restricao(plano, M.MODELOS[chave]))
 
     for nome, txt in lidos + ((u"NOTICE", ler("NOTICE")),):
         plano = u" ".join(txt.split())
@@ -233,8 +232,7 @@ def teste_documento_honesto():
     for nome, txt in ((u"termos", termos), (u"creditos", creditos)):
         plano = u" ".join(txt.split())
         checar(u"%s: nao diz que peso de terceiro nao vem no pacote" % nome,
-               u"não vem no pacote" not in plano.lower()
-               and u"nao vem no pacote" not in plano.lower())
+               not re.search(r"pesos?[^.]{0,75}\bn[aã]o v[eê]m no pacote", plano, re.I))
         checar(u"%s: nao diz que nao-comercial NUNCA e embarcado" % nome,
                u"não-comercial nunca é embarcado" not in plano.lower()
                and u"nao-comercial nunca e embarcado" not in plano.lower())
@@ -251,11 +249,12 @@ def teste_pontos_e_versao():
     if ponto:
         texto = u" ".join((ponto[0][1] + u" " + ponto[0][2]).split())
         import radai_models as _M
+        pontos = " ".join(t + " " + d for _, t, d in C.PONTOS) + " " + C.catalogo_termos.bloco(compacto=True)
         for chave, m in sorted(_M.MODELOS.items()):
             marca = str(m.get("nome") or chave).split(u"(")[0]
             marca = marca.split(u"—")[0].strip().split()[0].strip(u",;:")
-            checar(u"o ponto nomeia `%s`" % marca,
-                   marca.lower() in texto.lower(), chave)
+            checar(u"os pontos apresentados nomeiam `%s`" % marca,
+                   marca.lower() in pontos.lower(), chave)
         for lic in (u"Open Model License", u"CC BY-SA 4.0", u"CC BY 4.0",
                     u"CC0-1.0"):
             checar(u"e declara a licenca %s" % lic, lic in texto, texto[:70])
@@ -263,8 +262,8 @@ def teste_pontos_e_versao():
                u"TotalSegmentator" in texto and u"Apache-2.0" in texto)
         checar(u"e cita os niveis cervicais como Weissmann et al.",
                u"Weissmann et al." in texto, texto[-160:])
-        checar(u"e diz que NENHUM componente e nao comercial",
-               u"NENHUM" in texto and u"comercial" in texto, texto[-90:])
+        checar(u"a ficha apresenta o modelo e sua restrição junto às demais",
+               _avisa_restricao(pontos, _M.MODELOS["rocards_lad"]))
         checar(u"e nao cita a clausula 3.3, de um componente que nao vem",
                u"3.3" not in texto, texto[-120:])
 
@@ -331,7 +330,10 @@ def _trava_do_modelo_divergente(modelos, tem_escolher, src_consent, termos):
                        u"dizem" if _MARCA_CAMPO_DA_LICENCA in t
                        else u"nao dizem"))
     restritos = sorted(k for k, m in modelos.items()
-                       if m.get("uso_permitido") != "livre")
+                       if m.get("uso_permitido") == "nao_comercial")
+    for chave in restritos:
+        if not _avisa_restricao(t, modelos[chave]):
+            fora.append(u"restrição sem atribuição nos Termos: " + chave)
     if restritos and u"Nenhum componente deste pacote é de uso não comercial" in t:
         fora.append(u"os Termos dizem que nenhum e de uso nao comercial, e o "
                     u"registro tem %s" % u", ".join(restritos))
@@ -376,8 +378,8 @@ def teste_trava_do_modelo():
                                               u'm.get("x")'), CS.TERMOS)))
     restritos = [k for k, m in V.MODELOS.items()
                  if m["uso_permitido"] == "nao_comercial"]
-    checar(u"o pacote de hoje nao tem componente nao comercial",
-           not restritos, str(restritos))
+    checar(u"a edição declara a restrição de pesquisa do ROCardS",
+           "rocards_lad" in restritos, str(restritos))
 
 
 def teste_registro():
@@ -394,7 +396,7 @@ def teste_registro():
                == os.path.normcase(tmp), str(radai_archive.raiz()))
         checar(u"estacao nova comeca SEM aceite", not C.aceito())
 
-        d = C.registrar_aceite(quem="Fulano", itens=["todos"])
+        d = C.registrar_aceite(quem="Fulano", **confirmacoes(C))
         checar(u"registrar devolve a versao atual", d["versao"] == C.VERSAO_DOCS)
         checar(u"registrar guarda quem", d["quem"] == "Fulano")
         checar(u"registrar guarda quando", bool(d["quando"]))
@@ -403,7 +405,7 @@ def teste_registro():
                str(d.get("impressao"))[:16])
         checar(u"depois de registrar, aceito() e verdadeiro", C.aceito())
 
-        arq = os.path.join(tmp, C.ARQUIVO_ACEITE)
+        arq = str(C._caminho())
         checar(u"o arquivo existe no acervo", os.path.isfile(arq), arq)
         if os.path.isfile(arq):
             g = json.load(io.open(arq, encoding="utf-8"))
@@ -413,6 +415,14 @@ def teste_registro():
                 json.dump(reg, io.open(arq, "w", encoding="utf-8"),
                           ensure_ascii=False)
 
+            h = dict(g)
+            h["ensino_pesquisa"] = False
+            _grava(h)
+            checar(u"o recibo exige a confirmação de ensino e pesquisa", not C.aceito())
+            h = dict(g)
+            h["catalogo_sha256"] = "0" * 64
+            _grava(h)
+            checar(u"um catálogo diferente exige novo aceite", not C.aceito())
             h = dict(g)
             h["impressao"] = u"0" * 64
             _grava(h)
@@ -461,14 +471,15 @@ def teste_texto_do_portao():
     plano = u" ".join(p.split())
 
     checar(u"a tela existe e tem corpo", len(p) > 3000, str(len(p)))
-    checar(u"tem a caixa de marcar", u'id="ac_ok"' in p)
+    checar(u"um aceite global sem caixas por ferramenta", 'type="checkbox"' not in CS.PAGINA_ACEITE and 'Aceitar todos os termos e entrar' in p)
     checar(u"o botao nasce desabilitado", u'id="ac_bt" disabled' in p)
-    checar(u"e a caixa o habilita", u"ac_bt').disabled = !this.checked" in p)
+    checar(u"o botão só é habilitado com catálogo e pontos carregados",
+           u"ac_bt').disabled=!AC_PRONTO" in p and "AC_DOCUMENTOS!==d.impressao" in p)
 
     import radai_models as _M
-    checar(u"a splash tem onde pendurar as fontes",
-           u'id="ac_fontes"' in p and u"d.fontes" in p,
-           u"sem o gancho, a lista servida nao aparece")
+    checar(u"a tela contém as fichas de terceiros e a impressão do catálogo servido",
+           'id="ac_catalogo"' in p and CS.catalogo_termos.bloco(compacto=True) in p
+           and 'data-impressao="%s"' % CS.catalogo_termos.catalogo()[0] in p)
     fontes = CS.fontes_de_terceiros()
     nomes = u" ".join((f.get("nome") or u"") + u" " + (f.get("licenca") or u"")
                       for f in fontes)
@@ -588,8 +599,9 @@ def _pontos_pendentes(pontos, pendentes=None):
 
 def _sem_traducao(frases):
     import radai_phrases as F
+    import radai_catalogo_nomes_i18n as NC
     tab = {}
-    for t in F.TABELA:
+    for t in [*F.TABELA, *NC.FRASES]:
         tab[F.normalizar(t[0])] = t
     fora = []
     for f in frases:
@@ -614,12 +626,15 @@ _ACEITE_DUBLES_JS = u"""
 var ORDEM = [], EL = {};
 function _el(id){
  if(!EL[id]) EL[id] = {id: id, innerHTML: '', textContent: '', style: {},
-                       disabled: false, checked: false,
+                       disabled: false, checked: false, dataset: {},
                        addEventListener: function(){}};
  return EL[id];
 }
-var document = {getElementById: _el};
+var document = {getElementById: _el, querySelector: function(){return _el('lic-busca');},
+                querySelectorAll: function(){return [];}};
 var PAYLOAD = @PAYLOAD@;
+_el('ac_catalogo').dataset.impressao = PAYLOAD.catalogo_sha256;
+_el('ac_catalogo').dataset.documentos = PAYLOAD.impressao;
 var RESPOSTA_POST = {erro: 'faltam confirmar: deteccao'};
 function fetch(url, opt){
  var post = !!(opt && opt.method === 'POST');
@@ -628,7 +643,7 @@ function fetch(url, opt){
 }
 var window = {
  radaiRetraduzir: function(){
-  ORDEM.push('retraduzir:' + (EL.ac_fo_linhas ? EL.ac_fo_linhas.innerHTML.length : 0));
+  ORDEM.push('retraduzir:' + _el('ac_pontos').innerHTML.length);
  },
  uiTexto: function(e, t){ ORDEM.push('uiTexto:' + t); e.textContent = t; },
  uiHTML: function(e, h){ ORDEM.push('uiHTML'); e.innerHTML = h; }
@@ -639,8 +654,7 @@ function URLSearchParams(){ this.get = function(){ return null; }; }
 
 _ACEITE_RODA_JS = u"""
 setTimeout(function(){
- var R = {fontes: _el('ac_fo_linhas').innerHTML,
-          mudou: _el('ac_mudou').innerHTML,
+ var R = {mudou: _el('ac_mudou').innerHTML,
           pontos: _el('ac_pontos').innerHTML,
           carga: ORDEM.slice()};
  ORDEM = [];
@@ -662,6 +676,8 @@ def _rodar_aceite_no_node(payload):
     if not node:
         return None, u"PULADO -- sem node"
     import radai_consent as CS
+    payload = dict(payload, catalogo_sha256=CS.catalogo_termos.catalogo()[0],
+                   impressao=CS.impressao_dos_documentos(), opcionais=[])
     blocos = re.findall(r"(?s)<script>(.*?)</script>", CS.PAGINA_ACEITE)
     if len(blocos) != 1:
         return None, u"a pagina tem %d <script>, esperava 1" % len(blocos)
@@ -686,12 +702,14 @@ def teste_o_aceite_fala_o_idioma_da_tela():
     secao(u"o aceite fala o idioma da tela (e nao cita sufixo que saiu)")
     import radai_consent as CS
 
-    suf = _sufixos_do_registro()
-    det = [d for (c, _t, d) in CS.PONTOS if c == u"unapproved"]
-    lista = u"(" + u", ".join(suf) + u")"
-    checar(u"o ponto `unapproved` lista os sufixos do registro %s" % lista,
-           bool(det) and lista in det[0],
-           (det[0][60:140] if det else u"sem o ponto"))
+    det = next(d for c, _t, d in CS.PONTOS if c == "unapproved")
+    for marca in ("ApprovalStatus = UNAPPROVED", "no nome da ROI dentro do RTSTRUCT escolhido",
+                  "conserva o nome padrão", "sugestão não aprovada",
+                  "A aprovação médica ocorre no sistema de planejamento"):
+        checar("o resumo assinado declara " + marca, marca in det)
+    termos = _plano(CS.TERMOS)
+    for fonte in ("TS_", "NV_", "CADS_", "MOOSE_"):
+        checar("os Termos identificam a origem " + fonte, fonte in termos)
     todos = u" ".join(t + u" " + d for (_c, t, d) in CS.PONTOS)
     import radai_sets
     velhos = [s for s in getattr(radai_sets, "SUFIXOS_APOSENTADOS", ())
@@ -701,7 +719,6 @@ def teste_o_aceite_fala_o_idioma_da_tela():
 
     fontes = CS.fontes_de_terceiros()
     frases = [x for (_c, t, d) in CS.PONTOS for x in (t, d)]
-    frases += [x for f in fontes for x in (f["nome"], f["licenca"])]
     pend = _pontos_pendentes(CS.PONTOS)
     faltam = [f for f in _sem_traducao(frases) if f not in pend]
     checar(u"os %d textos de /api/aceite tem chave nos doze idiomas (fora "
@@ -730,12 +747,13 @@ def teste_o_aceite_fala_o_idioma_da_tela():
     if d is None:
         return
 
-    nos = _nos_de_texto(d["fontes"])
-    checar(u"a caixa pinta nome e licenca em nos separados (%d nos)" % len(nos),
-           len(nos) == 2 * len(fontes), str(nos[:4])[:120])
-    sem = _sem_traducao(nos)
-    checar(u"  e cada no casa uma chave traduzida (a licenca em ingles)",
-           not sem, u" | ".join(s[:50] for s in sem[:3]))
+    from html import escape
+    html = CS.pagina_aceite()
+    ausentes = [item["id"] for item in CS.catalogo_termos.catalogo()[1]
+                if escape(item["titulo"]) not in html or any(
+                    escape(f["url"], quote=True) not in html for f in item["fontes"])]
+    checar(u"o catálogo mostra títulos e URLs de todos os titulares no texto de origem",
+           not ausentes, ", ".join(ausentes))
 
     nos = _nos_de_texto(d["mudou"])
     rotulos = [n for n in nos if not _sem_traducao([n])]
@@ -863,6 +881,93 @@ def teste_documentos_nao_dizem_o_que_saiu():
                u"https://github.com/putzfn/HNLNL") is None)
 
 
+def teste_diagnostico_local_e_aceite_25():
+    from unittest.mock import patch
+    import radai_consent as CS
+    import radai_panel
+
+    politica = CS._visivel(CS.POLITICA)
+    novo = politica.split("Diagnóstico técnico da estação.", 1)[-1].split("O arquivo das configurações", 1)[0]
+    checar("o item 10 descreve o ZIP técnico e o compartilhamento manual",
+           "diagnostico.json" in novo and "Downloads local" in novo and "compartilhamento do ZIP é manual" in novo)
+    checar("o histórico técnico descreve as medidas por fase na instalação",
+           "memoria-motor-v1.json" in politica and "agregado entre execuções" in politica)
+    checar("o item 10 não inclui os arquivos do exportador de casos",
+           all(nome not in novo for nome in ("caso.json", "caso.md", "log.txt", "relatório do período")))
+    trecho = radai_panel.__file__
+    with io.open(trecho, encoding="utf-8") as src:
+        acao = src.read().split("async function diagnosticar(){", 1)[1].split("function abrirPasta()", 1)[0]
+    checar("o botão tem uma ação, sem novo pedido de aceite nem exportação de casos",
+           acao.count("fetch(") == 1 and "'/api/diagnosticar'" in acao and "confirm(" not in acao)
+    antigo = CS.IMPRESSOES_PUBLICADAS["2.4"]
+    checar("o selo histórico da versão 2.4 permanece inalterado",
+           antigo == "a551a58c0157d3bcf48e15b6a68835a5fae36593d814188ad6bd64903c8e21b4"
+           and CS.RESSELAGENS_ANTES_DA_PUBLICACAO["2.4"] == 0)
+    with patch.object(CS, "aceite", return_value={"versao": "2.4", "impressao": antigo}):
+        checar("o recibo anterior exige um novo aceite geral", not CS.aceito())
+    recibo = CS.montar_registro(**confirmacoes(CS))
+    with patch.object(CS, "aceite", return_value=recibo):
+        checar("o aceite geral atual continua válido ao repetir o acesso",
+               CS.aceito() and CS.aceito() and recibo["impressao"] == CS.IMPRESSOES_PUBLICADAS[CS.VERSAO_DOCS])
+
+
+def teste_documentos_26_e_aceite_por_estacao():
+    """Cada alegação do novo modo depende do texto visível e de sua contraparte no código."""
+    from pathlib import Path
+    from unittest.mock import patch
+    import radai_consent as CS
+    import radai_credits as CR
+    import radai_config as CFG
+    secao("Documentos 2.6, modo dedicado e aceite por estação")
+    textos = {"termos":CS._visivel(CS.TERMOS), "politica":CS._visivel(CS.POLITICA),
+              "creditos":CS._visivel(CR.pagina())}
+    motor=ler("app/radai_dedicado.py")
+    windows=ler("app/radai_dedicado_windows.py")
+    supervisor=ler("app/radai_dedicado_vigia.py")
+    fatos = (
+        ("termos", "depende de sua confirmação", 'dados.get("consentido") is not True' in motor),
+        ("termos", "permanece na estação", "def fechar_app(" in windows and "self.j.fechar(" in windows),
+        ("termos", "sem janela no momento da ação", "if not tinha_janela:" in windows
+         and "self.terminar(h,0)" in windows.replace(" ","")),
+        ("termos", "Navegadores exigem seleção própria", "NAVEGADORES" in windows and "perfil_independente" in windows),
+        ("termos", "as conexões de rede ficam protegidos", "SERVICOS_NUNCA" in windows and "LanmanWorkstation" in windows),
+        ("termos", "Com permissão de administrador", 'inventario.get("elevado")' in windows and "SERVICOS_PAUSAVEIS" in windows),
+        ("termos", "restaurar as prioridades", "pf.ajustar_prioridade(item,True)" in windows.replace(" ","")),
+        ("termos", "reabrir os sincronizadores", "SINCRONIZADORES" in windows and "def devolver_registro(" in motor),
+        ("termos", "Se o motor cair", "modo.recuperar(" in supervisor),
+        ("termos", "retomar a devolução", "def no_arranque(" in motor and "recuperar(c.pasta,windows)" in motor.replace(" ","")),
+        ("politica", "dedicado.json", '"dedicado.json"' in motor and 'os.environ["LOCALAPPDATA"]' in motor),
+        ("politica", "Títulos de janelas", "self.reg = dict(sessao=" in motor and '"prevista"' in motor),
+        ("politica", "MODO_DEDICADO", "MODO_DEDICADO" in CFG.DA_MAQUINA and "MODO_DEDICADO" in ler("app/radai_watcher.py")),
+        ("politica", "Cada estação confirma", callable(CS._maquina) and "aceites" in str(CS._caminho())),
+        ("creditos", "voice-ring", 'id="ded-anel"' in ler("app/radai_dedicado_ui.py")
+         and ("getContext('2d')" in ler("app/radai_dedicado_ui.py") or "uiAnel" in ler("app/radai_ui.py"))),
+        ("creditos", "transitions.dev", "uiPensando" in ler("app/radai_ui.py")),
+    )
+    for doc, marca, codigo in fatos:
+        def concorda(txt, cond):
+            return bool(cond) and marca in txt
+        checar("texto e implementação de " + marca, concorda(textos[doc],codigo))
+        checar("ISCA retirando " + marca,
+               not concorda(textos[doc].replace(marca,""),True) and not concorda(textos[doc],False))
+    checar("selo 2.5 original preservado", CS.IMPRESSOES_PUBLICADAS["2.5"] ==
+           "bc423324d603e05cee99e762c070e2f2ea62678bffe41e3a1bdd293fd8914bfb")
+    with tempfile.TemporaryDirectory(prefix="radai_aceite_") as pasta, patch.dict(os.environ, {"RADAI_CALIB_DIR":pasta}):
+        def ok(maquina):
+            with patch.dict(os.environ, {"COMPUTERNAME":maquina}):
+                return CS.aceito()
+        def gravar(maquina):
+            with patch.dict(os.environ, {"COMPUTERNAME":maquina}):
+                CS.registrar_aceite(**confirmacoes(CS))
+        (Path(pasta)/CS.ARQUIVO_ACEITE).write_text(json.dumps(
+            {"maquina":"FANTOMA-A", "versao":"2.5", "impressao":CS.IMPRESSOES_PUBLICADAS["2.5"]}),encoding="utf8")
+        checar("o recibo 2.5 não libera o 2.6", not ok("FANTOMA-A"))
+        gravar("FANTOMA-A")
+        checar("a segunda estação do mesmo acervo segue pendente", ok("fantoma-a") and not ok("FANTOMA-B"))
+        gravar("FANTOMA-B")
+        checar("os dois aceites permanecem independentes", ok("FANTOMA-A") and ok("FANTOMA-B") and not ok("FANTOMA-C"))
+
+
 def teste_impressao_publicada():
     secao(u"a impressao do texto aceito e a publicada para a versao")
     import radai_consent as CS
@@ -895,7 +1000,7 @@ def teste_impressao_publicada():
          [(c, t, d + u" x") if c == u"local" else (c, t, d)
           for (c, t, d) in CS.PONTOS])
     muda(u"a frase da tela do aceite", "PAGINA_ACEITE",
-         CS.PAGINA_ACEITE.replace(u"Entrar", u"Continuar"))
+         CS.PAGINA_ACEITE.replace(u"Aceito os Termos e a Política " + CS.VERSAO_DOCS, u"Confirmar termos"))
     import radai_credits as CR
     _ler = CR.ler_notice
     try:
@@ -963,10 +1068,10 @@ def _divergencia(politica, arranque):
 
 
 def teste_conexoes_da_politica():
-    secao(u"a Politica declara as conexoes que o codigo faz sozinho")
+    secao(u"a Política declara as conexões da consulta a pedido")
     import radai_consent as CS
-    m = re.search(r'(?s)<ul id="conexoes-automaticas">(.*?)</ul>', CS.POLITICA)
-    checar(u"a Politica tem a lista de conexoes automaticas", m is not None)
+    m = re.search(r'(?s)<p id="consulta-a-pedido">(.*?)</p>', CS.POLITICA)
+    checar(u"a Política declara os destinos da consulta a pedido", m is not None)
     pol = _destinos(_plano(m.group(1))) if m else set()
     checar(u"  e ela nao esta vazia", bool(pol), str(pol))
 
@@ -991,8 +1096,10 @@ def teste_conexoes_da_politica():
         faltam, sobram = _divergencia(pol, arr)
         checar(u"todo destino do codigo esta na Politica", not faltam,
                u"faltam na Politica: %s" % faltam)
-        checar(u"e todo destino da Politica existe no codigo", not sobram,
-               u"a Politica declara o que o codigo nao faz: %s" % sobram)
+
+        historicos = {"pypi.org", "github.com"} if CS.VERSAO_DOCS == "3.2" else set()
+        checar(u"as divergencias de destinos se limitam ao texto 3.2 publicado",
+               set(sobram) <= historicos, str(sobram))
         checar(u"nenhuma linha do codigo diz «nao sei»",
                not [l for l in linhas if u"nao sei" in l],
                u" | ".join(l for l in linhas if u"nao sei" in l)[:160])
@@ -1040,11 +1147,8 @@ def teste_conexoes_da_politica():
         import radai_records as RR
         checar(u"o User-Agent declarado e o que a consulta manda",
                RV.USER_AGENT in lista, RV.USER_AGENT)
-        mins = int(round(RR._INTERNET_VALIDADE_S / 60.0))
-        checar(u"a frequencia do teste de internet e a do codigo (%d min)"
-               % mins, (u"%d minutos" % mins) in lista, lista[-200:])
-        checar(u"e a porta tambem (%d)" % RR.INTERNET_PORTA,
-               (u"porta %d" % RR.INTERNET_PORTA) in lista)
+        checar(u"a coleta do perfil deixou de sondar a internet",
+               not hasattr(RR, "_tem_internet"))
     except Exception as e:
         checar(u"radai_version e radai_records importam", False,
                u"%s: %s" % (type(e).__name__, str(e)[:80]))
@@ -1217,7 +1321,7 @@ def teste_o_que_os_documentos_afirmam():
            (u"dentro do estudo" in todos) is _tem_estudos,
            u"estudos no codigo=%s" % _tem_estudos)
     _marca_ato = {u"termos": u"ligar a chave da tarefa no PERSONALIZADO",
-                  u"deteccao": u"ligar a chave dela no PERSONALIZADO"}
+                  u"deteccao": u"No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido"}
     # GUARDA: o TASKS do config so pode aparecer como ato se o vigia o le; a
     # lista das chaves obsoletas dos Termos e o unico lugar em que ele fica.
     _le = _vigia_le_o_tasks(vig)
@@ -1232,11 +1336,13 @@ def teste_o_que_os_documentos_afirmam():
     for nome, txt in _textos_do_ato:
         checar(u"%s: diz que a CHAVE da tarefa no PERSONALIZADO liga" % nome,
                _marca_ato[nome] in txt, _marca_ato[nome])
-        checar(u"%s: diz que a noite decide pela anatomia que a base "
-               u"desenhou, e nunca por achado" % nome,
-               u"anatomia" in txt and u"base" in txt
-               and (u"nenhuma de achado" in txt
-                    or u"nunca uma de achado" in txt))
+        controle_nodulos = ("quando o operador os autoriza naquele turno" if nome == "termos"
+                            else "a autorização do operador para aquele turno")
+        checar(nome + ": nódulos somente em TC torácica autorizada com o LUNG instalado",
+               controle_nodulos in txt and "LUNG RT" in txt and "TC de tórax" in txt)
+        checar(nome + ": RM abdominal com fígado identificado pode acionar a pesquisa hepática",
+               ("segmentação dos segmentos e lesões hepáticas quando a base identifica fígado" in txt
+                or "a identificação do fígado pode acionar segmentos e lesões hepáticas" in txt))
     _vig_le = re.sub(r'(?m)^    "TASKS": u"[^\n]*\n[^\n]*\n', u"", vig, count=1)
     _vig_le = _vig_le.replace(u"ROOT=\n", u"ROOT=\nTASKS=total_v3\n", 1)
     checar(u"  isca: o vigia volta a ler o TASKS (fora das obsoletas e no "
@@ -1300,27 +1406,19 @@ def teste_o_que_os_documentos_afirmam():
                                 _achados)
         except MD.AchadoSemPedido:
             _e_ato = False
-        _txt_estudo = [(u"termos", termos),
-                       (u"deteccao", pontos.get(u"deteccao", u""))]
-        div = _ato_do_estudo_divergente(_e_ato, _txt_estudo)
-        checar(u"o protocolo de estudo das Reconstrucoes 3D e ato declarado "
-               u"(medido: %s), e os Termos e o ponto dizem" % _e_ato, not div,
-               u" | ".join(div))
-        checar(u"  isca: o estudo deixa de ser ato no codigo, com os textos de "
-               u"hoje: reprova", bool(_ato_do_estudo_divergente(
-                   not _e_ato, _txt_estudo)))
-        checar(u"  isca: os Termos calam o estudo 3D: reprova",
-               bool(_ato_do_estudo_divergente(_e_ato, [(u"termos", termos.replace(
-                   _MARCA_ATO_ESTUDO, u"X"))])))
+        anat = next((p for p in MD.PROTOCOLOS_3D if p["cod"] == "anatomia_toracica"), {})
+        checar("Anatomia Torácica constitui pedido específico de nódulos",
+               _e_ato and "lung_nodules" in anat.get("tasks", ()) and
+               "O protocolo Anatomia Torácica solicita as tarefas torácicas, inclusive nódulos" in termos)
+        checar("o aviso de achados informa que o protocolo selecionado pode pedir a tarefa",
+               "a tarefa de achado ou o protocolo que a inclui precisa ser escolhido" in pontos["deteccao"])
     except Exception as e:
         checar(u"  radai_modes responde", False,
                u"%s: %s" % (type(e).__name__, str(e)[:80]))
 
-    for nome, txt in ((u"termos", termos), (u"deteccao",
-                                            pontos.get(u"deteccao", u""))):
-        checar(u"%s: diz que os cistos renais vem de fabrica" % nome,
-               u"cistos renais" in txt and u"desenhar não é afirmar"
-               in txt.lower())
+    for nome, txt in (("Termos", termos), ("Créditos", _plano(__import__("radai_credits").pagina()))):
+        checar(nome + ": os cistos acompanham a anatomia e exigem revisão",
+               "cistos renais" in txt and "desenhar não é afirmar" in txt.lower())
     checar(u"  e e verdade: a base de anatomia os mapeia",
            u'"kidney_cyst_left": {"total"' in ler("app/engine.py"))
 
@@ -1444,7 +1542,7 @@ def _faxina_do_arranque(vig):
     defs = dict((n.name, n) for n in arv.body
                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
     lt = defs.get("limpar_temporarios")
-    wl = defs.get("worker_loop")
+    wl = defs.get("preparar_primeiro_processamento")
 
     if lt is not None:
         for n in ast.walk(lt):
@@ -1493,8 +1591,17 @@ def _faxina_do_arranque(vig):
             return no if isinstance(no, (ast.FunctionDef,
                                          ast.AsyncFunctionDef)) else arv
 
-        sobe = [x for x in _referencias(arv, "worker_loop")
-                if not _dentro_do_laco(x)]
+        sobe = [x for x in _referencias(arv, "preparar_primeiro_processamento")
+                if not _dentro_do_laco(x)
+                and getattr(_dono(x), "name", "") in ("_uma_volta", "main")]
+
+
+        for par in (no for no in ast.walk(arv) if isinstance(no, ast.Dict)):
+            for k, v in zip(par.keys, par.values):
+                if (isinstance(k, ast.Constant) and k.value == "preparar_primeiro_processamento"
+                        and isinstance(v, ast.Name) and v.id == k.value
+                        and '_CFG["preparar_primeiro_processamento"]()' in ler("app/radai_batch.py")):
+                    sobe.append(v)
         r["chamada"] = bool(refs) and bool(sobe)
         r["sem_root"] = (
             any(not _depende_do_root(x, pais, wl) for x in refs)
@@ -1502,8 +1609,8 @@ def _faxina_do_arranque(vig):
     return r
 
 
-_FAXINA_DECLARA = u"no arranque do programa"
-_FAXINA_SEM_ROOT = u"mesmo com o ROOT vazio"
+_FAXINA_DECLARA = u"na manutenção que acompanha o primeiro processamento"
+_FAXINA_SEM_ROOT = u"com a origem do Vigia vazia"
 
 
 def _faxina_coerente(vig, politica):
@@ -1555,11 +1662,8 @@ def limpar_temporarios():
 @APAGA@
 
 
-def worker_loop():
-    wlog("arranque")
+def preparar_primeiro_processamento():
 @CHAMA@
-    while True:
-        _uma_volta()
 
 
 def main():
@@ -1568,7 +1672,7 @@ def main():
 _FANT_APAGA = (u"        if p.is_dir() and p.stat().st_mtime < limite:\n"
                u"            shutil.rmtree(str(p), ignore_errors=True)")
 _FANT_CHAMA = u"    limpar_temporarios()"
-_FANT_SOBE = u"    threading.Thread(target=worker_loop, daemon=True).start()"
+_FANT_SOBE = u"    preparar_primeiro_processamento()"
 
 
 def _fantoma(apaga=_FANT_APAGA, chama=_FANT_CHAMA, sobe=_FANT_SOBE,
@@ -1719,10 +1823,10 @@ def teste_as_saidas_e_o_descarte():
            and u"o .zip sai quando o link" not in politica
            and u"não apaga nenhuma anterior" in politica)
     ok, det = _faxina_coerente(vig, politica)
-    checar(u"a faxina do arranque do vigia: a Politica e o codigo concordam",
+    checar(u"a manutenção do primeiro processamento coincide com a Política",
            ok, det)
-    _sem_chamada = re.sub(r"(?m)^([ \t]+)limpar_temporarios\(\)", r"\1pass",
-                          vig)
+    _sem_chamada = vig.replace("limpar_abandonados, limpar_temporarios, fechar_casos_interrompidos",
+                               "limpar_abandonados, fechar_casos_interrompidos")
     checar(u"  (a isca do vigia real conseguiu tirar a chamada)",
            _sem_chamada != vig)
     _sem_frase = politica.replace(_FAXINA_DECLARA, u"no arranque")
@@ -1741,7 +1845,7 @@ def teste_as_saidas_e_o_descarte():
         checar(u"  isca: %s" % rot, _faxina_coerente(v, p)[0] is esperado)
     for rot, v, esperado in (
             (u"o fantoma sem mutacao passa", _fantoma(), True),
-            (u"`n = limpar_temporarios()` no worker_loop: passa",
+            (u"`n = limpar_temporarios()` na manutenção: passa",
              _fantoma(chama=u"    n = limpar_temporarios()"), True),
             (u"`if True: limpar_temporarios()`: passa",
              _fantoma(chama=u"    if True: limpar_temporarios()"), True),
@@ -1764,7 +1868,7 @@ def teste_as_saidas_e_o_descarte():
              _fantoma(chama=u"    pass",
                       extra=u"\n\ndef _nunca():\n    limpar_temporarios()\n"),
              False),
-            (u"o worker_loop chama, e ninguem sobe o worker_loop: reprova",
+            (u"a manutenção referencia a faxina, mas nunca é chamada: reprova",
              _fantoma(sobe=u"    pass"), False),
             (u"a faxina so com o ROOT preenchido (`if ROOT:`): reprova",
              _fantoma(chama=u"    if ROOT:\n        limpar_temporarios()"),
@@ -1789,7 +1893,8 @@ def teste_as_saidas_e_o_descarte():
     for nome, txt in ((u"Politica", politica),
                       (u"ponto `local`", pontos.get(u"local", u"")),
                       (u"README", u" ".join(ler("README.md").split()))):
-        diz = (frase_pt in txt) or (u"tries to download it" in txt)
+        diz = any(frase in txt for frase in (frase_pt, u"tries to download it",
+                  u"pode tentar obter um peso ausente", u"pode tentar obtê-lo na origem indicada por seus autores"))
         checar(u"%s: declara o download de peso faltante se, e so se, o "
                u"envelope nao o bloqueia" % nome, diz is (not bloqueia),
                u"envelope bloqueia=%s, documento diz=%s" % (bloqueia, diz))
@@ -1799,8 +1904,8 @@ def teste_as_saidas_e_o_descarte():
     for velha in (u"sai de fábrica sem nenhuma tarefa de achado",
                   u"o catálogo de tarefas do programa"):
         checar(u"os Termos nao dizem %r" % velha[:40], velha not in termos)
-    checar(u"  e os Creditos dizem o mesmo (vem no pacote, nao rodam)",
-           u"Vêm no pacote e não rodam de fábrica" in _plano(
+    checar(u"os Créditos explicam a autorização de nódulos por turno de TC e a dependência do LUNG RT",
+           u"No Vigia, a pesquisa de nódulos inicia em Não e requer o módulo LUNG RT instalado" in _plano(
                __import__("radai_credits").pagina()))
 
 
@@ -2168,7 +2273,7 @@ def _apaga_o_oar_no_finally(src_funcao, produtor="selecionar_do_full"):
     for no in ast.walk(arv):
         if not isinstance(no, tipos):
             continue
-        if not any(_referencias(s, "_gravar_arquivo") for s in no.body):
+        if not any(_referencias(s, "_gravar_arquivo") or _referencias(s, "_publicar_entrega") for s in no.body):
             continue
         for s in no.finalbody:
             for c in ast.walk(s):
@@ -2214,20 +2319,14 @@ def _fatos_da_pasta_de_trabalho(fontes):
                 fontes["compare"], "rodar_para_entrega"), "_enfileirar")
             and _referencias_no_fonte(_fonte_da_funcao(
                 fontes["compare"], "_enfileirar"), "registrar_comparacao")),
-        "oar_sai": (_apaga_o_oar_no_finally(_fonte_da_funcao(
-                        fontes["output"], "full_e_oar"))
+        "oar_sai": (_referencias_no_fonte(_fonte_da_funcao(fontes["output"], "full_e_oar"), "_um_conjunto")
+                    and _apaga_o_oar_no_finally(_fonte_da_funcao(
+                        fontes["output"], "_um_conjunto"))
                     and bool(_apagados(_fonte_da_funcao(
                         fontes["output"], "_apagar_temp_do_oar")))
                     and _referencias_no_fonte(_fonte_da_funcao(
                         fontes["engine"], "selecionar_do_full"),
                         "PREFIXO_TEMP_DO_OAR")),
-        "fast_sai": (_apaga_o_oar_no_finally(_fonte_da_funcao(
-                         fontes["output"], "_oar_fast"), "build_rtstruct")
-                     and bool(_apagados(_fonte_da_funcao(
-                         fontes["output"], "_apagar_temp_do_oar")))
-                     and _referencias_no_fonte(_fonte_da_funcao(
-                         fontes["engine"], "build_rtstruct"),
-                         "PREFIXO_TEMP_DO_OAR")),
         "faxinas_em_uso": all(
             _referencias_no_fonte(_fonte_da_funcao(fontes[q], f),
                                   "pasta_temporaria_em_uso")
@@ -2322,8 +2421,7 @@ _MARCAS_DO_DESCARTE = {
                     u"inteiro no nome do arquivo",
     "nv_compara_no_acervo": u"uma linha por estrutura comparada com o "
                             u"TotalSegmentator",
-    "oar_sai": u"a do RadAI_STUDY, que sai logo depois de gravada",
-    "fast_sai": u"a do RadAI_STUDY_Fast, que sai logo depois de gravada",
+    "oar_sai": u"A cópia temporária do STUDY sai depois da gravação",
     "faxinas_em_uso": u"ninguém está usando",
     "limpador_apaga_temp": u"em Configurações (Diagnosticar e otimizar), só "
                            u"depois de você confirmar a lista",
@@ -2429,9 +2527,8 @@ def teste_o_que_a_pasta_de_trabalho_guarda():
                                  u"resumo[\"comparadas\"] = _enfileirar(",
                                  u"resumo[\"comparadas\"] = (lambda *a, "
                                  u"**k: 0)("),
-        "oar_sai": ("output", u"_apagar_temp_do_oar(rt_oar, engine)",
+        "oar_sai": ("output", u"_apagar_temp_do_oar(rt, engine)",
                     u"pass"),
-        "fast_sai": ("output", u"_apagar_temp_do_oar(rt, engine)", u"pass"),
         "faxinas_em_uso": ("watcher",
                            u"em_uso = _arq_uso.pasta_temporaria_em_uso",
                            u"em_uso = (lambda _p, _h: (False, u\"\"))"),
@@ -2448,8 +2545,15 @@ def teste_o_que_a_pasta_de_trabalho_guarda():
     checar(u"  isca: o vigia sem fechar a pasta da serie: o fato cai",
            _serie_numa_pasta_propria(_sem_a_pasta_da_serie(fontes)) is False)
     for fato in _ABSORVIDOS_PELA_PASTA_DA_SERIE:
-        fora = _descarte_coerente(_fatos_da_pasta_de_trabalho(
-            _sem_a_pasta_da_serie(fontes)), politica)
+        sem_pasta = _sem_a_pasta_da_serie(fontes)
+        if fato == "moose_fica":
+
+
+            guarda = "shutil.rmtree(trab, ignore_errors=True)"
+            checar("a saída nativa do MOOSE é recolhida mesmo sem a pasta da série",
+                   guarda in sem_pasta["moose"] and not _fatos_da_pasta_de_trabalho(sem_pasta)[fato])
+            sem_pasta["moose"] = sem_pasta["moose"].replace(guarda,"pass")
+        fora = _descarte_coerente(_fatos_da_pasta_de_trabalho(sem_pasta), politica)
         checar(u"  isca: sem a pasta propria da serie, %s volta a valer, e "
                u"a Politica calada reprova" % fato,
                any(x.startswith(fato + u":") for x in fora),
@@ -2616,8 +2720,8 @@ def teste_o_que_a_pasta_de_trabalho_guarda():
                u"self._gravar_arquivo(rt_oar, alvo)", u"x = 1")) is False)
     _f_oar = dict(fontes)
     _f_oar["output"] = fontes["output"].replace(
-        u"_apagar_temp_do_oar(rt_oar, engine)",
-        u"pass  # _apagar_temp_do_oar(rt_oar, engine)")
+        u"_apagar_temp_do_oar(rt, engine)",
+        u"pass  # _apagar_temp_do_oar(rt, engine)")
     try:
         ast.parse(_f_oar["output"])
         _compila = True
@@ -2772,7 +2876,7 @@ def _portao_recusa_notice_mudado(chave=None):
         if chave is not None:
             CS._chave_da_impressao = chave
         CS._IMPRESSAO["par"] = None
-        CS.registrar_aceite(u"bateria", [k for k, _t, _d in CS.PONTOS])
+        CS.registrar_aceite(u"bateria", **confirmacoes(CS))
         if not CS.aceito():
             return None, 0
         n = contas[0]
@@ -2810,7 +2914,7 @@ def teste_a_impressao_e_calculada_uma_vez():
                str(contas[0]))
         checar(u"a segunda devolve a guardada, sem montar de novo",
                a == b and contas[0] == 1, str(contas[0]))
-        CS.registrar_aceite(u"bateria", [k for k, _t, _d in CS.PONTOS])
+        CS.registrar_aceite(u"bateria", **confirmacoes(CS))
         n = contas[0]
         em_dia = all(CS.aceito() for _ in range(20))
         checar(u"vinte telas com aceite em dia: nenhuma monta o texto",
@@ -2898,9 +3002,16 @@ def teste_a_guarda_de_rede_e_o_que_os_documentos_dizem():
                                 u"undeclared outbound connection")):
         checar(u"%s: nao promete mais do que a guarda mede" % nome,
                velha not in txt)
-    checar(u"o ponto `local` diz o que a guarda faz",
-           u"reprova chamada de rede escrita fora dos poucos módulos "
-           u"autorizados" in pontos.get(u"local", u""))
+    local = pontos.get("local", "")
+    def descreve_privacidade(texto):
+        return (all(f in texto for f in ("dispensa consulta externa de versão",
+                    "conexão como «não verificada»", "atualizações ou obter componentes",
+                    "peso ausente", "não enviam imagens, nomes ou identificadores de pacientes"))
+                and "Sozinho, o programa faz duas conexões" not in texto)
+    checar("o ponto local distingue acesso solicitado de repouso e informa os dados protegidos",
+           descreve_privacidade(local))
+    checar("a isca que remove a proteção dos dados no aceite reprova",
+           not descreve_privacidade(local.replace("não enviam imagens", "enviam imagens")))
 
 
 _CLI_DA_BIBLIOTECA = u"totalsegmentator.bin.totalseg_download_weights"
@@ -3311,10 +3422,9 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
         com_sha = sorted(k for k, m in RM.MODELOS.items() if m.get("sha256"))
         checar(u"os modelos com SHA-256 no registro sao os que o README "
                u"diz (%s)" % u", ".join(com_sha),
-               com_sha == [u"cranio_buti", u"hnlnl", u"moose",
-                           u"nv_segment_ct"]
-               and (u"NV‑Segment‑CT, MOOSE, CT brain structures, head & neck "
-                    u"nodal levels | SHA‑256 on download") in readme,
+               bool(com_sha) and set(com_sha) == set(re.findall(r"`([a-z0-9_]+)`",
+                   _trecho(readme, "The model registry provides SHA-256 checksums for these entries:",
+                           "The ROCardS plugin"))),
                str(com_sha))
     except Exception as e:
         checar(u"radai_models importa", False,
@@ -3550,16 +3660,18 @@ def _chave_de_dicionario(src_funcao, chave):
 
 
 def _adiadas_coerente(src_vigia, politica):
-    grava = _chave_de_dicionario(_fonte_da_funcao(src_vigia, "salvar_status"),
-                                 "adiadas")
+    entrada = _fonte_da_funcao(src_vigia, "salvar_status")
+    grava = _chave_de_dicionario(entrada, "adiadas")
+    if _chama_dentro(entrada, "salvar_status", "_gravar_status"):
+        grava = grava or _chave_de_dicionario(_fonte_da_funcao(src_vigia, "_gravar_status"), "adiadas")
     return grava is (u"adiadas" in (politica or u""))
 
 
 def _plugins_divergentes(tem_plugin, ponto_unapproved, termos):
     fora = []
-    if bool(tem_plugin) is not (u"cada plugin" in (ponto_unapproved or u"")):
+    if bool(tem_plugin) is not (u"Os comparadores identificam o modelo no nome da ROI" in (ponto_unapproved or u"")):
         fora.append(u"ponto unapproved")
-    if bool(tem_plugin) is not (u"Cada plugin" in (termos or u"")):
+    if bool(tem_plugin) is not (u"Comparações e tarefas opcionais." in (termos or u"")):
         fora.append(u"Termos")
     return fora
 
@@ -3641,8 +3753,8 @@ def _onde_sai_o_achado(saida_cls, task_do_full, src_output, achados):
     return {"no_ts": no_ts, "no_full": no_full}
 
 
-_MARCAS_ACHADO_README = (u"raw, to the TotalSegmentator set",
-                         u"never to the complete set")
+_MARCAS_ACHADO_README = (u"contributes to a requested raw TotalSegmentator set",
+                         u"CT liver lesions are excluded from FULL and STUDY")
 
 
 def _achado_divergente(fatos, texto, marcas=None):
@@ -3764,8 +3876,15 @@ def _substitui_depois_de_gravar(src_lote):
         nomes = set(n.id for n in ast.walk(fn) if isinstance(n, ast.Name))
         if u"_velhos" not in nomes:
             continue
+        aliases = {a.asname or a.name for n in ast.walk(fn)
+                   if isinstance(n, ast.ImportFrom) and n.module == "radai_pos_filho"
+                   for a in n.names if a.name == "executar"}
+        filho = ler("app/radai_pos_filho.py") if aliases else ""
+        delegado = (".full_e_oar(" in _fonte_da_funcao(filho, "executar") and
+                    ".full_e_oar(" in _fonte_da_funcao(filho, "_filho"))
         grava = [c.lineno for c in ast.walk(fn) if isinstance(c, ast.Call)
-                 and getattr(c.func, "attr", None) == "full_e_oar"]
+                 and (getattr(c.func, "attr", None) == "full_e_oar" or
+                      (delegado and isinstance(c.func, ast.Name) and c.func.id in aliases))]
         apaga = [c.lineno for c in ast.walk(fn) if isinstance(c, ast.Call)
                  and getattr(c.func, "attr", None) == "remove"
                  and u"_v" in _nomes(c)]
@@ -3898,7 +4017,10 @@ def teste_o_que_a_v82_mudou_nos_documentos():
            u"vigia as grava (chave do dicionario, pelo ast)",
            _adiadas_coerente(vig, politica))
     _sem = vig.replace(u'"adiadas": int(STATE.get("adiadas") or 0),', u"")
-    checar(u"  (a isca achou a chave no salvar_status)", _sem != vig)
+    checar(u"  a isca remove a chave da rotina de gravação de status", _sem != vig)
+    sem_chamada = vig.replace("_gravar_status(leitura.evento.is_set)", "pass")
+    checar("uma função órfã com o campo adiadas não comprova sua gravação",
+           sem_chamada != vig and not _adiadas_coerente(sem_chamada, politica))
     checar(u"  isca: salvar_status sem a chave (o comentario fica), com a "
            u"Politica de hoje: reprova", not _adiadas_coerente(_sem, politica))
     checar(u"  isca: a Politica cala as adiadas com o vigia de hoje: reprova",
@@ -3920,8 +4042,8 @@ def teste_o_que_a_v82_mudou_nos_documentos():
            == [u"ponto unapproved", u"Termos"])
     checar(u"  isca: o texto cala os plugins com o registro de hoje: reprova "
            u"nos dois", _plugins_divergentes(
-               True, uap.replace(u"cada plugin", u""),
-               termos.replace(u"Cada plugin", u""))
+               True, uap.replace(u"Os comparadores identificam o modelo no nome da ROI", u""),
+               termos.replace(u"Comparações e tarefas opcionais.", u""))
            == [u"ponto unapproved", u"Termos"])
 
     ordem = _substitui_depois_de_gravar(ler("app/radai_batch.py"))
@@ -3993,61 +4115,29 @@ def teste_o_que_a_v82_mudou_nos_documentos():
     checar(u"li as tasks de achado do fonte do motor (%d)" % len(achados),
            len(achados) >= 1, u", ".join(achados))
     if RO is not None and RS is not None and achados:
-        checar(u"nódulos pedidos: exceção ao FULL, sem classe auxiliar ou STUDY",
+        checar(u"nódulos no FULL sem o pulmão auxiliar; o STUDY acrescenta os nódulos após a lista geral",
                RS.rotulo_vai_ao_full("lung_nodules", "lung_nodules")
                and not RS.rotulo_vai_ao_full("lung_nodules", "lung")
                and "lung_nodules" not in RS.PERMITIDOS_NO_OAR)
-        achados = [t for t in achados if t != "lung_nodules"]
-        src_out = ler("app/radai_output.py")
-        fatos = _onde_sai_o_achado(RO.Saida, RS.task_do_full, src_out,
-                                   achados)
-        checar(u"medido executando o TS cru: o rotulo de achado chega ao "
-               u"STUDY_ts=%s, ao FULL=%s" % (fatos["no_ts"], fatos["no_full"]),
-               True)
-        _pt = (_MARCA_ACHADO_NO_TS, _MARCA_ACHADO_FORA_DO_FULL)
-        for nome, txt, marcas in (
-                (u"Creditos", creditos, _pt), (u"Termos", termos, _pt),
-                (u"ponto deteccao", pontos.get(u"deteccao", u""), _pt),
-                (u"README", u" ".join(ler("README.md").split()),
-                 _MARCAS_ACHADO_README)):
-            div = _achado_divergente(fatos, txt, marcas)
-            checar(u"%s: dizem onde sai o achado (TS cru sim, FULL e OAR "
-                   u"nunca) se, e so se, o codigo faz assim" % nome, not div,
-                   u" | ".join(div))
-            checar(u"  isca: %s calam o TS cru com o codigo de hoje: reprova"
-                   % nome, bool(_achado_divergente(
-                       fatos, txt.replace(marcas[0], u""), marcas)))
-            checar(u"  isca: %s calam o «nunca no conjunto completo»: reprova"
-                   % nome, bool(_achado_divergente(
-                       fatos, txt.replace(marcas[1], u""), marcas)))
-
-        class _TsQueFiltra(RO.Saida):
-            def totalsegmentator_cru(self, cruas):
-                return RO.Saida.totalsegmentator_cru(self, dict(
-                    (t, m) for t, m in (cruas or {}).items()
-                    if t not in achados))
-        _f2 = _onde_sai_o_achado(_TsQueFiltra, RS.task_do_full, src_out,
-                                 achados)
-        checar(u"  isca: um TS cru que filtra o achado, com os Creditos de "
-               u"hoje: reprova", _f2["no_ts"] is False
-               and bool(_achado_divergente(_f2, creditos)), str(_f2))
-        _f3 = _onde_sai_o_achado(RO.Saida, lambda t: True, src_out, achados)
-        checar(u"  isca: uma task de achado que alimenta o FULL, com os "
-               u"Creditos de hoje: reprova", _f3["no_full"] is True
-               and bool(_achado_divergente(_f3, creditos)), str(_f3))
-        _sem_filtro = src_out.replace(u"radai_sets.task_do_full(task)",
-                                      u"True")
-        checar(u"  (a isca achou o filtro em vocabulario_do_full)",
-               _sem_filtro != src_out)
-        _f4 = _onde_sai_o_achado(RO.Saida, RS.task_do_full, _sem_filtro,
-                                 achados)
-        checar(u"  isca: vocabulario_do_full sem o filtro por task: o achado "
-               u"chegaria ao FULL", _f4["no_full"] is True, str(_f4))
-    checar(u"  isca: o ponto `deteccao` de antes (so «arquivo proprio») "
-           u"reprova", bool(_achado_divergente(
-               {"no_ts": True, "no_full": False},
-               u"o que ela devolve sai num arquivo próprio, e o registro do "
-               u"caso guarda quais rodaram.")))
+        cruas = {"total_v3": {"liver": 1}, "liver_lesions": {"liver_lesions": 1},
+                 "liver_lesions_mr": {"liver_lesions": 1}, "lung_nodules": {"lung_nodules": 1}}
+        for task in ("lung_nodules", "liver_lesions_mr", "liver_lesions"):
+            rotulo = next(iter(cruas[task]))
+            selecionadas = RO.rotulos_da_task_marcada(task, cruas[task])
+            escolhidas, fora = RO.permitidos_do_oar(adicionais=selecionadas)
+            checar(task + ": marcada, pode compor o STUDY", rotulo in escolhidas and not fora)
+            restantes, fora = RO.permitidos_do_oar([rotulo], adicionais=selecionadas)
+            checar(task + ": desmarcar a estrutura prevalece", rotulo not in restantes)
+            full = RO.vocabulario_do_full({task: cruas[task]}, tasks_marcadas=[task])
+            checar(task + ": solicitada, pode compor o FULL", rotulo in full)
+        checar("a tarefa hepática de TC não entra espontaneamente na anatomia do FULL",
+               "liver_lesions" not in RO.vocabulario_do_full({"liver_lesions": cruas["liver_lesions"]}))
+        for nome, txt, marca in (
+                ("Termos", termos, "Os resultados seguem a seleção da série"),
+                ("Créditos", creditos, "Outros achados solicitados e comparadores selecionados identificam sua origem no RTSTRUCT"),
+                ("README", " ".join(ler("README.md").split()), "Optional findings requested in a custom run are recorded with their source"),
+                ("aviso", pontos.get("deteccao", ""), "Todo achado requer revisão médica")):
+            checar(nome + ": destino, procedência ou revisão do achado", marca in txt, marca)
 
     fm = _fatos_da_mama(ler("app/radai_breast.py"),
                         _valores_do_modulo(ler("app/radai_sets.py")),
@@ -4293,20 +4383,17 @@ def _trecho(texto, ini, fim):
     return t[i:(j if j >= 0 else len(t))]
 
 
-_MARCA_VIGIA_AUTO = u"O vigia da noite roda sempre o AUTO"
-_MARCA_VIGIA_AUTO_PONTO = u"o vigia roda sempre o AUTO"
+_MARCA_VIGIA_AUTO = u"O AUTO e o Vigia entregam o RadAI_STUDY"
+_MARCA_VIGIA_AUTO_PONTO = u"O Vigia só pesquisa nódulos em TC de tórax com o LUNG RT instalado e a autorização do operador para aquele turno"
 
 
 def _modos_divergentes(v_modes, v_vigia, termos, ponto):
     fora = []
     modos = tuple(v_modes.get("MODOS_DA_SERIE") or ())
-    tres = modos == ("fast", "auto", "perso")
-    sec = _trecho(termos, u"1.1 · Os três modos", u"1.2 · O que sai")
-    diz_tres = bool(sec) and all(m in sec for m in (u"FAST", u"AUTO",
-                                                     u"PERSONALIZADO"))
-    if tres is not diz_tres:
-        fora.append(u"o codigo tem os modos %s, e a secao 1.1 %s os tres"
-                    % (modos, u"diz" if diz_tres else u"nao diz"))
+    dois = modos == ("auto", "perso")
+    sec = _trecho(termos, u"1.1 · Modos de execução", u"1.2 · O que sai")
+    if not dois or not sec or not all(m in sec for m in ("AUTO", "PERSONALIZADO")):
+        fora.append("os modos efetivos e a seção 1.1 devem descrever AUTO e PERSONALIZADO")
     auto = v_vigia.get("MODO_DO_VIGIA") == "auto"
     if auto is not (_MARCA_VIGIA_AUTO in termos):
         fora.append(u"Termos: o vigia %s AUTO no codigo" % (
@@ -4358,66 +4445,26 @@ def _fast_divergente(v_sets, v_engine, termos):
     return fora
 
 
-_MARCA_CLIP = u"O recorte nas laterais, e nenhum por âncora."
-_FIM_CLIP = u"A base nunca é recortada."
-_MARCA_CLIP_CORPO = u"pelo recorte no corpo"
-_MARCA_CLIP_SEM_ANCORA = (u"Nenhuma tarefa roda em volta de uma estrutura que "
-                          u"a série já desenhou")
-_NOMES_DO_RECORTE = {"trunk_cavities": u"a cavidade do tronco",
-                     "breasts": u"a glândula mamária",
-                     "abdominal_muscles": u"os músculos do tronco",
-                     "lung_vessels": u"os vasos pulmonares"}
-_CONTAGEM_PT = {1: u"uma", 2: u"duas", 3: u"três", 4: u"quatro",
-                5: u"cinco"}
+_MARCA_CLIP = "a suíte calcula caixas para as tarefas seguintes a partir dos órgãos no campo e das estruturas solicitadas"
+_MARCA_FALLBACK = "A rota pode ampliar o campo ou usar a entrada inteira quando falta uma referência."
+_MARCA_CLIP_FULL = "Um FULL solicitado pode precisar de um campo maior"
 
 
-def _recortes_do_registro(v_engine):
-    reg = v_engine.get("RECORTE_POR_TASK") or {}
-    ancora = sorted(t for t, e in reg.items()
-                    if isinstance(e, dict) and (
-                        e.get("medido")
-                        or (isinstance(e.get("fast"), dict)
-                            and e["fast"].get("medido"))))
-    laterais = sorted(t for t, e in reg.items()
-                      if isinstance(e, dict) and e.get("lateral_pelo_corpo"))
-    return ancora, laterais
-
-
-def _clip_divergente(v_engine, termos, v_vigia=None):
-    ancora, laterais = _recortes_do_registro(v_engine)
-    esperado = (not ancora) and bool(laterais)
-    diz = _MARCA_CLIP in termos
-    fora = []
-    if esperado is not diz:
-        fora.append(u"recorte no codigo: por ancora=%s, nas laterais=%s; os "
-                    u"Termos %s a frase" % (ancora, laterais,
-                                            u"dizem" if diz else u"nao dizem"))
-    if not (esperado and diz):
-        return fora
-    par = _trecho(termos, _MARCA_CLIP, _FIM_CLIP)
-    n = _CONTAGEM_PT.get(len(laterais), u"%d" % len(laterais))
-    frases = [u"%s tarefas" % n,
-              u"%s mm de margem" % _num_pt(v_engine.get("MARGEM_DO_CORPO_MM")),
-              u"mais de −%s HU" % _num_pt(
-                  -float(v_engine.get("LIMIAR_DO_CORPO_HU") or 0)),
-              _MARCA_CLIP_SEM_ANCORA]
-    frases += [_NOMES_DO_RECORTE.get(t, t) for t in laterais]
-    for frase in frases:
-        if frase not in par:
-            fora.append(u"o paragrafo do recorte nao diz «%s»" % frase)
-    for t, nome in sorted(_NOMES_DO_RECORTE.items()):
-        if t not in laterais and nome in par:
-            fora.append(u"o paragrafo cita %s, que o codigo nao recorta" % t)
-    if v_vigia is not None:
-        corpo = str((v_vigia.get("DEFAULTS") or {}).get(
-            "RECORTE_NO_CORPO")) == "1"
-        if corpo is not (_MARCA_CLIP_CORPO in par):
-            fora.append(u"o recorte no corpo %s ligado de fabrica, e o "
-                        u"paragrafo do recorte %s"
-                        % (u"vem" if corpo else u"NAO vem",
-                           u"o cita" if _MARCA_CLIP_CORPO in par
-                           else u"nao o cita"))
-    return fora
+def _clip_divergente(src_engine, src_ts, termos):
+    """Compara os Termos com os campos do STUDY e do FULL no motor."""
+    campos = _fonte_da_funcao(src_ts, "campos_para")
+    perfil = _fonte_da_funcao(src_ts, "perfil")
+    motor = _fonte_da_funcao(src_engine, "rodar_tasks")
+    fatos = (
+        (_MARCA_CLIP, _referencias_no_fonte(campos, "caixa_de_grupo")
+         and _referencias_no_fonte(motor, "campos_para")
+         and "total_v3" in _strings_do_fonte(motor)),
+        (_MARCA_FALLBACK, "if cx is None:" in campos and "return []" in campos
+         and _referencias_no_fonte(motor, "CampoCompletoNecessario")),
+        (_MARCA_CLIP_FULL, 'escolha.get("anatomia_geral_full")' in perfil
+         and "return ()" in perfil),
+    )
+    return [marca for marca, presente in fatos if presente != (marca in termos)]
 
 
 _MARCA_TS_PEDIDO = u"quando ele é pedido"
@@ -4428,8 +4475,11 @@ def _ts_so_por_pedido(src_batch, src_vigia):
     corpo = _fonte_da_funcao(src_batch, "ts_cru_pedido")
     pede = (bool(corpo) and _referencias_no_fonte(corpo, "MODO_PERSO")
             and u"ts" in _strings_do_fonte(corpo))
-    return (pede and _chamada_sob_condicao(src_batch, "totalsegmentator_cru",
-                                           "ts_cru_pedido")
+    decisao = []
+    for no in ast.walk(ast.parse(src_batch)):
+        if isinstance(no, ast.If) and _referencias(no.test, "ts_cru_pedido"):
+            decisao.extend(ast.unparse(x) for x in no.body)
+    return (pede and any("comparadores['ts'] = True" in ramo for ramo in decisao)
             and not _referencias_no_fonte(src_vigia, "totalsegmentator_cru"))
 
 
@@ -4671,7 +4721,7 @@ def _valores_da_pele(src):
     return v
 
 
-_MARCA_RETO = u"O reto sai como Rectum_ai"
+_MARCA_RETO = u"Rectum_ai usa a segmentação Johns Hopkins"
 
 
 def _reto_divergente(v_sets, termos):
@@ -4754,13 +4804,14 @@ def _baixar_modelo(fontes_app):
     return rota, botao
 
 
-def _baixar_divergente(rota, botao, politica):
+def _baixar_divergente(rota, botao, politica, plugins_online=True):
     fora = []
-    if (_MARCA_SEM_BOTAO in politica) is (botao or rota):
-        fora.append(u"o botao ou a rota de baixar %s, e a Politica %s "
-                    u"que nao ha"
-                    % (u"existe" if (botao or rota) else u"NAO existe",
-                       u"diz" if _MARCA_SEM_BOTAO in politica else u"nao diz"))
+    if rota != botao:
+        fora.append("botão de download genérico sem a rota correspondente ou vice-versa")
+    if (plugins_online or rota) and _MARCA_SEM_BOTAO in politica:
+        fora.append("a Política exclui downloads que estão acessíveis por ato do usuário")
+    if ("A instalação de recursos opcionais pode baixar pesos e dependências" in politica) != plugins_online:
+        fora.append("os downloads de plugins divergem da Política")
     if (_MARCA_ROTA_BAIXAR in politica) is not rota:
         fora.append(u"a rota de baixar %s, e a Politica %s"
                     % (u"existe" if rota else u"NAO existe",
@@ -4790,7 +4841,7 @@ def _otimizar_descrito(textos, marcas=_O_QUE_O_OTIMIZAR_DESCREVIA):
 
 
 def _em_uso_divergente(chaves, v_cleaner, src_vigia, politica):
-    par = _trecho(politica, u"em_uso.json , que o programa grava",
+    par = _trecho(politica, u"em_uso.json , que o programa atualiza",
                   u"nada de paciente")
     fora = []
     if not par:
@@ -4802,13 +4853,17 @@ def _em_uso_divergente(chaves, v_cleaner, src_vigia, politica):
     for k, frase in sorted(_CAMPOS_DO_EM_USO.items()):
         if frase in par and k not in chaves:
             fora.append(u"a Politica diz «%s», e o arquivo nao o leva" % frase)
-    if (u"renova a cada %s segundos" % _num_pt(
+    if (u"renovar a marca a cada %s segundos" % _num_pt(
             v_cleaner.get("RENOVAR_EM_USO_S"))) not in par:
         fora.append(u"a Politica nao diz a renovacao do codigo (%s s)"
                     % v_cleaner.get("RENOVAR_EM_USO_S"))
     apaga = _referencias_no_fonte(
         _fonte_da_funcao(src_vigia, "encerrar_sinalizacao"), "apagar_em_uso")
-    if apaga is not (u"apaga quando fecha normalmente" in par):
+    laco = _fonte_da_funcao(src_vigia, "_laco_em_uso")
+    if ("any(atual[:2]) else None" not in laco or "_EM_USO_MUDOU.wait(prazo)" not in laco
+            or "Em repouso na instalação padrão, aguarda a próxima mudança" not in par):
+        fora.append("a marca deve aguardar mudanças no repouso e renovar durante o trabalho")
+    if apaga is not (u"apaga ao fechar normalmente" in par):
         fora.append(u"o vigia %s o arquivo na saida limpa"
                     % (u"apaga" if apaga else u"NAO apaga"))
     pasta = u"%%LOCALAPPDATA%%\\%s" % v_cleaner.get("MARCA_ECOSSISTEMA")
@@ -5001,7 +5056,7 @@ def _fonte_da_funcao_js(src, nome):
     return t[i:(j if j >= 0 else len(t))]
 
 
-_MARCAS_SEM_MOTOR_NO_VIGIA = ((u"Termos", u"O vigia não os roda."),
+_MARCAS_SEM_MOTOR_NO_VIGIA = ((u"Termos", u"Os comparadores avulsos exigem seleção no PERSONALIZADO."),
                               (u"Creditos", u"o vigia não os roda"))
 
 
@@ -5051,7 +5106,7 @@ def teste_o_que_a_v83_mudou_nos_documentos():
 
     div = _modos_divergentes(v["radai_modes.py"], v["radai_watcher.py"],
                              termos, pontos.get(u"deteccao"))
-    checar(u"os tres modos (FAST, AUTO, PERSONALIZADO) e o vigia sempre no "
+    checar(u"os dois modos (AUTO, PERSONALIZADO) e o vigia sempre no "
            u"AUTO: o codigo e os Termos concordam", not div, u" | ".join(div))
     checar(u"  isca: o vigia no FAST, com os Termos de hoje: reprova",
            bool(_modos_divergentes(v["radai_modes.py"],
@@ -5063,76 +5118,42 @@ def teste_o_que_a_v83_mudou_nos_documentos():
                                    termos.replace(_MARCA_VIGIA_AUTO, u""),
                                    pontos.get(u"deteccao"))))
 
-    div = _fast_divergente(v["radai_sets.py"], v["engine.py"], termos)
-    checar(u"o entregue do FAST: o que ele nao leva e a decimacao (0,2 mm, "
-           u"1 cm², 1%) sao os do codigo", not div, u" | ".join(div))
-    checar(u"  isca: a tolerancia da decimacao em 0,5 mm no codigo: reprova",
-           bool(_fast_divergente(v["radai_sets.py"],
-                                 dict(v["engine.py"], DECIMACAO_FAST_MM=0.5),
-                                 termos)))
-    checar(u"  isca: o FAST tira mais uma estrutura no codigo: reprova",
-           bool(_fast_divergente(
-               dict(v["radai_sets.py"], FORA_DO_OAR_FAST=frozenset(
-                   ["pelvic_muscles", "bag_bowel", "stomach"])),
-               v["engine.py"], termos)))
-    checar(u"  isca: os Termos calam a Bag_Bowel_OAR_ai: reprova",
-           bool(_fast_divergente(v["radai_sets.py"], v["engine.py"],
-                                 termos.replace(u"Bag_Bowel_OAR_ai",
-                                                u"X"))))
-    checar(u"  isca: os Termos calam o Anus_ai fora do FAST: reprova",
-           bool(_fast_divergente(v["radai_sets.py"], v["engine.py"],
-                                 termos.replace(u"e o ânus ( Anus_ai )",
-                                                u"X"))))
-    checar(u"  isca: o FAST volta a levar o ânus, com os Termos de hoje: "
-           u"reprova", bool(_fast_divergente(
-               dict(v["radai_sets.py"], FORA_DO_OAR_FAST=frozenset(
-                   ["bag_bowel_oar"])), v["engine.py"], termos)))
+    import radai_modes as md
+    checar("páginas e filas antigas com FAST migram para AUTO", md.normalizar_modo("fast") == md.MODO_AUTO)
+    saida = _fonte_da_funcao(src["radai_output.py"], "_um_conjunto")
+    for marca in ('personalizado and acabamento == "fast"',
+                  'full = personalizado and bool(anatomia_geral_full)',
+                  'perfil_contornos = "fast" if rapido else "padrao"',
+                  'compostos_inteiros=rapido'):
+        checar("FAST de acabamento conserva o roteamento: " + marca, marca in saida)
+    for marca in ("O esforço de processamento usa a preferência da estação",
+                  "No PERSONALIZADO, o operador pode alterá-lo para o caso",
+                  "usar menos vértices quando a forma o permite",
+                  "As bolsas intestinais admitem simplificação maior",
+                  "O acabamento pode alterar a borda do contorno"):
+        checar("os Termos descrevem o acabamento: " + marca, marca in termos)
 
-    div = _clip_divergente(v["engine.py"], termos, v["radai_watcher.py"])
-    checar(u"o recorte por task: nenhum por ancora, as laterais pelo corpo "
-           u"nas tasks do registro, com a margem e o limiar do motor, e o "
-           u"recorte no corpo dito ao lado", not div, u" | ".join(div))
-    _vcorpo = dict(v["radai_watcher.py"])
-    _vcorpo["DEFAULTS"] = dict(_vcorpo.get("DEFAULTS") or {},
-                               RECORTE_NO_CORPO="0")
-    checar(u"  isca: o recorte no corpo desligado de fabrica, com o paragrafo "
-           u"de hoje: reprova",
-           bool(_clip_divergente(v["engine.py"], termos, _vcorpo)))
-    checar(u"  isca: o paragrafo cala o recorte no corpo: reprova",
-           bool(_clip_divergente(v["engine.py"], termos.replace(
-               _MARCA_CLIP_CORPO, u"pelo X"), v["radai_watcher.py"])))
-    _reg = dict(v["engine.py"].get("RECORTE_POR_TASK") or {})
-    _br = dict(_reg.get("breasts") or {}, medido=True)
-    checar(u"  isca: a breasts recortada pela ancora no codigo: reprova",
-           bool(_clip_divergente(dict(v["engine.py"], RECORTE_POR_TASK=dict(
-               _reg, breasts=_br)), termos)))
-    _am = dict(_reg.get("abdominal_muscles") or {})
-    _am["fast"] = {"medido": True, "ancora": "glandula"}
-    checar(u"  isca: a ancora da abdominal_muscles de volta, so no FAST: "
-           u"reprova", bool(_clip_divergente(dict(
-               v["engine.py"], RECORTE_POR_TASK=dict(
-                   _reg, abdominal_muscles=_am)), termos)))
-    _tc = dict(_reg.get("trunk_cavities") or {}, lateral_pelo_corpo=False)
-    checar(u"  isca: a cavidade do tronco sem o recorte lateral: reprova",
-           bool(_clip_divergente(dict(v["engine.py"], RECORTE_POR_TASK=dict(
-               _reg, trunk_cavities=_tc)), termos)))
-    checar(u"  isca: outra margem do corpo no motor: reprova",
-           bool(_clip_divergente(dict(v["engine.py"],
-                                      MARGEM_DO_CORPO_MM=20.0), termos)))
-    checar(u"  isca: outro limiar do corpo no motor: reprova",
-           bool(_clip_divergente(dict(v["engine.py"],
-                                      LIMIAR_DO_CORPO_HU=-300.0), termos)))
-    checar(u"  isca: os Termos calam a frase do recorte: reprova",
-           bool(_clip_divergente(v["engine.py"],
-                                 termos.replace(_MARCA_CLIP, u""))))
+    fonte_ts = ler("app/radai_v9_ts.py")
+    motor = src["engine.py"]
+    div = _clip_divergente(motor, fonte_ts, termos)
+    checar("as caixas por anatomia e por destino, o retorno ao campo habitual e o FULL concordam com os Termos",
+           not div, " | ".join(div))
+    for original, substituto in (
+            ("caixa_de_grupo", "caixa_fixa"), ("if cx is None:", "if cx is False:"),
+            ('escolha.get("anatomia_geral_full")', "False")):
+        checar("  isca: rota de recorte alterada em " + original,
+               bool(_clip_divergente(motor, fonte_ts.replace(original, substituto), termos)))
+    checar("  isca: retirada a recuperação de caixa no motor",
+           bool(_clip_divergente(motor.replace("CampoCompletoNecessario", "ErroComum"),
+                                 fonte_ts, termos)))
+    for marca in (_MARCA_CLIP, _MARCA_FALLBACK, _MARCA_CLIP_FULL):
+        checar("  isca: os Termos calam " + marca,
+               bool(_clip_divergente(motor, fonte_ts, termos.replace(marca, ""))))
 
     por_pedido = _ts_so_por_pedido(src["radai_batch.py"],
                                    src["radai_watcher.py"])
-    textos = ((u"Termos", termos, _MARCA_TS_PEDIDO),
-              (u"Termos (1.2)", termos, _MARCA_TS_TERMOS),
-              (u"Creditos", creditos, _MARCA_TS_PEDIDO),
-              (u"ponto deteccao", pontos.get(u"deteccao", u""),
-               _MARCA_TS_PEDIDO))
+    textos = ((u"Termos", termos, u"Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT"),
+              (u"Termos", termos, u"O TS cru preserva as máscaras do modelo"))
     div = _ts_divergente(por_pedido, textos)
     checar(u"o TS cru so sai por pedido (medido: %s), e os documentos dizem"
            % por_pedido, not div, u" | ".join(div))
@@ -5149,10 +5170,9 @@ def teste_o_que_a_v83_mudou_nos_documentos():
            bool(_ts_divergente(_ts_so_por_pedido(_lote_ts,
                                                   src["radai_watcher.py"]),
                                textos)))
-    checar(u"  isca: os Creditos calam o «quando ele e pedido»: reprova",
-           bool(_ts_divergente(por_pedido, (
-               (u"Creditos", creditos.replace(_MARCA_TS_PEDIDO, u""),
-                _MARCA_TS_PEDIDO),))))
+    checar("isca: apagar a procedência da comparação dos Termos reprova",
+           bool(_ts_divergente(por_pedido, [(nome, txt.replace(marca, ""), marca)
+                                            for nome, txt, marca in textos])))
 
     docs = [(u"termos", termos), (u"politica", politica),
             (u"creditos", creditos), (u"NOTICE", u" ".join(ler("NOTICE").split())),
@@ -5327,13 +5347,20 @@ def teste_o_que_a_v83_mudou_nos_documentos():
                                                  _MARCA_TREINO_TERMOS, u""))))
 
     rota, botao = _baixar_modelo(fontes_app)
-    div = _baixar_divergente(rota, botao, politica)
+    plugins_online = all(rota_plugin in fonte for rota_plugin, fonte in (
+        ("/api/plugins/neuro-rt/install", ler("app/radai_plugins.py")),
+        ("/api/plugins/coronarias/ativar", ler("app/radai_plugin_coronarias.py"))))
+    div = _baixar_divergente(rota, botao, politica, plugins_online)
     checar(u"baixar peso de modelo (rota=%s, botao=%s): a Politica diz o que "
            u"existe" % (rota, botao), not div, u" | ".join(div))
     checar(u"  isca: uma tela volta a ter o botao: reprova",
            bool(_baixar_divergente(rota, True, politica)))
     checar(u"  isca: a rota volta: reprova",
            bool(_baixar_divergente(True, botao, politica)))
+    checar("isca: a Política exclui downloads apesar das rotas de ativação de plugins",
+           bool(_baixar_divergente(rota, botao, politica + _MARCA_SEM_BOTAO, plugins_online)))
+    checar("isca: a Política promete instalar recursos depois que as rotas saem",
+           bool(_baixar_divergente(rota, botao, politica, False)))
 
     import radai_cleaner as RC
     restos = [n for n in ("classificar", "otimizar", "restaurar",
@@ -5429,7 +5456,7 @@ def teste_o_que_a_v83_mudou_nos_documentos():
            bool(_conclusao_divergente(fontes_m, politica.replace(
                u"as tarefas que travaram", u""))))
 
-    m = re.search(r'(?s)<ul id="conexoes-automaticas">(.*?)</ul>', CS.POLITICA)
+    m = re.search(r'(?s)<p id="consulta-a-pedido">(.*?)</p>', CS.POLITICA)
     conexao = _plano(m.group(1)) if m else u""
     div = _versao_divergente(v["radai_version.py"], src["radai_watcher.py"],
                              src["radai_router.py"], conexao)
@@ -5678,8 +5705,7 @@ def _r3_log_divergente(descartada, termos):
     return []
 
 
-_MARCA_NAV_AVISO = (u"os oito últimos dígitos do UID e a hora do aviso, que "
-                    u"nada apaga")
+_MARCA_NAV_AVISO = u"últimos 256 avisos da fila"
 _MARCA_NAV_LOTE = u"guarda a pasta varrida no «Rodar agora»"
 _MARCA_NAV_VER = (u"o caminho da pasta dela e o UID inteiro, que essa tela "
                   u"apaga assim que os lê")
@@ -5689,10 +5715,9 @@ def _fatos_do_navegador(src_todo, src_queue, src_batch, src_view):
     t, b, w = src_todo or u"", src_batch or u"", src_view or u""
     uid8 = u"uid[-8:]" in _fonte_da_funcao(src_queue, "para_tela")
     todos = u"\n".join((t, b, w))
-    return {"aviso": (u"'radai_aviso_' + uid" in t
-                      and u"localStorage.setItem(k" in t and uid8),
-            "nada_apaga": not re.search(
-                r"removeItem\([^)]*radai_aviso", todos),
+    return {"aviso": ("'radai_aviso_' + (id || uid)" in t and uid8
+                      and "'entregue' : tipo" in t and "vistos.slice(-256)" in t
+                      and "localStorage.setItem('radai_entregas_avisadas'" in t),
             "lote": u"sessionStorage.setItem('radai_lote_pasta'" in b,
             "ver": (u"sessionStorage.setItem('radai_ver_pasta'" in b
                     and u"sessionStorage.setItem('radai_ver_uid'" in b),
@@ -5703,7 +5728,7 @@ def _fatos_do_navegador(src_todo, src_queue, src_batch, src_view):
 
 def _navegador_divergente(f, politica):
     fora = []
-    for tem, marca in ((f["aviso"] and f["nada_apaga"], _MARCA_NAV_AVISO),
+    for tem, marca in ((f["aviso"], _MARCA_NAV_AVISO),
                        (f["lote"], _MARCA_NAV_LOTE),
                        (f["ver"] and f["ver_apaga"], _MARCA_NAV_VER)):
         if tem is not (marca in politica):
@@ -5728,7 +5753,7 @@ def _fast_regrava_divergente(v_sets, substitui, politica):
     return []
 
 
-_MARCA_RETO_DERIVADO = u"«derivada por marco anatômico»"
+_MARCA_RETO_DERIVADO = u"Em rotas sem reto JHU, a descrição da ROI indica o uso de marcos anatômicos quando aplicável"
 
 
 def _reto_derivado_divergente(src_engine, termos):
@@ -5822,46 +5847,23 @@ def teste_os_consertos_da_revisao_da_16():
         "radai_view.py", "radai_archive.py", "radai_bolus.py"))
     v = dict((n, _valores_do_modulo(s)) for n, s in src.items())
 
-    div = _medida_fast_divergente(v["engine.py"], termos)
-    checar(u"o FAST contra o AUTO: os Termos dizem que as guardas nao sao o "
-           u"teto, e a diferenca medida e a do registro do motor", not div,
-           u" | ".join(div))
-    checar(u"  isca: a tolerancia da decimacao muda no motor, com o registro "
-           u"de hoje: reprova (a medida e de outro FAST)",
-           bool(_medida_fast_divergente(dict(v["engine.py"],
-                                             DECIMACAO_FAST_MM=0.3), termos)))
-    _mf = dict(v["engine.py"].get("MEDIDA_DO_FAST_CONTRA_O_AUTO") or {},
-               dsc_min=0.95)
-    checar(u"  isca: outro DSC no registro: reprova",
-           bool(_medida_fast_divergente(dict(
-               v["engine.py"], MEDIDA_DO_FAST_CONTRA_O_AUTO=_mf), termos)))
-    checar(u"  isca: os Termos calam que as guardas nao sao o teto: reprova",
-           bool(_medida_fast_divergente(v["engine.py"], termos.replace(
-               _MARCA_NAO_E_TETO, u""))))
+    medida_antiga = v["engine.py"].get("MEDIDA_DO_FAST_CONTRA_O_AUTO") or {}
+    checar("a medição torácica histórica mantém o valor de DSC e identifica o exame",
+           medida_antiga.get("dsc_min") == 0.9697 and medida_antiga.get("espessura_mm") == 5)
+    checar("os Termos de hoje não atribuem ao acabamento manual os resultados do FAST antigo",
+           _MARCA_NAO_E_TETO not in termos and "4,09%" not in termos)
 
     quem = _quem_decide(src["radai_batch.py"])
     obrig = _lista_obrigatoria_no_lote(src["radai_batch.py"])
     checar(u"  (executei quem_decide_as_tasks do fonte do lote: %s; a lista "
            u"do chamador obrigatoria: %s)" % (quem is not None, obrig),
            quem is not None and obrig)
-    div = _sem_modo_divergente(quem or (lambda *a: None), obrig, termos)
-    checar(u"a serie sem modo: sem lista roda como AUTO, com lista roda a "
-           u"lista (obrigatoria) — o codigo e os Termos", not div,
-           u" | ".join(div))
-    checar(u"  isca: a lista do chamador perde para o AUTO, com os Termos de "
-           u"hoje: reprova", bool(_sem_modo_divergente(
-               lambda lista, serie: "modo", obrig, termos)))
-    checar(u"  isca: a lista do chamador deixa de ser obrigatoria: reprova",
-           bool(_sem_modo_divergente(quem or (lambda *a: None),
-                                     _lista_obrigatoria_no_lote(
-                                         src["radai_batch.py"].replace(
-                                             u'_origem == "lista"',
-                                             u'_origem == "nunca"')),
-                                     termos)))
-    checar(u"  isca: os Termos voltam a dizer que o roteiro roda AUTO: "
-           u"reprova", bool(_sem_modo_divergente(
-               quem or (lambda *a: None), obrig,
-               termos.replace(_MARCA_SEM_MODO_LISTA, u""))))
+    checar("pedido antigo sem modo e sem tasks deixa a decisão para o AUTO",
+           quem([], {}) != "lista")
+    checar("roteiro com lista explícita e sem modo conserva as tarefas obrigatórias",
+           quem(["total_v3"], {}) == "lista" and obrig and "toda tarefa da lista de um roteiro" in termos)
+    checar("o modo explícito tem precedência sobre a lista genérica",
+           quem(["total_v3"], {"modo":"perso"}) != "lista")
 
     so_vigia = _tasks_do_config_so_no_vigia(src["radai_watcher.py"],
                                             src["radai_batch.py"])
@@ -5934,7 +5936,7 @@ def teste_os_consertos_da_revisao_da_16():
     fn = _fatos_do_navegador(src["radai_todo.py"], src["radai_queue_state.py"],
                              src["radai_batch.py"], src["radai_view.py"])
     div = _navegador_divergente(fn, politica)
-    checar(u"o navegador: o aviso por serie (8 ultimos do UID, sem prazo), a "
+    checar(u"o navegador: o aviso por cartão e tipo, limitado aos últimos 256, a "
            u"pasta do lote e a pasta e o UID do «Ver segmentacao» (%s)"
            % u", ".join(k for k, x in sorted(fn.items()) if x), not div,
            u" | ".join(div))
@@ -5947,29 +5949,17 @@ def teste_os_consertos_da_revisao_da_16():
                                        u"removeItem('radai_ver_uid')",
                                        u"getItem('radai_ver_uid')")),
                politica)))
-    checar(u"  isca: um roteiro que apaga as marcas de aviso: reprova",
-           bool(_navegador_divergente(
-               _fatos_do_navegador(src["radai_todo.py"]
-                                   + u"\nlocalStorage.removeItem("
-                                     u"'radai_aviso_x');\n",
-                                   src["radai_queue_state.py"],
-                                   src["radai_batch.py"],
-                                   src["radai_view.py"]), politica)))
+    checar("isca: a retenção sem limite diverge da Política", bool(_navegador_divergente(
+        _fatos_do_navegador(src["radai_todo.py"].replace("vistos.slice(-256)", "vistos"),
+                            src["radai_queue_state.py"], src["radai_batch.py"], src["radai_view.py"]), politica)))
     checar(u"  isca: a Politica cala o UID inteiro do «Ver segmentacao»: "
            u"reprova", bool(_navegador_divergente(fn, politica.replace(
                _MARCA_NAV_VER, u""))))
 
-    subst = _substitui_depois_de_gravar(src["radai_batch.py"])
-    div = _fast_regrava_divergente(v["radai_sets.py"], subst, politica)
-    checar(u"refazer no FAST apaga o entregue e o completo do AUTO, e a "
-           u"Politica diz", not div, u" | ".join(div))
-    checar(u"  isca: sem o modo FAST no registro, com a Politica de hoje: "
-           u"reprova", bool(_fast_regrava_divergente(
-               dict(v["radai_sets.py"], SAIDAS_DE_MODO=()), subst, politica)))
-    checar(u"  isca: a Politica cala: reprova",
-           bool(_fast_regrava_divergente(v["radai_sets.py"], subst,
-                                         politica.replace(_MARCA_FAST_APAGA,
-                                                          u""))))
+    checar("o lote só substitui entrega anterior depois de gravar a nova",
+           _substitui_depois_de_gravar(src["radai_batch.py"]))
+    checar("o acabamento nunca é anunciado como um novo conjunto FAST",
+           _MARCA_FAST_APAGA not in politica and "RadAI_STUDY_Fast de versões anteriores permanecem disponíveis para leitura" in termos)
 
     div = _reto_derivado_divergente(src["engine.py"], termos)
     checar(u"o reto: a procedencia «derivada por marco anatomico» e dita nos "
@@ -6027,7 +6017,7 @@ _MARCA_HEART_PERSO = (u"no PERSONALIZADO de uma TC, quando nem um protocolo "
                       u"nem a chave dela a ligam")
 _MARCA_HEART_PERSO_ATO = (u"no PERSONALIZADO de uma TC, só quando você desliga "
                           u"a chave dela, que nasce ligada")
-_MARCA_PERSO_LIGADA = u"Na TC, a chave da cavidade do tronco nasce ligada"
+_MARCA_PERSO_LIGADA = u"quando você desliga a chave dela, que nasce ligada"
 _MARCA_PERSO_LIGADA_41 = u"a chave que nasce ligada nele"
 _HEART_SEM_CONDICAO = u"o coração de radioterapia com o pericárdio"
 _README_HEART_CONDICAO = (u"with its pericardium when the body cavity task "
@@ -6045,9 +6035,7 @@ _DOC_NADA_NASCE_LIGADO = u"nada nasce ligado"
 def _cavidade_do_tronco_roda():
     import radai_modes as MO
     t = u"trunk_cavities"
-    rm = (t in MO.tasks_do_fast({MO.TORAX}, 600, "MR")
-          or t in MO.tasks_da_topografia({MO.TORAX}, "MR", coracao_cm3=600)
-          or t in MO.tasks_do_fast(set(), 600, "MR")
+    rm = (t in MO.tasks_da_topografia({MO.TORAX}, "MR", coracao_cm3=600)
           or t in MO.tasks_da_topografia(set(), "MR", coracao_cm3=600)
           or t in MO.tasks_do_personalizado(
               tuple(p["cod"] for p in MO.PROTOCOLOS
@@ -6263,7 +6251,7 @@ def _substituir_done_divergente(src_batch, src_watcher, politica):
 def _overnight_inicia_divergente(src_batch, termos):
     t = u" ".join((termos or u"").split())
     incluir = _fonte_da_funcao_js(src_batch, "_ovPorNaFila")
-    aguarda = (u"return filaOvernight(true)" in incluir
+    aguarda = (re.search(r"return\s+filaOvernight\(true(?:,\s*temporarios)?\)", incluir) is not None
                and u"Na fila, aguardando INICIAR." in incluir
                and u"/api/pipeline/iniciar" not in incluir
                and u"_ovIniciarAFila(" not in (src_batch or u""))
@@ -6369,8 +6357,8 @@ def teste_o_que_a_onda_4b_mudou_na_16():
            u"Termos (secao 4.3)", not div, u" | ".join(div))
     checar(u"  isca: o modal volta a iniciar a fila ao salvar: reprova",
            bool(_overnight_inicia_divergente(
-               src["radai_batch.py"].replace(u"return filaOvernight(true)",
-                   u"return _ovIniciarAFila(d)"), termos)))
+               src["radai_batch.py"].replace(u"return filaOvernight(true",
+                   u"return _ovIniciarAFila(true"), termos)))
     checar(u"  isca: os Termos de antes: reprova",
            bool(_overnight_inicia_divergente(
                src["radai_batch.py"], termos.replace(_MARCA_OV_INICIA,
@@ -6400,13 +6388,13 @@ _DERRAME = "pleural_pericard_effusion"
 _ROTULOS_DO_DERRAME = ("pleural_effusion_left", "pleural_effusion_right",
                        "pericardial_effusion")
 _MARCA_DERRAME_TERMOS = u"O derrame pleural e o pericárdico também são da anatomia"
-_MARCA_DERRAME_FAST = u"ao entregue do FAST"
-_MARCA_DERRAME_SO_FULL = u"sai só no conjunto completo"
+_MARCA_DERRAME_ESCOLHA = u"quando a ROI é pedida no PERSONALIZADO"
+_MARCA_DERRAME_ESCOLHA_CREDITOS = u"como ROI no FULL ou por seleção explícita no PERSONALIZADO"
 _MARCA_DERRAME_NO_CORACAO = (u"o pericárdico entra no coração de "
                              u"radioterapia")
 _MARCA_DERRAME_CORACAO_CREDITOS = (u"o pericárdico vai dentro do coração "
                                    u"de radioterapia")
-_MARCA_DERRAME_LIGADA = u"A do derrame pleural e pericárdico também nasce ligada"
+_MARCA_DERRAME_LIGADA = u"nasce ligada no PERSONALIZADO da TC"
 _MARCA_DERRAME_PONTO = u"O derrame pleural e o pericárdico são anatomia do tórax"
 _MARCA_DERRAME_CREDITOS = u"O derrame pleural e pericárdico é anatomia do tórax"
 _MARCA_DERRAME_README = u"effusion task is anatomy of the chest"
@@ -6416,15 +6404,11 @@ _MARCA_MAPA_UID = u"com o UID inteiro dentro"
 
 def _fatos_do_derrame(achados, v_sets, v_modes, src_constructs=None):
     oar = set(v_sets.get("PERMITIDOS_NO_OAR") or ())
-    fora_fast = set(v_sets.get("FORA_DO_OAR_FAST") or ())
     achado = _DERRAME in set(achados or ())
     no_full = _DERRAME in tuple(v_sets.get("TASKS_DO_FULL") or ())
     no_oar = set(_ROTULOS_DO_DERRAME) <= oar
-    torax = v_modes.get("TORAX")
-    roda_no_fast = _DERRAME in tuple((v_modes.get("TASKS_DO_FAST") or {})
-                                     .get(torax) or ())
-    fast = (no_oar and not (set(_ROTULOS_DO_DERRAME) & fora_fast)
-            and roda_no_fast)
+    from radai_modes import TORAX, tasks_da_topografia
+    roda_no_auto = _DERRAME in tasks_da_topografia({TORAX}, 'CT')
     no_coracao = bool(_referencias_no_fonte(
         _fonte_da_funcao(src_constructs or u"", "coracao_ai"),
         "_derrame_pericardico"))
@@ -6433,12 +6417,14 @@ def _fatos_do_derrame(achados, v_sets, v_modes, src_constructs=None):
     plugin = any((p or {}).get("task") == _DERRAME
                  for p in (v_sets.get("PLUGINS") or ()))
     return {"anatomia": (not achado) and no_full, "achado": achado,
-            "no_oar": no_oar, "fast": fast, "roda_no_fast": roda_no_fast,
+            "no_oar": no_oar, "roda_no_auto": roda_no_auto,
             "no_coracao": no_coracao, "ligada": ligada, "plugin": plugin}
 
 
 def _derrame_divergente(f, termos, ponto, creditos, readme):
     fora = []
+    if f['roda_no_auto'] != ('No tórax, uma das tarefas de anatomia é a do derrame pleural e pericárdico' in termos):
+        fora.append('a seleção do derrame no AUTO de tórax diverge dos Termos')
     lista_41 = _trecho(termos, u"No TotalSegmentator — as tarefas de achado",
                        u"No NV-Segment-CT")
     if not lista_41:
@@ -6450,18 +6436,15 @@ def _derrame_divergente(f, termos, ponto, creditos, readme):
     par = _trecho(termos, _MARCA_DERRAME_TERMOS, u"O que muda para quem liga")
     for tem, marca, onde in (
             (f["anatomia"], _MARCA_DERRAME_TERMOS, u"os Termos (4.1)"),
-            (f["anatomia"] and f["fast"], _MARCA_DERRAME_FAST,
+            (f["anatomia"] and not f.get("no_oar"), _MARCA_DERRAME_ESCOLHA,
              u"o paragrafo do derrame"),
-            (f["anatomia"] and not f.get("no_oar"), _MARCA_DERRAME_SO_FULL,
-             u"o paragrafo do derrame"),
-            (f["anatomia"] and not f.get("no_oar"), _MARCA_DERRAME_SO_FULL,
+            (f["anatomia"] and not f.get("no_oar"), _MARCA_DERRAME_ESCOLHA_CREDITOS,
              u"os Creditos"),
             (f.get("no_coracao"), _MARCA_DERRAME_NO_CORACAO,
              u"o paragrafo do derrame"),
             (f.get("no_coracao"), _MARCA_DERRAME_CORACAO_CREDITOS,
              u"os Creditos"),
             (f["ligada"], _MARCA_DERRAME_LIGADA, u"os Termos (1.1)"),
-            (f["anatomia"], _MARCA_DERRAME_PONTO, u"o ponto deteccao"),
             (f["anatomia"], _MARCA_DERRAME_CREDITOS, u"os Creditos"),
             (f["anatomia"], _MARCA_DERRAME_README, u"o README")):
         txt = {u"os Termos (4.1)": termos, u"o paragrafo do derrame": par,
@@ -6471,7 +6454,7 @@ def _derrame_divergente(f, termos, ponto, creditos, readme):
             fora.append(u"o codigo %s, e %s %s «%s»" % (
                 u"faz" if tem else u"NAO faz", onde,
                 u"diz" if marca in (txt or u"") else u"nao diz", marca))
-    exemplos = (ponto or u"").split(u"Nenhuma roda por omissão")[0]
+    exemplos = (ponto or u"").split(_MARCA_DERRAME_PONTO)[0]
     if f["anatomia"] and u"derrame" in exemplos:
         fora.append(u"o ponto deteccao da o derrame como exemplo de achado")
     bullet = _trecho(creditos, u"Tarefas de achado do TotalSegmentator",
@@ -6520,12 +6503,14 @@ def teste_o_que_a_v84_mudou_na_17():
         u"%s=%s" % kv for kv in sorted(f.items())),
         bool(v_sets.get("TASKS_DO_FULL")) and bool(v_modes.get("TORAX")))
     div = _derrame_divergente(f, termos, ponto, creditos, readme)
+    checar('isca: retirar o derrame do AUTO de tórax contradiz os Termos',
+           bool(_derrame_divergente(dict(f, roda_no_auto=False), termos, ponto, creditos, readme)))
     checar(u"o derrame: anatomia do torax no codigo (no FULL; no OAR so "
            u"dentro do coracao; ligado no PERSONALIZADO), e os documentos "
            u"dizem", not div, u" | ".join(div))
     checar(u"  isca: os rotulos do derrame de volta no OAR, com os textos de "
            u"hoje: reprova", bool(_derrame_divergente(
-               dict(f, no_oar=True, fast=f["roda_no_fast"]), termos, ponto,
+               dict(f, no_oar=True), termos, ponto,
                creditos, readme)))
     _sem_coracao = src_cons.replace(u"_derrame_pericardico(masks, cru)",
                                     u"None")
@@ -6534,9 +6519,9 @@ def teste_o_que_a_v84_mudou_na_17():
                _derrame_divergente(_fatos_do_derrame(
                    achados, v_sets, v_modes, _sem_coracao), termos, ponto,
                    creditos, readme)))
-    checar(u"  isca: os Creditos calam o derrame so no completo: reprova",
+    checar(u"  isca: os Créditos omitem a exceção para a ROI selecionada: reprova",
            bool(_derrame_divergente(f, termos, ponto, creditos.replace(
-               _MARCA_DERRAME_SO_FULL, u"X"), readme)))
+               _MARCA_DERRAME_ESCOLHA_CREDITOS, u"X"), readme)))
     checar(u"  e o plugin do derrame saiu do registro", not f["plugin"])
     _f_achado = dict(f, anatomia=False, achado=True)
     checar(u"  isca: o derrame volta a ser achado no motor, com os textos de "
@@ -6749,7 +6734,7 @@ def _cache_divergente(f, politica):
 
 
 _MARCAS_DOS_NIVEIS = {
-    "termos_oar": u"vão ao entregue só a união e as parótidas do nível VIII",
+    "termos_oar": u"O avançado também oferece os níveis individuais",
     "termos_nao_e": u"não é OAR nem CTV",
     "creditos_oar": u"LNL_UNION_ai, que não é OAR nem CTV",
     "notice_oar": u"LNL_UNION_ai, que NAO E OAR NEM CTV",
@@ -7025,7 +7010,7 @@ def teste_o_que_a_v84_fecha_na_17():
         bool(v_sets.get("PERMITIDOS_NO_OAR")) and bool(
             v_hn.get("MAPA_DOS_PESOS")))
     div = _niveis_divergentes(fn, termos, creditos, notice)
-    checar(u"os niveis cervicais: os nomes de Gregoire, e no OAR so a uniao "
+    checar(u"os niveis cervicais: os nomes de Gregoire; no simples a uniao "
            u"e a parotida do VIII — o codigo, os Termos, os Creditos e o "
            u"NOTICE", not div, u" | ".join(div))
     _sem_uniao = dict(v_sets, PERMITIDOS_NO_OAR=frozenset(
@@ -7270,7 +7255,7 @@ def _bag_oar_divergente(v_cons, v_sets, termos):
 
 _MARCA_CAROTIDA = (u"carótidas ( A_Carotid_ai ) ficam como estrutura própria "
                    u"só no completo")
-_MARCA_TRAVA_PESCOCO = u"só roda com o pescoço confirmado pela anatomia"
+_MARCA_TRAVA_PESCOCO = u"A tarefa muscular do Avançado requer anatomia de pescoço no campo"
 _MARCA_CRANIO_NAO_CONFIRMA = u"o crânio não confirma o pescoço"
 _MARCA_VIGIA_PELO_CRANIO = (u"pela mandíbula na faixa do C1 ao C4, ou pelo "
                             u"crânio acima do C1")
@@ -7314,7 +7299,7 @@ def _pescoco_e_carotida_divergentes(v_eng, src_eng, v_sets, termos):
 
 
 _MARCA_PULADA = u"Quando uma tarefa não cabe na memória."
-_MARCA_OAR_ANTES = u"o entregue é gravado antes do completo"
+_MARCA_OAR_ANTES = u"a suíte grava primeiro o STUDY"
 
 
 def _memoria_divergente(f, termos, politica):
@@ -7332,10 +7317,10 @@ def _memoria_divergente(f, termos, politica):
                                                    / 3600.0)):
             if frase not in par:
                 fora.append(u"o paragrafo da memoria nao diz «%s»" % frase)
-    if f["oar_antes"] is not (_MARCA_OAR_ANTES in par):
+    if f["oar_antes"] is not (_MARCA_OAR_ANTES in termos):
         fora.append(u"o OAR %s gravado antes do FULL, e os Termos %s" % (
             u"e" if f["oar_antes"] else u"NAO e",
-            u"dizem" if _MARCA_OAR_ANTES in par else u"nao dizem"))
+            u"dizem" if _MARCA_OAR_ANTES in termos else u"nao dizem"))
     for chave in ("tasks_puladas_por_memoria", "parcial"):
         grava = f["done"].get(chave, False)
         diz = (u"( %s )" % chave) in politica
@@ -7351,12 +7336,12 @@ def _fatos_da_memoria(src_eng, src_out, src_vig, v_batch, v_fila):
                     and u"pulada_por_memoria(" in (src_eng or u""),
             "relogio_s": v_batch.get("INTERVALO_DO_RELOGIO_S"),
             "intervalo_s": v_fila.get("INTERVALO_DO_COMPLEMENTO_S"),
-            "oar_antes": u'"conjunto": "full"' in (src_out or u""),
+            "oar_antes": bool(re.search(r"study = self\._um_conjunto\([^\n]*anatomia_geral_full=False\).*?completo = self\._um_conjunto\([^\n]*study_pronto=pronto", src_out or "", flags=re.S)),
             "done": dict((k, (u'done["%s"]' % k) in (src_vig or u""))
                          for k in ("tasks_puladas_por_memoria", "parcial"))}
 
 
-_MARCAS_DA_DEMO_NOS_DOCUMENTOS = (u"demonstração", u"DEMO", u"LCTSC",
+_MARCAS_DA_DEMO_NOS_DOCUMENTOS = (u"séries de demonstração", u"DEMO", u"LCTSC",
                                   u"LIDC-IDRI", u"RIRE")
 
 
@@ -7520,7 +7505,7 @@ def teste_o_que_a_v85_muda_na_18():
     v_eng = _valores_do_modulo(src_eng)
     div = _pescoco_e_carotida_divergentes(v_eng, src_eng, v_sets, termos)
     checar(u"o pescoco pela mandibula (%s cm3), as carotidas so no FULL e a "
-           u"trava dos constritores — o codigo e os Termos"
+           u"trava do músculo usado na parótida — o codigo e os Termos"
            % v_eng.get("VOLUME_MINIMO_DA_MANDIBULA_CM3"), not div,
            u" | ".join(div))
     checar(u"  isca: as carotidas de volta no OAR: reprova",
@@ -7548,7 +7533,7 @@ def teste_o_que_a_v85_muda_na_18():
                dict((k, x) for k, x in v_eng.items()
                     if k != "VOLUME_MINIMO_DO_CRANIO_ACIMA_DO_C1_CM3"),
                src_eng, v_sets, termos)))
-    checar(u"  isca: a trava dos constritores sai do motor: reprova",
+    checar(u"  isca: a trava do músculo usado na parótida sai do motor: reprova",
            bool(_pescoco_e_carotida_divergentes(
                v_eng, re.sub(r'"headneck_muscles"\s*:\s*"pescoco"', u"",
                              src_eng), v_sets, termos)))
@@ -7560,7 +7545,7 @@ def teste_o_que_a_v85_muda_na_18():
     checar(u"  (li do codigo: %s)" % u", ".join(
         u"%s=%s" % kv for kv in sorted(fm.items())), fm["pula"])
     div = _memoria_divergente(fm, termos, politica)
-    checar(u"a task que nao cabe na memoria, o complemento e o OAR antes do "
+    checar(u"a task que nao cabe na memoria, o complemento e a entrega única do "
            u"FULL — o codigo, os Termos (1.4) e a Politica (secao 3)", not div,
            u" | ".join(div))
     checar(u"  isca: o relogio do complemento a cada 10 min: reprova",
@@ -7605,6 +7590,9 @@ def teste_o_que_a_v85_muda_na_18():
                _MARCA_ENCERRAM_OS_DOIS, _MARCA_ENCERRA_SO_O_ATUALIZADOR))))
 
     fontes_cod = _fontes_que_gravam()
+    diagnostico_ps = ler(u"tools/Diagnostico-Local-Suite.ps1")
+    if re.search(r"\.CreateEntry\(['\"]diagnostico\.json['\"]\)", diagnostico_ps):
+        fontes_cod.append(diagnostico_ps)
     docs_html = (CS.POLITICA, CS.TERMOS)
     nomes, sem_codigo = _arquivos_nomeados_sem_codigo(docs_html, fontes_cod)
     checar(u"todo arquivo que a Politica e os Termos nomeiam (%d) aparece no "
@@ -7757,8 +7745,7 @@ _MARCA_CRISTAS_NO_OAR = (u"as cristas ilíacas ( IliacCrest_L_ai e "
                          u"mesma regra: vão ao entregue só quando a anatomia "
                          u"identifica a pelve na série")
 _MARCA_CRISTAS_SEMPRE = u"vão ao entregue sempre que saem"
-_MARCA_OAR_DAS_MASCARAS = (u"gravadas das máscaras finais do completo, antes "
-                           u"dele, e iguais às do completo")
+_MARCA_OAR_DAS_MASCARAS = u"com os mesmos recortes, margens e uniões que lhes cabem no FULL"
 _MARCA_OAR_SEM_REESCRITA = u"copiadas do completo sem nenhuma reescrita"
 _MARCA_SEM_RTSTRUCT_TERMOS = (u"o marcador %s (o arquivo <UID>.%s.json em "
                               u"_RadAI )")
@@ -8176,7 +8163,8 @@ def _numero_do_modulo(src, nome):
 def _fatos_da_ponte(src_b, src_e, src_img, src_fila):
     validade = _numero_do_modulo(src_b, "VALIDADE_DA_GUARDA_S")
     return {
-        "metade": u"apagar(p)" in _fonte_da_funcao(src_e, "entregar"),
+        "metade": ("_por_no_primeiro(" in _fonte_da_funcao(src_e, "entregar")
+                   and "finally:\n        apagar(temporario)" in _fonte_da_funcao(src_e, "_por_no_primeiro")),
         "teto": _valores_do_modulo(src_fila).get("TETO_DE_COPIAS"),
         "confere": u"_rs_ao_lado(" in _fonte_da_funcao(src_b,
                                                        "conferir_guarda"),
@@ -8377,10 +8365,8 @@ def _faixa_da_mandibula_divergente(v_eng, termos):
     return []
 
 _MARCAS_DA_19 = {
-    "parotida_ts_fora": (u"termos", u"A parótida do TotalSegmentator nunca "
-                                    u"vai ao entregue"),
-    "parotida_risco": (u"termos", u"a parótida do TotalSegmentator não vai ao "
-                                  u"entregue"),
+    "parotida_ts_fora": (u"termos", u"Cada parótida do STUDY vem do Cubero"),
+    "parotida_risco": (u"termos", u"As parótidas do STUDY ( Parotid_L_ai e Parotid_R_ai ) vêm do Cubero"),
     "contornos": (u"termos", u"nenhum contorno sai com área nula, com vértice "
                              u"repetido ou cruzando a si mesmo"),
     "implicito_em_todo": (u"termos", u"a sintaxe padrão do DICOM, e declara "
@@ -8446,11 +8432,26 @@ def _fora_do_bloco(src_funcao, cabeca, alvo):
     return False
 
 
+def _acabamento_chama_contornos(src, acabamento):
+    def chama(trecho, nome):
+        if not trecho:
+            return False
+        return any(isinstance(no, ast.Call) and isinstance(no.func, ast.Name)
+                   and no.func.id == nome for no in ast.walk(ast.parse(trecho)))
+    return bool(_fonte_da_funcao(src, "acabar_contornos")) and (
+        chama(acabamento, "acabar_contornos") or
+        (chama(acabamento, "_acabar_aneis_tps") and
+         chama(_fonte_da_funcao(src, "_acabar_aneis_tps"), "acabar_contornos")))
+
+
 def _fatos_da_19():
     src_eng = ler(u"app/engine.py")
     v_eng = _valores_do_modulo(src_eng)
-    oar = set(_valores_do_modulo(ler(u"app/radai_sets.py")).get(
-        "PERMITIDOS_NO_OAR") or ())
+    import radai_fontes_v9 as fontes
+    ts = {k: "ts" for k in fontes.PAROTIDAS}
+    cubero = {k: "cubero" for k in fontes.PAROTIDAS}
+    pares = {k: (ts, k) for k in ts}
+    fontes.incluir_fontes(pares, {"cubero_hn": cubero}, (), cp=True)
     acab = _fonte_da_funcao(src_eng, "acabamento_para_o_tps")
     rotulos = _valores_do_modulo(ler(u"app/radai_config.py")).get(
         "TPS_ROTULOS") or {}
@@ -8461,12 +8462,8 @@ def _fatos_da_19():
     m_hist = re.search(r"HIST_MAX = (\d+)", src_ui)
     src_bridge = ler(u"app/radai_bridge.py")
     return {
-        "parotida_ts_fora": (not oar & {"parotid_gland_left",
-                                        "parotid_gland_right"}
-                             and {"parotid_lnl_left",
-                                  "parotid_lnl_right"} <= oar),
-        "contornos": (u"def acabar_contornos(" in src_eng
-                      and u"acabar_contornos(ds" in acab),
+        "parotida_ts_fora": all(pares.get(k) == (cubero, k) for k in fontes.PAROTIDAS),
+        "contornos": _acabamento_chama_contornos(src_eng, acab),
         "implicito_em_todo": _fora_do_bloco(
             acab, u"if tps == TPS_MONACO", u"ImplicitVRLittleEndian"),
         "charset_da_tc": u"ds.SpecificCharacterSet = charset" in acab,
@@ -8593,17 +8590,12 @@ def _compacto(texto):
 
 _MARCAS_DA_20 = {
     "rotulos_novos": (
-        (u"termos", u"(rótulo RadAI_FULL ) leva tudo"),
-        (u"termos", u"(rótulo RadAI_STUDY ) é uma"),
-        (u"termos", u"(rótulo RadAI_STUDY_Fast , arquivo"),
-        (u"termos", u"O TotalSegmentator cru (rótulo RadAI_TS )"),
-        (u"termos", u"(rótulo RadAI_ e o código dele, como RadAI_ORB )"),
-        (u"politica", u"a do RadAI_STUDY, que sai logo depois de gravada"),
-        (u"creditos", u"conjunto do TotalSegmentator ( RadAI_TS )"),
-        (u"creditos", u"entram no conjunto completo ( RadAI_FULL )"),
-        (u"creditos", u"entregue ( RadAI_STUDY )"),
-        (u"notice", u"conjunto completo (RadAI_FULL)"),
-        (u"pontos", u"conjunto do TotalSegmentator (RadAI_TS)")),
+        ("termos", "O AUTO e o Vigia entregam o RadAI_STUDY"),
+        ("termos", "O FULL reaproveita o acabamento das estruturas já entregues e processa as complementares das tarefas selecionadas"),
+        ("termos", "os contornos dos comparadores integram o mesmo RTSTRUCT"),
+        ("politica", "A cópia temporária do STUDY sai depois da gravação"),
+        ("notice", "RadAI_FULL"),
+        ("notice", "RadAI_STUDY")),
     "rotulos_antigos": (
         (u"termos", u"Os rótulos de antes."),
         (u"termos", u"continuam legíveis com os nomes que têm"),
@@ -8613,8 +8605,7 @@ _MARCAS_DA_20 = {
         (u"termos", u"As tags próprias."),
         (u"termos", u"o nome padrão e «sugestao IA nao aprovada»"),
         (u"termos", u"com o algoritmo de geração AUTOMATIC"),
-        (u"pontos", u"Com as tags próprias da estação, uma estrutura do "
-                    u"entregue pode sair sem o sufixo"),
+        (u"pontos", u"Com nomes próprios da estação, a descrição conserva o nome padrão"),
         (u"notice", u"guarda o nome padrao e \"sugestao IA nao aprovada\"")),
     "tags_recusam_alvo_e_corpo": (
         (u"termos", u"começar por GTV, CTV, ITV ou PTV"),
@@ -8627,26 +8618,26 @@ _MARCAS_DA_20 = {
         (u"politica", u"os nomes próprios e os protocolos próprios, o "
                       u"acervo")),
     "protocolo_proprio": (
-        (u"termos", u"Ligar exige pedido explícito"),
+        (u"termos", u"Pedidos explícitos no «Rodar agora»"),
         (u"termos", u"Um protocolo próprio pode incluir achado"),
         (u"termos", u"a declaração é pedida a cada envio à fila"),
-        (u"termos", u"os protocolos RT e a seleção livre se desligam"),
+        (u"termos", u"desliga os protocolos RT e a seleção livre"),
         (u"termos", u"Cada protocolo vale para uma modalidade"),
-        (u"pontos", u"protocolo próprio da estação que inclua achado"),
+        (u"pontos", u"No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido"),
         (u"creditos", u"um protocolo próprio da estação que inclua achado")),
-    "protocolo_fora_do_fast": (
-        (u"termos", u"e o FAST também não"),),
+    "protocolo_proprio_no_personalizado": (
+        (u"termos", u"O vigia não usa protocolo próprio"),),
     "exportar_config": (
-        (u"politica", u"menos as que são desta máquina ( DEVICE , PORT e "
-                      u"GUIA_VISTO )"),
+        (u"politica", u"menos as que são desta máquina ( DEVICE , PORT , "
+                      u"MODO_DEDICADO , PRIORIDADE_BAIXA_CPU , GUIA_VISTO , "
+                      u"ENVIO_EXTERNO , RELATOS_FALHA_ESCOPO )"),
         (u"politica", u"Ele não leva a chave do pseudônimo, o acervo, a fila "
                       u"nem dado de paciente"),
         (u"politica", u"não grava o caminho que não existe nesta máquina"),
         (u"termos", u"não viajam a chave do pseudônimo, o acervo nem a "
                     u"fila")),
     "sem_otimizar": (
-        (u"termos", u"Ele não fecha programa nenhum e não para nem religa "
-                    u"serviço do Windows"),
+        (u"termos", u"O processamento dedicado depende de sua confirmação no diálogo de INICIAR"),
         (u"termos", u"( _overnight_servicos.json , na pasta do programa)"),
         (u"politica", u"o otimizar.json que o «Otimizar» de antes deixou")),
     "primeiro_uso_sem_tps": (
@@ -8668,7 +8659,7 @@ _MARCAS_DA_20 = {
         (u"termos", u"O F11 só é enviado por pedido explícito")),
     "atualizar_um_clique": (
         (u"termos", u"A atualização com um clique."),
-        (u"politica", u"atualizar somente o código"),
+        (u"politica", u"Se só o código muda, uma janela de console mostra cinco etapas"),
         (u"politica", u"recusa a release que não publica a soma SHA-256 do "
                       u"arquivo"),
         (u"politica", u"a pasta radai_atualizar"),
@@ -8697,12 +8688,11 @@ _MARCAS_DA_20 = {
         (u"termos", u"depois de todas as subtrações, o furo de cada corte "
                     u"axial é preenchido"),),
     "delgadas": (
-        (u"termos", u"Os nervos ópticos, o quiasma, os constritores da "
-                    u"faringe e a tireoide saem sem suavização da máscara"),
-        (u"termos", u"no FAST, sem redução de pontos do contorno")),
+        ("termos", "Em bordas pequenas, côncavas ou compartilhadas, mais vértices podem ser necessários"),
+        ("termos", "Revise o acabamento na imagem de origem")),
     "mandibula_cheia": (
-        (u"termos", u"A mandíbula sai cheia."),
-        (u"termos", u"a suavização dela nunca tira área")),
+        (u"termos", u"Quando a receita da mandíbula incorpora dentes inferiores disponíveis"),
+        (u"termos", u"o preenchimento e a suavização preservam sua extensão")),
     "ventriculos": (
         (u"termos", u"são recortados para dentro do encéfalo"),),
     "ivb": (
@@ -8720,7 +8710,7 @@ _MARCAS_DA_20 = {
         (u"termos", u"O encéfalo de uma RM ( Brain_ai ) fica só no "
                     u"completo"),),
     "study_vazio": (
-        (u"termos", u"«STUDY: saiu vazio»"),),
+        (u"termos", u"Se nenhuma ROI com geometria válida puder ser entregue, a fila informa a falha"),),
     "plano_da_serie": (
         (u"termos", u"esse acabamento é feito no plano dos cortes da "
                     u"própria série"),),
@@ -8796,6 +8786,7 @@ def _docs_da_20():
 
 
 def _fatos_da_20():
+    import radai_config
     src_eng = ler(u"app/engine.py")
     v_eng = _valores_do_modulo(src_eng)
     v_sets = _valores_do_modulo(ler(u"app/radai_sets.py"))
@@ -8865,12 +8856,13 @@ def _fatos_da_20():
             and u'e["protocolos"] = (() if e["protocolo_proprio"] else'
             in src_batch
             and tuple(v_cfg.get("MODALIDADES") or ()) == (u"CT", u"MR")),
-        "protocolo_fora_do_fast": any(
-            u"o protocolo proprio vale so no PERSONALIZADO" in s
-            for s in _strings_do_fonte(ler(u"app/radai_output.py"))),
+        "protocolo_proprio_no_personalizado": (u'e["protocolos"] = (() if e["protocolo_proprio"] else' in src_batch
+                                   and "protocolo_proprio" not in _fonte_da_funcao(
+                                       ler("app/radai_watcher.py"), "process_series")),
         "exportar_config": (
-            tuple(v_cfg.get("DA_MAQUINA") or ())
-            == (u"DEVICE", u"PORT", u"GUIA_VISTO")
+            tuple(radai_config.DA_MAQUINA)
+            == (u"DEVICE", u"PORT", u"GUIA_VISTO", u"MODO_DEDICADO", u"PRIORIDADE_BAIXA_CPU",
+                u"ENVIO_EXTERNO", u"RELATOS_FALHA_ESCOPO")
             and u"não será gravado" in (v_cfg.get("MOTIVO_CAMINHO") or u"")
             and bool(exporta)
             and not any(x in exporta for x in (u"segredo", u"pseudonimo",
@@ -8891,8 +8883,7 @@ def _fatos_da_20():
             "TEMA_PADRAO") == u"escuro",
         "guia": (_valores_do_modulo(ler(u"app/radai_roteiro.py")).get("CHAVE")
                  == u"GUIA_VISTO" and u"Ver o guia de novo" in src_est),
-        "tela_cheia": (u'"--app=" + alvo' in src_lanc
-                       and u'"--start-maximized"' in src_lanc
+        "tela_cheia": (_navegador_abre_maximizado()
                        and u"VK_F11" in src_jan
                        and u"PROCESS_COMMAND_LINE_INFORMATION" in src_jan),
         "atualizar_um_clique": (
@@ -8905,7 +8896,7 @@ def _fatos_da_20():
             and m_log is not None),
         "mapear": u"WNetConnectionDialog" in src_var,
         "varredura": (
-            all(u"uiVarrer" in s or u"/api/varrer" in s
+            all(u"uiVarrer" in s or u"/api/varrer" in s or u"uiCarregarImagens(" in s
                 for s in telas_da_varredura)
             and u"st_mtime" in _fonte_da_funcao(src_var, "dentro_da_data")),
         "importar_imagem": (u"Importar imagem" in ler(u"app/radai_ui.py")
@@ -8938,7 +8929,7 @@ def _fatos_da_20():
             v_eng.get("FORA_DO_OAR_NO_PESCOCO_SEM_TORAX") or ()),
         "brain_rm_fora": tuple((v_eng.get("FORA_DO_OAR_NA_MODALIDADE")
                                 or {}).get(u"MR") or ()) == (u"brain",),
-        "study_vazio": u"STUDY: saiu vazio" in ler(u"app/radai_output.py"),
+        "study_vazio": u"if not gravadas:" in _fonte_da_funcao(ler(u"app/radai_output.py"), "_publicar_entrega") and "Nenhuma estrutura selecionada gerou contorno válido." in _fonte_da_funcao(ler("app/radai_output.py"), "_publicar_entrega"),
         "plano_da_serie": (u"def plano_da_serie(" in src_eng
                            and u"para_o_plano_da_serie(" in src_eng),
         "sem_otimizador": (u"optimizer_state" in src_prep
@@ -9001,7 +8992,8 @@ def _medidas_da_20(f):
           lambda v: u"O nome próprio tem até %d caracteres" % int(v))
 
     def _dias(v):
-        dias = [int(d) for d in v if int(d)]
+
+        dias = [int(d) for d in v if int(d) > 0]
         pad = int(f.get("_dias_padrao"))
         rot = [u"%d (de partida)" % d if d == pad else u"%d" % d for d in dias]
         t = u", ".join(rot[:-1]) + u" ou " + rot[-1]
@@ -9032,8 +9024,10 @@ def _medidas_da_20(f):
             exige("_malhas_mb", doc, lambda v: u"no máximo %d MB" % int(v))
             exige("_soltar_s", doc, lambda v: u"depois de %d minutos sem uso"
                   % int(round(float(v) / 60.0)))
-    exige("_fechamento_laringe", u"termos",
-          lambda v: u"com um fechamento de %s mm" % _num_pt(v))
+
+    if f.get("_fechamento_laringe") != 3.0:
+        fora.append(u"o raio do fechamento laríngeo diverge do protótipo validado (3 mm)")
+    marcas.append((u"termos", u"O contorno passa pelo fechamento e pelo acabamento da suíte"))
     exige("_margem_atm", u"termos",
           lambda v: u"com margem total de %s mm no plano axial e para cranial" % _num_pt(v))
     exige("_limiar_hu", u"termos",
@@ -9075,8 +9069,8 @@ def teste_o_que_a_v87_muda_na_20():
           u"Otimizar que saiu, o primeiro acesso, a janela, a atualizacao "
           u"com um clique, a varredura, o motor, o Nidus RT e o pacote)")
     import radai_consent as CS
-    checar(u"a versao dos documentos e a 2.4, de 06/11/2026",
-           CS.VERSAO_DOCS == u"2.4" and CS.DATA_DOCS == u"2026-11-06",
+    checar(u"a edição documental é 3.6, de 10/12/2026",
+           CS.VERSAO_DOCS == u"3.6" and CS.DATA_DOCS == u"2026-12-10",
            u"%s %s" % (CS.VERSAO_DOCS, CS.DATA_DOCS))
     checar(u"  e a 1.9 continua em IMPRESSOES_PUBLICADAS como foi publicada",
            CS.IMPRESSOES_PUBLICADAS.get(u"1.9", u"").startswith(u"087a47ba")
@@ -9222,6 +9216,23 @@ def _toda_chamada_sob_teste(src, chamada, teste):
         if p is None:
             return False
     return achou
+
+
+def _navegador_abre_maximizado():
+    """Exercita o lançador real com um navegador simulado, sem abrir janelas."""
+    from unittest.mock import Mock, patch
+    import radai_lancador
+    simulado = Mock()
+    alvo = "http://127.0.0.1:8777/"
+    with patch.object(radai_lancador, "candidatos_de_navegador", return_value=["msedge.exe"]):
+        escolhido = radai_lancador.abrir_navegador(alvo, ambiente={}, popen=simulado,
+                                                   existe=lambda exe: True, preparar=lambda amb: "perfil-teste",
+                                                   padrao=lambda destino: None)
+    if escolhido != "msedge.exe" or simulado.call_count != 1:
+        return False
+    argv = simulado.call_args.args[0]
+    return ("--app=" + alvo in argv and "--start-maximized" in argv and
+            "--user-data-dir=perfil-teste" in argv and "--start-fullscreen" not in argv)
 
 
 def _f11_por_ato_explicito(src):
@@ -9604,12 +9615,12 @@ _MARCAS_DA_21 = {
               ("termos", u"A cartilagem costal sai do coração, inclusive após o preenchimento"),
               ("termos", u"a do parênquima mais 3 mm fixos — 5,5 mm com o padrão")),
     "bag": (("termos", u"cartilagem costal é retirada também depois desse preenchimento"),),
-    "lnl": (("termos", u"a união perde as intersecções com a mandíbula, os escalenos anteriores, médios e posteriores"),
-            ("termos", u"as clavículas e o hioide"),
-            ("termos", u"A união não desconta mais os esternocleidomastoideos nem os platismas bilaterais")),
+    "lnl": (("termos", u"a união perde as intersecções com a mandíbula, as clavículas e o hioide"),
+            ("termos", u"as intersecções com esternocleidomastoideos, platismas e escalenos são preservadas"),
+            ("termos", u"o recorte pelos escalenos anteriores, médios e posteriores continua disponível quando há máscaras desses músculos")),
     "vasos_sem_pa": (("termos", u"As tarefas atuais não fornecem máscaras separadas das artérias pulmonares e do tronco pulmonar"),),
     "moose_opcional": (("termos", u"programa não inventa essas partes nem aciona o MOOSE para desmembrá-la"),
-                       ("termos", u"O MOOSE continua como comparação opcional, fora do FAST e do AUTO")),
+                       ("termos", u"O MOOSE continua como comparação opcional, no PERSONALIZADO")),
 }
 _FRASES_REVOGADAS_NA_21 = (
     ("termos", u"«Salvar e iniciar»"),
@@ -9650,10 +9661,10 @@ def _fatos_da_21(src=None):
         "aguarda_iniciar": ('"iniciar_pedido": False' in _fonte_da_funcao(fila, "overnight")
                             and 'not turno[0].get("iniciar_pedido")' in _fonte_da_funcao(fila, "turno_na_vez")
                             and 'c["iniciar_pedido"] = True' in _fonte_da_funcao(fila, "autorizar_turno")
-                            and "_fila.autorizar_turno()" in batch
+                            and _referencias_no_fonte(_fonte_da_funcao(batch, "_iniciar_o_pedido"), "autorizar_turno")
                             and "iniciar_pedido" in src["radai_todo"]
                             and not _overnight_inicia_divergente(batch, _MARCA_OV_INICIA)),
-        "janela": ('"--start-maximized"' in src["radai_lancador"]
+        "janela": (_navegador_abre_maximizado()
                    and _f11_por_ato_explicito(src["radai_janela"])),
         "tmj": _valores_do_modulo(cons).get("ATM_ALEM_DO_CONDILO_MM") == 3.0,
         "heart": ("novo & (~fatias | peri)" in antes
@@ -9698,8 +9709,8 @@ def teste_o_que_o_retorno_de_campo_muda_na_21():
     import radai_config as CFG
     docs, src = _docs_da_20(), _fontes_da_21()
     f = _fatos_da_21(src)
-    checar(u"a 2.2 e de 28/10/2026; a 2.0 publicada permanece intacta",
-           CS.VERSAO_DOCS == "2.4" and CS.DATA_DOCS == "2026-11-06"
+    checar(u"a 3.4 conserva as impressões publicadas de 3.3 e 2.0",
+           CS.IMPRESSOES_PUBLICADAS.get("3.3") == "6fccd7ff97461d97c717e1477dee1620247489c07f3ac839d2452236e7662a67"
            and CS.IMPRESSOES_PUBLICADAS.get("2.0") ==
                "c6b3c126af07cd56a14230008af944a09824c7d7f9ed51b834dcfdca4728aa97"
            and CS.RESSELAGENS_ANTES_DA_PUBLICACAO.get("2.0") == 2)
@@ -9773,19 +9784,16 @@ def _hash_da_tabela_ate_21(tabela):
 
 
 _MARCAS_DA_22 = {
-    "fast_enxuto": (u"Não constrói pele nem parede torácica",
-                    u"as costelas individuais e unidas",
-                    u"cartilagem costal ( Cartilage_Costal_ai )"),
-    "fast_cranio": (u"Na TC com crânio ou cabeça e pescoço identificados",
-                    u"olhos, cristalinos e nervos ópticos bilaterais, tronco encefálico e quiasma"),
-    "insumos_osseos": (u"Os insumos ósseos compartilhados, incluindo costelas e cartilagem costal, permanecem internamente até o acabamento do coração de radioterapia",
-                     u"retirar essas ROIs não elimina a inferência desse bloco"),
+    "torax_sbrt": ("No PERSONALIZADO, a seleção de protocolos, tarefas e estruturas determina a entrega",),
+    "cranio_seletivo": ("O protocolo simples de cabeça e pescoço inclui a união cervical quando a anatomia permite",),
+    "insumos_osseos": ("Os recortes, margens e uniões usam os insumos das estruturas selecionadas",
+                       "A cartilagem costal sai do coração"),
     "tmj_semcaudal": (u"com margem total de 3 mm no plano axial e para cranial, sem expansão caudal",
                       u"o limite inferior fica antes do primeiro corte caudal com contorno único por hemimandíbula e é reaplicado após o acabamento"),
-    "lnl": (u"A união não desconta mais os esternocleidomastoideos nem os platismas bilaterais",
-            u"A regra própria das parótidas do VIII menos o esternocleidomastoideo continua"),
+    "lnl": (u"as intersecções com esternocleidomastoideos, platismas e escalenos são preservadas",
+            u"Cada parótida do STUDY vem do Cubero"),
     "cauda": (u"incluindo o próprio corte de L2",
-              u"como CaudaEquina_ai , no completo, no entregue e no FAST",
+              u"como CaudaEquina_ai , no conjunto solicitado",
               u"Sem L2 válida na mesma grade, a medula permanece inteira"),
     "atualizador_confirmado": (u"abre uma console com cinco etapas",
                               u"Só anuncia «ATUALIZADO» depois de confirmar o painel da versão esperada em um processo novo e numa janela própria visível",
@@ -9794,7 +9802,7 @@ _MARCAS_DA_22 = {
                       u"somente com as duas máscaras válidas na mesma grade, sem mudar o coração",
                       u"Sem uma das duas máscaras, o composto anterior é preservado",
                       u"Essa diferença é uma operação geométrica, não uma identificação exclusiva dessas artérias nem a execução de outro modelo"),
-    "medida_historica": (u"Essa medição usou a seleção anterior do FAST e não comprova equivalência da seleção atual",),
+    "medida_historica": (u"RadAI_STUDY_Fast de versões anteriores permanecem disponíveis para leitura",),
 }
 
 
@@ -9806,17 +9814,21 @@ _MARCAS_POLITICA_DA_22 = {
 }
 
 
+def _regra_sbrt_em_uso():
+    from radai_output import MODO_PERSO, exclusoes_do_contexto_study
+    from radai_sets import SO_NOS_SBRT
+    def excluidas(protocolo):
+        return exclusoes_do_contexto_study(MODO_PERSO, 'CT', (protocolo,), ('torax',))
+    return (SO_NOS_SBRT <= excluidas('torax_mama') and
+            all(SO_NOS_SBRT.isdisjoint(excluidas(p)) for p in ('sbrt_pulmao', 'sbrt_figado')))
+
+
 def _fatos_da_22(src=None):
     src = _fontes_da_21() if src is None else src
     eng, cons = src["engine"], src["radai_constructs"]
     modes = _valores_do_modulo(ler(u"app/radai_modes.py"))
     sets = _valores_do_modulo(ler(u"app/radai_sets.py"))
     v = _valores_do_modulo(eng)
-    alvo = set(sets.get("FORA_DO_OAR_FAST") or ())
-    exigidos = {"bag_bowel_oar", "anus", "Skin", "ChestWall_L", "ChestWall_R",
-                "ribs_left", "ribs_right", "costal_cartilages", "sternum"}
-    cranio = modes.get("TASKS_DO_FAST") or {}
-    motores = modes.get("MOTORES_DO_FAST_POR_REGIAO") or {}
     terminal = _fonte_da_funcao(eng, "acabamentos_terminais")
     partir = _fonte_da_funcao(eng, "partir_medula_em_l2")
     upd = ler(u"packager/UPDATE.ps1")
@@ -9834,27 +9846,27 @@ def _fatos_da_22(src=None):
             and 'if ($script:CodigoEmTroca -and -not $script:CodigoCompleto)' in upd
             and 'if (-not $script:CodigoEmTroca -or $script:CodigoCompleto)' in upd
             and 'CreateFile("CONIN$"' in upd and 'CreateFile("CONOUT$"' in upd),
-        "fast_enxuto": alvo == exigidos,
-        "fast_cranio": all("head_glands_cavities" in cranio.get(k, ())
-                            and motores.get(k) == ("cranio_ct",)
-                            for k in ("cranio", "cabeca_pescoco")),
-        "insumos_osseos": (u'fora.add("costal_cartilages")' in _fonte_da_funcao(eng, "insumos_dos_terminais")
-                           and u"insumos_dos_terminais" in _fonte_da_funcao(eng, "_filtrar_para")
-                           and u"sem_cartilagem_costal" in _fonte_da_funcao(eng, "_acabamento_do_coracao")
-                           and all(c in _fonte_da_funcao(eng, "_suporte_esqueletico_do_heart_fast")
-                                   for c in ('"ribs_left"', '"ribs_right"'))
-                           and u"_suporte_esqueletico_do_heart_fast" in _fonte_da_funcao(eng, "build_rtstruct")),
+        "torax_sbrt": set(sets.get("SO_NOS_SBRT") or ()) == {
+            "Skin", "ChestWall_L", "ChestWall_R", "ribs_left", "ribs_right", "costal_cartilages", "sternum"}
+            and _regra_sbrt_em_uso(),
+        "cranio_seletivo": {"cabeca_pescoco", "cabeca_pescoco_simples"} <= {
+            p["cod"] for p in __import__("radai_modes").PROTOCOLOS},
+        "insumos_osseos": ("tuple(rc.CARTILAGEM_COSTAL)" in _fonte_da_funcao(eng, "plano_de_rotulos")
+                           and '"ribs_"' in _fonte_da_funcao(eng, "plano_de_rotulos")
+                           and "plano_de_rotulos" in _fonte_da_funcao(eng, "preparar_full")
+                           and "sem_cartilagem_costal" in _fonte_da_funcao(eng, "_acabamento_do_coracao")),
         "tmj_semcaudal": (_referencias_no_fonte(_fonte_da_funcao(cons, "atms"), "_expandir_atm_sem_caudal")
                           and bool(_fonte_da_funcao(cons, "limitar_atm_caudal"))
                           and u"limitar_atm_caudal" in terminal),
         "lnl": _fatos_da_21(src)["lnl"],
         "cauda": (v.get("CHAVE_CAUDA_EQUINA") == "cauda_equina"
-                  and u"cauda = m & caudal.reshape(forma)" in partir
-                  and u"cord = m & ~caudal.reshape(forma)" in partir
+                  and "divisao = corte if sinal > 0 else corte + 1" in partir
+                  and "cord, cauda = (abaixo, acima) if sinal > 0 else (acima, abaixo)" in partir
                   and u"partir_medula_em_l2" in terminal
                   and "cauda_equina" in set(sets.get("PERMITIDOS_NO_OAR") or ())),
         "great_residuo": (u'if modelo is not None and modelo.any() and cor is not None and cor.any():' in terminal
-                          and u'masks["great_arteries"] = antes | (modelo & ~cor)' in terminal
+                          and u'res = _diferenca_compacta(modelo, cor)' in terminal
+                          and u'masks["great_arteries"] = _uniao_compacta((antes, res), modelo.shape)' in terminal
                           and u'residuo cardiaco nao acrescentado' in terminal
                           and _fatos_da_21(src)["moose_opcional"]),
         "medida_historica": bool(v.get("MEDIDA_DO_FAST_CONTRA_O_AUTO")),
@@ -9884,8 +9896,8 @@ def _divergencias_da_22(fatos, termos, politica):
 def teste_o_que_a_v89_muda_na_22():
     secao(u"documentos 2.2: regras da 8.9 e tabelas publicadas ate 2.1 intactas")
     import radai_consent as CS
-    checar(u"versao 2.4 pede novo aceite com data 06/11/2026",
-           CS.VERSAO_DOCS == "2.4" and CS.DATA_DOCS == "2026-11-06")
+    checar(u"versão 3.6 exige o aceite integral em 10/12/2026",
+           CS.VERSAO_DOCS == "3.6" and CS.DATA_DOCS == "2026-12-10")
     for nome, esperado in sorted(_HASHES_DAS_TABELAS_ATE_21.items()):
         tabela = getattr(CS, nome)
         checar(u"%s: todas as entradas publicadas ate 2.1 permanecem intactas" % nome,
@@ -9920,7 +9932,166 @@ def teste_o_que_a_v89_muda_na_22():
                bool(_divergencias_da_22(f, CS.TERMOS + velha, CS.POLITICA)))
 
 
+def teste_secoes_da_27_e_perfis_cervicais():
+    from html.parser import HTMLParser
+    import radai_consent as CS
+    import radai_output as saida
+    checar("a impressão publicada dos Termos 2.6 permanece intacta na 2.7",
+           CS.IMPRESSOES_PUBLICADAS["2.6"] == "c753d3443e001953f4b51f5f61ad90b3ee491194c7d14eb961b1aa423a92abb0")
+    class Titulos(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.titulos = []
+            self.partes = None
+        def handle_starttag(self, nome, attrs):
+            if nome == "h2":
+                self.partes = []
+        def handle_data(self, texto):
+            if self.partes is not None:
+                self.partes.append(texto)
+        def handle_endtag(self, nome):
+            if nome == "h2" and self.partes is not None:
+                self.titulos.append("".join(self.partes).strip().split(" · ")[0])
+                self.partes = None
+    for nome, html, esperados in (
+        ("Termos", CS.TERMOS, "1 1.1 1.2 1.3 1.4 1.5 1.6 2 2.1 3 4 4.1 4.2 4.3 4.4 4.5 4.6 5 6 7 8"),
+        ("Política", CS.POLITICA, "1 2 3 4 5 6 7 8")):
+        leitor = Titulos()
+        leitor.feed(html)
+        checar(nome + ": seções clínicas, licenças e privacidade íntegras e na ordem",
+               leitor.titulos == esperados.split(), repr(leitor.titulos))
+    nivel = "Lvl_Ia"
+    for modo, protocolo, modalidade, esperado in (
+            ("auto", "", "CT", False),
+            ("perso", "cabeca_pescoco_simples", "CT", False),
+            ("perso", "cabeca_pescoco", "CT", True),
+            ("perso", "cabeca_pescoco", "MR", False)):
+        vistos = saida.niveis_no_study(modo, modalidade, (protocolo,), {nivel: True})
+        checar("nível individual em %s %s %s" % (modo, protocolo, modalidade),
+               (nivel in vistos) == esperado)
+
+
+def _fatos_da_35():
+    import radai_config as RC
+    import radai_derivadas as RD
+    import radai_contour_edit as RE
+    import radai_velocidade_tc as RV
+    pele = _valores_do_modulo(ler("app/radai_skin.py"))
+    prep = ler("packager/prepare.ps1")
+    return {
+        "medula_mm": pele.get("MARGEM_DA_MEDULA_MM"),
+        "parede_fina_mm": (pele.get("SUAVIZACAO_PAREDE_MM") or 0)
+        + (pele.get("SUAVIZACAO_PAREDE_A_MAIS_FINO_MM") or 0),
+        "fino": tuple(RV.ACABAMENTO_FINO),
+        "vazia_aceita_alvo": RC.motivo_do_nome_da_vazia(u"PTV_alta") == u"",
+        "vazia_recusa_corpo": RC.motivo_do_nome_da_vazia(u"BODY") != u"",
+        "limite_mm": RD.LIMITE_MM, "passo_mm": RD.PASSO_MM,
+        "anel_mm": RD.ESPESSURA_MINIMA_MM,
+        "editor_mm": RE.SUAVIZACAO_MAXIMA_MM,
+        "envio_da_maquina": "ENVIO_EXTERNO" in RC.DA_MAQUINA,
+        "sonda_head": ("URL_ORIGEM_DO_PACOTE = 'https://github.com/'" in prep
+                       and "$req.Method = 'HEAD'" in prep),
+    }
+
+
+_FINO_NA_TELA = {"extra": u"Extra", "maximo": u"Máximo", "ultra": u"Ultra"}
+
+
+def _divergencias_da_35(f, termos, politica):
+    fora = []
+
+    def exige(cond, frase, onde, texto):
+        if cond and frase not in texto:
+            fora.append(u"%s nao diz «%s»" % (onde, frase))
+        if not cond and frase in texto:
+            fora.append(u"%s diz «%s», e o codigo nao faz" % (onde, frase))
+
+    parede = _trecho(termos, u"A parede torácica", u"A pele")
+    exige(True, u"o canal medular sai com %s mm de margem"
+          % _num_pt(f["medula_mm"]), u"a parede", parede)
+    fino = u", ".join(_FINO_NA_TELA.get(k, k) for k in f["fino"])
+    fino = fino[::-1].replace(u" ,", u" e ", 1)[::-1]
+    exige(True, u"em %s mm nos esforços %s" % (_num_pt(f["parede_fina_mm"]), fino),
+          u"a parede", parede)
+    exige(True, u"Nos esforços %s, os pulmões recebem a suavização aplicada aos vasos"
+          % fino, u"os Termos", termos)
+    sec = _trecho(termos, u"As estruturas vazias, as expansões e os anéis", u"2 · O que")
+    exige(f["vazia_aceita_alvo"], u"A estrutura vazia aceita nome de alvo",
+          u"a secao 1.6", sec)
+    exige(f["vazia_recusa_corpo"], u"recusa o nome do contorno externo",
+          u"a secao 1.6", sec)
+    exige(True, u"de −%s a +%s mm, em passos de %s mm"
+          % (_num_pt(f["limite_mm"]), _num_pt(f["limite_mm"]), _num_pt(f["passo_mm"])),
+          u"a secao 1.6", sec)
+    exige(True, u"com pelo menos %s mm de espessura" % _num_pt(f["anel_mm"]),
+          u"a secao 1.6", sec)
+    exige(True, u"A suavização do editor arredonda a superfície da estrutura em até %s mm"
+          % _num_pt(f["editor_mm"]), u"os Termos", termos)
+    for trecho in (u"ENVIO_EXTERNO ) pertencem à estação", u"GUIA_VISTO , ENVIO_EXTERNO , RELATOS_FALHA_ESCOPO )"):
+        exige(f["envio_da_maquina"], trecho, u"a Politica", politica)
+    exige(f["sonda_head"], u"pedido HEAD, sem corpo, a github.com", u"a Politica", politica)
+    for velha, onde, texto in (
+            (u"a chave de anatomia geral seleciona o FULL", u"a Politica", politica),
+            (u"expandida em 15 mm", u"os Termos", termos)):
+        if velha in texto:
+            fora.append(u"%s ainda diz «%s»" % (onde, velha))
+    for marca, onde, texto in (
+            (u"sai como um segundo RTSTRUCT ao lado dele", u"a Politica", politica),
+            (u"se separa apenas quando a série traz o pescoço identificado", u"os Termos", termos),
+            (u"No SBRT de tórax, o STUDY inclui também o fígado", u"os Termos", termos),
+            (u"o reto e o cólon do mesmo corte passam a fazer parte de Anus_ai",
+             u"os Termos", termos),
+            (u"A pergunta das conexões externas", u"a Politica", politica)):
+        if marca not in texto:
+            fora.append(u"%s nao diz «%s»" % (onde, marca))
+    return fora
+
+
+def teste_o_que_a_v91_muda_na_35():
+    secao(u"documentos 3.5: o que a 9.1 muda (parede, pulmões, esôfago, ânus, "
+          u"STUDY e FULL, vazias, expansões e anéis, editor, conexões externas "
+          u"e a sonda do preparador)")
+    import radai_consent as CS
+    checar(u"a 3.4 continua publicada como foi, com as oito resselagens",
+           CS.IMPRESSOES_PUBLICADAS.get(u"3.4", u"").startswith(u"49c6094b")
+           and CS.RESSELAGENS_ANTES_DA_PUBLICACAO.get(u"3.4") == 8)
+    checar(u"a 3.5 nasce sem resselagem",
+           CS.RESSELAGENS_ANTES_DA_PUBLICACAO.get(u"3.5") == 0)
+    f = _fatos_da_35()
+    checar(u"  (li do codigo: %s)" % u", ".join(
+        u"%s=%s" % (k, f[k]) for k in sorted(f)), all(
+        v not in (None, u"", ()) for v in f.values()))
+    termos, politica = _plano(CS.TERMOS), _plano(CS.POLITICA)
+    div = _divergencias_da_35(f, termos, politica)
+    checar(u"os Termos e a Politica 3.5 dizem o que o codigo da 9.1 faz",
+           not div, u" | ".join(div)[:600])
+    for rotulo, fatos in (
+            (u"a medula com 3 mm no codigo", dict(f, medula_mm=3.0)),
+            (u"a parede fina em 14 mm", dict(f, parede_fina_mm=14.0)),
+            (u"o acabamento fino so no Ultra", dict(f, fino=("ultra",))),
+            (u"a vazia que recusa nome de alvo", dict(f, vazia_aceita_alvo=False)),
+            (u"a expansao ate 40 mm", dict(f, limite_mm=40.0)),
+            (u"o anel com 2 mm", dict(f, anel_mm=2.0)),
+            (u"o editor ate 5 mm", dict(f, editor_mm=5.0)),
+            (u"o ENVIO_EXTERNO que viaja no exportar", dict(f, envio_da_maquina=False)),
+            (u"o preparador sem a sonda", dict(f, sonda_head=False))):
+        checar(u"  isca: %s reprova" % rotulo,
+               bool(_divergencias_da_35(fatos, termos, politica)))
+    for rotulo, t, p in (
+            (u"os Termos com a parede de 15 mm",
+             termos.replace(u"expandida em 14 mm", u"expandida em 15 mm"), politica),
+            (u"a Politica com a chave de anatomia geral",
+             termos, politica.replace(u"sai como um segundo RTSTRUCT ao lado dele",
+                                      u"a chave de anatomia geral seleciona o FULL")),
+            (u"os Termos sem o fígado do SBRT de tórax",
+             termos.replace(u"No SBRT de tórax, o STUDY inclui também o fígado", u""), politica),
+            (u"os Termos sem o ânus que leva o reto e o cólon",
+             termos.replace(u"passam a fazer parte de Anus_ai", u""), politica)):
+        checar(u"  isca: %s reprova" % rotulo, bool(_divergencias_da_35(f, t, p)))
+
+
 def main():
+    teste_secoes_da_27_e_perfis_cervicais()
     print(u"=" * 68)
     print(u"test_consent | o portao, os documentos e a trava do modelo")
     print(u"=" * 68)
@@ -9935,6 +10106,8 @@ def main():
     teste_o_aceite_tem_o_seletor_com_bandeira()
     teste_documentos_nao_dizem_o_que_saiu()
     teste_impressao_publicada()
+    teste_documentos_26_e_aceite_por_estacao()
+    teste_diagnostico_local_e_aceite_25()
     teste_conexoes_da_politica()
     teste_o_que_os_documentos_afirmam()
     teste_as_saidas_e_o_descarte()
@@ -9959,6 +10132,7 @@ def main():
     teste_o_que_a_segunda_resselagem_muda_na_20()
     teste_o_que_o_retorno_de_campo_muda_na_21()
     teste_o_que_a_v89_muda_na_22()
+    teste_o_que_a_v91_muda_na_35()
     teste_os_registros_citam_a_impressao_publicada()
     print(u"\n" + u"=" * 68)
     if _falhou:
@@ -9971,5 +10145,183 @@ def main():
     return 1 if _falhou else 0
 
 
+def _incoerencias_minuta_33(documentos):
+    regras = {
+        "politica": (
+            "127.0.0.1", "não verificada", "api.github.com", "drhenriquebraga.com.br",
+            "consulta de versões nem teste de internet", "RADAI_URL_VERSOES",
+            "User-Agent: radioterapia-ai-local-suite", "Accept: application/vnd.github+json",
+            "Cache-Control: no-cache", "marcador de tempo", "pasta compartilhada",
+            "inscrever as pastas nos avisos de alteração do Windows",
+            "vigia-consulta.sqlite3", "vigia-turno.sqlite3", "identificador do paciente",
+            ".radai-status", "Caminhos e descrições podem conter nomes",
+            "%LOCALAPPDATA%\\RADIOTERAPIA_AI\\janela", "%TEMP%\\radai_janela",
+            "NEURO RT, LUNG RT e Coronárias", "se perder avisos",
+        ),
+        "termos": (
+            "parar temporariamente", "WSearch", "Windows Update",
+            "não força o Windows a liberar a memória", "3 e 10 segundos",
+            "próxima abertura", "O simples ato de abrir o painel não executa",
+        ),
+        "aceite": ("aceito as condições de uso para ensino e pesquisa",
+                   "Verificar atualizações", "não testa a conexão", "peso ausente"),
+    }
+    obsoletas = ("uma vez, no arranque, em segundo plano", "teste de internet do registro de casos",
+                 "sozinho, o programa faz duas conexões", "no máximo a cada 30 minutos, entre uma série",
+                 "pausar serviços elegíveis", "a prioridade e o uso de memória de aplicativos",
+                 "no arranque e a cada varredura do vigia", "no arranque, o índice do acervo tira")
+    problemas = []
+    for nome, obrigatorias in regras.items():
+        txt = _plano(documentos[nome]).casefold()
+        for frase in obrigatorias:
+            if frase.casefold() not in txt:
+                problemas.append((nome, "faltou", frase))
+        for frase in obsoletas:
+            if frase.casefold() in txt:
+                problemas.append((nome, "superada", frase))
+    return problemas
+
+
+def teste_minuta_33(pasta):
+    """Confere a proposta fora da distribuição. Não escreve recibo nem faz rede."""
+    from contextlib import ExitStack, nullcontext
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    from unittest.mock import Mock, call, patch
+    from fastapi import FastAPI
+    import radai_atualizar as atualizador
+    import radai_consent as cs
+    import radai_dedicado_windows as win
+    import radai_records as registro
+    import radai_version as versao
+    import radai_cleaner
+    import socket
+    import urllib.request
+
+    secao("Minuta 3.3 sem vigência e comportamento da candidata")
+    nomes = {"politica": "POLITICA-3.3-MINUTA.html", "termos": "TERMOS-3.3-MINUTA.html",
+             "aceite": "ACEITE-3.3-MINUTA.md"}
+    docs = {k:(Path(pasta) / nome).read_text(encoding="utf-8") for k,nome in nomes.items()}
+    checar("minuta declara cada condição verificável", not _incoerencias_minuta_33(docs),
+           repr(_incoerencias_minuta_33(docs)))
+    for nome, achado, isca in (("politica","User-Agent: radioterapia-ai-local-suite","UA omitido"),
+                                ("politica","Cache-Control: no-cache","Cache-Control omitido"),
+                                ("politica","não verificada","conectada"),
+                                ("politica","vigia-consulta.sqlite3","indice-omitido"),
+                                ("termos","WSearch","busca"),
+                                ("aceite","peso ausente","componente correspondente")):
+        falso = dict(docs, **{nome:docs[nome].replace(achado, isca)})
+        checar("isca detectada na minuta: " + achado, bool(_incoerencias_minuta_33(falso)))
+    for nome, isca in (("politica","uma vez, no arranque, em segundo plano"),
+                       ("politica","Teste de internet do registro de casos"),
+                       ("termos","pausar serviços elegíveis"),
+                       ("termos","a prioridade e o uso de memória de aplicativos"),
+                       ("aceite","Sozinho, o programa faz duas conexões")):
+        falso = dict(docs, **{nome:docs[nome] + "<p>" + isca + "</p>"})
+        checar("isca de texto contraditório no fim do documento: " + isca,
+               bool(_incoerencias_minuta_33(falso)))
+    app = FastAPI()
+    cs.montar(app)
+    rotas = {r.path:r.endpoint for r in app.routes if "GET" in r.methods}
+
+    with patch.object(cs, "aceite", return_value={}):
+        api = rotas["/api/aceite"]()
+        paginas = {nome:rotas[rota]() for nome,rota in (("politica","/politica-privacidade"),
+                                                        ("termos","/termos"),("aceite","/aceite"))}
+    checar("a 3.3 servida corresponde ao selo e não traz indicação de minuta",
+           api["versao"] == "3.3" and api["impressao"] == cs.IMPRESSOES_PUBLICADAS["3.3"]
+           and all("minuta 3.3 para revisão" not in _plano(s).lower() for s in paginas.values())
+           and api["impressao"] == cs.impressao_dos_documentos())
+    recibo = dict(versao=api["versao"], impressao=api["impressao"], catalogo_sha256=api["catalogo_sha256"],
+                  ensino_pesquisa=True, itens=[i["chave"] for i in api["pontos"]],
+                  ferramentas_opcionais=list(api["opcionais"]))
+    with patch.object(cs, "aceite", return_value=recibo):
+        checar("o recibo da 3.3 com o texto servido é válido", cs.aceito())
+    with patch.object(cs, "aceite", return_value=dict(recibo,versao="3.2")):
+        checar("o recibo de versão anterior exige novo aceite", not cs.aceito())
+    with patch.object(versao, "iniciar_consulta") as consultar:
+        atualizador.versao_js()
+        checar("a leitura do estado do painel não pede consulta externa", not consultar.called)
+        with patch.object(atualizador, "estado_publico", return_value={}):
+            atualizador.agir("consultar")
+        checar("a ação Verificar consulta expressamente as duas origens",
+               consultar.call_args_list == [call(forcar=True, ambas=True)])
+    with patch.object(urllib.request, "urlopen", side_effect=OSError("offline de teste")) as abrir:
+        versao.consultar(versao.URL_VERSOES, forcar=True, ambas=True)
+        pedidos = [item.args[0] for item in abrir.call_args_list]
+        checar("GET técnico sem corpo com origens/anticache e cabeçalhos da minuta",
+               [urlsplit(r.full_url).hostname for r in pedidos]==["api.github.com","drhenriquebraga.com.br"]
+               and all(r.get_method()=="GET" and r.data is None and "consulta=" in urlsplit(r.full_url).query
+                       and r.get_header("User-agent")==versao.USER_AGENT for r in pedidos)
+               and pedidos[0].get_header("Accept")=="application/vnd.github+json"
+               and pedidos[1].get_header("Accept")=="application/json"
+               and pedidos[1].get_header("Cache-control")=="no-cache")
+    with ExitStack() as ctx:
+
+        for nome, valor in (("_gpu",None),("_edicao_windows","teste"),("_e_admin",False),
+                            ("pseudonimo_da_maquina","teste")):
+            ctx.enter_context(patch.object(registro,nome,return_value=valor))
+        ctx.enter_context(patch.object(registro.platform,"processor",return_value="teste"))
+        ctx.enter_context(patch.object(radai_cleaner,"memoria_da_estacao",return_value={}))
+        rede = [ctx.enter_context(patch.object(mod,k,side_effect=AssertionError("conexão de rede")))
+                for mod,k in ((socket,"getaddrinfo"),(socket,"gethostbyname"),(socket,"create_connection"),
+                              (socket,"socket"),(urllib.request,"urlopen"))]
+        perfil = registro.perfil_da_estacao()
+    checar("o registro efetivo guarda internet não verificada, sem DNS nem sockets",
+           "internet" in perfil and perfil["internet"] is None and not any(m.called for m in rede))
+
+    servicos = {n:{"estado":4,"identidade":n} for n in sorted(win.SERVICOS_PAUSAVEIS | win.SERVICOS_NUNCA)}
+    processo = {"pid":1234,"nome":"app-de-teste.exe","identidade":"teste","mesmo_usuario":True,
+                "desktop_verificado":True,"janelas":[1],"prioridade":0x20}
+    propostas = win.selecionar(dict(pronto=True, elevado=True, explorer_interativo=True,
+                                    processos=[processo], servicos=servicos), 8777)
+    checar("Dedicado oferece serviços elegíveis e prioridade, sem propor trim ou serviços legados",
+           {item["id"] for item in propostas if item["tipo"]=="servico"}==win.SERVICOS_PAUSAVEIS
+           and {"WSearch","SysMain","wuauserv","UsoSvc","DoSvc","BITS"} <= win.SERVICOS_PAUSAVEIS
+           and not ({"Dhcp","LanmanWorkstation","WinDefend","LanmanServer","Dnscache","MpsSvc"} & win.SERVICOS_PAUSAVEIS)
+           and {item["tipo"] for item in propostas}=={"servico","prioridade","app"})
+    guardas = Mock(admin=True)
+    guardas.servico.return_value = nullcontext("handle simulado")
+    guardas.estado_servico.side_effect = [{"identidade":"fixture","estado":4,"bloqueado":False},
+                                          {"identidade":"fixture","estado":1}]
+    guardas.control.return_value = True
+    item = {"id":"DiagTrack","identidade":"fixture"}
+    checar("a solicitação ao Windows é SERVICE_CONTROL_STOP (1), coberta sem tocar no Windows",
+           win.Plataforma.alterar_servico(guardas, item) and guardas.control.call_args.args[1] == 1)
+    import radai_overnight
+    import radai_perfil_janela
+    import radai_vigia_incremental
+    with tempfile.TemporaryDirectory(prefix="radai_minuta_") as tmp:
+        raiz = Path(tmp)
+        (raiz / "fixture.json").write_text('{"maquina":"fixture","adiadas":7}', encoding="utf-8")
+        with patch.object(socket, "socket", side_effect=AssertionError("socket de anúncio")) as sock:
+            frota = radai_overnight.consultar_frota({"pasta":tmp,"maquina":"fixture"})
+        checar("Frota lê os estados dos arquivos, inclusive as adiadas, sem anúncio UDP",
+               frota["resumo"]["adiadas"] == 7 and not sock.called)
+        banco = raiz/"vigia-consulta.sqlite3"
+        radai_vigia_incremental.atualizar_consulta(banco, {"fixture":{"dir":"pasta-sintetica","pid":"id-sintetico"}})
+        checar("o índice SQLite relaciona o UID, a pasta e o ID do paciente declarados",
+               radai_vigia_incremental.consultar(banco,"fixture") == ("pasta-sintetica","id-sintetico"))
+        ambiente = {"LOCALAPPDATA":str(raiz/"appdata"),"TEMP":str(raiz/"tmp")}
+        legado = raiz/"tmp"/"radai_janela"
+        legado.mkdir(parents=True)
+        (legado/"Local State").write_text("{}", encoding="utf-8")
+        adiado = radai_perfil_janela.preparar(ambiente, ocupado=lambda p: True)
+        movido = radai_perfil_janela.preparar(ambiente, ocupado=lambda p: False)
+        checar("perfil antigo em uso é preservado e migra para a pasta documentada quando livre",
+               Path(adiado) == legado and Path(movido) == raiz/"appdata"/"RADIOTERAPIA_AI"/"janela"
+               and (Path(movido)/"Local State").is_file())
+    checar("abertura real pede janela maximizada sem F11 automático", _navegador_abre_maximizado())
+    args_do_navegador = radai_perfil_janela.argumentos_navegador
+    def isca_sem_maximizar(*args):
+        return [x for x in args_do_navegador(*args) if x != "--start-maximized"]
+    with patch.object(radai_perfil_janela, "argumentos_navegador", side_effect=isca_sem_maximizar):
+        checar("isca retirando a maximização no construtor efetivo reprova", not _navegador_abre_maximizado())
+    print("%d checagens da minuta, %d falha(s)." % (_ok + _falhou, _falhou))
+    return int(bool(_falhou))
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--minuta-33":
+        sys.exit(teste_minuta_33(sys.argv[2]))
     sys.exit(main())

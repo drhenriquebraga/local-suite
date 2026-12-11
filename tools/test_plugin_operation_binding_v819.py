@@ -41,6 +41,8 @@ class OperationBinding(unittest.TestCase):
         self.stack.enter_context(patch.object(BOOT, 'seed_for_install', return_value=self.root))
         self.stack.enter_context(patch.object(QUEUE, 'quem_tem_a_vez', return_value={}))
         self.stack.enter_context(patch.object(QUEUE, 'fechando_ao_fim', return_value=False))
+        self.stack.enter_context(patch.object(QUEUE, 'reservar_manutencao_ociosa', return_value=True))
+        self.stack.enter_context(patch.object(QUEUE, 'resumo', return_value={}))
         self.stack.enter_context(patch.object(QUEUE, 'pedir_fechar_ao_fim'))
         self.stack.enter_context(patch.object(UPDATE, 'etapa', return_value='idle'))
 

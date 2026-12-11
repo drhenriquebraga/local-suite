@@ -7,6 +7,7 @@ import os
 PASTA = u"porta"
 
 ARQUIVOS = {
+    u"henrique-braga.jpg": u"image/jpeg",
     u"porta.js": u"application/javascript",
     u"Anton-Regular.ttf": u"font/ttf",
     u"local-suite-vidros-v2.png": u"image/png",
@@ -262,6 +263,7 @@ html @S{margin:0;padding-top:0!important;width:100%;min-height:100%;overflow-x:h
 @S .ls-obra{cursor:default;opacity:.72}
 @S .ls-selo{margin-inline-start:auto;font:600 11px/1 system-ui,'Segoe UI',Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:4px 8px;border-radius:99px;color:var(--ls-ouro);border:1px solid var(--ls-ouro)}
 @S .ls-rodape{grid-row:4;margin:0 clamp(22px,2.3vw,42px);display:flex;align-items:center;justify-content:center;gap:clamp(24px,3vw,50px);border-top:1px solid rgba(135,166,197,.28);padding:10px 24px;position:relative;z-index:5;background:var(--ls-noite);font-size:clamp(10.5px,.85vw,14px);color:#b7c2d5;line-height:1.5;text-align:center}
+@S .ls-cor-warning{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;background:#3b241c;border:1px solid #c1694b;color:#ffdf8a;border-radius:6px;padding:4px 9px;font-weight:650;max-width:100%;box-sizing:border-box;overflow-x:auto}@S .ls-cor-warning b{color:#ffcf66}@S .ls-rodape:has(.ls-cor-warning){flex-wrap:wrap;column-gap:14px;row-gap:3px}
 @S .ls-rodape strong{font-weight:500;color:#eef1fa}
 @S .ls-autor{white-space:nowrap;border-inline-start:1px solid rgba(169,192,219,.42);padding-inline-start:clamp(24px,2.5vw,45px)}
 @media(hover:hover) and (pointer:fine){@S .ls-ctl>summary:hover{border-color:rgba(159,185,220,.2);background:rgba(181,206,238,.024);color:var(--ls-ouro)}@S .ls-power>summary:hover{color:#e98d82;border-color:rgba(233,106,92,.3);background:rgba(233,106,92,.024)}@S .ls-menu>a:hover,@S .ls-acao:hover{border-color:#c4b08b}}
@@ -386,6 +388,7 @@ PAGINA = u"""<!doctype html><html lang="pt-BR" data-tema-fixo="escuro"><head><me
 </nav>
 <footer class="ls-rodape">
 <p data-radai-frase>@FRONTEIRA@</p>
+@CORONARIAS@
 <span class="ls-autor"><span data-radai-frase>Por</span> @AUTOR@</span>
 </footer>
 </main>
@@ -397,7 +400,10 @@ PAGINA = u"""<!doctype html><html lang="pt-BR" data-tema-fixo="escuro"><head><me
 def pagina():
     cartoes = u"\n".join(c for c in (cartao(k, i) for i, k in enumerate(ordem()))
                          if c)
-    return (PAGINA.replace(u"@CSS@", CSS)
+    import radai_plugin_coronarias
+    aviso = (u'<span class="ls-cor-warning"><b aria-hidden="true">⚠</b><span data-radai-frase>Plugin não comercial ativado (coronárias) · Estação exclusiva para ensino e pesquisa</span></span>'
+             if radai_plugin_coronarias.ativado() else u"")
+    return (PAGINA.replace(u"@CSS@", CSS).replace(u"@CORONARIAS@", aviso)
             .replace(u"@RAIZ@", _esc(_nome_da_raiz()))
             .replace(u"@ENGRENAGEM@", _ENGRENAGEM)
             .replace(u"@MINIMIZAR@", _MINIMIZAR)

@@ -3,6 +3,7 @@ from contextlib import suppress
 import errno
 import http.client
 import json
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -44,8 +45,8 @@ async def receive_setup(request, root, plugin_id, inspect, max_size):
     inbox.mkdir(parents=True, exist_ok=True)
     if length and shutil.disk_usage(inbox).free < length + 256 * 1024**2:
         raise SetupUploadError('LOCAL_DISK_FULL', 'Não há espaço livre suficiente para copiar o ZIP local.', 507)
-    # Uploads must survive the controlled shutdown. Retain them longer than source
-    # IDs so an active transaction can still read the ZIP after the host exits.
+
+
     cutoff = time.time() - 24 * 60 * 60
     for old in inbox.glob('setup-*'):
         with suppress(OSError, ValueError):
@@ -71,6 +72,8 @@ async def receive_setup(request, root, plugin_id, inspect, max_size):
 
 
 def read_metadata(url):
+    import radai_config
+    radai_config.exigir_envio_externo()
     request = Request(url, headers={'User-Agent': 'Local-Suite-Plugin-Check',
                                    'Accept': 'application/json'})
     with urlopen(request, timeout=5) as response:
@@ -82,6 +85,25 @@ def read_metadata(url):
     return json.loads(raw)
 
 
+def suite_release_origin(origin, fetch=read_metadata):
+    import radai_version
+    if origin == 'github':
+        release = fetch(radai_version._api_de(radai_version.URL_VERSOES))
+        if release.get('draft') or release.get('prerelease'):
+            raise ValueError('Release indisponivel.')
+        version = release['tag_name'].removeprefix('v')
+    elif origin == 'mirror':
+        release = fetch(radai_version.ESPELHO_LATEST)
+        if release.get('schema') != 'local-suite-update/1':
+            raise ValueError('Manifesto do espelho invalido.')
+        version = release['version']
+    else:
+        raise ValueError('Origem desconhecida.')
+    if not isinstance(version, str) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,3}', version):
+        raise ValueError('Versao invalida.')
+    return {'version': version, 'origin': origin}
+
+
 def _probe(lookup, origin):
     try:
         release = lookup(origin)
@@ -90,7 +112,9 @@ def _probe(lookup, origin):
         code = 'HTTP_%d' % error.code
     except (URLError, OSError, http.client.HTTPException) as error:
         cause = getattr(error, 'reason', error)
-        if isinstance(cause, (TimeoutError, socket.timeout)) or getattr(cause, 'errno', None) == errno.ETIMEDOUT:
+        if type(error).__name__ == 'EnvioExternoDesligado':
+            code = 'EXTERNAL_DISABLED'
+        elif isinstance(cause, (TimeoutError, socket.timeout)) or getattr(cause, 'errno', None) == errno.ETIMEDOUT:
             code = 'TIMEOUT'
         elif isinstance(cause, socket.gaierror):
             code = 'DNS_ERROR'

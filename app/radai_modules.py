@@ -34,13 +34,12 @@ MODULOS = {
     "recon3d": {
         "icone": u"cubo",
         "titulo": u"Reconstruções ", "destaque": u"3D",
-        "frase": (u"Carregue os casos segmentados pelo módulo ContourLab para "
-                  u"análise tridimensional"),
+        "frase": (u"Avalie os resultados de segmentação nos três planos e em 3D."),
         "linha": u"<b>Uso pr&oacute;prio</b> dentro do app",
     },
     "neuro": {
         "icone": u"cruzamento", "titulo": u"NEURO ", "destaque": u"RT",
-        "frase": u"Ferramentas de estudo do sistema nervoso central: projeção vascular, tumores e anatomia.",
+        "frase": u"Processe as segmentações do sistema nervoso central em TC e RM.",
         "linha": u"Material de estudo — processamento local; estruturas não aprovadas.",
     },
     "nidus": {
@@ -102,9 +101,7 @@ FERRAMENTAS = {
          u"Registre duas séries e avalie a qualidade do campo deformável.", u""),
     ],
     "autocontorno": [
-        # GUARDA: o cartão não nomeia modo; os três (FAST, AUTO,
-        # PERSONALIZADO) estão no `?` do ContourLab, e `tools/test_suite.py`
-        # (seção 11) compara o `?` com os rótulos da tela (`radai_batch`).
+        # O cartão apresenta o módulo; a ajuda descreve os dois modos disponíveis.
         ("lote", u"rodar", u"Rodar agora", "/lote",
          u"Realiza segmentação de imagens de Tomografia e Ressonância. "
          u"Personalize o seu estudo de acordo com topografias, tasks "
@@ -114,38 +111,32 @@ FERRAMENTAS = {
         ("ver", u"olho", u"Ver segmentações", "/ver",
          u"Avalie os resultados comparando diferentes processamentos em "
          u"cortes axiais lado a lado, e veja como eles se comportam.", u""),
+        ("editor_contornos", u"contornos", u"Editor de contornos", "/contourlab/editor",
+         u"Edite contornos nos planos anatômicos e salve um novo RTSTRUCT.", u""),
     ],
     "lung": [
+        ("lung_nodulos", u"olho", u"Contorno de Nódulo Pulmonar", "/lung/nodulos",
+         u"Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.", u"",
+         (u"ACHADO", u"RTSTRUCT")),
         ("lung_rastreio", u"pulmoes", u"Rastreio populacional de nódulos pulmonares", "/lung/rastreio",
          u"Monitore uma pasta e revise os nódulos encontrados ao longo do tempo.", u""),
         ("lung_laudo", u"manual", u"Laudo sintético", "/lung/laudo",
          u"Gere um pré-laudo torácico local para revisar, a partir de uma série.", u""),
         ("lung_laudo_rx", u"imagem", u"Laudo sintético de raios X", "/lung/laudo/rx",
          u"Abra uma radiografia de tórax e gere um rascunho de laudo para revisão.", u""),
-        ("lung_nodulos", u"olho", u"Detectar nódulo pulmonar", "/lung/nodulos",
-         u"Processe uma TC usando apenas a tarefa de nódulos pulmonares.", u"",
-         (u"ACHADO", u"RTSTRUCT")),
         ("lung_4d", u"camadas", u"4D CT & ITV", "/lung/4d",
          u"Segmente as fases selecionadas e exporte sugestões de contorno e de ITV na série escolhida.", u"",
          (u"TC 4D", u"SBRT", u"RTSTRUCT")),
     ],
     "recon3d": [
-        ("recon_anatomia", u"cubo", u"Anatomia geral", "/recon3d/anatomia",
-         u"Visualize cada órgão, com ajuste de transparências no visor 3D, "
-         u"além da segmentação nos 3 planos (axial, sagital e coronal) e MIP "
-         u"e MinIP com laje ajustável.", u"",
-         (u"3D", u"MIP", u"MinIP", u"laje 1-100 mm")),
-        ("recon_vascular", u"vaso", u"Vascular", "/recon3d/vascular",
-         u"Superfície, trajeto dos vasos e projeções bidimensionais "
-         u"sintéticas a partir da segmentação de vasos", u"",
-         (u"angiografia sintética", u"3D", u"MIP")),
+        ("recon_anatomia", u"cubo", u"Anatomia e vasos", "/recon3d/anatomia",
+         u"Órgãos, vasos e contornos na série selecionada.", u"",
+         (u"3D", u"MIP", u"MinIP")),
     ],
     "neuro": [
+        ("neuro_anatomia", u"neuro_anatomia", u"AutoContorno Neuro", "/neuro/anatomia",
+         u"Selecione séries de TC ou RM e os protocolos de segmentação.", u""),
         ("nidus", u"nidus_vasos", u"Nidus RT", "/neuro/nidus", u"Projeção vascular por construção geométrica, sem exportar a interseção.", u""),
-        ("neuro_glioma", u"glioma", u"Glioma RT", "/neuro/glioma", u"Estudo de gliomas por seleção explícita de modelos e sequências.", u""),
-        ("neuro_metastasis", u"metastases", u"Metastasis RT", "/neuro/metastasis", u"Estudo de metástases com máscaras separadas por modelo.", u""),
-        ("neuro_meningioma", u"meningioma", u"Meningioma RT", "/neuro/meningioma", u"Estudo de meningiomas com revisão das entradas e dos resultados.", u""),
-        ("neuro_anatomia", u"neuro_anatomia", u"AutoContorno Neuro", "/neuro/anatomia", u"Estruturas anatômicas na série de referência selecionada.", u""),
     ],
     "nidus": [
         ("nidus_projecao", u"cruzamento", u"Projeção Vascular", "/nidus/projecao",
@@ -218,10 +209,10 @@ AJUDA = {
         u"O que não faz": (
             u"Não aprova nada: toda estrutura sai <b>_ai</b> e "
             u"<b>UNAPPROVED</b>.",
-            u"FAST preserva a base anatômica. AUTO acompanha a anatomia da série. "
+            u"AUTO acompanha a anatomia da série. "
             u"No PERSONALIZADO, as tarefas e os protocolos escolhidos definem a "
-            u"entrega. Anatomia Torácica inclui nódulos; o Vigia+ mostra essa "
-            u"opção antes de iniciar. Contornos permanecem UNAPPROVED.",
+            u"entrega. Anatomia Torácica inclui nódulos. No Vigia, a pesquisa de nódulos vem em Não. "
+            u"Com o LUNG RT instalado, escolha Sim para pesquisar nódulos nas TCs de tórax daquele turno. Contornos permanecem UNAPPROVED.",
             u"Não manda imagem para a nuvem: a segmentação roda nesta "
             u"estação."),
         u"Componentes de terceiros": (
@@ -376,6 +367,7 @@ body[data-tela="autocontorno"] .wrap:has(.md-pg){max-width:none;margin:0;width:1
  grid-template-columns:minmax(250px,.9fr) minmax(0,1.65fr);padding-top:var(--md-topo)}
 .md-n3 .md-palco{grid-template-columns:minmax(0,1fr)}
 .md-intro{position:relative;min-width:0}
+.md-descricao{display:table;max-width:36ch;margin:16px 0;padding:3px 6px 3px 0;background:var(--bg-0,#060d1a);color:var(--text-2,#b7c6d9);font:15px/1.5 var(--font-ui,Segoe UI,sans-serif)}
 .md-n3 .md-intro{display:flex;align-items:center;gap:30px}
 .md-tit{display:flex;align-items:center;gap:14px}
 .md-tit h1{margin:0;font:400 61px/1.08 Anton,'Arial Narrow',sans-serif;letter-spacing:.1px;

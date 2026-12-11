@@ -20,7 +20,9 @@ export function createBeamRenderer({ canvas, scene, rig, panels, settings, getAc
   let ticks = 0;
   let width = 0;
   let height = 0;
-  const canRun = () => motionAllowed() && !document.hidden && !dialogs.some(dialog => dialog.open);
+  // The last frame remains visible while the workstation is idle.
+  let activeUntil = performance.now() + 4000;
+  const canRun = () => performance.now() < activeUntil && motionAllowed() && !document.hidden && !dialogs.some(dialog => dialog.open);
 
   function rayY(x, strand, t) {
     const spread = strand / 35 - .5;
@@ -213,7 +215,14 @@ export function createBeamRenderer({ canvas, scene, rig, panels, settings, getAc
     if (!canRun() && animationFrame) { cancelAnimationFrame(animationFrame); animationFrame = 0; previous = 0; }
   }
   scene.dataset.renderer = 'canvas2d';
-  document.addEventListener('visibilitychange', render);
+  function wake() {
+    activeUntil = performance.now() + 4000;
+    if (!animationFrame && canRun()) render();
+  }
+  scene.addEventListener('pointermove', wake, {passive:true});
+  document.addEventListener('focusin', wake);
+  document.addEventListener('keydown', wake);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) render(); else wake(); });
   window.addEventListener('pagehide', () => { cancelAnimationFrame(animationFrame); animationFrame = 0; previous = 0; });
   window.addEventListener('pageshow', render);
   return render;

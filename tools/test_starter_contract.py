@@ -42,15 +42,86 @@ class StarterContract(unittest.TestCase):
         self.assertNotIn('$env:RADAI_BOOTSTRAP_SELF', command)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell 5.1 test')
+    def test_renamed_archive_in_arbitrary_folder_launches_without_picker(self):
+        # Explorer may materialize only the CMD. Its ZIP can have been renamed
+        # and the directory may be on a USB drive or under a project folder.
+        with tempfile.TemporaryDirectory(prefix="local-suite-source-") as temp:
+            suite = Path(temp)
+            directory = suite / "downloads elsewhere & copies"
+            directory.mkdir()
+            original = directory / "pesquisa (edição 2).zip"
+            launcher_name = "START_HERE_TO_INSTALL_LOCAL_SUITE.cmd"
+            isolated = suite / "unrelated-holder" / launcher_name
+            isolated.parent.mkdir()
+            isolated.write_bytes(STARTER.read_bytes())
+            version = re.search(r'set "RADAI_SETUP_VERSION=([^"]+)"', STARTER.read_text()).group(1)
+            sentinel = suite / "ok.txt"
+            with zipfile.ZipFile(original, "w") as z:
+                z.writestr(launcher_name, isolated.read_bytes())
+                z.writestr("programa/entrega.txt", f"PROJETO=LOCAL_SUITE\nVERSAO={version}\n")
+                z.writestr("programa/packager/prepare.ps1",
+                           "[IO.File]::WriteAllText($env:RADAI_TEST_SENTINEL,'opened')")
+            # An NTFS local file origin is another path used by the Windows shell.
+            Path(str(isolated) + ":Zone.Identifier").write_text(
+                "[ZoneTransfer]\nZoneId=1\nHostUrl=" + original.as_uri() + "\n", encoding="ascii")
+            env = dict(os.environ, RADAI_TEST_SENTINEL=str(sentinel))
+            try:
+                answer = subprocess.run(f'"{os.environ["ComSpec"]}" /d /s /c ""{isolated}""',
+                                        env=env, cwd=isolated.parent, capture_output=True,
+                                        input=b'\r\n', timeout=30)
+            except subprocess.TimeoutExpired:
+                self.fail("The launcher waited for a picker for a known source ZIP.")
+            self.assertEqual(answer.returncode, 0, answer.stdout+answer.stderr)
+            self.assertEqual(sentinel.read_text(), "opened")
+            self.assertNotIn(b'Locate the original', answer.stdout)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows Shell ZIP namespace test')
+    def test_explorer_folder_recovers_matching_archive_with_other_zip_open(self):
+        with tempfile.TemporaryDirectory(prefix="local-suite-Explorer-") as tmp:
+            folder = Path(tmp)
+            launcher = folder / "START_HERE_TO_INSTALL_LOCAL_SUITE.cmd"
+            launcher.write_bytes(STARTER.read_bytes())
+            correct = folder / "A case-sensitive (arbitrary) file.zip"
+            other = folder / "Different release.zip"
+            version = re.search(r'set "RADAI_SETUP_VERSION=([^"]+)"', STARTER.read_text()).group(1)
+            for filename, declared in ((correct, version), (other, "0.0.1")):
+                with zipfile.ZipFile(filename, "w") as z:
+                    z.writestr(launcher.name, launcher.read_bytes())
+                    z.writestr("programa/entrega.txt", f"PROJETO=LOCAL_SUITE\nVERSAO={declared}\n")
+                    z.writestr("programa/packager/prepare.ps1", "# selection only")
+            body = recovery_script()
+            start = body.index("function SetupEntry(")
+            shell = body.index("function Explorer-Zips {", start)
+            match = body.index("function Find-InstallerZip {", shell)
+            stop = body.index("try {\nAdd-Type -AssemblyName System.IO.Compression.FileSystem", match)
+            script = folder / "explorer-case.ps1"
+            script.write_text(
+                "$ErrorActionPreference='Stop'\nAdd-Type -AssemblyName System.IO.Compression.FileSystem\n"
+                + body[start:shell]
+                + "function Explorer-Zips { $sh=New-Object -ComObject Shell.Application; "
+                "$sh.NameSpace($env:OTHER_ARCHIVE).Self.Path; $sh.NameSpace($env:EXACT_ARCHIVE).Self.Path }\n"
+                + body[match:stop]
+                + "\n$r=Find-InstallerZip; if($null -eq $r){exit 2}; "
+                "try{if($r.Path -ne $env:EXACT_ARCHIVE){exit 3}}finally{$r.Zip.Dispose()}",
+                encoding="utf-8-sig")
+            env = dict(os.environ, RADAI_SETUP_LAUNCHER=str(launcher), EXACT_ARCHIVE=str(correct),
+                       RADAI_SETUP_VERSION=version, RADAI_SETUP_RELATIVE=r"packager\prepare.ps1",
+                       OTHER_ARCHIVE=str(other))
+            got = subprocess.run([str(POWERSHELL), "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass",
+                                  "-File", str(script)], env=env, capture_output=True, timeout=20)
+            self.assertEqual(got.returncode, 0, got.stdout+got.stderr)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell 5.1 test')
     def test_real_cmd_and_zip_recovery_preserve_payload_output_and_exit(self):
         product = re.search(r'set "RADAI_SETUP_PRODUCT=([^"]+)"', STARTER.read_text()).group(1)
+        version = re.search(r'set "RADAI_SETUP_VERSION=([^"]+)"', STARTER.read_text()).group(1)
         relative = re.search(r'set "RADAI_SETUP_RELATIVE=([^"]+)"', STARTER.read_text()).group(1)
         with tempfile.TemporaryDirectory(prefix="installer-'quote' & ") as temp:
             folder = Path(temp)
             root = folder/'extracted'; payload = root/'programa'
             payload.mkdir(parents=True)
             if product == 'local-suite':
-                (payload/'entrega.txt').write_text('PROJETO=LOCAL_SUITE\nVERSAO=8.20\n')
+                (payload/'entrega.txt').write_text(f'PROJETO=LOCAL_SUITE\nVERSAO={version}\n')
             else:
                 (payload/'release-manifest.json').write_text(json.dumps({'schema': product+'/release-package/1', 'plugin_id': product}))
             entry = payload/relative.replace('\\', '/')
@@ -58,7 +129,7 @@ class StarterContract(unittest.TestCase):
             entry.write_text("[IO.File]::WriteAllText($env:RADAI_TEST_SENTINEL,'native ran');Write-Host 'Visible native progress';[Console]::Error.WriteLine('Visible stderr progress');exit ([int]$env:RADAI_TEST_EXIT)")
             starter = root/'START_HERE.cmd'; starter.write_bytes(STARTER.read_bytes())
             sentinel = folder/'sentinel.txt'
-            env = {**os.environ, 'RADAI_TEST_SENTINEL': str(sentinel), 'RADAI_TEST_EXIT': '0', 'RADAI_SETUP_PRODUCT': product, 'RADAI_SETUP_RELATIVE': relative, 'RADAI_SETUP_POWERSHELL': str(POWERSHELL)}
+            env = {**os.environ, 'RADAI_TEST_SENTINEL': str(sentinel), 'RADAI_TEST_EXIT': '0', 'RADAI_SETUP_PRODUCT': product, 'RADAI_SETUP_VERSION': version, 'RADAI_SETUP_RELATIVE': relative, 'RADAI_SETUP_POWERSHELL': str(POWERSHELL)}
             # The ordinary extracted route invokes the named .ps1 directly.
             result = subprocess.run(f'"{os.environ["ComSpec"]}" /d /s /c ""{starter}""', env=env, capture_output=True, text=True, input='\n', timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
@@ -91,11 +162,11 @@ class StarterContract(unittest.TestCase):
                     result=subprocess.run(f'"{os.environ["ComSpec"]}" /d /s /c ""{isolated}""', env=env, capture_output=True, text=True, input='\n', timeout=30)
                     self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                     self.assertEqual(sentinel.read_text(),'native ran')
-                    self.assertEqual(result.stdout.count('Extraindo / Extracting:'),1)
+                    self.assertEqual(result.stdout.count('Extracting:'),1)
                 result = invoke(archive)
                 self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
                 self.assertEqual(sentinel.read_text(), 'native ran')
-                self.assertEqual(result.stdout.count('Extraindo / Extracting:'), 1)
+                self.assertEqual(result.stdout.count('Extracting:'), 1)
                 self.assertIn('Visible stderr progress', result.stderr)
                 result = invoke(archive, 17)
                 self.assertEqual(result.returncode, 17, result.stdout+result.stderr)

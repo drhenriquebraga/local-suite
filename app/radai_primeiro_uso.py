@@ -13,7 +13,10 @@ def _favorita(valores):
 def estado(caminho):
     _t, valores = radai_config.ler_arquivo(caminho)
     tps = radai_config.tps_canonico(valores.get("TPS_DESTINO", u""))
-    return {"feito": bool(tps), "tps": tps, "pasta": _favorita(valores),
+    envio = radai_config.envio_externo(caminho)
+    # GUARDA: estação atualizada sem a resposta das conexões externas volta ao primeiro uso para responder.
+    return {"feito": bool(tps) and envio is not None, "tps": tps, "pasta": _favorita(valores),
+            "envio": envio,
             "rotulo": radai_config.rotulo_do_tps(tps),
             "tps_validos": list(radai_config.TPS_VALIDOS)}
 
@@ -21,6 +24,8 @@ def estado(caminho):
 def linha_do_registro(r):
     mudou = r.get("mudou") or ()
     partes = []
+    if radai_config.CHAVE_ENVIO_EXTERNO in mudou:
+        partes.append(u"conexoes externas %s" % (u"permitidas" if r.get("envio") else u"desligadas"))
     if "TPS_DESTINO" in mudou:
         partes.append(u"TPS_DESTINO=%s (%s, o padrao; o anel se ajusta em "
                       u"Configuracoes > Geral)"
@@ -49,10 +54,20 @@ def com_canto(pagina):
     return pagina.replace(ANCORA_DO_CANTO, CANTO, 1)
 
 
+def gravar_envio(caminho, permitir, modelo=u""):
+    valor = "1" if permitir is True else "0"
+    ok, erro = radai_config.escrever(caminho, {radai_config.CHAVE_ENVIO_EXTERNO: valor}, modelo=modelo)
+    if not ok:
+        return False, {"ok": False, "erro": erro}
+    return True, {"ok": True, "envio": valor == "1", "mudou": [radai_config.CHAVE_ENVIO_EXTERNO]}
+
+
 def gravar(caminho, pasta=u"", modelo=u"", validar=None, pular=False):
     validar = validar or radai_config.validar_favorita
     _t, valores = radai_config.ler_arquivo(caminho)
     mudancas = {}
+    if radai_config.envio_externo(caminho) is None:
+        mudancas[radai_config.CHAVE_ENVIO_EXTERNO] = "0"
     tps = radai_config.tps_canonico(valores.get("TPS_DESTINO", u""))
     if not tps:
         tps = radai_config.TPS_PADRAO
@@ -77,7 +92,8 @@ def gravar(caminho, pasta=u"", modelo=u"", validar=None, pular=False):
             return False, {"ok": False, "erro": erro}
     final = pasta if "PASTA_FAVORITA" in mudancas else atual
     return True, {"ok": True, "tps": tps, "pasta": final, "pulou": bool(pular),
-                  "mudou": sorted(mudancas), "laudo": laudo}
+                  "mudou": sorted(mudancas), "laudo": laudo,
+                  "envio": radai_config.envio_externo(caminho) is True}
 
 
 CSS = u"""
@@ -119,6 +135,11 @@ CSS = u"""
 .pu-acoes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
  margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line,#1e293b)}
 .pu-acoes .bt{margin:0}
+.pu-envio-txt p{margin:0 0 10px;font-size:13px;line-height:1.6;color:var(--text-muted,#a3b1c6)}
+.pu-envio-txt code{font:12px var(--font-mono,monospace);color:var(--text,#e6edf7)}
+.pu-envio-acoes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin:16px 0 0}
+.pu-envio-acoes .bt{margin:0}
+.pu-envio-estado{margin:6px 0 0;font-size:12.5px;color:var(--text-muted,#a3b1c6)}
 """
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
@@ -131,10 +152,27 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
 
 <ol class="pu-passos">
  <li class="feito"><span class="n">1</span><span data-radai-frase>Termos de uso</span></li>
- <li class="agora"><span class="n">2</span><span data-radai-frase>Pasta favorita</span></li>
+ <li class="agora" id="pu_passo_envio"><span class="n">2</span><span data-radai-frase>Conexões externas</span></li>
+ <li><span class="n">3</span><span data-radai-frase>Pasta favorita</span></li>
 </ol>
 
-<section class="pu-cx" aria-labelledby="pu_t">
+<section class="pu-cx" aria-labelledby="pu_te">
+ <h2><span id="pu_te" data-radai-frase>Conexões externas</span>
+  <button class="pu-bt" type="button" id="pu_envio_rever" data-radai-frase>Rever a escolha</button></h2>
+ <p class="pu-envio-estado" id="pu_envio_estado" aria-live="polite"></p>
+</section>
+
+<template id="pu_envio_modelo"><div class="pu-envio-txt">
+ <p data-radai-frase>A Local Suite pode se conectar ao GitHub e ao espelho dos desenvolvedores para consultar versões, baixar atualizações e instalar componentes.</p>
+ <p data-radai-frase>Cada conexão envia o endereço IP desta estação, a versão do programa e a identificação da suíte. Imagens, nomes e identificadores de pacientes nunca saem da estação.</p>
+ <p data-radai-frase>Sem a sua permissão, nenhuma conexão externa é feita. Atualizações e plugins passam a ser instalados por arquivo .zip. Você pode mudar a escolha em Configurações, na seção Geral.</p>
+ <div class="pu-envio-acoes">
+  <button class="ui-bt op" type="button" data-envio="0" data-radai-frase>Não enviar dados adicionais</button>
+  <button class="ui-bt pri" type="button" data-envio="1" autofocus data-radai-frase>Permitir conexões</button>
+ </div>
+</div></template>
+
+<section class="pu-cx" aria-labelledby="pu_t" id="pu_cx_pasta">
  <h2><span id="pu_t" data-radai-frase>Pasta favorita</span><span class="pu-tag" data-radai-frase>Opcional</span></h2>
  <p data-radai-frase>Você pode escolher agora ou continuar e configurar depois.</p>
  <div class="pu-linha">
@@ -219,8 +257,41 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
  }
  salvar.addEventListener('click', function(){ enviar({pasta: pasta.value}) });
  pular.addEventListener('click', function(){ enviar({pular: true}) });
+ var envioEstado = document.getElementById('pu_envio_estado');
+ var rever = document.getElementById('pu_envio_rever');
+ function pintarEnvio(v){
+  rever.hidden = (v === null || v === undefined);
+  var passo = document.getElementById('pu_passo_envio'), prox = passo ? passo.nextElementSibling : null;
+  if(passo) passo.className = rever.hidden ? 'agora' : 'feito';
+  if(prox) prox.className = rever.hidden ? '' : 'agora';
+  frase(envioEstado, v === true ? 'Permitidas: consulta de versões, atualizações e plugins pela internet.'
+   : v === false ? 'Desligadas: nada sai desta estação. Atualizações e plugins por arquivo .zip.'
+   : 'Aguardando a sua escolha.');
+ }
+ function perguntarEnvio(){
+  if(typeof window.uiModal !== 'function') return;
+  var no = document.getElementById('pu_envio_modelo').content.firstElementChild.cloneNode(true);
+  var respondeu = false, md = null;
+  function responder(sim){
+   if(respondeu) return; respondeu = true;
+   post('/api/primeiro-uso/envio', {envio: sim}).then(function(d){
+    pintarEnvio(d && d.ok ? d.envio : null);
+    if(!(d && d.ok)) frase(msg, (d && d.erro) || 'Não consegui gravar.', 'ruim');
+   }).catch(function(){ pintarEnvio(null); frase(msg, 'Não consegui gravar.', 'ruim') });
+  }
+  no.querySelectorAll('[data-envio]').forEach(function(b){
+   b.addEventListener('click', function(){ responder(b.getAttribute('data-envio') === '1'); if(md) md.fechar() });
+  });
+  // GUARDA: fechar a pergunta pelo X, pelo Esc ou por fora conta como recusa.
+  md = window.uiModal({titulo: 'Conexões externas', no: no, largura: 560,
+                       aoFechar: function(){ responder(false) }});
+ }
+ rever.addEventListener('click', perguntarEnvio);
  fetch('/api/primeiro-uso').then(function(r){ return r.json() }).then(function(d){
   if(d && d.pasta && !pasta.value) pasta.value = d.pasta;
+  var v = d ? d.envio : null;
+  pintarEnvio(v);
+  if(v === null || v === undefined) perguntarEnvio();
  }).catch(function(){});
 })();
 </script></body></html>"""
@@ -278,6 +349,23 @@ def montar(app, caminho, modelo=u"", registrar=None, recarregar=None):
     @app.get(ROTA_API)
     def _estado():
         return estado(caminho)
+
+    @app.post(ROTA_API + "/envio")
+    async def _gravar_envio(request: Request):
+        try:
+            c = await request.json() or {}
+        except Exception:
+            c = {}
+        permitir = isinstance(c, dict) and c.get("envio") is True
+        ok, r = gravar_envio(caminho, permitir, modelo=modelo)
+        if not ok:
+            return JSONResponse(r, status_code=400)
+        if registrar:
+            try:
+                registrar(linha_do_registro(r))
+            except Exception:
+                pass
+        return r
 
     @app.post(ROTA_API)
     async def _gravar(request: Request):

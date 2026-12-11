@@ -31,6 +31,7 @@ import _componentes
 OK = FALHAS = 0
 
 APROVADOS = {
+    u"henrique-braga.jpg": u"90e40287fa956789e3ece8ce446ebc85d4b7ee07746ab66bb277e929eee2b1b2",
     u"Anton-Regular.ttf":
         u"a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab",
     u"local-suite-vidros-v2.png":
@@ -128,6 +129,7 @@ def teste_os_arquivos():
            not extra and not ausente, u"extra=%r ausente=%r" % (extra, ausente))
     checar(u"a lista do servidor tem os três tipos certos",
            P.ARQUIVOS == {u"porta.js": u"application/javascript",
+                          u"henrique-braga.jpg": u"image/jpeg",
                           u"Anton-Regular.ttf": u"font/ttf",
                           u"local-suite-vidros-v2.png": u"image/png"},
            repr(P.ARQUIVOS))

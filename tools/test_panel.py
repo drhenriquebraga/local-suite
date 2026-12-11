@@ -26,6 +26,7 @@ def pasta_app(aqui):
 
 APP = pasta_app(AQUI)
 sys.path.insert(0, AQUI)
+from _consentimento_teste import confirmacoes
 sys.path.insert(0, APP)
 
 VERBOSO = "-v" in sys.argv
@@ -719,10 +720,14 @@ def teste_config_tem_as_acoes_no_topo():
     checar("e a faixa de recarga tambem", 'id="faixa"' in topo)
     checar("nao sobrou barra de acoes no rodape",
            p.count('id="btsalvar"') == 1 and '<div class="barra">\n <button class="pri"' not in p)
-    checar("salvar responde na faixa, nao so no <span>",
-           "faixa('Gravado no arquivo" in p)
-    checar("a faixa diz que o vigia ainda usa os valores antigos",
-           "ainda usa os valores antigos" in p)
+    import radai_config_painel
+    checar("salvar informa o resultado do salvamento integral",
+           "window.radaiSalvarEstacao()" in topo
+           and "pedir('/api/config/estacao/salvar',body)" in radai_config_painel.JS
+           and "Gravado: vale para a próxima série." in radai_config_painel.JS)
+    checar("a faixa indica alterações pendentes no vigia e como aplicá-las",
+           "mudancas que o vigia em execucao ainda nao usa" in p
+           and "Clique em <b>Reiniciar agora</b>" in p)
     checar("e a recarga bem-sucedida pinta a faixa de verde",
            ".faixa.ok{" in p and "'ok'" in p)
     checar("carregar(manter) nao redeclara a funcao faixa",
@@ -732,7 +737,7 @@ def teste_config_tem_as_acoes_no_topo():
 def aceitar_no_acervo(acervo):
     import radai_consent as CS
     os.makedirs(acervo, exist_ok=True)
-    reg = CS.montar_registro(u"bateria", [k for k, _t, _d in CS.PONTOS])
+    reg = CS.montar_registro(u"bateria", **confirmacoes(CS))
     reg["maquina"] = "PC_TESTE"
     with open(os.path.join(acervo, CS.ARQUIVO_ACEITE), "w",
               encoding="utf-8") as f:
@@ -774,7 +779,7 @@ def teste_landing_no_ar():
         print(u"  AVISO  %s" % _aviso_porta)
     cfg = os.path.join(base, "landing.config")
     with open(cfg, "w", encoding="utf-8") as f:
-        f.write("ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nPORT=%d\nLOG_DIR=%s\n"
+        f.write("ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
                 % (root, porta, os.path.join(base, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="PC_LANDING",
                RADAI_CALIB_DIR=acervo, LOCALAPPDATA=os.path.join(base, "ad"),
@@ -930,7 +935,7 @@ def teste_tela_de_config_no_ar():
     cfg = os.path.join(base, "tela.config")
     with open(cfg, "w", encoding="utf-8") as f:
         f.write("# Pasta-raiz no servidor.\n# Preencha so depois de combinar com o TI.\n"
-                "ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nPORT=%d\nLOG_DIR=%s\n"
+                "ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
                 % (porta, os.path.join(base, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="PC_TELA",
                RADAI_CALIB_DIR=os.path.join(base, "calibracao"),
@@ -1466,15 +1471,16 @@ def teste_a_linha_clinica_do_contourlab_no_rodape():
 def teste_a_config_tem_cartoes_de_funcao():
     secao(u"config: cartoes de funcao no topo, opcoes recolhidas abaixo")
     import re as _re
-    pag = radai_panel.PAGINA_CONFIG
+    import radai_coronarias_ui
+    pag = radai_coronarias_ui.config_page(radai_panel.PAGINA_CONFIG)
     corpo = _re.sub(r"(?s)<script.*?</script>|<style.*?</style>|<!--.*?-->",
                     u"", pag)
     alvos = _re.findall(r'<a class="cfg-card[^"]*" href="#([\w]+)" '
                         r'data-alvo="([\w]+)"', corpo)
-    checar(u"ha oito cartoes de funcao", len(alvos) == 8, str(alvos))
+    checar(u"ha doze cartoes de funcao", len(alvos) == 12, str(alvos))
     checar(u"  e o `href` de cada um e o `data-alvo` dele",
            all(a == b for a, b in alvos), str(alvos))
-    secoes = _re.findall(r'<section class="ps-cx[^"]*" id="([\w]+)"', corpo)
+    secoes = _re.findall(r'<section(?=[^>]*class="ps-cx[^"]*")(?=[^>]*id="(\w+)")[^>]*>', corpo)
     for a, _b in alvos:
         checar(u"o cartao `%s` aponta uma secao que existe" % a, a in secoes,
                str(secoes))
@@ -1494,8 +1500,8 @@ def teste_a_config_tem_cartoes_de_funcao():
            u"O que o vigia varre" not in pag.split(u"var GRUPOS=")[-1][:900]
            and u"Bibliotecas do TotalSegmentator" not in pag.split(u"var GRUPOS=")[-1][:900])
     nums = _re.findall(r'<span class="ps-num"[^>]*>(\d+)</span>', corpo)
-    checar(u"os numeros do HTML ja nascem 1..8, sem repetir",
-           nums == [str(i) for i in range(1, 9)], str(nums))
+    checar(u"os numeros do HTML ja nascem 1..12, sem repetir",
+           nums == [str(i) for i in range(1, 13)], str(nums))
     cnums = _re.findall(r'<span class="n">(\d+)</span>', corpo)
     checar(u"  e os dos cartoes tambem", cnums == nums, str(cnums))
     checar(u"o seletor de idioma tem as duas ancoras no mesmo elemento",
@@ -2413,24 +2419,15 @@ class _Arvore(object):
 def teste_o_registro_de_casos_e_secao_e_nao_dialogo():
     secao(u"config: o registro de casos e uma secao, fora do topo")
     arv = _Arvore(radai_panel.PAGINA_CONFIG)
-    checar(u"o botao de exportar existe", "reg_bt" in arv.anc)
-    checar(u"  e mora numa secao da pagina",
-           arv.dentro_de("reg_bt", "ps-cx"), str(arv.anc.get("reg_bt")))
-    checar(u"  fora do topo fixo (o contexto z:5 que o escondia)",
-           not arv.dentro_de("reg_bt", "topo")
-           and not arv.dentro_de("ps_registro", "topo"),
-           str(arv.anc.get("reg_bt")))
-    checar(u"e nao existe mais veu de dialogo", "reg-fundo" not in arv.classes
-           and u".reg-fundo" not in radai_panel.CSS_REGISTRO)
-    checar(u"a contagem esta no titulo do bloco Registro de casos",
-           arv.dentro_de("reg_n", "cfg-sub"), str(arv.anc.get("reg_n")))
     pg = radai_panel.PAGINA_CONFIG
-    i7 = pg.find(u'id="ps_limpar"')
-    fim7 = pg.find(u"</section>", i7)
-    checar(u"o registro mora na secao 7 (Diagnosticos e Registros), depois do "
-           u"Diagnosticar",
-           0 <= i7 < pg.find(u'id="btDiag"') < pg.find(u'id="reg_bt"') < fim7
-           and u'id="ps_registro"' not in pg, u"%d %d" % (i7, fim7))
+    section = pg.split('id="ps_limpar" hidden>', 1)[1].split('</section>', 1)[0]
+    checar(u"o diagnóstico fica numa seção fora do topo",
+           arv.dentro_de("btDiag", "ps-cx") and not arv.dentro_de("btDiag", "topo"))
+    checar(u"o diagnóstico tem um botão e uma mensagem de resultado",
+           section.count("<button") == 1 and 'id="diagStatus"' in section and
+           '<select' not in section and '<input' not in section)
+    checar(u"o controle da fila continua disponível no ritmo da automação",
+           'id="fila_liberar_bt"' in pg.split('id="ps_ritmo" hidden>', 1)[1].split('</section>',1)[0])
     checar(u"  e a secao 5 virou Estruturas e Protocolos",
            u'data-alvo="ps_estruturas"' in pg and u'id="ps_estruturas"' in pg
            and u'data-alvo="ps_registro"' not in pg)
@@ -2479,7 +2476,8 @@ def teste_a_procedencia_tem_secao_propria():
            and "TASKS" in radai_panel.FORA_DA_TELA)
     pe = pagina[pagina.index(u'<footer class="cfg-docs">'):]
     pe = pe[:pe.index(u"</footer>")]
-    checar(u"o pe da tela leva a /procedencia", u'href="/procedencia"' in pe)
+    checar(u"o rodapé remete à bibliografia e às licenças unificadas",
+           u'href="/bibliografia"' in pe and u'href="/creditos"' not in pe)
     import radai_provenance_screen as _PS
     checar(u"e a Procedencia tem o bloco das bibliotecas",
            u'id="pr_bibliotecas"' in _PS.PAGINA and u"function prBib(" in _PS.JS)
@@ -2506,9 +2504,9 @@ _MEDIR_REGISTRO = u"""() => {
     const s = document.getElementById('ps_limpar');
     if (s) s.classList.remove('fechado');
   }
-  const b = document.getElementById('reg_bt');
+  const b = document.getElementById('btDiag');
   const bar = document.querySelector('.radai-tarefas');
-  if (!b) return {erro: 'sem #reg_bt'};
+  if (!b) return {erro: 'sem #btDiag'};
   b.scrollIntoView({block: 'center'});
   const r = b.getBoundingClientRect();
   const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -2783,8 +2781,8 @@ def teste_config_no_navegador():
         checar(u"[%s px] nenhum link-botao com a cara do navegador" % rot,
                b.get("links_crus") == [], str(b.get("links_crus")))
     sc = m.get("so_cartoes") or {}
-    checar(u"[1280 px] a pagina abre so com os oito cartoes, nenhuma secao a vista",
-           sc.get("cartoes") == 8 and sc.get("antes") == [], str(sc))
+    checar(u"[1280 px] a pagina abre so com os doze cartoes, nenhuma secao a vista",
+           sc.get("cartoes") == 12 and sc.get("antes") == [], str(sc))
     checar(u"  e sem o aviso do Reiniciar", sc.get("aviso0") is False, str(sc))
     checar(u"  o cartao do Ritmo mostra so a secao dele, e fica marcado",
            sc.get("depois") == [u"ps_ritmo"] and sc.get("atual") == u"true",
@@ -2794,7 +2792,7 @@ def teste_config_no_navegador():
     checar(u"  o da Geral troca: mostra a Geral e esconde o Ritmo, sem o aviso",
            sc.get("geral") == [u"ps_geral"] and sc.get("aviso2") is False, str(sc))
     cc = m.get("cartoes_1280") or {}
-    checar(u"[1280 px] ha os oito cartoes de funcao", cc.get("n") == 8, str(cc)[:200])
+    checar(u"[1280 px] ha os doze cartoes de funcao", cc.get("n") == 12, str(cc)[:200])
     for c in cc.get("cartoes") or []:
         checar(u"[1280 px] o cartao `%s` abre a secao e leva ate ela, fora do "
                u"topo fixo" % c.get("id"),
@@ -2803,7 +2801,7 @@ def teste_config_no_navegador():
                str(c))
     _nums = cc.get("nums") or []
     checar(u"[1280 px] as secoes sao numeradas 1..N, sem repetir",
-           _nums == [str(i) for i in range(1, len(_nums) + 1)] and len(_nums) >= 8,
+           _nums == [str(i) for i in range(1, len(_nums) + 1)] and len(_nums) == 12,
            str(_nums))
     checar(u"[1280 px] o «Usar este valor» da recomendacao troca o DEVICE "
            u"para auto (ele procurava `[name=DEVICE]`, e o campo tem `id`)",
@@ -2826,7 +2824,7 @@ def teste_config_no_navegador():
            r.get("barra_visivel") is True and rb[0] > 1280 / 2,
            str(r))
     isca = radai_panel.PAGINA_CONFIG.replace(
-        u"  x.hidden = !s || (x !== s && !(x.id === 'ps_outras' && id === 'ps_pastas'));",
+        u"  x.hidden = x !== s;",
         u"  x.hidden = false;")
     checar(u"  (isca) a troca existe no fonte", isca != radai_panel.PAGINA_CONFIG)
     sem_estrela = isca.replace(u" cfgFavoritaEstrela();\n", u"\n", 1)
@@ -2933,15 +2931,14 @@ def teste_as_rotas_de_diagnosticar():
                    and not (set(_ROTAS_DO_OTIMIZAR) & rotas),
                    sorted(set(_ROTAS_DO_OTIMIZAR) & rotas))
             c = TestClient(app, raise_server_exceptions=False)
-            d = c.post("/api/diagnosticar").json()
-            checar(u"o Diagnosticar devolve o resumo da conferencia",
-                   d.get("resumo") == {"ok": 1, "faltam": 1, "avisos": 0}, d)
-            checar(u"  e escreve o relatorio no log do vigia, do comeco ao fim",
-                   linhas and u"começo" in linhas[0] and u"fim" in linhas[-1]
-                   and any(u"[FALTA]" in x for x in linhas), linhas[:4])
-            checar(u"  e o relatorio nao fala mais do Otimizar nem de servico",
-                   not any(u"Otimizar" in x or u"servi" in x for x in linhas),
-                   [x for x in linhas if u"Otimizar" in x or u"servi" in x])
+            from unittest.mock import patch
+            arquivo = "LocalSuite-Diagnostico-20261118T185959Z-abc12345.zip"
+            with patch("radai_station_report.collect", return_value={"ok": True, "file": arquivo}) as coletar:
+                checar(u"uma origem alheia não inicia o coletor",
+                       c.post("/api/diagnosticar").status_code == 403)
+                d = c.post("/api/diagnosticar", headers={"X-LocalSuite-Action": "diagnostico"}).json()
+                checar(u"o botão devolve o arquivo e não abre o log",
+                       d == {"ok": True, "file": arquivo} and coletar.call_count == 1 and not linhas)
             checar(u"  e uma rota do Otimizar pedida responde que nao existe",
                    c.post("/api/otimizar/plano").status_code in (404, 405))
             from fastapi import FastAPI
@@ -3174,11 +3171,12 @@ def teste_o_primeiro_uso_grava_tps_e_pasta():
            PU.estado(cfg)["feito"] is True and PU.estado(cfg)["tps"] == u"eclipse")
     checar(u"  e nao mexe no ROOT nem na favorita",
            u"ROOT=\n" in texto and u"PASTA_FAVORITA=\n" in texto, texto)
-    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=monaco\nPASTA_FAVORITA=\n")
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=monaco\nPASTA_FAVORITA=\nENVIO_EXTERNO=1\n")
     ok, r = PU.gravar(cfg, u"", pular=True)
     checar(u"a estacao que ja escolheu continua com a escolha (o pular nao troca "
-           u"Xio / Focal pelo padrao)",
-           ok and PU.estado(cfg)["tps"] == u"monaco" and r.get("mudou") == [], repr(r))
+           u"Xio / Focal pelo padrao nem desfaz o sim das conexões externas)",
+           ok and PU.estado(cfg)["tps"] == u"monaco" and r.get("mudou") == []
+           and radai_config.envio_externo(cfg) is True, repr(r))
     pasta = os.path.join(base, u"share")
     os.makedirs(pasta)
     ok, r = PU.gravar(cfg, pasta)
@@ -3222,7 +3220,8 @@ def teste_o_primeiro_uso_grava_tps_e_pasta():
     r = c.post(u"/api/primeiro-uso", json={u"pular": True})
     checar(u"POST de pular: grava o padrao, registra no log e pede a recarga",
            r.status_code == 200 and PU.estado(cfg)["tps"] == u"eclipse"
-           and any(u"primeiro uso: TPS_DESTINO=eclipse" in l for l in log)
+           and any(l.startswith(u"primeiro uso:") and u"TPS_DESTINO=eclipse" in l
+                   and u"conexoes externas desligadas" in l for l in log)
            and rec == [1], u"%s %r %r" % (r.status_code, log, rec))
     r = c.post(u"/api/primeiro-uso", json={u"pular": u"sim"})
     checar(u"  e so o true literal pula (texto vira o salvar com o campo vazio)",
@@ -3377,7 +3376,7 @@ def _primeiro_uso_no_navegador(pagina=None):
         return None
     import radai_primeiro_uso as PU
     arq = os.path.join(novo_temp(), "t.config")
-    io.open(arq, "w", encoding="utf-8").write(u"# teste\nROOT=\nDEVICE=auto\n")
+    io.open(arq, "w", encoding="utf-8").write(u"# teste\nROOT=\nDEVICE=auto\nENVIO_EXTERNO=0\n")
     guardada = PU.PAGINA
     if pagina is not None:
         PU.PAGINA = pagina
@@ -3438,7 +3437,7 @@ def _erro_da_pasta_em_ingles(pagina=None):
         return None
     import radai_primeiro_uso as PU
     arq = os.path.join(novo_temp(), "t.config")
-    io.open(arq, "w", encoding="utf-8").write(u"# teste\nROOT=\nDEVICE=auto\n")
+    io.open(arq, "w", encoding="utf-8").write(u"# teste\nROOT=\nDEVICE=auto\nENVIO_EXTERNO=0\n")
     falta = os.path.join(novo_temp(), u"nao_existe_aqui")
     guardada = PU.PAGINA
     if pagina is not None:
@@ -3511,6 +3510,113 @@ def teste_o_erro_da_pasta_no_primeiro_uso_se_traduz():
            repr(mi))
 
 
+def _conexoes_no_navegador():
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        return None
+    chrome = _chromium_da_maquina()
+    if not chrome:
+        return None
+    arq = os.path.join(novo_temp(), "t.config")
+    io.open(arq, "w", encoding="utf-8").write(u"# teste\nROOT=\nDEVICE=auto\nTPS_DESTINO=eclipse\n")
+    passos = (u"Array.prototype.map.call(document.querySelectorAll('.pu-passos li'),"
+              u" function(l){ return l.className })")
+    estado = u"document.getElementById('pu_envio_estado').innerText"
+    srv = th = None
+    m = {}
+    try:
+        app = _app_do_painel(arq)
+        porta, _aviso = porta_de_teste(8814)
+        srv, th = _servir(app, porta)
+        with sync_playwright() as p:
+            nav = p.chromium.launch(executable_path=chrome)
+            try:
+                pg = nav.new_page()
+                pg.goto(u"http://127.0.0.1:%d/primeiro-uso?de=/config" % porta,
+                        wait_until="networkidle")
+                try:
+                    pg.wait_for_selector(u".ui-modal-veu.vis [data-envio]", state="visible",
+                                         timeout=5000)
+                    m["abriu"] = True
+                except Exception:
+                    m["abriu"] = False
+                m["passos_antes"] = pg.evaluate(passos)
+                m["rever_antes"] = pg.locator(u"#pu_envio_rever").is_visible()
+                pg.keyboard.press(u"Escape")
+                pg.wait_for_function(estado + u".indexOf('Desligadas') >= 0", timeout=6000)
+                m["apos_esc"] = io.open(arq, encoding="utf-8").read()
+                m["passos_depois"] = pg.evaluate(passos)
+                pg.locator(u"#pu_envio_rever").click()
+                pg.wait_for_selector(u".ui-modal-veu.vis [data-envio='1']", state="visible",
+                                     timeout=5000)
+                pg.locator(u".ui-modal-veu.vis [data-envio='1']").click()
+                pg.wait_for_function(estado + u".indexOf('Permitidas') >= 0", timeout=6000)
+                pg.wait_for_timeout(300)
+                m["apos_permitir"] = io.open(arq, encoding="utf-8").read()
+                m["fechou"] = pg.locator(u".ui-modal-veu.vis").count() == 0
+            finally:
+                nav.close()
+    except Exception as e:
+        m["erro"] = u"%s: %s" % (type(e).__name__, e)
+    finally:
+        if srv is not None:
+            srv.should_exit = True
+            th.join(timeout=10)
+    return m
+
+
+def teste_a_pergunta_das_conexoes_externas():
+    secao(u"o primeiro uso: a pergunta das conexões externas")
+    import radai_primeiro_uso as PU
+    cfg = os.path.join(novo_temp(), "e.config")
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\n")
+    checar(u"sem a resposta, o primeiro uso não conta como feito (a estação atualizada volta para responder)",
+           PU.estado(cfg)["feito"] is False and PU.estado(cfg)["envio"] is None, repr(PU.estado(cfg)))
+    ok, r = PU.gravar_envio(cfg, u"sim")
+    checar(u"só o true literal permite: texto grava a recusa",
+           ok and r.get("envio") is False and radai_config.envio_externo(cfg) is False, repr(r))
+    ok, r = PU.gravar_envio(cfg, True)
+    checar(u"  e o true grava a permissão e fecha o primeiro uso",
+           ok and radai_config.envio_externo(cfg) is True and PU.estado(cfg)["feito"] is True, repr(r))
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\n")
+    ok, r = PU.gravar(cfg, u"", pular=True)
+    checar(u"o pular sem resposta grava a recusa (conexões desligadas)",
+           ok and r.get("mudou") == [radai_config.CHAVE_ENVIO_EXTERNO]
+           and radai_config.envio_externo(cfg) is False, repr(r))
+    checar(u"a linha do log diz a escolha, sem caminho",
+           u"conexoes externas permitidas" in PU.linha_do_registro(
+               {"tps": u"eclipse", "pasta": u"", "mudou": [radai_config.CHAVE_ENVIO_EXTERNO], "envio": True}))
+    try:
+        from fastapi import FastAPI
+        from starlette.testclient import TestClient
+    except Exception as e:
+        checar(u"cliente de teste disponivel", False, u"PULADO -- %s" % e)
+        return
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\n")
+    app = FastAPI()
+    log = []
+    PU.montar(app, cfg, registrar=log.append, recarregar=lambda: None)
+    c = TestClient(app, raise_server_exceptions=False)
+    r1 = c.post(u"/api/primeiro-uso/envio", json={u"envio": u"1"}).json()
+    r2 = c.post(u"/api/primeiro-uso/envio", json={u"envio": True}).json()
+    checar(u"POST /api/primeiro-uso/envio: só o true permite, e cada escolha vai ao log",
+           r1.get("envio") is False and r2.get("envio") is True
+           and radai_config.envio_externo(cfg) is True and len(log) == 2, repr([r1, r2, log]))
+    m = _conexoes_no_navegador()
+    if m is None:
+        print(u"    PULADO o navegador: sem Playwright ou sem Chromium")
+        return
+    checar(u"no navegador, a pergunta abre sozinha enquanto não há resposta",
+           m.get("abriu") is True and m.get("rever_antes") is False
+           and m.get("passos_antes") == [u"feito", u"agora", u""], repr(m))
+    checar(u"  e fechar pelo Esc grava a recusa e avança os passos",
+           u"ENVIO_EXTERNO=0" in m.get("apos_esc", u"")
+           and m.get("passos_depois") == [u"feito", u"feito", u"agora"], repr(m))
+    checar(u"  e «Rever a escolha» → «Permitir conexões» grava a permissão e fecha a pergunta",
+           u"ENVIO_EXTERNO=1" in m.get("apos_permitir", u"") and m.get("fechou") is True, repr(m))
+
+
 def teste_o_primeiro_uso_no_navegador():
     secao(u"o primeiro uso no navegador: sem o TPS, a favorita opcional e o pular")
     m = _primeiro_uso_no_navegador()
@@ -3520,8 +3626,8 @@ def teste_o_primeiro_uso_no_navegador():
     checar(u"o salvar e o pular nascem ligados (a pasta e opcional)",
            m.get("salvar_antes") is False and m.get("pular_antes") is False, repr(m))
     checar(u"  e nao ha mais botao de TPS na tela", m.get("botoes_tps") == 0, repr(m))
-    checar(u"os passos: Termos feito, Pasta favorita agora",
-           m.get("passos") == [u"feito", u"agora"], repr(m.get("passos")))
+    checar(u"os passos: Termos e Conexões externas feitos, Pasta favorita agora",
+           m.get("passos") == [u"feito", u"feito", u"agora"], repr(m.get("passos")))
     checar(u"o Procurar abre o explorador da casca (com a estrela e o mapear dela)",
            m.get("procurar_visivel") is True and m.get("explorador") is True, repr(m))
     checar(u"«Pular por agora» grava o padrao TPS_DESTINO=eclipse e nenhuma pasta",
@@ -3576,7 +3682,7 @@ def _canto_no_navegador(largura=1280):
 
     @app.get(u"/api/primeiro-uso")
     def _estado_pu():
-        return {u"feito": False, u"tps": u"", u"pasta": u""}
+        return {u"feito": False, u"tps": u"", u"pasta": u"", u"envio": False}
 
     @app.get(u"/api/aceite")
     def _estado_ac():
@@ -3869,6 +3975,7 @@ def main():
               teste_a_porta_leva_ao_primeiro_uso_sem_tps,
               teste_as_frases_do_js_da_casca_tem_os_doze_idiomas,
               teste_o_primeiro_uso_no_navegador,
+              teste_a_pergunta_das_conexoes_externas,
               teste_os_botoes_de_anel_e_o_canto,
               teste_o_erro_da_pasta_no_primeiro_uso_se_traduz,
               teste_o_diagnostico_le_o_registro_da_regra_unica]

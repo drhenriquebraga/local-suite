@@ -263,11 +263,14 @@ def teste_as_abas_fila_e_log():
         checar(u"[%s] o log comeca a bater no arranque" % nome,
                u"radaiTfLog();" in arr)
     corpo_log = _funcao_js(so, u"radaiTfLog")
-    checar(u"o polling para com a barra recolhida",
-           u"classList.contains('dir-recolhida')" in corpo_log)
-    checar(u"  e NAO para com a aba Log fechada (o ponto depende disso)",
-           u"RADAI_TF_ABA" not in corpo_log and u"hidden" not in corpo_log,
-           corpo_log[:160])
+    checar(u"o log consulta apenas a aba visível", "if(!mostraAbaDaBarra('log'))" in corpo_log)
+    checar(u"ocultar o painel aborta a requisição e solta o relógio do cartão",
+           "c.abort()" in _funcao_js(so, "pararLeiturasBarra")
+           and "clearTimeout(tempoRelogio)" in _funcao_js(so, "pararLeiturasBarra"))
+    checar(u"o log acompanha notificações sem sondagem periódica",
+           "radai-estado-mudou" in so and "setTimeout(radaiTfLog" not in so)
+    checar(u"a região de atividade oculta não consulta a estação",
+           "alvo.closest('[hidden]')" in _funcao_js(so,"radaiTfCarregar"))
 
 
 def teste_o_log_le_o_vigia_EM_EXECUCAO():
@@ -532,6 +535,8 @@ def _funcao_js(js, nome):
 
 _FILA_DUBLES_JS = u"""
 var ORDEM = [];
+var tempoRelogio = null;
+function atualizarRelogioFila(){}
 var EL = {radai_fila: {innerHTML: '', dataset: {},
                        querySelector: function(){ return null; }}};
 var document = {getElementById: function(id){ return EL[id] || null; }};
@@ -625,7 +630,7 @@ console.log('JSON:' + JSON.stringify(R));
 
 def teste_o_card_do_turno_diz_o_motivo():
     secao(u"o card do turno diz o motivo (v8.3)")
-    fontes = [_funcao_js(TF.HTML, n) for n in (u"radaiTfEsc", u"radaiFilaCard")]
+    fontes = [_funcao_js(TF.HTML, n) for n in (u"radaiTfEsc", u"radaiFilaEtapas", u"radaiFilaCard")]
     checar(u"a funcao do card e o escape estao na pagina", all(fontes),
            str([bool(f) for f in fontes]))
     if not all(fontes):
@@ -638,10 +643,10 @@ def teste_o_card_do_turno_diz_o_motivo():
     checar(u"o turno ABERTO diz quando abriu, na linha de baixo do card",
            u'class="cd-motivo"' in res["feito"]
            and u"turno aberto as 22:10" in res["feito"], res["feito"][:240])
-    checar(u"o turno RODANDO (aberto agora) diz quando abriu, com o giro",
+    checar(u"o turno RODANDO mostra quando abriu, sem um segundo giro no nome",
            u'class="cd-motivo"' in res["rodando"]
            and u"turno aberto as 23:40" in res["rodando"]
-           and u"ui-gira" in res["rodando"], res["rodando"][:240])
+           and u"ui-gira" not in res["rodando"], res["rodando"][:240])
     checar(u"o turno que FALHOU diz por que, com o texto escapado",
            u"o ROOT &lt;b&gt;vazio&lt;/b&gt;" in res["falhou"]
            and u"<b>vazio" not in res["falhou"], res["falhou"][:240])
@@ -650,6 +655,7 @@ def teste_o_card_do_turno_diz_o_motivo():
 
 
 _PONTO_DUBLES_JS = u"""
+var recuperarFilaAoAbrir=false;function atualizarAbaVisivel(){}
 var EVT = {ponto: [], notif: [], som: 0};
 function _el(){ return {hidden: false, tabIndex: 0, className: '', scrollTop: 0,
   scrollHeight: 100, clientHeight: 50, _a: {}, html: '',
@@ -742,7 +748,7 @@ def _rodar_ponto(js):
     for ln in reversed((r.stdout or u"").splitlines()):
         if ln.startswith(u"JSON:"):
             return json.loads(ln[5:]), u""
-    return None, ((r.stderr or u"") + (r.stdout or u""))[-300:]
+    return None, ((r.stderr or u"") + (r.stdout or u""))[:600]
 
 
 def teste_o_ponto_vermelho_e_os_avisos():
@@ -750,8 +756,8 @@ def teste_o_ponto_vermelho_e_os_avisos():
     fontes = [_funcao_js(TF.HTML, n) for n in
               (u"radaiTfPontoLog", u"radaiTfLogRecebeu", u"radaiTfAba",
                u"radaiAvisosDaFila", u"radaiAvisar", u"radaiTfRecolhida",
-               u"radaiTfPontoFila")]
-    checar(u"as sete funcoes estao na barra", all(fontes),
+               u"radaiTfPontoFila", u"radaiFilaFrase")]
+    checar(u"as funções do indicador estão na barra", all(fontes),
            str([bool(f) for f in fontes]))
     if not all(fontes):
         return
@@ -793,7 +799,7 @@ def teste_o_ponto_vermelho_e_os_avisos():
     pronta = res["pronta"]
     checar(u"a serie que passou a `pronto` avisa UMA vez",
            len(pronta) == 1 and u"11111111" in pronta[0]["body"]
-           and u"pronta para o TPS" in pronta[0]["body"], str(pronta))
+           and u"RTSTRUCT entregue" in pronta[0]["body"], str(pronta))
     checar(u"a que falhou avisa, com o caminho para o Log",
            len(res["falha"]) == 1 and u"33333333" in res["falha"][0]["body"]
            and u"aba Log" in res["falha"][0]["body"], str(res["falha"]))
@@ -814,14 +820,14 @@ def teste_o_ponto_vermelho_e_os_avisos():
            u"a checagem discrimina",
            guarda in js and r1 is not None and r1["primeira"] == [u"acende"],
            e1 or str((r1 or {}).get("primeira")))
-    nomeia = _re.search(r"ab\.setAttribute\('aria-label', RADAI_TF_LOG_AVISOS\.erro.*?;", TF.HTML, _re.S).group(0)
+    nomeia = "el.setAttribute('aria-label', radaiFilaFrase(rotulo));"
     r3, e3 = _rodar_ponto(js.replace(nomeia, u"void 0;"))
     checar(u"  (isca) sem dar nome a aba, o ponto aceso fica mudo para o leitor "
            u"de tela -- a checagem discrimina",
            nomeia in js and r3 is not None and r3.get("nome_aceso") is None,
            e3 or str((r3 or {}).get("nome_aceso")))
     uid_no_corpo = u"'…' + uid + ' · ' + frase"
-    corpo_isca = js.replace(u"radaiAvisar(tipo, u);",
+    corpo_isca = js.replace(u"radaiAvisar(tipo, u, k);",
                             u"radaiAvisar(tipo, (L.filter(function(c){"
                             u" return c.uid === u })[0] || {}).rotulo);")
     r2, e2 = _rodar_ponto(corpo_isca)
@@ -957,8 +963,8 @@ def teste_a_serie_ja_concluida_nao_diz_feito():
            u"checagem discrimina", guarda_card in card and r1 is not None
            and u"data-radai-frase>feito<" in r1["concluida"],
            e1 or (r1 or {}).get("concluida", u"")[:200])
-    guarda_aviso = u"c.ja_concluida ? '' : "
-    r2, e2 = _rodar_ponto(js.replace(guarda_aviso, u""))
+    guarda_aviso = u"c.ja_concluida || c.neuro_desfecho"
+    r2, e2 = _rodar_ponto(js.replace(guarda_aviso, u"c.neuro_desfecho"))
     checar(u"  (isca) sem a guarda do aviso, a ja concluida toca -- a "
            u"checagem discrimina", guarda_aviso in fontes[2]
            and r2 is not None and r2["aviso_concluida"] == 1,

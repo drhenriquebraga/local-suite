@@ -25,7 +25,8 @@ class ContourEditorLanguages(unittest.TestCase):
                     self.assertNotEqual(TEXT[language][key], TEXT['pt-BR'][key], (language,key))
 
     def test_current_ui_literal_lookups_exist_in_every_language(self):
-        source = (ROOT / 'app/radai_contour_editor_ui.py').read_text(encoding='utf8')
+        source = ''.join((ROOT / f).read_text(encoding='utf8')
+                         for f in ('app/radai_contour_editor_ui.py', 'app/radai_nv_click_ui.py'))
         keys = set(re.findall(r"\bt\(['\"]([^'\"]+)['\"]\)", source))
         for language, entries in TEXT.items():
             self.assertFalse(keys - set(entries), (language, keys - set(entries)))

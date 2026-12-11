@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
+import ast
 import io
+import json
 import os
 import re
 import shutil
@@ -50,8 +52,9 @@ ARQUIVOS = [
 
 FORA = {"__pycache__", ".venv", "_montagem", "_descarte", "calibracao",
         "_radai_dados", ".git", "node_modules", "modelos", "ts_weights",
-        "registro", "cache_tasks"}
-FORA_EXT = {".pyc", ".pyo", ".log", ".zip", ".tar", ".whl", ".pth", ".dcm"}
+        "registro", "cache_tasks", "ajudas-locais"}
+FORA_EXT = {".pyc", ".pyo", ".log", ".zip", ".tar", ".whl", ".dcm", ".pth", ".pt", ".ckpt",
+            ".pb", ".safetensors", ".onnx", ".gguf", ".keras", ".tflite", ".h5", ".bin"}
 # GUARDA: o preparo da porta (npm, esbuild) gera app/porta/porta.js na oficina;
 # a estacao recebe o porta.js pronto e nunca monta a porta.
 FORA_PREFIXOS = ("build/porta/",)
@@ -95,16 +98,36 @@ def ler_bundle_minimo(versao):
     return m
 
 
-FORA_NOMES = {"INSTALL_LOG.txt", "UNINSTALL_LOG.txt",
-              "preparar_log.txt", "verify_log.txt",
-              "radai_watcher.config"}
+ARQUIVOS_DA_ESTACAO = {
+    "licencas_componentes.json",
+    "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
+    ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
+    ".suite-config-anterior.json", "local-suite-dicas-vistas.json",
+}
+
+
+FORA_NOMES = ARQUIVOS_DA_ESTACAO | {"INSTALL_LOG.txt", "UNINSTALL_LOG.txt",
+              "preparar_log.txt", "verify_log.txt"}
 
 
 def entra(caminho):
-    partes = set(Path(caminho).parts)
+    caminho = Path(caminho)
+    partes = set(caminho.parts)
+    normalizadas = {p.casefold() for p in partes}
+    if 'ajudas-locais' in normalizadas:
+        return False
+    if 'fast_previews' in normalizadas:
+        return False
+    if "ajuda-tasks" in partes and Path(caminho).name in (
+            "costelas-modelos.png", "costelas-complemento.png", "da-rocards.png", "pulmoes.png"):
+        return False
+    if any(p.casefold() in {"registro", "plugins", "rocards"} for p in partes):
+        return False
     if partes & FORA:
         return False
-    if Path(caminho).name in FORA_NOMES:
+    if Path(caminho).name.startswith("variables.data-") or Path(caminho).name == "variables.index":
+        return False
+    if Path(caminho).name in FORA_NOMES or Path(caminho).name.lower() in ARQUIVOS_DA_ESTACAO:
         return False
     return Path(caminho).suffix.lower() not in FORA_EXT
 
@@ -121,7 +144,7 @@ def conferir_sem_phi(itens):
             % (len(suspeitos), "\n  ".join(suspeitos[:5])))
     for nome, caminho in itens:
         n = Path(nome).name.lower()
-        if n in ("chave_nvidia.txt", ".env", "secrets.json",
+        if n in ARQUIVOS_DA_ESTACAO or n in ("chave_nvidia.txt", ".env", "secrets.json",
                  "_pseudonimo.chave", "radai_watcher.config"):
             raise SystemExit(
                 u"PAREI: `%s` nao pode entrar num pacote.\n\n"
@@ -225,9 +248,24 @@ def componentes_que_faltam(achados, trava=None):
     return sorted(c.get("nome") for c in lista if c.get("nome") not in achados)
 
 
+def componentes_integrados(raiz, trava=None):
+    caminho = Path(trava) if trava else Path(raiz) / "build" / "componentes.lock.json"
+    if not caminho.is_file():
+        return set()
+    dados = json.loads(caminho.read_text(encoding="utf-8-sig"))
+    return {nome for item in dados["componentes"]
+            for nome in item.get("arquivos_integrados", ())}
+
+
 def coletar_componentes(ja, suite=None, trava=None):
     sys.path.insert(0, str(RAIZ / "tools"))
     import _componentes
+    integrados = componentes_integrados(suite or RAIZ, trava)
+    if integrados:
+        ausentes = sorted(integrados.difference(ja))
+        if ausentes:
+            raise SystemExit("Componentes ausentes da montagem: " + ", ".join(ausentes))
+        return []
     itens = []
     achados = []
     for pasta, dados in _componentes.componentes(str(suite or RAIZ)):
@@ -280,6 +318,8 @@ def coletar_componentes(ja, suite=None, trava=None):
 
 
 def coletar():
+    from galeria_publica import catalogo
+    catalogo(RAIZ / 'app' / 'data')
     itens = []
     for origem, dentro in PASTAS:
         base = RAIZ / origem
@@ -306,8 +346,34 @@ def coletar():
                 u"PAREI: falta `%s`. LICENSE e NOTICE sao condicao da "
                 u"Apache-2.0, e os tres empacotadores abortam sem eles." % a)
         itens.append((a, str(p)))
-    itens.append(("app/maintenance/PLUGIN_INSTALL.ps1", str(RAIZ / "packager/PLUGIN_INSTALL.ps1")))
+    for nome in ("PLUGIN_INSTALL.ps1", "TERMOS_SUITE.ps1"):
+        destino = "app/maintenance/" + nome
+        if not any(rel == destino for rel, _ in itens):
+            itens.append((destino, str(RAIZ / "packager" / nome)))
     return sorted(itens)
+
+
+_MARCA_INICIADOR = rb'(?m)^set "RADAI_SETUP_VERSION=([0-9]+(?:\.[0-9]+)*)"\r?$'
+
+
+def carimbar_iniciador(modelo, versao):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", versao):
+        raise ValueError("Versão da entrega inválida.")
+    marcas = list(re.finditer(_MARCA_INICIADOR, modelo))
+    if len(marcas) != 1:
+        raise ValueError("O iniciador deve ter exatamente um carimbo de versão.")
+    inicio, fim = marcas[0].span(1)
+    return modelo[:inicio] + versao.encode("ascii") + modelo[fim:]
+
+
+def conferir_iniciadores(arquivo, entrega):
+    versoes = re.findall(r"(?m)^VERSAO=([0-9]+(?:\.[0-9]+)*)\r?$", entrega)
+    if len(versoes) != 1 or re.findall(r"(?m)^PROJETO=([^\r\n]+)", entrega) != ["LOCAL_SUITE"]:
+        raise ValueError("Identidade da entrega inválida.")
+    raiz = arquivo.read("START_HERE_TO_INSTALL_LOCAL_SUITE.cmd")
+    interno = arquivo.read("programa/packager/START_HERE.cmd")
+    if raiz != interno or raiz != carimbar_iniciador(raiz, versoes[0]):
+        raise ValueError("START HERE não corresponde à versão de entrega.txt.")
 
 
 def main():
@@ -333,9 +399,16 @@ def main():
 
     saida_dir.mkdir(parents=True, exist_ok=True)
     tmp = str(saida) + ".parcial"
+    de = RAIZ / "packager" / "START_HERE.cmd"
+    if not de.is_file():
+        raise SystemExit("falta packager/START_HERE.cmd")
+    iniciador = carimbar_iniciador(de.read_bytes(), versao)
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for nome, caminho in itens:
-            z.write(caminho, "programa/" + nome)
+            if nome == "packager/START_HERE.cmd":
+                z.writestr("programa/" + nome, iniciador)
+            else:
+                z.write(caminho, "programa/" + nome)
         sys.path.insert(0, str(RAIZ / "build"))
         import carimbo
         _entrega_txt = (carimbo.texto(projeto, versao, produto, RAIZ) +
@@ -346,10 +419,7 @@ def main():
         _aviso = carimbo.aviso_de_arvore_suja(_entrega_txt)
         if _aviso:
             print(u"  " + _aviso)
-        de = RAIZ / "packager" / "START_HERE.cmd"
-        if not de.exists():
-            raise SystemExit("falta packager/START_HERE.cmd")
-        z.write(str(de), "START_HERE_TO_INSTALL_LOCAL_SUITE.cmd")
+        z.writestr("START_HERE_TO_INSTALL_LOCAL_SUITE.cmd", iniciador)
         z.writestr("programa/PACKAGE_SIZE.txt", (tam_txt + u"\r\n").encode("ascii"))
         z.writestr("README.txt", LEIA_ME % {"projeto": projeto,
                                     "versao": versao,
@@ -385,18 +455,43 @@ def main():
     return 0
 
 
+def conferir_versoes_da_capa(arquivo):
+    from gerar_plugin_seeds import minimum_offline_bundle_version
+
+    catalogo = json.loads(arquivo.read("programa/packager/plugin-options.json"))["plugins"]
+    codigo = ast.parse(arquivo.read("programa/app/radai_plugin_seeds.py"))
+    atribuicoes = [no.value for no in codigo.body if isinstance(no, ast.Assign)
+                   and any(isinstance(alvo, ast.Name) and alvo.id == "SEEDS" for alvo in no.targets)]
+    if len(atribuicoes) != 1:
+        raise ValueError("Inventário de códigos dos plugins ausente ou ambíguo.")
+    seeds = ast.literal_eval(atribuicoes[0])
+    for plugin in ("lung-rt", "neuro-rt"):
+        seed = seeds[plugin]
+        minimo = minimum_offline_bundle_version(plugin, seed)
+        if (catalogo[plugin]["code_version"], catalogo[plugin]["minimum_offline_bundle_version"]) != (seed["version"], minimo):
+            raise ValueError(f"{plugin}: as versões da capa divergem do código e da receita no SETUP.")
+
+
 def conferir_montado(caminho, bundle_minimo):
     try:
         with zipfile.ZipFile(caminho) as _z:
             _ruim = _z.testzip()
+            conferir_versoes_da_capa(_z)
             _originais = set(_z.namelist())
             _n = {n[len("programa/"):] if n.startswith("programa/") else n
                   for n in _originais}
+            if any(not entra(n) for n in _originais):
+                raise ValueError("O instalador público contém um peso de terceiros ou arquivo de estação.")
+            pasta = RAIZ / 'app' / 'data' / 'fast_previews'
+            fonte = 'programa/app/data/fast_preview_sources.json'
+            if _z.read(fonte) != (pasta.parent / 'fast_preview_sources.json').read_bytes():
+                raise ValueError('O SETUP não conserva a procedência das imagens públicas.')
             _raiz = {n for n in _originais if "/" not in n.rstrip("/")}
             if _raiz != {"README.txt", "START_HERE_TO_INSTALL_LOCAL_SUITE.cmd"}:
                 raise ValueError("a raiz deve conter apenas README.txt e START_HERE_TO_INSTALL_LOCAL_SUITE.cmd")
             _ent = (_z.read("programa/entrega.txt").decode("utf-8", "replace")
                     if "entrega.txt" in _n else u"")
+            conferir_iniciadores(_z, _ent)
     except Exception as e:
         raise SystemExit(u"PAREI: nao consegui montar o pacote do "
                          u"preparador — o .zip nao abre (%s: %s)"
@@ -406,14 +501,29 @@ def conferir_montado(caminho, bundle_minimo):
                          u"— `%s` esta corrompido dentro do .zip." % _ruim)
     _faltam = [x for x in ("START_HERE_TO_INSTALL_LOCAL_SUITE.cmd", "entrega.txt",
                            "LICENSE", "NOTICE", "PACKAGE_SIZE.txt",
-                           "build/requisitos.py", "app/radai_tasks.py",
-                           "app/radai_models.py",
-                           "packager/catalogo.json", "app/maintenance/PLUGIN_INSTALL.ps1")
+                           "build/requisitos.py", "build/galeria_publica.py", "app/radai_tasks.py",
+                           "app/radai_models.py", "app/radai_validar_pesos_instalacao.py",
+                           "build/runtime_rocards.py", "build/requirements-rocards.txt",
+                           "app/radai_batch.py", "app/radai_rocards_worker.py", "app/radai_pos_filho.py", "app/radai_rotas.py",
+                           "app/radai_roteiro.py", "app/data/dicas-suite.json",
+                           "app/data/roteiro-suite.js", "app/data/roteiro-suite.css",
+                           "app/radai_fast_config.py", "app/radai_fast_ui.py", "app/radai_fast_i18n.py",
+                           "app/radai_rocards_dependencies.py", "app/data/requirements-rocards.txt",
+                           "app/radai_rocards_offline.py", "app/data/wheels-rocards-win64.json",
+                           "packager/PACOTES_PORTATEIS.ps1", "packager/BUNDLES_ESTACAO.ps1", "build/pacotes_portateis.py", "build/atualizar_carga_offline.py",
+                           "build/pesos_ct_offline.py",
+                           "app/radai_biblioteca_i18n.py", "app/radai_catalogo_nomes_i18n.py",
+                           "app/radai_catalogo_licencas_i18n.py", "app/radai_catalogo_notas_i18n.py",
+                           "app/data/licencas_suite.json", "app/data/termos_instalador.json", "app/data/ajuda-tasks/fontes.json",
+                           "app/data/ajuda-tasks/LICENSE-TotalSegmentator.txt",
+                           "packager/TERMOS_SUITE.ps1", "build/consentimento_instalador.py",
+                           "packager/catalogo.json", "app/maintenance/PLUGIN_INSTALL.ps1",
+                           "app/maintenance/consentimento_instalador.py")
                if x not in _n and x.replace("/", "\\") not in _n]
     if _faltam:
         raise SystemExit(u"PAREI: nao consegui montar o pacote do preparador "
                          u"— faltam dentro do .zip: %s" % ", ".join(_faltam))
-    if (u"BUNDLE_MINIMO=%s" % bundle_minimo) not in _ent:
+    if re.findall(r"(?m)^BUNDLE_MINIMO=([^\r\n]+)", _ent) != [bundle_minimo]:
         raise SystemExit(u"PAREI: o entrega.txt de dentro do .zip nao traz "
                          u"BUNDLE_MINIMO=%s -- a aba 0 do instalador cairia no "
                          u"recuo e diria outro numero." % bundle_minimo)
@@ -449,17 +559,17 @@ identico.
 
 COMO SE USA
 
-  1. Extraia o .zip numa pasta.
-  2. De dois cliques em START_HERE_TO_INSTALL_LOCAL_SUITE.cmd, DE DENTRO DA PASTA EXTRAIDA.
-  3. Ele abre o preparador, que baixa o que falta e monta o pacote.
+  1. Abra o ZIP no Explorador de Arquivos do Windows.
+  2. Abra START_HERE_TO_INSTALL_LOCAL_SUITE.cmd e escolha o idioma.
+  3. Escolha instalar ou atualizar, ou preparar um pacote para levar.
 
 Numa maquina que ja tem o Local Suite instalado, o preparador detecta a
 instalacao e oferece atualizar (tudo, so o app, ou de um pacote trazido),
 montar novo pacote ou desinstalar.
 
-Dois cliques num .cmd DE DENTRO do .zip nao funcionam: o Explorer extrai so
-aquele arquivo para uma pasta temporaria e executa sem o resto do pacote. O
-proprio START_HERE detecta isso e avisa.
+O iniciador reconhece o ZIP aberto pelo Explorer e confere se o arquivo de
+origem corresponde a esta versao. Se o gerenciador de arquivos ocultar a
+origem, voce pode indicar o ZIP ou extrai-lo e abrir o iniciador na pasta.
 
 
 QUEM GERA ESTA PASTA
@@ -501,58 +611,68 @@ dado -- nao o .gitignore, que nao tem efeito sobre a nuvem.
 
 A LICENCA DOS MODELOS
 
-O TotalSegmentator, que faz o fluxo principal, e Apache-2.0. Os quatro
-modelos de comparacao -- NV-Segment-CT, CADS, MOOSE e os niveis cervicais --
-sao de licenca permissiva ou de uso comercial permitido; o NOTICE diz qual e
-de quem. O preparador mostra cada licenca e exige o aceite antes de montar
-qualquer pacote, e o pacote e sempre o completo: nao existe versao reduzida.
+A suite destina-se ao ensino e a pesquisa. O catalogo apresenta autoria,
+finalidade, licencas de codigo e pesos, e fontes de cada componente. O ROCardS
+e um plugin opcional para pesquisa nao comercial (CC BY-NC 4.0).
+O preparo portatil so inclui o plugin quando selecionado, em um arquivo separado. No JHU pelvico,
+a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
+licenca separada para os pesos. Os termos originais ficam em:
+  https://github.com/AIM-Harvard/ROCardS#license
+  https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
+
+Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais
+entram conforme a selecao do operador. Na estacao de destino, o instalador
+pede uma decisao propria para instalar ou atualizar.
 """
 
-LEIA_ME = u"""%(projeto)s v%(versao)s - INSTALLER
+LEIA_ME = u"""Local Suite %(versao)s
 
-This file is NOT the program: it is the installer for it.
+  1. Open this ZIP in Windows File Explorer.
+  2. Open START_HERE_TO_INSTALL_LOCAL_SUITE.cmd and choose your language.
+     You can also start the installer from an extracted folder. If your
+     archive program hides the source, select the original ZIP when prompted.
+  3. Choose what to do:
 
-  1. Extract this whole .zip into a folder.
-  2. Double-click START_HERE_TO_INSTALL_LOCAL_SUITE.cmd, from inside the extracted folder.
-  3. On the first screen, choose what to do:
-
-     Install / Update app on this machine   the big button: it checks
-                                           whether the program is already
-                                           here. If not, it installs
-                                           everything straight into the
-                                           final folder, in one step (no
-                                           .zip). If it is, it decides by
-                                           itself: a newer installer in the
-                                           release is downloaded, checked
-                                           and used; same requirements,
-                                           code only, no internet;
-                                           otherwise everything, online, or
-                                           the full .zip you brought -
-                                           without one, it cancels
-     Offline machine: install from a       installs the .zip you brought
-     package I brought
-     Machine with internet: build a        downloads everything, makes a .zip
-     package to take to the offline
-     machine
+     Install / Update app on this machine   checks the installed dependencies.
+                                           A compatible installation can update
+                                           its code entirely offline. A first
+                                           installation or missing dependencies
+                                           require internet or a transfer ZIP.
+     Offline machine: install from a       checks the complete package (bundle)
+     package I brought                     you brought, then shows the terms
+                                           and installs; nothing is downloaded
+     Build offline packages for the        uses verified local files and fetches
+     suite and selected plugins            any missing components
      Uninstall
 
 Every option that swaps the code closes the app first, if it is open, and says
 so in the log.
 
-Installing everything and building a package need internet. Installing from a
-package you brought needs none - it only opens the file someone else prepared.
-Updating uses the internet when there is some, and the log says each decision
-it took.
+If this network reaches the update mirror but blocks GitHub, where the runtime
+and the models come from, the installer stops before changing anything and
+points to "Offline machine: install from a package I brought".
 
-THE PACKAGE IS ABOUT %(tamanho)s GB, always the complete one, and preparing it
-needs about %(disco)s GB free on disk. It is not inside this .zip on purpose:
-that way you build the package with the versions of the day, on your own
-machine, and you know exactly what is in it. The same number is in
-programa/PACKAGE_SIZE.txt.
+The preparer writes the ZIP directly to the selected destination. It checks
+components available on this workstation and in the selected cache. A complete
+local set can be packaged offline. Internet is needed for missing downloads.
+The required space depends on the selection and on temporary files needed
+for missing components. The log shows the estimate for each volume.
 
-The component licences are shown before any download, and none of them starts
-without acceptance. None of them is non-commercial: every model allows
-commercial use, and the NOTICE file says which licence is whose.
+The public CT effort demonstration downloads with the dependencies and can
+travel inside the offline suite package.
+
+This suite is for teaching and research. When your selection introduces new
+terms, review them in the installer and accept once to continue. The reader
+groups the software and research models and links to the authors' terms.
+ROCardS is an optional plugin for non-commercial research (CC BY-NC 4.0).
+Portable preparation creates a separate research archive only when the plugin is selected.
+For the JHU pelvic model, MIT covers the code. The checkpoint release does
+not state a separate weight licence. See the authors' terms:
+  https://github.com/AIM-Harvard/ROCardS#license
+  https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
+
+Optional tools are included according to your selection. The destination
+workstation requires its own operator consent before installing or updating.
 
 If the preparer stops with an error, its log is kept in
 %%LOCALAPPDATA%%\\RadioterapiaAI\\logs - the error screen says which file.
@@ -567,7 +687,7 @@ of Use and the licence texts are authoritative in their original language.
 """
 
 def dos_repositorios(argv):
-    if "--dos-repositorios" not in argv:
+    if "--dos-repositorios" not in argv or componentes_integrados(RAIZ):
         return 0
     sys.path.insert(0, str(RAIZ / "build"))
     import baixar_componentes

@@ -6,15 +6,14 @@ O QUE E ISTO
 Este preparador roda UMA VEZ, numa maquina que tenha internet e permissao
 para baixar arquivos. Ele monta o pacote que sera instalado na estacao.
 
-    Maquina com internet          Estacao de tratamento
+    Maquina com internet          Estacao de pesquisa
     (esta aqui)                   (sem internet, sem admin)
 
     PREPARAR_AUTO_CONTORNO.cmd    INSTALL.cmd
-      baixa Python                  extrai
-      baixa bibliotecas             copia para C:\RADIOTERAPIA_AI
-      baixa TODOS os pesos          registra a versao
-      confere cada SHA-256
-      pede aceite das licencas
+      revisa e aceita os termos     revisa os termos na estacao
+      baixa Python e bibliotecas    extrai o pacote
+      baixa os pesos escolhidos     copia os componentes aceitos
+      verifica hashes e tamanhos    registra a versao
       monta o .zip  ------------->  leva no pendrive
 
 
@@ -22,10 +21,8 @@ COMO RODAR
 
   Dois cliques em  PREPARAR_AUTO_CONTORNO.cmd
 
-O pacote e sempre o COMPLETO -- todas as tarefas e todos os modelos --, e o
-tamanho dele esta em PACKAGE_SIZE.txt, na raiz do instalador, em GB. A pasta de
-trabalho precisa de cerca do DOBRO disso livre: a montagem intermediaria e o
-pacote final convivem nela. Leva de 20 minutos a 2 horas, conforme a internet.
+PACKAGE_SIZE.txt estima o tamanho quando todos os opcionais entram. A pasta
+de trabalho precisa de espaco para a montagem e o arquivo final.
 
 INSTALAR / ATUALIZAR APP NESTA MAQUINA (o botao grande da tela) NAO monta
 pacote. Sem instalacao nesta maquina, baixa e monta direto na pasta final do
@@ -76,73 +73,23 @@ PowerShell. Os tres cenarios, do mais comum ao mais restrito:
    mensagem citar "substituida por uma politica definida em um nivel mais
    especifico".
 
-   Nesse caso ha dois caminhos.
-
-   CAMINHO A - instalar por COPIA DE PASTA, sem script nenhum
-
-     O preparo em si precisa de Python; a INSTALACAO, nao. Se o problema
-     for so' na estacao, prepare o pacote noutra maquina e, na estacao:
-
-       1. Extraia o pacote
-       2. Copie a pasta LOCAL_SUITE para C:\RADIOTERAPIA_AI\LOCAL_SUITE
-       3. Dois cliques em RADIOTERAPIA_AI_LOCAL_SUITE.cmd
-
-     E so'. Nao ha script para liberar.
-
-   CAMINHO B - se o bloqueio for na maquina de PREPARO
-
-     Havendo Python 3.9 ou superior:
-
-       python programa\build\configurar_ambiente.py --preparo C:\caminho
-
-     Esse caminho PULA a tela de licencas, e o preparo se recusa a rodar
-     sem o aceite gravado. Crie, na pasta de trabalho, um
-     LICENCAS_ACEITAS.txt a partir do MODELO_LICENCAS_ACEITAS.txt.
-     Proposital: pular a tela nao pode virar pular o aceite.
-
-   CAMINHO C - pedir a liberacao certa ao TI
-
-================================================================
-E TUDO OU NADA
-================================================================
-
-  Este programa nao tem versao reduzida. Ele e um so, montado com todos os
-  componentes -- runtime Python, TotalSegmentator e os modelos de
-  comparacao --, e nao ha escolha de plugins: o pacote e sempre o
-  completo.
-
-  A separacao entre preparo e instalacao mudou QUEM baixa os pesos: voce,
-  direto da origem, aceitando os termos de quem os publica. Nao mudou uma
-  linha do que o pacote contem nem do que o programa faz.
-
-  E ha uma razao alem da licenca para nao existir versao reduzida: o
-  contorno bom depende do conjunto. Um pacote sem parte dos modelos
-  entregaria um resultado pior e continuaria se chamando Local Suite --
-  e quem o instalasse julgaria o aplicativo por uma versao que nunca foi o
-  que construimos. Entregar menos, com o mesmo nome, e pior do que nao
-  entregar.
-
-  ENTAO: se voce recusar qualquer uma das licencas, o preparador PARA. Nao
-  monta um pacote menor, nao baixa pela metade, nao instala nada. Recusar
-  nao produz uma versao limitada do aplicativo -- produz nao poder usa-lo.
-
-  A trava esta no proprio preparo, e nao so' na tela: rodando por linha de
-  comando, com o arquivo de aceite escrito a mao, uma linha [RECUSADA]
-  derruba o preparo do mesmo jeito.
+   Consulte o TI para executar o instalador autorizado. O preparo local e a
+   instalacao offline exigem uma decisao do operador sobre as ferramentas.
 
 
-  AS LICENCAS
+TERMOS DOS COMPONENTES
 
-  Nenhum componente do pacote e de uso nao comercial. O TotalSegmentator,
-  que faz o auto-contorno do fluxo principal, e Apache-2.0; o NV-Segment-CT
-  (NVIDIA Open Model License), o CADS (CC BY-SA 4.0), o MOOSE (CC BY 4.0),
-  os niveis cervicais (CC0-1.0) e o modelo do encefalo em TC (MIT)
-  permitem uso comercial. O NOTICE diz qual e de quem.
+A suite destina-se ao ensino e a pesquisa. O catalogo apresenta autoria,
+finalidade, licencas de codigo e pesos, e fontes de cada componente. O ROCardS
+tem uso restrito a pesquisa nao comercial (CC BY-NC 4.0). No JHU pelvico,
+a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
+licenca separada para os pesos. Os termos originais ficam em:
+  https://github.com/AIM-Harvard/ROCardS#license
+  https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
 
-  Permitir uso comercial NAO e o mesmo que estar liberado para rotina
-  clinica: o cartao do NV-Segment-CT diz "for research purposes and not
-  for clinical usage". Leia cada licenca antes de aceitar.
-
+Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais
+entram conforme a selecao do operador. Na estacao de destino, o instalador
+pede uma decisao propria para instalar ou atualizar.
 
 ================================================================
 NA ESTACAO, DEPOIS
@@ -164,14 +111,9 @@ NA ESTACAO, DEPOIS
 O QUE FICA GUARDADO
 ================================================================
 
-  LICENCAS_ACEITAS.txt   o que voce aceitou, quando e em qual maquina
-  MANIFESTO.txt          cada componente: versao, origem, tamanho e SHA-256
-  preparar_log.txt       o log completo do preparo
-
-  Os dois primeiros viajam DENTRO do pacote e sao exibidos de novo na
-  estacao. O MANIFESTO responde "qual versao esta instalada", que e o que o
-  registro do servico precisa dizer -- guarde-o junto da
-  documentacao do servico. A retencao exigida e de dez anos.
+  MANIFESTO.txt registra a versao, a origem e os hashes dos componentes.
+  O aceite das ferramentas fica no perfil local do Windows e pertence ao
+  operador da estacao. A pasta de trabalho contem preparar_log.txt.
 
 
 ================================================================

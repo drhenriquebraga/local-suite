@@ -3,7 +3,7 @@ import json
 import os
 
 COLUNAS = (u"Data do exame", u"Paciente", u"ID", u"Modalidade", u"Cortes",
-           u"Espessura", u"Estruturas", u"Modo", u"Tasks", u"Contornada em",
+           u"Espessura", u"Estruturas", u"Modo", u"Esforço", u"Tasks", u"Contornada em",
            u"Levou", u"Abrir")
 
 ROTA = u"/api/acervo/tabela"
@@ -23,11 +23,14 @@ def _chave(pasta, uid):
     return (os.path.normcase(os.path.abspath(str(pasta or u""))), str(uid or u""))
 
 
-def linhas(limite=LIMITE):
+def linhas(limite=LIMITE, parar=None, com_arquivo=False):
     try:
         import radai_archive
         fora, sumiram = [], 0
-        for reg in radai_archive.conferir_acervo():
+        # O índice já contém a lista. Só se abre uma pasta ao pedir seu conteúdo.
+        for reg in radai_archive.iterar_acervo(parar):
+            if parar and parar():
+                break
             estado = str(reg.get("estado") or "ok")
             if estado == "sem_pasta":
                 sumiram += 1
@@ -42,7 +45,10 @@ def linhas(limite=LIMITE):
                          "estruturas": int(reg.get("estruturas") or 0),
                          "secs": int(reg.get("secs") or 0),
                          "quando": str(reg.get("quando") or u""),
+                         "esforco": reg.get("esforco"), "modalidade": reg.get("modalidade") or "",
                          "estado": estado})
+            if com_arquivo:
+                fora[-1]["arquivo_indexado"] = os.path.basename(str(reg.get("rs") or ""))
             if len(fora) >= int(limite or LIMITE):
                 break
         return {"series": fora, "sumiram": sumiram}
@@ -51,7 +57,7 @@ def linhas(limite=LIMITE):
                 "erro": u"%s: %s" % (type(e).__name__, str(e)[:160])}
 
 
-def resolver(bilhete):
+def resolver(bilhete, conhecidas=None):
     try:
         import radai_archive
         import radai_thumbnail
@@ -60,9 +66,12 @@ def resolver(bilhete):
     pasta, uid = radai_thumbnail.resolver(bilhete)
     if not pasta or not uid:
         return None, None
-    conhecidas = set(_chave(r.get("pasta"), r.get("uid"))
-                     for r in radai_archive.ler_acervo())
-    if _chave(pasta, uid) not in conhecidas:
+    chave = _chave(pasta, uid)
+    if conhecidas is None:
+        valido = any(_chave(r.get("pasta"), r.get("uid")) == chave for r in radai_archive.iterar_acervo())
+    else:
+        valido = chave in conhecidas
+    if not valido:
         return None, None
     return pasta, uid
 
@@ -80,17 +89,21 @@ def _ler_done(pasta, uid):
         return {}
 
 
-def _cabecalho_da_serie(pasta, uid):
+def _cabecalho_da_serie(pasta, uid, parar=None):
     try:
         import pydicom
-    except Exception:
+        with os.scandir(pasta) as entradas:
+            return _buscar_cabecalho(entradas, pasta, uid, pydicom, parar)
+    except (ImportError, OSError):
         return u"", u"", None
-    try:
-        nomes = sorted(os.listdir(pasta))
-    except Exception:
-        return u"", u"", None
+
+
+def _buscar_cabecalho(entradas, pasta, uid, pydicom, parar):
     lidos = 0
-    for n in nomes:
+    for entrada in entradas:
+        if parar and parar():
+            break
+        n = entrada.name
         if n.startswith(("RS_", "_RadAI", ".")) or n.lower().endswith(
                 (".json", ".txt", ".npz", ".zip", ".dir")):
             continue
@@ -139,29 +152,53 @@ def _vazio():
             "faltou": []}
 
 
-def detalhes(bilhetes):
+def detalhe_da_serie(pasta, uid, parar=None, registro=None):
+    done = _ler_done(pasta, uid)
+    if parar and parar():
+        return _vazio()
+    nome, mod, esp = _cabecalho_da_serie(pasta, uid, parar)
+    tasks = (done.get("tasks_ok") or done.get("tasks_da_serie")
+             or done.get("tasks") or [])
+    try:
+        cortes = int(done.get("cortes")) if done.get("cortes") else None
+    except Exception:
+        cortes = None
+    registro = registro or {}
+    modalidade = mod or str(registro.get("modalidade") or done.get("modalidade") or "")
+    esforco = registro.get("esforco")
+    if not esforco and done.get("uid") == uid and done.get("rs") and done["rs"] == registro.get("rs"):
+        esforco = done.get("esforco")
+    from radai_velocidade_tc import NIVEIS
+    return {"nome": nome, "esforco": esforco if modalidade == "CT" and isinstance(esforco, str) and esforco in NIVEIS else None,
+                 "modalidade": modalidade,
+                 "espessura_mm": esp, "cortes": cortes,
+                 "modo": str(done.get("modo") or u""),
+                 "tasks": [str(t) for t in tasks if t][:60],
+                 "protocolos": [str(p) for p in (done.get("protocolos")
+                                                 or []) if p][:20],
+                 "faltou": _faltou(done)[:60]}
+
+
+def detalhes(bilhetes, parar=None):
+    import radai_archive
+    import radai_thumbnail
+    pedidos = list(bilhetes or ())[:LOTE_DE_DETALHES]
+    alvos = {_chave(pasta, uid) for pasta, uid in (radai_thumbnail.resolver(b) for b in pedidos) if pasta and uid}
+    if not alvos:
+        return [_vazio() for _ in pedidos]
+    conhecidas = {}
+    for reg in radai_archive.iterar_acervo(parar):
+        chave = _chave(reg.get("pasta"), reg.get("uid"))
+        if chave in alvos:
+            conhecidas[chave] = reg
+            if len(conhecidas) == len(alvos):
+                break
     fora = []
-    for b in list(bilhetes or ())[:LOTE_DE_DETALHES]:
-        pasta, uid = resolver(b)
-        if not pasta:
-            fora.append(_vazio())
-            continue
-        done = _ler_done(pasta, uid)
-        nome, mod, esp = _cabecalho_da_serie(pasta, uid)
-        tasks = (done.get("tasks_ok") or done.get("tasks_da_serie")
-                 or done.get("tasks") or [])
-        try:
-            cortes = int(done.get("cortes")) if done.get("cortes") else None
-        except Exception:
-            cortes = None
-        fora.append({"nome": nome,
-                     "modalidade": mod or str(done.get("modalidade") or u""),
-                     "espessura_mm": esp, "cortes": cortes,
-                     "modo": str(done.get("modo") or u""),
-                     "tasks": [str(t) for t in tasks if t][:60],
-                     "protocolos": [str(p) for p in (done.get("protocolos")
-                                                     or []) if p][:20],
-                     "faltou": _faltou(done)[:60]})
+    for b in pedidos:
+        if parar and parar():
+            break
+        pasta, uid = resolver(b, conhecidas)
+        fora.append(detalhe_da_serie(pasta, uid, parar, conhecidas[_chave(pasta, uid)]) if pasta else _vazio())
     return fora
 
 
@@ -189,10 +226,10 @@ def montar(app):
         except Exception:
             limite = LIMITE
         try:
-            import radai_web
-            return await radai_web.no_threadpool(linhas, limite)
-        except Exception:
-            return linhas(limite)
+            from radai_leitura_ativa import executar
+            return await executar(request, linhas, limite)
+        except (OSError, RuntimeError) as e:
+            return {"series": [], "erro": str(e)}
 
     @app.post(ROTA_DETALHES)
     async def _detalhes(request: Request):
@@ -203,8 +240,24 @@ def montar(app):
         except Exception:
             return {"itens": [], "erro": u"pedido ilegível"}
         try:
-            import radai_web
-            return {"itens": await radai_web.no_threadpool(detalhes, bs)}
+            from radai_leitura_ativa import executar, bilhete_de_rede
+            grupos = {False: []}
+            for i, b in enumerate(bs):
+                grupos.setdefault(bilhete_de_rede(b), []).append((i, b))
+            itens = [_vazio() for _ in bs]
+            for rede, grupo in grupos.items():
+                if not grupo:
+                    continue
+                try:
+                    dados = await executar(request, detalhes, [b for _, b in grupo],
+                                           rede=rede, prazo=4 if rede else None)
+                except (OSError, RuntimeError):
+                    if rede:
+                        break
+                    raise
+                for (i, _), linha in zip(grupo, dados):
+                    itens[i] = linha
+            return {"itens": itens}
         except Exception as e:
             return {"itens": [], "erro": type(e).__name__}
 

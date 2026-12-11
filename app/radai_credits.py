@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import io
 import os
 from pathlib import Path
 
@@ -19,7 +18,7 @@ def ler_notice():
     if p is None:
         return ""
     try:
-        return io.open(str(p), encoding="utf-8", errors="replace").read()
+        return p.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 
@@ -45,16 +44,16 @@ _CABECA = u"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <p><b>Não somos autores dos modelos de segmentação.</b> Quem reconhece um órgão
 na tomografia é software de terceiro, listado abaixo com autoria, licença,
 versão e a declaração do próprio autor.</p>
-<p>O que este projeto constrói é a <b>camada de acessibilidade</b>: a interface
-que põe um modelo de pesquisa ao alcance de quem não instala Python, não roda
-linha de comando e não tem privilégio de administrador na estação. É modesto e é
-exato — e não é neutro, porque tornar alcançável é o ato que transforma "modelo
-de pesquisa" em "usado na clínica". Os avisos e o humano no laço são
-responsabilidade nossa por causa disso.</p>
+<p>A Local Suite integra essas ferramentas para ensino e pesquisa. O preparador
+usa a conexão da estação para obter as dependências nas fontes indicadas.
+O <a href="/licencas-ferramentas">catálogo de ferramentas e licenças</a>
+identifica a finalidade, os autores e os termos do código e dos pesos de cada componente.</p>
 </div>
 """
 
-_RODAPE = u"""</div>
+_RODAPE = u"""<div class="cx"><h2 data-radai-frase>Modo de processamento dedicado</h2>
+<a href="https://libraries.dev/voice-ring" rel="noopener noreferrer">Voice Ring · libraries.dev</a> ·
+<a href="https://transitions.dev/transitions/thinking-states/" rel="noopener noreferrer">Thinking States · transitions.dev</a></div></div>
 <footer class="decl"><span class="m"></span>
 <span><b>Ferramenta de apoio. Não validada para uso clínico.</b>
 <span data-radai-frase>Toda saída é rascunho sujeito a revisão médica.</span></span></footer>
@@ -74,36 +73,39 @@ _CRITERIO = u"""
 <h2>Licenças, e o que elas permitem a você</h2>
 
 <div class="cx destaque">
-<p><b>Nenhum componente deste pacote é de uso não comercial.</b> Todos os
-pesos que ele leva são de licença permissiva ou de uso comercial
-permitido:</p>
+<p>O catálogo registra os termos publicados pelas equipes responsáveis.</p>
 <ul>
- <li><b>TotalSegmentator</b> — Apache-2.0, e é ele que faz o fluxo
- principal.</li>
- <li><b>NV-Segment-CT</b> — pesos sob a <b>NVIDIA Open Model License</b>: uso
- comercial permitido. O cartão do modelo diz que ele é para pesquisa e não
- para uso clínico, e essa frase é do autor, não da licença.</li>
+ <li><b>Buti et al.</b> — estruturas do encéfalo em TC (tronco
+ encefálico, quiasma, cerebelo, ventrículos e linha média) — pesos sob
+ <b>MIT</b>: uso comercial permitido.</li>
  <li><b>CADS</b>, variante <code>open</code> — <b>CC BY-SA 4.0</b>: comercial,
  com ShareAlike. O ShareAlike não alcança o contorno que sai do modelo;
  alcança peso derivado de <i>fine-tune</i>, que teria de ser redistribuído sob
  a mesma licença.</li>
+ <li><b>JHU-MICA</b> — a arquitetura do modelo pélvico tem licença MIT.
+ A publicação oficial dos checkpoints não declara licença separada para os pesos.</li>
  <li><b>MOOSE</b> — <b>CC BY 4.0</b>: comercial, sem ShareAlike, e <b>exige
  atribuição</b> — ela está no <code>NOTICE</code> que viaja no pacote.</li>
+ <li><b>Cubero et al.</b> — pesos da Task355_CTseg de cabeça e pescoço sob <b>CC BY 4.0</b>.
+ A suíte converte a dobra 0 de nnU-Net v1 para v2. <a href="https://doi.org/10.5281/zenodo.17303778" target="_blank" rel="noopener noreferrer">Pesos e mapa de estruturas</a>.</li>
  <li><b>Níveis linfonodais cervicais</b> (Weissmann et al., 2023) —
  <b>CC0-1.0</b>, domínio público.</li>
- <li><b>Buti et al.</b> — estruturas do encéfalo em TC (tronco
- encefálico, quiasma, cerebelo, ventrículos e linha média) — pesos sob
- <b>MIT</b>: uso comercial permitido.</li>
+ <li><b>NV-Segment-CT</b> — pesos sob a <b>NVIDIA Open Model License</b>: uso
+ comercial permitido. O cartão do modelo diz que ele é para pesquisa e não
+ para uso clínico, e essa frase é do autor, não da licença.</li>
+ <li><b>ROCardS</b> — os autores autorizam o uso do código e dos pesos em
+ pesquisa não comercial sob CC BY-NC 4.0.
+ <a href="https://github.com/AIM-Harvard/ROCardS#license" target="_blank"
+ rel="noopener noreferrer">Projeto e termos dos autores</a>.</li>
+ <li><b>TotalSegmentator</b> — código sob Apache-2.0. Consulte os termos
+ dos pesos na ficha da tarefa no catálogo.</li>
 </ul>
 </div>
 
 <div class="cx">
-<p><b>A regra do projeto.</b> No pacote distribuído entra apenas licença
-permissiva — Apache-2.0, MIT, BSD, CC0, CC BY ou equivalente — ou de uso
-comercial permitido, para que você possa instalar em qualquer serviço,
-inclusive privado, sem herdar restrição de um componente que veio junto. Este
-pacote a cumpre. Um componente novo com licença restrita apareceria aqui, com
-a restrição dita, antes de alguém instalar.</p>
+<p>A origem do código e dos pesos fica registrada no preparo. O catálogo
+identifica também os pesos para os quais o fornecedor não publicou termos
+específicos.</p>
 </div>
 
 <h3>O que vem no pacote</h3>
@@ -119,24 +121,17 @@ a restrição dita, antes de alguém instalar.</p>
  otimizador, que só serve ao treino — os pesos da rede ficam idênticos byte a
  byte —, e o NOTICE declara a modificação.</li>
  <li><b>Tarefas de achado do TotalSegmentator</b> — nódulos pulmonares
- (<code>lung_nodules</code>) e lesões hepáticas
- (<code>liver_lesions</code>, <code>liver_lesions_mr</code>). <b>Vêm no
- pacote e não rodam de fábrica.</b> Rodam por ato de quem opera, no
- PERSONALIZADO do «Rodar agora» — a chave da tarefa, um protocolo próprio da
- estação que inclua achado, declarado a cada envio à fila, ou um protocolo de
- estudo das Reconstruções 3D —, e o log anuncia com a
- palavra ACHADO. Pela chave ou pelo protocolo próprio, o que devolvem sai num
- arquivo próprio de cada tarefa e, cru,
- também no conjunto do TotalSegmentator (<code>RadAI_TS</code>) quando ele é
- pedido, como toda
- saída do modelo. Nódulos pedidos também entram no conjunto completo
- (<code>RadAI_FULL</code>); os demais achados nunca no conjunto completo.
- Nenhum deles entra no entregue (<code>RadAI_STUDY</code>); pelo estudo, só no mapa de rótulos
- dele, que não vai ao TPS.</li>
+ (<code>lung_nodules</code>), lesões hepáticas na TC (<code>liver_lesions</code>) e na RM
+ (<code>liver_lesions_mr</code>). O operador pode pedir a tarefa no PERSONALIZADO ou por protocolo de estudo.
+ Escolher um protocolo próprio da estação que inclua achado exige declaração a cada envio à fila.
+ No Vigia, a pesquisa de nódulos inicia em Não e requer o módulo LUNG RT instalado. A instalação compacta é suficiente. Os pesos de pré-laudos são opcionais. Ao escolher Sim e iniciar o turno, o operador solicita a pesquisa para as TCs em que o Vigia identifica tórax.
+ Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a pesquisa de lesões hepáticas quando a base identifica fígado.
+ Nódulos na TC e lesões hepáticas na RM entram no destino escolhido quando há resultado. Outros achados solicitados e comparadores selecionados identificam sua origem no RTSTRUCT.</li>
+
  <li><b>O derrame pleural e pericárdico é anatomia do tórax</b>
- (<code>pleural_pericard_effusion</code>) neste pacote: roda no FAST e no
+ (<code>pleural_pericard_effusion</code>) neste pacote: roda no
  AUTO com o tórax identificado, nasce ligado no PERSONALIZADO da TC, e o
- derrame sai só no conjunto completo: no entregue e no entregue do FAST, o
+ derrame pode sair como ROI no FULL ou por seleção explícita no PERSONALIZADO. No STUDY do AUTO, o
  pericárdico vai dentro do coração de radioterapia (<code>Heart_ai</code>), e
  os pulmões saem sem o pleural — desenhar não é afirmar.<br>
  Referência do modelo de derrame: <a href="https://doi.org/10.1097/RLI.0000000000000869"
@@ -161,12 +156,18 @@ a restrição dita, antes de alguém instalar.</p>
  761 MB. Código Apache-2.0, <b>pesos</b> sob <b>CC BY-SA 4.0</b>: permite uso
  comercial, com ShareAlike. É a variante <code>open</code> de propósito — a
  <code>reference</code> tem licença customizada cujo texto não está publicado,
- e a <code>research</code> é CC BY-NC-SA. Terceiro motor, só para comparação.</li>
- <li><b>MOOSE (ENHANCE.PET)</b> — <b>embarcado</b>, dois modelos, 1,05 GB.
+ e a <code>research</code> é CC BY-NC-SA. No protocolo Próstata, a CADS 556
+ fornece as vesículas seminais na caixa da pelve. O comparador da CADS continua disponível separadamente.</li>
+ <li><b>MOOSE (ENHANCE.PET)</b> — os dois modelos de comparação somam 1,05 GiB.
  Código Apache-2.0, <b>pesos</b> sob <b>CC BY 4.0</b>: uso comercial
  permitido, sem ShareAlike, e <b>exige atribuição</b>. Câmaras cardíacas e
  composição corporal, em arquivo próprio: o protocolo de delineamento do grupo
- é de medicina nuclear, e não de radioterapia.</li>
+ é de medicina nuclear. O Dataset444 é independente e complementa a porção
+ posterior das costelas no STUDY. O arquivo de download tem 459.952.870 bytes.</li>
+ <li><b>JHU-MICA</b> — modelo pélvico em duas etapas para TC masculina.
+ O preparador busca os arquivos na release oficial. O texto da licença MIT
+ da arquitetura acompanha a instalação em <code>data/LICENCA-JHU-MICA.txt</code>.
+ A release dos checkpoints não especifica uma licença própria para os pesos.</li>
  <li><b>Níveis linfonodais de cabeça e pescoço (Weissmann et al., 2023)</b> —
  <b>embarcado</b>, 2,26 GB. <b>CC0-1.0</b>, domínio público: código e pesos, a
  licença mais permissiva deste pacote — não exige sequer a atribuição, que
@@ -175,11 +176,10 @@ a restrição dita, antes de alguém instalar.</p>
  consenso (<code>Lvl_Ia</code> a <code>Lvl_VIII_R</code>), pelo mapa entre o
  rótulo do modelo e o nível que os autores publicaram com os pesos — fixado
  para aquela versão dos pesos; com outra versão, voltam os nomes neutros
- (<code>LNL01</code> a <code>LNL20</code>). Do que ele desenha, vão ao
- entregue só a união dos níveis Ia a VIIb (LNL_UNION_ai, que não é OAR nem
- CTV) e a parótida do nível VIII menos o esternocleidomastoideo, a única
- parótida do entregue: a do TotalSegmentator fica só no conjunto completo,
- com o sufixo <code>_ts</code>.</li>
+ (<code>LNL01</code> a <code>LNL20</code>). No AUTO e no protocolo simples, o estudo inclui a união dos níveis Ia a VIIb (LNL_UNION_ai, que não é OAR nem
+ CTV). O protocolo avançado oferece também os níveis cervicais separados.</li>
+ <li><b>Cubero et al.</b> — a Task355_CTseg fornece as parótidas do STUDY de cabeça e pescoço.
+ A suíte separa os lados, suaviza cada glândula e recorta as interseções com os ossos já segmentados.</li>
  <li><b>Buti et al. — estruturas do encéfalo em TC</b> — <b>embarcado</b>,
  247 MB. <b>Pesos</b> sob <b>MIT</b>: uso comercial permitido. Treinado em TC
  do conjunto GLIS-RT (The Cancer Imaging Archive). O tronco encefálico e o
@@ -201,8 +201,8 @@ metade do tamanho de cada checkpoint e a rede idêntica byte a byte, e o
 NOTICE declara a modificação de cada um. Os três motores de
 comparação só rodam quando pedidos, na comparação de modelos do PERSONALIZADO
 do «Rodar agora», e só em TC; o vigia não os roda. Os níveis cervicais rodam
-no AUTO quando o pescoço é detectado, e no PERSONALIZADO quando pedidos; o
-FAST não os roda.</p>
+no AUTO quando o pescoço é detectado e no PERSONALIZADO quando pedidos.
+A chave de suavização controla o acabamento das estruturas selecionadas.</p>
 
 <h3>O que NÃO vem, e por quê</h3>
 <ul>
@@ -212,16 +212,11 @@ FAST não os roda.</p>
  no registro de modelos.</li>
  <li><b>Models Genesis (ASU)</b> — licença própria da universidade, <b>não
  comercial</b>. Fica fora, e hoje nem é usado.</li>
- <li><b>Nenhuma busca por achado ligada de fábrica.</b> O programa executa
- detecção, e <b>nunca por omissão</b>: o vigia roda a base de anatomia e,
- depois dela, as tarefas de anatomia da região que a base desenhou — nenhuma
- de achado —, e no «Rodar agora» nem o FAST, nem o AUTO, nem um protocolo RT
- do PERSONALIZADO liga uma tarefa de achado. Procurar nódulo ou lesão
- hepática é escolha declarada de
- quem opera, e fica registrada. Os cistos renais e o derrame são da
- anatomia: o modelo de anatomia desenha os cistos, com o rótulo dele, para o
- rim não contar o cisto como parênquima, e o derrame é descontado dos pulmões
- — desenhar não é afirmar.</li>
+ <li><b>Seleção das tarefas.</b> <span data-radai-frase>No AUTO, a anatomia da série define as tarefas. No PERSONALIZADO, o operador escolhe o protocolo e as tarefas.</span> O Vigia só pesquisa nódulos na TC de tórax quando o operador autoriza a tarefa naquele turno. O complemento hepático
+ da RM abdominal inclui lesões quando a base encontra fígado. O registro guarda as tarefas executadas.
+ Os cistos renais e o derrame fazem parte da anatomia. O modelo desenha os cistos com o rótulo dele
+ para o rim não contar o cisto como parênquima. O derrame é descontado dos pulmões. Desenhar não é afirmar.</li>
+
  <li><b>Modelo que diga o que o achado É.</b> Nenhum componente deste pacote
  devolve probabilidade de malignidade ou classe diagnóstica, e não há onde
  escrever isso: o que sai é contorno, com o rótulo do próprio modelo e
@@ -231,6 +226,11 @@ FAST não os roda.</p>
  a inferência do NV-Segment-CT roda dos pesos locais, e há teste na bateria
  que quebra se alguém acrescentar um envio.</li>
 </ul>
+
+<h3>Referências visuais do processamento dedicado</h3>
+<p>O anel de processamento da Local Suite tem como referência visual o <b>voice-ring</b>.
+As mensagens animadas de progresso seguem a referência <b>Thinking States</b> do
+transitions.dev. A Suite desenha o anel localmente e apresenta o progresso da fila.</p>
 
 <h3>A atribuição completa, como o NOTICE a declara</h3>
 """
@@ -249,23 +249,24 @@ def chave_do_texto():
             caminho_notice, estado)
 
 
-def pagina():
+def conteudo():
     txt = ler_notice()
     if not txt:
-        return _CABECA + _CRITERIO + _SEM_NOTICE + _RODAPE
-    seguro = (txt.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-    return _CABECA + _CRITERIO + u"<pre>" + seguro + u"</pre>" + _RODAPE
+        return _CRITERIO + _SEM_NOTICE
+    seguro = txt.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return _CRITERIO + u"<pre>" + seguro + u"</pre>"
+
+
+def pagina():
+    # O conteúdo canônico continua idêntico para os aceites já registrados.
+    return _CABECA + conteudo() + _RODAPE
 
 
 def montar(app):
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import RedirectResponse
 
-    @app.get(ROTA, response_class=HTMLResponse)
+    @app.get(ROTA, include_in_schema=False)
     def _tela():
-        try:
-            import radai_menu
-            return radai_menu.aplicar_leitura(pagina(), "creditos")
-        except Exception:
-            return pagina()
+        return RedirectResponse("/licencas-ferramentas#creditos", status_code=307)
 
     return app

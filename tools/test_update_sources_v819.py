@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import threading
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -13,6 +14,11 @@ from urllib.error import URLError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
+sys.path.insert(0, str(ROOT / 'tools'))
+import _cleanup
+
+_cleanup.adotar_prefixo('radai_ac_fontes_')
+os.environ['RADAI_CALIB_DIR'] = tempfile.mkdtemp(prefix='radai_ac_fontes_')
 import radai_version as V
 import radai_atualizar as A
 import radai_delivery as D
@@ -28,11 +34,36 @@ class Response(io.BytesIO):
         return self.url
 
 
+class ConsentimentoDasConexoes(unittest.TestCase):
+    def test_sem_aceite_nada_sai(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            cfg = Path(pasta) / 'radai_watcher.config'
+            for conteudo in ('', 'ENVIO_EXTERNO=0'):
+                cfg.write_text(conteudo, encoding='utf-8')
+                with patch.dict(os.environ, {'RADAI_CONFIG': str(cfg)}), \
+                        patch('urllib.request.urlopen', side_effect=AssertionError('saiu da estação')) as rede:
+                    os.environ.pop('RADAI_URL_VERSOES', None)
+                    self.assertEqual(V.url_em_vigor(), '')
+                    self.assertIn('Conexões externas desligadas', V.consultar_espelho(forcar=True)['erro'])
+                    inst = {'url': 'https://example.org/a.zip', 'nome': 'a.zip', 'sha256': 'a' * 64, 'tamanho': 10}
+                    self.assertIn('desligadas', V.baixar_instalador(inst, pasta)['motivo'])
+                    rede.assert_not_called()
+            cfg.write_text('ENVIO_EXTERNO=1', encoding='utf-8')
+            with patch.dict(os.environ, {'RADAI_CONFIG': str(cfg)}):
+                os.environ.pop('RADAI_URL_VERSOES', None)
+                self.assertEqual(V.url_em_vigor(), V.URL_VERSOES)
+
+
 class UpdateSources(unittest.TestCase):
     def setUp(self):
         self.consultation = dict(V._CONSULTA)
         self.thread = V._THREAD_CONSULTA
-        self.patches = [patch.object(V, '_entrega_txt', return_value='8.18'),
+        self.config = tempfile.TemporaryDirectory()
+        self.addCleanup(self.config.cleanup)
+        cfg = Path(self.config.name) / 'radai_watcher.config'
+        cfg.write_text('ENVIO_EXTERNO=1', encoding='utf-8')
+        self.patches = [patch.dict(os.environ, {'RADAI_CONFIG': str(cfg)}),
+                        patch.object(V, '_entrega_txt', return_value='8.18'),
                         patch.object(D, 'carimbo', return_value={'versao': '8.18'}),
                         patch.object(V, 'nome_do_instalador_latest', return_value='RADIOTERAPIA_AI_LOCAL_SUITE_SETUP_LATEST.zip')]
         for item in self.patches:
@@ -133,7 +164,11 @@ class UpdateSources(unittest.TestCase):
             self.skipTest('Chrome/Playwright runtime not available')
         with tempfile.TemporaryDirectory(prefix='update-settings-browser-') as folder:
             path = Path(folder)
-            page = '''<!doctype html><meta charset="utf-8"><button id="btConsultarVersao" onclick="radaiConsultarVersao()">Verificar atualizações</button><span id="subAtu"></span><button id="btAtuAgora" hidden>Atualizar agora</button><p id="consultaVersaoOrigens" hidden></p><pre id="consultaVersaoErro" hidden></pre>''' + A.PARA_A_CASCA
+            from radai_panel import PAGINA_CONFIG
+            canais = re.search(r'<ul\b[^>]*\bid="consultaVersaoOrigens"[^>]*>.*?</ul>', PAGINA_CONFIG, re.S)
+            self.assertIsNotNone(canais, 'O painel precisa mostrar a disponibilidade de cada fonte')
+            page = ('''<!doctype html><meta charset="utf-8"><button id="btConsultarVersao" onclick="radaiConsultarVersao()">Verificar atualizações</button><span id="subAtu"></span><button id="btAtuAgora" hidden>Atualizar agora</button><pre id="consultaVersaoErro" hidden></pre>'''
+                    + canais.group() + A.PARA_A_CASCA)
             (path / 'config.html').write_text(page, encoding='utf8')
             run = subprocess.run([node, str(Path(__file__).with_name('update_sources_v819_browser.cjs')), str(path), str(module), str(chrome)], capture_output=True, text=True, encoding='utf8', errors='replace', timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

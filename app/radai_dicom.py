@@ -26,6 +26,19 @@ PREFIXO_SAIDA = "DICOM_BRIDGE_"
 PASTA_NOSSA = "_RadAI"
 
 
+def nome_de_pessoa(valor):
+    try:
+        if valor is None:
+            return ""
+        partes = [p.strip() for p in str(valor).split("^")]
+        familia = partes[0] if partes else ""
+        dados = " ".join(x for x in partes[1:3] if x)
+        nome = ("%s %s" % (dados, familia)).strip()
+        return " ".join(nome.split())[:60]
+    except Exception:
+        return ""
+
+
 def sintaxe_de_saida(tps=None):
     # GUARDA: a mesma sintaxe nos dois TPS, a do RTSTRUCT do motor; o TPS escolhido decide so o desenho do furo.
     return SINTAXE_DESTINO
@@ -186,11 +199,18 @@ def _pixel_incompleto(ds):
     return u""
 
 
-def ler_cabecalho(caminho):
+def verificar_leitura(parar):
+    if parar and parar():
+        raise InterruptedError("Leitura interrompida.")
+
+
+def ler_cabecalho(caminho, parar=None):
     import pydicom
+    verificar_leitura(parar)
     ds = pydicom.dcmread(caminho, stop_before_pixels=True, force=True)
     fora = []
     for elem in ds:
+        verificar_leitura(parar)
         try:
             valor = elem.value
             if elem.VR == "SQ":
@@ -212,6 +232,7 @@ def ler_cabecalho(caminho):
         })
     meta = []
     for elem in getattr(ds, "file_meta", []) or []:
+        verificar_leitura(parar)
         meta.append({
             "grupo": "%04X" % elem.tag.group,
             "elemento": "%04X" % elem.tag.element,
@@ -239,17 +260,21 @@ def _posicao(ds):
 TOLERANCIA_TILT_GRAUS = 0.5
 
 
-def inclinacao_de_gantry(arquivos):
+def inclinacao_de_gantry(arquivos, parar=None):
     import math
     arqs = [a for a in (arquivos or ()) if a.get("caminho")]
     if len(arqs) < 3:
         return 0.0, 0.0, None
     try:
         import pydicom
+        verificar_leitura(parar)
         primeiro = pydicom.dcmread(arqs[0]["caminho"], stop_before_pixels=True,
                                    force=True)
+        verificar_leitura(parar)
         ultimo = pydicom.dcmread(arqs[-1]["caminho"], stop_before_pixels=True,
                                  force=True)
+    except InterruptedError:
+        raise
     except Exception:
         return 0.0, 0.0, None
 
@@ -328,13 +353,17 @@ _VARREDURAS = {}
 _TETO_VARREDURAS = 8
 
 
-def _carimbo_da_arvore(pasta):
+def _carimbo_da_arvore(pasta, parar=None):
     try:
         marcas = []
         for raiz, dirs, _arqs in os.walk(pasta):
+            if parar and parar():
+                raise InterruptedError("Leitura interrompida.")
             dirs[:] = sorted(d for d in dirs if not pasta_pulada(d))
             marcas.append((raiz, os.path.getmtime(raiz)))
         return tuple(marcas)
+    except InterruptedError:
+        raise
     except Exception:
         return None
 
@@ -381,7 +410,7 @@ def _e_colorida(arquivo):
             or foto.startswith(("RGB", "YBR", "PALETTE")))
 
 
-def _ler_arquivo(caminho, nome, series, ignorados):
+def _ler_arquivo(caminho, nome, series, ignorados, aceitar_cabecalho=None):
     import pydicom
     vale, porque = vale_abrir(caminho)
     if not vale:
@@ -390,6 +419,8 @@ def _ler_arquivo(caminho, nome, series, ignorados):
     try:
         with open(caminho, "rb") as f:
             ds = pydicom.dcmread(f, stop_before_pixels=True, force=True)
+            if aceitar_cabecalho is not None and not aceitar_cabecalho(ds):
+                return
             try:
                 pixel = _pixel_no_disco(f, ds)
             except Exception:
@@ -411,6 +442,11 @@ def _ler_arquivo(caminho, nome, series, ignorados):
         "pid": str(getattr(ds, "PatientID", "") or ""),
         "arquivos": [],
     })
+    if "nome" not in s:
+        try:
+            s["nome"] = " ".join(str(ds.get("PatientName", "")).replace("^", " ").split())
+        except (ValueError, UnicodeError):
+            s["nome"] = ""
     s["arquivos"].append({
         "caminho": caminho,
         "pos": _posicao(ds),
@@ -498,9 +534,9 @@ def _ler_nomes(pasta, nomes, series, ignorados, parar=None, ao_ler=None,
     return False
 
 
-def varrer(pasta, relembrar=True):
+def varrer(pasta, relembrar=True, parar=None):
     chave = os.path.abspath(pasta)
-    carimbo = _carimbo_da_arvore(pasta)
+    carimbo = _carimbo_da_arvore(pasta, parar) if relembrar else None
     if relembrar and carimbo is not None:
         guardado = _VARREDURAS.get(chave)
         if guardado is not None and guardado[0] == carimbo:
@@ -508,7 +544,8 @@ def varrer(pasta, relembrar=True):
     series, ignorados = {}, []
     for raiz, _dirs, arqs in os.walk(pasta):
         _dirs[:] = sorted(d for d in _dirs if not pasta_pulada(d))
-        _ler_nomes(raiz, arqs, series, ignorados)
+        if (parar and parar()) or _ler_nomes(raiz, arqs, series, ignorados, parar):
+            raise InterruptedError("Leitura interrompida.")
     r = _fechar(series, ignorados)
     if relembrar and carimbo is not None:
         _VARREDURAS[chave] = (carimbo, r)
@@ -548,7 +585,7 @@ PASTAS_DE_SISTEMA = frozenset((
     "windows", "program files", "program files (x86)", "programdata",
     "$recycle.bin", "system volume information", "recovery", "msocache",
     "perflogs", "appdata", "site-packages", "__pycache__", ".git",
-    "node_modules"))
+    "node_modules", ".radai-status"))
 
 
 def pular_na_busca(nome):
@@ -638,8 +675,8 @@ def varredura_da_juncao(juncao):
     return _fechar(series, list(juncao["ignorados"]))
 
 
-def carimbo_da_arvore(pasta):
-    return _carimbo_da_arvore(pasta)
+def carimbo_da_arvore(pasta, parar=None):
+    return _carimbo_da_arvore(pasta, parar)
 
 
 def lembrar_varredura(pasta, carimbo, r):
@@ -727,12 +764,12 @@ def _tem_decodificador(uid):
         return True
 
 
-def _laudo_inclinacao(arqs, enc, achados):
+def _laudo_inclinacao(arqs, enc, achados, parar=None):
     if arqs and not _iop_valida(arqs[0].get("iop")):
         enc[u"Inclinação de gantry"] = (u"não dá para medir sem a orientação "
                                         u"dos cortes")
         return
-    graus, desvio, declarado = inclinacao_de_gantry(arqs)
+    graus, desvio, declarado = inclinacao_de_gantry(arqs, parar)
     if graus <= TOLERANCIA_TILT_GRAUS:
         enc[u"Inclinação de gantry"] = (
             u"nenhuma" if declarado in (None, 0) else
@@ -764,7 +801,8 @@ def _laudo_inclinacao(arqs, enc, achados):
 
 
 
-def conferir(serie):
+def conferir(serie, parar=None):
+    verificar_leitura(parar)
     arqs = serie.get("arquivos") or []
     achados, enc = [], {}
     if not arqs:
@@ -847,7 +885,8 @@ def conferir(serie):
                       u"que é o padrão de PS3.5 §10 — é SUPOSIÇÃO, e segue "
                       u"como alerta gravado no DICOM"))
 
-    _laudo_inclinacao(arqs, enc, achados)
+    verificar_leitura(parar)
+    _laudo_inclinacao(arqs, enc, achados, parar)
 
     esp = [a["espessura"] for a in arqs if a["espessura"]]
     if esp:
@@ -933,6 +972,7 @@ def conferir(serie):
                       u"e transladar na fusão; a série sai com UID novo, para "
                       u"nunca se misturar com a original" % _geo["criterio"]))
 
+    verificar_leitura(parar)
     enc[u"Orientação do paciente"] = primeiro.get("orientacao") or u"—"
     slope, inter = primeiro.get("slope"), primeiro.get("intercept")
     if slope is None and inter is None:
@@ -1029,12 +1069,10 @@ def conferir(serie):
     sops = [a["sop"] for a in arqs if a["sop"]]
     if len(sops) != len(set(sops)):
         achados.append(_achado(
-            False, u"O mesmo `SOPInstanceUID` aparece mais de uma vez.",
-            u"PS3.5 §10.1: o UID de instância é único. Repetido, é o MESMO "
-            u"corte contado duas vezes.",
-            resolve=False,
-            o_que_faz=u"a conversão preserva os dois, com o alerta gravado "
-                      u"no DICOM"))
+            False, u"Há arquivos com o mesmo UID de instância.",
+            u"A conversão compara os arquivos repetidos antes de gravar.",
+            resolve=True, alerta=False,
+            o_que_faz=u"Cópias idênticas entram uma vez. Arquivos diferentes com o mesmo UID impedem a entrega."))
 
     if serie.get("colorida"):
         foto = sorted(set(a.get("fotometrica") or u"" for a in arqs))
@@ -1358,7 +1396,7 @@ def _aplicar_plano(ds, plano, i):
             ds.PixelSpacing = list(geo["espacamento"])
         if geo.get("passo") and not getattr(ds, "SliceThickness", None):
             ds.SliceThickness = float(geo["passo"])
-    if plano["derivada"]:
+    if plano["derivada"] and "mapa" not in plano:
         velho = str(getattr(ds, "SOPInstanceUID", "") or "%d" % i)
         ds.SeriesInstanceUID = plano["serie_uid"]
         ds.SOPInstanceUID = _uid_derivado(velho, "sop")
@@ -1372,6 +1410,9 @@ def _aplicar_plano(ds, plano, i):
             u"sem conferir." % plano["uid_regerado"])[:1024]
     if plano["n_alertas"]:
         desc = _ascii(str(getattr(ds, "SeriesDescription", "") or ""))
+        if str(ds.get("ImageComments") or "").startswith("Radioterapia.AI DicomBridge - "):
+            import re
+            desc = re.sub(r"^\[\d+ ALERTAS?\]\s*", "", desc)
         ds.SeriesDescription = (u"[%d ALERTA%s] %s" % (
             plano["n_alertas"], u"S" if plano["n_alertas"] > 1 else u"",
             desc)).strip()[:64]
@@ -1393,6 +1434,9 @@ def _gravar_na_sintaxe(ds, saida, sintaxe):
                implicit_vr=(sintaxe == SINTAXE_IMPLICITA), little_endian=True)
 
 
+IDENTIDADE_BRIDGE = True
+
+
 def converter(serie, destino, laudo=None, aceitar=None, log=None,
               quem=u"", renomeados=None, tps=None):
     import pydicom
@@ -1405,6 +1449,12 @@ def converter(serie, destino, laudo=None, aceitar=None, log=None,
             except Exception:
                 pass
 
+    import radai_bridge_uids as identidades
+    if "_bridge_identidade" not in serie:
+        def diagnostico(limpa):
+            return laudo if laudo and len(limpa["arquivos"]) == len(serie.get("arquivos", ())) else conferir(limpa)
+        preparado = identidades.preparar([serie], diagnostico)[serie["uid"]]
+        serie, laudo = preparado["serie"], preparado["laudo"]
     laudo = laudo or conferir(serie)
     aceitos = set(aceitar or ())
 
@@ -1470,7 +1520,7 @@ def converter(serie, destino, laudo=None, aceitar=None, log=None,
 
     os.makedirs(destino, exist_ok=True)
 
-    plano = _plano_de_saida(serie, laudo)
+    plano = serie["_bridge_identidade"]
 
     velhos = [os.path.join(destino, f) for f in os.listdir(destino)
               if f.lower().endswith(".dcm")]
@@ -1504,6 +1554,7 @@ def converter(serie, destino, laudo=None, aceitar=None, log=None,
     for i, k in enumerate(plano["ordem"]):
         a = arqs[k]
         try:
+            identidades.conferir_arquivo(a, plano)
             ds = pydicom.dcmread(a["caminho"], force=True)
             sint = str(getattr(getattr(ds, "file_meta", None),
                                "TransferSyntaxUID", "") or "")
@@ -1534,6 +1585,7 @@ def converter(serie, destino, laudo=None, aceitar=None, log=None,
             if _falta:
                 raise ValueError(_falta)
             _aplicar_plano(ds, plano, i)
+            identidades.aplicar(ds, plano, a)
             saida = os.path.join(destino, "IM%05d.dcm" % i)
             _gravar_na_sintaxe(ds, saida, sintaxe)
             escritos.append(saida)

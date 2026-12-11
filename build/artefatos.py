@@ -8,6 +8,8 @@ VERSOES = {
     "nnunetv2": "2.7.0",
     "torch": "2.5.1+cu121",
     "monai": "1.4.0",
+    "tensorflow_rocards": "2.10.0",
+    "keras_rocards": "2.10.0",
 }
 
 LICENCAS = [
@@ -55,15 +57,26 @@ LICENCAS = [
                u"clinical usage». Ler «comercialmente usável» como «liberado "
                u"para rotina» é o erro que esta frase existe para impedir."},
     {"componente": u"CADS (variante open) — PESOS",
-     "versao": "v1.0.0 · Dataset556_GC256",
+     "versao": "v1.0.0 · Dataset556_GC256 e Dataset558_OAR258",
      "licenca": "CC BY-SA 4.0", "restritiva": False,
      "origem": "https://github.com/murong-xu/CADS",
      "resumo": u"Permite uso comercial. O SHAREALIKE só alcança obra "
                u"derivada do peso (fine-tune), e não o contorno que sai "
                u"dele. É a variante `open` de propósito: as outras duas são "
                u"restritas, e existe uma livre que serve."},
+    {"componente": "Cubero et al. — OAR de cabeça e pescoço", "versao": "Zenodo 17303778",
+     "licenca": "CC BY 4.0", "restritiva": False, "origem": "https://doi.org/10.5281/zenodo.17303778",
+     "resumo": "Dobra 0 convertida de nnU-Net v1 para v2 pela Local Suite."},
+    {"componente": "ROCardS — artéria descendente anterior", "versao": "40b80a6",
+     "licenca": "CC BY-NC 4.0", "restritiva": True,
+     "origem": "https://github.com/AIM-Harvard/ROCardS#license",
+     "resumo": "Os autores destinam código e pesos à pesquisa não comercial."},
+    {"componente": u"JHU-MICA — pesos pélvicos",
+     "versao": "models", "licenca": u"Não especificada para os pesos", "restritiva": None,
+     "origem": "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models",
+     "resumo": u"A arquitetura tem licença MIT. A publicação dos checkpoints não declara licença separada para os pesos."},
     {"componente": u"MOOSE (ENHANCE.PET) — PESOS",
-     "versao": u"moosez-v.3.1.3 · Dataset888_Cardiac e Dataset778_Body_composition",
+     "versao": u"moosez-v.3.1.3 · Dataset888_Cardiac, Dataset778_Body_composition e Dataset444_Ribs",
      "licenca": "CC BY 4.0", "restritiva": False,
      "origem": "https://github.com/ENHANCE-PET/MOOSE",
      "resumo": u"Permite uso comercial, SEM ShareAlike — e EXIGE atribuição, "
@@ -102,10 +115,31 @@ def restritivas():
 
 
 def permissivas():
-    return [l for l in LICENCAS if not l["restritiva"]]
+    return [l for l in LICENCAS if l["restritiva"] is False]
 
 
 ARTEFATOS = {
+    "jhu_rectum/model_coarse.pt": {
+        "sha256": "c509d9b19dab31b54fe0c4956a59937862ca1d63118cf1ec1f5aec60198597f8",
+        "bytes": 9366163, "componente": "JHU reto", "opcional": False},
+    "jhu_rectum/model_fine_rectum.pt": {
+        "sha256": "4832b7a832ce2b3babfb9d209a27952b0e69fc717c77e868147748bbedaaef27",
+        "bytes": 91109045, "componente": "JHU reto", "opcional": False},
+    "jhu_rectum/model_fine_prostate.pt": {
+        "sha256": "0e116744b554c370706868b4193ae785633a252f201c19ce64f602578ab57dd3",
+        "bytes": 22596491, "componente": "JHU reto", "opcional": False},
+    "jhu_rectum/data_fingerprints.zip": {
+        "sha256": "abf7ba1324373e60a34f1c7bc8b7036d0dda6f0eadcd9028c3799c0bc6da4fb6",
+        "bytes": 1349, "componente": "JHU reto", "opcional": False},
+    "moose_ribs/Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/dataset.json": {
+        "sha256": "daa9feb6b836bdec570072658f8edac549581f272d654f99b7c091c939f2863d",
+        "bytes": 1045, "componente": "MOOSE Ribs", "opcional": False},
+    "moose_ribs/Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/plans.json": {
+        "sha256": "9b25772afa3a2fcedd65d6ee6926f8f0316d1f9346e6c73dc69b020d5e7dfea1",
+        "bytes": 15983, "componente": "MOOSE Ribs", "opcional": False},
+    "moose_ribs/Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/fold_all/checkpoint_final.pth": {
+        "sha256": "506ed2d15dd14f8ac285f98eae6b4c1f2a31b8d50727065c8771959be80ea5b3",
+        "bytes": 248673342, "componente": "MOOSE Ribs", "opcional": False},
     # GUARDA: artefato rolante (a roda do pip) muda na origem; o hash dele e o
     # que a origem publica, e o hash prova identidade, nao autenticidade.
     "cache/pip-26.2.1-py3-none-any.whl": {
@@ -116,10 +150,6 @@ ARTEFATOS = {
     "cache/python-embed.zip": {
         "sha256": "608619f8619075629c9c69f361352a0da6ed7e62f83a0e19c63e0ea32eb7629d",
         "bytes": 8629277, "componente": "Python",
-        "opcional": False},
-    "ts/Dataset258_lung_vessels_248subj/nnUNetTrainer__nnUNetPlans__3d_fullres/fold_0/checkpoint_final.pth": {
-        "sha256": "d34156a092a832bc0d765891b0b3a2a47099cd2fcee3a0fa138e966e39aca6b9",
-        "bytes": 246834171, "componente": "TotalSegmentator",
         "opcional": False},
     "ts/Dataset291_TotalSegmentator_part1_organs_1559subj/nnUNetTrainerNoMirroring__nnUNetPlans__3d_fullres/fold_0/checkpoint_final.pth": {
         "sha256": "98c429f89fd9b3b08890fbb2b4c08c365ad4655fdcadb45efaa29380129fd890",
@@ -191,6 +221,9 @@ PESOS_TS = {
     "Dataset835_TotalSegmentator_part5_ribs_1559subj.zip": {"release": "v3.0.0-weights", "bytes": 334519368,
         "sha256": "ddcdaac399941721d18e37b181c6c5c4569054889b4c3d139290c377b57102ea",
         "origem_publica_o_hash": True},
+    "Dataset836_TotalSegmentator_total_3mm_1559subj.zip": {"release": "v3.0.0-weights", "bytes": 242248414,
+        "sha256": "45574e4573b1c1f1430c4b6f02e84d78f2443a2999027ba8bf1991fa972f6477",
+        "origem_publica_o_hash": True},
     "Dataset837_TotalSegmentator_total_6mm_1559subj.zip": {"release": "v3.0.0-weights", "bytes": 132026264,
         "sha256": "45381db2e7686b613d9ade95114f9c0f6e947d6620f6e63a34206fa8426ad01f",
         "origem_publica_o_hash": True},
@@ -211,8 +244,6 @@ PESOS_TS = {
     "Dataset117_lung_airways_arteries_veins_282subj.zip": {"release": "v2.5.0-weights", "bytes": 229853539,
         "sha256": "bdd71e8cf8c38351cf82ead0f854b93b92ea39406633f5a9e85cc72a902fa56e",
         "origem_publica_o_hash": True},
-    "Dataset258_lung_vessels_248subj.zip": {"release": "v2.0.0-weights", "bytes": 230593821,
-        "sha256": None},
     "Dataset343_mediastinum_1786subj.zip": {"release": "v2.5.0-weights", "bytes": 233215432,
         "sha256": "561c64fc20b5fde4f1776c0a369910156266e7653afc038574dd8ddc4f12fd9a",
         "origem_publica_o_hash": True},
@@ -249,6 +280,9 @@ PESOS_TS = {
     "Dataset589_ct_mri_liver_lesions_750subj.zip": {"release": "v2.5.0-weights", "bytes": 231339706,
         "sha256": "67807f2da94acbebf55d714ed84c6d0c7c06d937ead6bcb4d1039e48c1664f66",
         "origem_publica_o_hash": True},
+    "Dataset299_body_1559subj.zip": {"release": "v2.0.0-weights", "bytes": 233211222,
+        "sha256": "d51d68e7f183fed966c122b0cb3dece7bebcdb685d28aeecc62202168e431674",
+        "origem_publica_o_hash": False},
     "Dataset300_body_6mm_1559subj.zip": {"release": "v2.0.0-weights", "bytes": 124286256,
         "sha256": None},
     "Dataset298_TotalSegmentator_total_6mm_1559subj.zip": {"release": "v2.0.0-weights", "bytes": 134827240,
@@ -292,12 +326,14 @@ def conferir_peso_ts(caminho, nome, pasta=None, anunciado=None):
     except OSError as e:
         return False, u"nao consegui ler %s: %s" % (nome, e), u""
     medido = h.hexdigest()
+    procedencia_soma = (u"publicada pela origem" if esperado.get('origem_publica_o_hash', True)
+                        else u"registrada pela Suite no ZIP oficial")
     if esperado.get("sha256") and medido != esperado["sha256"]:
-        return False, (u"%s NAO CONFERE com a soma publicada pela origem.\n"
+        return False, (u"%s NAO CONFERE com a soma %s.\n"
                        u"     esperado %s\n     achado   %s\n"
                        u"     Tamanho certo e conteudo errado: espelho, proxy "
                        u"que reescreve, ou o autor republicou o arquivo."
-                       % (nome, esperado["sha256"], medido)), medido
+                       % (nome, procedencia_soma, esperado["sha256"], medido)), medido
     try:
         with zipfile.ZipFile(caminho) as z:
             ruim = z.testzip()
@@ -321,7 +357,8 @@ def conferir_peso_ts(caminho, nome, pasta=None, anunciado=None):
             return False, (u"%s nao tem a forma que a biblioteca espera: o "
                            u"membro %s nao esta em %s/" % (nome, m, pasta)), medido
     if esperado.get("sha256"):
-        veredito = u"tamanho, SHA-256 (publicado pela origem) e CRC conferem"
+        veredito = (u"tamanho, SHA-256 (publicado pela origem) e CRC conferem" if esperado.get('origem_publica_o_hash', True)
+                    else u"tamanho, SHA-256 registrado pela Suite no ZIP oficial e CRC conferem")
     elif esperado:
         veredito = (u"tamanho (da origem) e CRC conferem; a origem nao publica "
                     u"SHA-256 deste arquivo")

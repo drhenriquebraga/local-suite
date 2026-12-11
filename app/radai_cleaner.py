@@ -520,29 +520,71 @@ def caminho_em_uso():
     return os.path.join(d, NOME_EM_USO) if d else u""
 
 
+def _clientes_tcp_painel(porta):
+    """Lê a tabela local de proprietários TCP sem transmitir pacotes ou iniciar netstat."""
+    import ctypes
+    from ctypes import wintypes as W
+    import socket
+    import struct
+
+    tabela = ctypes.WinDLL("iphlpapi").GetExtendedTcpTable
+    tabela.argtypes = (ctypes.c_void_p, ctypes.POINTER(W.DWORD), W.BOOL, W.ULONG, ctypes.c_int, W.ULONG)
+    tabela.restype = W.DWORD
+    clientes = set()
+    porta_rede = socket.htons(porta)
+    for familia, registro, loopback in (
+        (socket.AF_INET, struct.Struct("<I4sI4sII"), (socket.inet_pton(socket.AF_INET, "127.0.0.1"),)),
+        (socket.AF_INET6, struct.Struct("<16sII16sIIII"),
+         tuple(socket.inet_pton(socket.AF_INET6, addr) for addr in ("::1", "::ffff:127.0.0.1"))),
+    ):
+        tamanho = W.DWORD()
+        dados = None
+        for _ in range(4):
+            erro = tabela(dados, ctypes.byref(tamanho), False, familia, 5, 0)  # TCP_TABLE_OWNER_PID_ALL
+            if erro == 0 and dados is not None:
+                break
+            if erro != 122 or not 4 <= tamanho.value <= 16 * 1024 * 1024:
+                raise OSError(erro, "Tabela TCP indisponível")
+            dados = ctypes.create_string_buffer(tamanho.value)
+        else:
+            raise OSError("A tabela TCP mudou durante a leitura")
+        n, = struct.unpack_from("<I", dados)
+        if 4 + n * registro.size > min(len(dados), tamanho.value):
+            raise ValueError("Tabela TCP incompleta")
+        for i in range(n):
+            linha = registro.unpack_from(dados, 4 + i * registro.size)
+            if familia == socket.AF_INET:
+                _, local, pl, remoto, pr, pid = linha
+            else:
+                local, _, pl, remoto, _, pr, _, pid = linha
+            if ((pr & 65535) == porta_rede and remoto in loopback and
+                    not ((pl & 65535) == porta_rede and local in loopback) and pid > 4 and pid != os.getpid()):
+                clientes.add(pid)
+    return clientes
+
+
 def navegadores_conectados(porta, procs=None, saida_netstat=None):
     try:
         porta = int(porta or 0)
         if porta <= 0:
             return []
         if saida_netstat is None:
-            ok, saida_netstat = _rodar(["netstat", "-ano"], timeout=20)
-            if not ok:
-                return []
-        meus = set([os.getpid()])
-        fora = set()
-        alvos = ("127.0.0.1:%d" % porta, "[::1]:%d" % porta,
-                 "localhost:%d" % porta)
-        for linha in str(saida_netstat).splitlines():
-            partes = linha.split()
-            if len(partes) < 4 or partes[0].upper() != "TCP":
-                continue
-            local, remoto, pid = partes[1], partes[2], partes[-1]
-            if remoto.lower() not in alvos or local.lower() in alvos:
-                continue
-            if not pid.isdigit() or int(pid) <= 4 or int(pid) in meus:
-                continue
-            fora.add(int(pid))
+            fora = _clientes_tcp_painel(porta)
+        else:
+            meus = set([os.getpid()])
+            fora = set()
+            alvos = ("127.0.0.1:%d" % porta, "[::1]:%d" % porta,
+                     "localhost:%d" % porta)
+            for linha in str(saida_netstat).splitlines():
+                partes = linha.split()
+                if len(partes) < 4 or partes[0].upper() != "TCP":
+                    continue
+                local, remoto, pid = partes[1], partes[2], partes[-1]
+                if remoto.lower() not in alvos or local.lower() in alvos:
+                    continue
+                if not pid.isdigit() or int(pid) <= 4 or int(pid) in meus:
+                    continue
+                fora.add(int(pid))
         if fora and procs:
             por_pid = dict((int(p["pid"]), p) for p in procs)
             for pid in list(fora):
@@ -561,7 +603,7 @@ def navegadores_conectados(porta, procs=None, saida_netstat=None):
 
 
 def conteudo_em_uso(porta, segmentando, pid_app=None, procs=None,
-                    saida_netstat=None, agora=None):
+                    saida_netstat=None, agora=None, dedicado=False, pid_vigia=None):
     import datetime as _dt
     procs = processos() if procs is None else procs
     arvore = arvore_do_app(procs, pid_app)
@@ -570,24 +612,34 @@ def conteudo_em_uso(porta, segmentando, pid_app=None, procs=None,
     quando = agora or _dt.datetime.now().astimezone()
     return {"versao": VERSAO_EM_USO, "app": APP_EM_USO,
             "atualizado": quando.isoformat(timespec="seconds"),
-            "pids": sorted(set(int(x) for x in arvore) | set(nav)),
+            **({"dedicado": True} if dedicado else {}),
+            "pids": sorted(set(int(x) for x in arvore) | set(nav)
+                           | ({int(pid_vigia)} if dedicado and pid_vigia else set())),
             "porta": int(porta or 0), "segmentando": bool(segmentando)}
 
 
 def gravar_em_uso(porta, segmentando=False, pid_app=None, caminho=None,
-                  procs=None, saida_netstat=None):
+                  procs=None, saida_netstat=None, dedicado=False, pid_vigia=None,
+                  cache_pids=None, reusar_pids=False):
     import json
     try:
         c = caminho or caminho_em_uso()
         if not c:
             return False
+        reutilizar = reusar_pids and cache_pids
+        if reutilizar:
+            procs, saida_netstat = [], ""
         d = conteudo_em_uso(porta, segmentando, pid_app=pid_app, procs=procs,
-                            saida_netstat=saida_netstat)
+                            saida_netstat=saida_netstat, dedicado=dedicado, pid_vigia=pid_vigia)
+        if reutilizar:
+            d["pids"] = sorted(set(d["pids"]).union(cache_pids))
         os.makedirs(os.path.dirname(c), exist_ok=True)
         tmp = c + ".parcial"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False)
         os.replace(tmp, c)
+        if cache_pids is not None:
+            cache_pids[:] = d["pids"] if dedicado or segmentando else []
         return True
     except Exception:
         return False

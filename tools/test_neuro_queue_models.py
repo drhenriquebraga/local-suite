@@ -16,7 +16,7 @@ class NeuroQueueModelsTests(unittest.TestCase):
         tmp = TemporaryDirectory(prefix='radai_neuro_fila_')
         self.addCleanup(tmp.cleanup)
         for configuracao in (
-            patch.dict(os.environ, {'RADAI_FILA_DIR': tmp.name}),
+            patch.dict(os.environ, {'RADAI_FILA_DIR': tmp.name, 'RADAI_CALIB_DIR': tmp.name}),
             patch.object(fila, '_sincroniza', return_value=False),
             patch.object(fila, '_CARDS', []),
             patch.object(fila, '_NEURO_CANCEL', {}),
@@ -67,6 +67,38 @@ class NeuroQueueModelsTests(unittest.TestCase):
         self.assertEqual([m['status'] for m in self.detalhe(cid)['modelos']],
                          ['completed'] + ['cancelled'] * (len(ids) - 1))
         self.assertIsNone(fila.quem_tem_a_vez()['dono'])
+
+    def test_conferencia_do_start_lista_so_os_pedidos_neuro_que_podem_iniciar(self):
+        from fastapi import FastAPI
+        import radai_batch as lote
+        import radai_review as revisao
+
+        primeiro = fila.enqueue_neuro('a' * 64, 'b' * 64, model_ids=['MRI_GBM'],
+                                      aguardar_inicio=True)
+        segundo = fila.enqueue_neuro('c' * 64, 'd' * 64, model_ids=['MRI_Meningioma'],
+                                     aguardar_inicio=True)
+        escopo = {primeiro['id']: fila.assinatura_do_pedido(primeiro)}
+        app = FastAPI()
+        with patch.dict(lote._CFG):
+            lote.montar(app, {'tasks': ['total_v3']})
+        conferir = next(r.endpoint for r in app.routes if r.path == '/api/pipeline/revisao')
+        with patch.object(fila, '_ESCOPO_DEDICADO', escopo), patch.object(revisao, '_estacao', return_value={}):
+            dados = conferir()['revisao']
+            self.assertTrue(dados['so_neuro'])
+            self.assertEqual(dados['neuro'], [{'modelos': ['Glioblastoma pré-operatório']}])
+            self.assertEqual(dados['tasks'], [])
+            self.assertEqual(dados['conjuntos'], [])
+            self.assertIsNone(dados['estimativa_min'])
+            self.assertFalse(fila.cartao(primeiro['id']).get('iniciar_pedido'))
+            self.assertFalse(fila.cartao(segundo['id']).get('iniciar_pedido'))
+
+            serie = {'uid': '1.2.3', 'cortes': 24, 'estudo': 'FULL'}
+            with patch.object(fila, 'series_esperando', return_value=[serie]):
+                mista = conferir()['revisao']
+            self.assertFalse(mista['so_neuro'])
+            self.assertEqual(mista['neuro'], dados['neuro'])
+            self.assertEqual(mista['n_series'], 1)
+            self.assertTrue(mista['conjuntos'])
 
     def test_restart_preserves_only_sanitized_models_and_marks_remaining(self):
         ids = ('anatomy_synthseg', 'anatomy_cerebra_ants', 'cranio_buti')

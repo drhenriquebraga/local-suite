@@ -40,9 +40,14 @@ def atividade(ler_vigia=None):
                            u"o ROOT ser preenchido",
                 "botao": u"Configurar",
                 "href": "/config"})
+        elif not v.get("ligado", True):
+            fora.append({
+                "id": "vigia:desligado", "tipo": "parado", "icone": u"○",
+                "titulo": u"Fila de estudo em espera", "detalhe": u"",
+                "href": "/vigia"})
         else:
             fora.append({
-                "id": "vigia:ativo", "tipo": "rodando", "icone": u"◐",
+                "id": "vigia:ativo", "tipo": "info", "icone": u"○",
                 "titulo": u"Fila de estudo ativa",
                 "detalhe": (u"%d na fila · varrendo a pasta" % fila) if fila
                            else u"varrendo a pasta, nada pendente",
@@ -223,7 +228,17 @@ html.dir-recolhida .radai-tarefas{width:%(r)dpx}
 .radai-tarefas .cd .cd-and{position:static;margin:3px 0 0;
  font:400 10.5px/1.4 var(--font-mono,monospace);color:var(--success,#5BC57F);
  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.radai-tarefas .cd .cd-and .rel{font-variant-numeric:tabular-nums}
+.radai-tarefas .cd-steps{list-style:none;padding:0;margin:6px 0;display:grid;gap:3px}
+.radai-tarefas .cd-steps li{display:flex;align-items:center;gap:5px;overflow-wrap:anywhere;font-size:11px}
+.radai-tarefas .cd-steps small{margin-inline-start:auto;color:var(--text-dim)}
+.cd-step-ic{width:12px;height:12px;flex:none;line-height:12px;text-align:center}
+.cd-step-ic.active{box-sizing:border-box;border:2px solid var(--line-strong);border-top-color:var(--accent);border-radius:50%%;animation:cdStepTurn .9s linear infinite}
+.cd-step-ic[data-status=completed]{color:var(--success)}.cd-step-ic[data-status=failed]{color:var(--perigo)}
+@keyframes cdStepTurn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.cd-step-ic.active{animation:none}}
+.radai-tarefas .cd .cd-and .rel{display:inline-block;font-variant-numeric:tabular-nums}
+.radai-tarefas .cd.rodando .cd-steps{max-height:none;overflow:visible}
+.radai-tarefas .cd.rodando .cd-steps li>span:nth-child(2){min-width:0}
+.radai-tarefas .cd.rodando .cd-sub{white-space:normal;overflow-wrap:anywhere}
 .radai-tarefas .cd .bts{display:flex;gap:2px}
 .radai-tarefas .cd .bts button{background:none;border:0;cursor:pointer;
  color:var(--text-muted,#a3b1c6);font-size:13px;line-height:1;padding:3px 4px;
@@ -252,7 +267,8 @@ html.dir-recolhida .radai-tarefas{width:%(r)dpx}
 .radai-tarefas .cd .tag.overnight{border-color:var(--mod-elastic-fraco);
  color:var(--mod-elastic)}
 .radai-tarefas .cd.vigia{border-style:dashed}
-.radai-tarefas .cd.parcial{opacity:.72}
+.radai-tarefas .cd.parcial .tag.parcial{border-color:var(--borda-aviso,#8a5a05);color:var(--aviso,#E8A33D)}
+.radai-tarefas .log .l.aviso .m{color:var(--aviso,#E8A33D)}
 .radai-tarefas .cd.cancelado{opacity:.6}
 .radai-tarefas .cd .cd-msg{position:static;margin:3px 0 0;font-size:10px;
  line-height:1.35;color:var(--text-muted,#a3b1c6);white-space:normal;
@@ -428,7 +444,7 @@ _BARRA = u"""
  </div>
  </section>
  <div class="trilho-dir">%(icone_p)s
-  <button type="button" onclick="radaiTfAbrirAba('log', true)"
+  <button type="button" onclick="radaiTfAbrirAba('log', true)" id="radai_tf_ic_log"
    title="Log" aria-label="Log">&#8999;<span class="nm"
    data-radai-frase>Log</span></button>
  </div>
@@ -463,25 +479,54 @@ function radaiRelogio(s){
  function d2(v){ return (v < 10 ? '0' : '') + v }
  return (h ? (h + ':' + d2(m)) : String(m)) + ':' + d2(x);
 }
-setInterval(function(){
+var tempoRelogio = null;
+function atualizarRelogioFila(){
+ clearTimeout(tempoRelogio); tempoRelogio = null;
+ if(!mostraAbaDaBarra('fila')) return;
+ var relogios = document.querySelectorAll('.radai-tarefas .cd-and .rel[data-t0]');
+ if(!relogios.length) return;
  var agora = Date.now();
- [].forEach.call(document.querySelectorAll('.radai-tarefas .cd-and .rel[data-t0]'),
+ [].forEach.call(relogios,
   function(r){
    var base = Number(r.getAttribute('data-s')) || 0;
    var t0 = Number(r.getAttribute('data-t0')) || agora;
-   r.textContent = radaiRelogio(base + (agora - t0) / 1000);
+   var novo = radaiRelogio(base + (agora - t0) / 1000);
+   if(r.textContent !== novo){
+    r.textContent = novo;
+    if(r.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+     r.animate([{opacity:.55,transform:'translateY(2px)'},{opacity:1,transform:'translateY(0)'}],
+               {duration:160,easing:'cubic-bezier(.22,1,.36,1)'});
+   }
   });
-}, 1000);
+ tempoRelogio = setTimeout(atualizarRelogioFila, 1000);
+}
 
+function radaiFilaEtapas(c){
+ var tasks=(c.andamento || {}).tarefas || {}, models=(c.detalhe || {}).modelos || [];
+ var finais=['__pos','__gravar'], nomes={__pos:'Pós-processamento',__gravar:'Gravando estruturas',
+  hnlnl:'Níveis cervicais',cranio_ct:'Crânio em TC',moose_ribs:'Arcos costais MOOSE',
+  jhu_rectum:'Reto Johns Hopkins',rocards:'Coronária descendente anterior'};
+ var rows=models.length ? models.map(m=>[m.rotulo,m.status]) : Object.entries(tasks).filter(row=>!finais.includes(row[0]));
+ if(!models.length) rows.sort((a,b)=>Number(a[0] in nomes)-Number(b[0] in nomes));
+ if(!models.length && (c.andamento || {}).entrega) finais.forEach(k=>rows.push([k,tasks[k] || 'queued']));
+ if(!rows.length)return '';
+ return '<ul class="cd-steps">' + rows.map(function(row){
+   var status=row[1], mark=status==='completed'?'✓':['failed','missing_weights'].includes(status)?'!':['empty','not_applicable'].includes(status)?'−':'○';
+   var live=['running','restoring','preparing'].includes(status);
+   var text=radaiFilaFrase(RADAI_FILA_MODELO_ESTADO[status] || 'na fila');
+   return '<li><span class="cd-step-ic'+(live?' active':'')+'" data-status="'+radaiTfEsc(status)+'" aria-hidden="true">'+(live?'':mark)+'</span>'
+     +'<span>'+radaiTfEsc(radaiFilaFrase(nomes[row[0]] || row[0]))+'</span> <small>'+radaiTfEsc(text)+'</small></li>';
+ }).join('') + '</ul>';
+}
 function radaiFilaAndamento(a){
  if(!a) return '';
  var h = '<div class="cd-and">';
- if(a.etapa) h += radaiTfEsc(a.etapa);
- if(a.parte) h += ' · <span data-radai-frase>parte</span> ' + radaiTfEsc(a.parte);
  if(a.segundos != null){
-  h += ' · <span class="rel" data-s="' + Number(a.segundos) + '" data-t0="'
+  h += '<span class="rel" data-s="' + Number(a.segundos) + '" data-t0="'
      + Date.now() + '">' + radaiRelogio(a.segundos) + '</span>';
  }
+ if(a.etapa) h += (a.segundos != null ? ' · ' : '') + radaiTfEsc(radaiFilaEtapa(a.etapa));
+ if(a.parte) h += ' · <span data-radai-frase>parte</span> ' + radaiTfEsc(a.parte);
  return h + '</div>';
 }
 
@@ -489,14 +534,35 @@ function radaiFilaFrase(pt){
  try{ return window.radaiFrase ? window.radaiFrase(pt) : pt }
  catch(e){ return pt }
 }
+// GUARDA: o lote grava a etapa em pt-BR cru, e esse texto também nomeia o passo nos
+// registros de tempo. Por isso a tradução é só da tela: o nome da task e o modelo
+// entram como dado, e nunca se muda o texto que o servidor grava.
+var RADAI_FILA_ETAPAS_FIXAS = {
+ 'copiando a serie': 'Copiando a série',
+ 'niveis cervicais': 'Níveis cervicais',
+ 'motores do FULL': 'Motores do FULL'
+};
+function radaiFilaEtapa(etapa){
+ var t = String(etapa || ''), pre = 'segmentando: ', pronta = ' (pronta)', cmp = ' (comparacao)';
+ if(Object.prototype.hasOwnProperty.call(RADAI_FILA_ETAPAS_FIXAS, t))
+  return radaiFilaFrase(RADAI_FILA_ETAPAS_FIXAS[t]);
+ if(t.indexOf(pre) === 0 && t.length > pre.length){
+  var nome = t.slice(pre.length), feita = nome.length > pronta.length && nome.slice(-pronta.length) === pronta;
+  if(feita) nome = nome.slice(0, -pronta.length);
+  return radaiFilaFrase(feita ? 'Segmentando: %s (pronta)' : 'Segmentando: %s').replace('%s', nome);
+ }
+ if(t.length > cmp.length && t.slice(-cmp.length) === cmp)
+  return radaiFilaFrase('%s (comparação)').replace('%s', t.slice(0, -cmp.length));
+ return radaiFilaFrase(t);
+}
+window.radaiFilaEtapa = radaiFilaEtapa;
 function radaiFilaCard(c, i, n){
  var T = RADAI_FILA_TIPO[c.tipo] || RADAI_FILA_TIPO.serie;
  var A = c.acoes || {};
  var rodando = (c.estado === 'rodando');
  var fim = (c.estado === 'pronto' || c.estado === 'parcial'
             || c.estado === 'falhou' || c.estado === 'cancelado');
- var marca = rodando ? '<span class="ui-gira"></span>'
-   : ((c.estado === 'pronto' || c.estado === 'parcial')
+ var marca = ((c.estado === 'pronto' || c.estado === 'parcial')
       ? '<span class="ui-feito">\u2713</span>'
       : ((c.estado === 'falhou' || c.estado === 'cancelado')
          ? '<span class="ui-feito ui-falhou">\u2715</span>' : ''));
@@ -527,8 +593,12 @@ function radaiFilaCard(c, i, n){
   sub = '<span class="tag" data-radai-frase>'
       + radaiTfEsc(RADAI_FILA_TAG_DO_ESTADO[c.estado] || c.estado) + '</span>';
  }
- if(!sub && c.tipo === 'serie' && c.uid){
-  sub = '<span class="tag">&hellip;' + radaiTfEsc(c.uid) + '</span>';
+ if(c.tipo === 'serie'){
+  var d=c.detalhe || {}, campos=[];
+  if(d.pid) campos.push('ID '+radaiTfEsc(d.pid));
+  if(d.modalidade) campos.push(radaiTfEsc(radaiFilaFrase(({CT:'TC',MR:'RM'})[d.modalidade] || d.modalidade)));
+  if(Number(d.cortes)>0) campos.push(radaiTfEsc(d.cortes)+' '+radaiTfEsc(radaiFilaFrase('cortes')));
+  if(campos.length) sub=campos.join(' • ')+(sub?' · '+sub:'');
  }
  var org = RADAI_FILA_ORIGEM[c.origem];
  if(org && c.tipo === 'serie'){
@@ -541,7 +611,7 @@ function radaiFilaCard(c, i, n){
        + ' — ' + radaiTfEsc(radaiFilaFrase('sem estrutura no campo'))
        + '</span>';
  }
- var msg = c.mensagem ? ('<div class="cd-msg">' + radaiTfEsc(c.mensagem)
+ var msg = c.mensagem ? ('<div class="cd-msg">' + radaiTfEsc(radaiFilaFrase(c.mensagem))
                          + '</div>') : '';
  var cls = 'cd' + (rodando ? ' rodando' : '')
          + (c.estado === 'pulado' ? ' skipped' : '')
@@ -553,7 +623,7 @@ function radaiFilaCard(c, i, n){
   + radaiTfEsc(c.rotulo || '') + '</div>'
   + (sub ? ('<div class="cd-sub">' + sub + '</div>') : '')
   + msg
-  + (rodando ? radaiFilaAndamento(c.andamento) : '') + '</div>'
+  + (rodando ? radaiFilaEtapas(c) + radaiFilaAndamento(c.andamento) : '') + '</div>'
   + '<div class="bts">'
   + (c.tipo === 'serie' ? ('<button type="button" class="ui-mais" onclick="radaiFilaDetalheBt(this)"'
      + ' aria-expanded="false" title="detalhes do pedido" aria-label="detalhes do pedido">'
@@ -572,7 +642,7 @@ function radaiFilaCard(c, i, n){
   + '</div></div>';
 }
 
-var RADAI_FILA_MODO = {fast:'FAST', auto:'AUTO', perso:'PERSONALIZADO'};
+var RADAI_FILA_MODO = {fast:'AUTO', auto:'AUTO', perso:'PERSONALIZADO', personalizado:'PERSONALIZADO'};
 function radaiFilaCardDoId(id){
  var L = window.RADAI_FILA_L || [];
  for(var k = 0; k < L.length; k++) if(L[k] && L[k].id === id) return L[k];
@@ -591,6 +661,7 @@ function radaiFilaDetalheBt(bt){
 var RADAI_FILA_MODELO_ESTADO = {
  queued: 'na fila', preparing: 'preparando', running: 'processando',
  restoring: 'restaurando resultados', completed: 'feito', empty: 'sem resultado',
+ missing_weights: 'pacote incompleto', not_applicable: 'não se aplica a esta série',
  partial: 'Parcial', failed: 'falhou', cancelled: 'cancelado',
  interrupted: 'interrompido', not_run: 'não executado'
 };
@@ -686,6 +757,7 @@ function radaiFilaPintar(d){
  var aberto = alvo.querySelector('.ui-mais[aria-expanded="true"]');
  var abertoId = aberto ? radaiFilaIdDe(aberto) : '';
  if(!L.length){
+  clearTimeout(tempoRelogio); tempoRelogio = null;
   radaiPipePintar(d);
   alvo.innerHTML = '<div class="vazia" data-radai-frase>A fila est\u00e1 vazia. Ela se enche quando voc\u00ea pede s\u00e9ries em &laquo;Rodar agora&raquo;, ou quando o vigia encontra exames novos.</div>';
   radaiFilaManterDetalhe(alvo, aberto, abertoId);
@@ -702,6 +774,7 @@ function radaiFilaPintar(d){
   h += '<div class="vigia-mais">+' + resto + ' <span data-radai-frase>na fila do vigia</span></div>';
  }
  alvo.innerHTML = h;
+ atualizarRelogioFila();
  radaiFilaManterDetalhe(alvo, aberto, abertoId);
  radaiPipePintar(d);
  radaiFilaTraduzir();
@@ -779,12 +852,12 @@ function radaiPipe(acao){
    .then(function(r){ return r.json() })
    .then(function(d){
     radaiRevAbrir((d && d.revisao) || null,
-                  function(){ radaiPipeMandar('iniciar') });
+                  function(){ radaiPipeMandar('iniciar') },true,!!d && d.vigia_nodulos===true);
    })
    /* GUARDA: sem a conferencia o dialogo abre so com a tag da regra 1; a
       fila so comeca no botao dele, e a rede fora do ar nao vira portao. */
    .catch(function(){
-    radaiRevAbrir(null, function(){ radaiPipeMandar('iniciar') });
+    radaiRevAbrir(null, function(){ radaiPipeMandar('iniciar') },true);
    });
   return;
  }
@@ -824,7 +897,6 @@ function radaiPipeMandar(acao){
                            if(b) b.disabled = true });
  var D = window.RADAI_FILA_D || {};
  var neuro = ((D.vez || {}).dono === 'neuro');
- if(acao === 'iniciar') fetch('/api/fila/neuro/iniciar', {method:'POST'});
  var rota = (neuro && acao === 'cancelar') ? '/api/fila/neuro/cancelar'
           : (neuro && acao === 'pausar') ? '/api/fila/neuro/pausar'
           : (acao === 'iniciar') ? '/api/pipeline/iniciar'
@@ -912,11 +984,62 @@ document.addEventListener('click', function(ev){
  radaiPipe(RADAI_PIPE_ACAO[b.id]);
 });
 
+// Requests belong to the visible sidebar tab. Discard stale responses after switching.
+var leiturasBarra = new Map();
+var refazerBarra = new Map();
+var recuperarFilaAoAbrir = false;
+var paginaDaBarraAtiva = true;
+function mostraAbaDaBarra(aba){
+ return paginaDaBarraAtiva && !document.hidden && !radaiTfRecolhida() && RADAI_TF_ABA === aba;
+}
+function lerNaBarra(aba, url, receber){
+ if(!mostraAbaDaBarra(aba)) return;
+ if(leiturasBarra.has(url)){ refazerBarra.set(url, receber); return }
+ var controle = new AbortController();
+ leiturasBarra.set(url, controle);
+ return fetch(url, {signal:controle.signal}).then(function(r){
+  if(!r.ok)throw Error('HTTP '+r.status);
+  return r.json();
+ }).then(function(d){
+  if(!controle.signal.aborted && mostraAbaDaBarra(aba)) receber(d);
+ }).catch(function(){
+  if(controle.signal.aborted || !mostraAbaDaBarra('fila') || url.split('?')[0]!=='/api/fila')return;
+  var alvo=document.getElementById('radai_fila');
+  if(alvo && alvo.querySelector('.ui-esqueleto')){
+   alvo.innerHTML='<div class="vazia"><span data-radai-frase>Não consegui concluir a leitura.</span> '
+     + '<button type="button" onclick="radaiFilaCarregar()" data-radai-frase>Tentar novamente</button></div>';
+   radaiFilaTraduzir();
+  }
+ }).finally(function(){
+  if(leiturasBarra.get(url) !== controle) return;
+  leiturasBarra.delete(url);
+  var refazer = refazerBarra.get(url);
+  refazerBarra.delete(url);
+  if(refazer && mostraAbaDaBarra(aba)){
+   if(aba === 'log') radaiTfLog();
+   else lerNaBarra(aba, url, refazer);
+  }
+ });
+}
+function pararLeiturasBarra(){
+ clearTimeout(tempoRelogio); tempoRelogio = null;
+ refazerBarra.clear();
+ leiturasBarra.forEach(function(c){c.abort()}); leiturasBarra.clear();
+}
+function atualizarAbaVisivel(){
+ pararLeiturasBarra();
+ if(mostraAbaDaBarra('log')) radaiTfLog();
+ else if(mostraAbaDaBarra('fila')) radaiTfCarregar();
+}
+document.addEventListener('radai-estado-mudou',function(e){
+ if(mostraAbaDaBarra('log') && (!e.detail || e.detail.includes('log'))) radaiTfLog();
+ if(mostraAbaDaBarra('fila') && (!e.detail || e.detail.includes('fila'))) radaiTfCarregar();
+});
 function radaiForaDaFila(){
  var cx = document.getElementById('radai_fora_fila');
  var tx = document.getElementById('radai_fora_fila_txt');
  if(!cx || !tx) return;
- fetch('/api/fora_da_fila').then(function(r){return r.json()}).then(function(d){
+ lerNaBarra('fila', '/api/fora_da_fila', function(d){
   var h = '';
   (d.em_espera || []).forEach(function(g){
    h += '<div class="ff-it"><span class="ff-tag">'
@@ -939,7 +1062,7 @@ function radaiForaDaFila(){
   if(window.uiHTML) window.uiHTML(tx, h);
   else tx.innerHTML = h;
   radaiTfPontoFila(!!h);
- }).catch(function(){});
+ });
 }
 // GUARDA: serie fora da fila com a aba escondida acende o ponto.
 var RADAI_TF_FORA = false, RADAI_TF_FORA_ACESO = {ab: false, ic: false};
@@ -982,9 +1105,13 @@ function radaiFilaCarregar(){
    + '<div class="ui-esqueleto ui-esq-l"></div>'
    + '<div class="ui-esqueleto ui-esq-l"></div>';
  }
- fetch('/api/fila').then(function(r){return r.json()})
-  .then(radaiFilaPintar)
-  .catch(function(){});
+ if(mostraAbaDaBarra('fila')){
+  var recuperar=recuperarFilaAoAbrir;
+  lerNaBarra('fila',recuperar?'/api/fila?recuperar=true':'/api/fila',function(d){
+   if(recuperar)recuperarFilaAoAbrir=false;
+   radaiFilaPintar(d);
+  });
+ }
 }
 
 function radaiFilaMover(id,d){
@@ -1035,8 +1162,9 @@ function radaiTfFonte(){
 
 function radaiTfCarregar(){
  radaiFilaCarregar();
- var fonte = radaiTfFonte();
- fetch('/api/atividade').then(function(r){return r.json()}).then(function(d){
+ var alvo=document.getElementById('radai_tf_lista');
+ if(!alvo || alvo.closest('[hidden]')) return;
+ lerNaBarra('fila','/api/atividade',function(d){
   var L=d.tarefas||[], alvo=document.getElementById('radai_tf_lista');
   uiTexto(document.getElementById('radai_tf_sub'),
     L.length ? 'nesta estação agora' : 'nada rodando nesta estação');
@@ -1054,8 +1182,7 @@ function radaiTfCarregar(){
    return '<div class="tf '+radaiTfEsc(t.tipo)+'">'+ico+'<b>'
      +radaiTfEsc(t.titulo)+'</b>'
      +'<span>'+radaiTfEsc(t.detalhe)+'</span>'+bt+'</div>'}).join('');
- }).catch(function(){
-  uiTexto(document.getElementById('radai_tf_sub'), '—')})}
+ });}
 
 var RADAI_TF_ABA = 'fila';
 var RADAI_TF_ABAS = {fila: ['radai_tf_ab_fila', 'radai_tf_reg_fila'],
@@ -1064,6 +1191,7 @@ function radaiTfAba(qual){
  if(qual === 'l') qual = 'log';
  if(qual === 'p') qual = 'fila';
  if(!RADAI_TF_ABAS[qual]) return false;
+ var mudou = RADAI_TF_ABA !== qual;
  RADAI_TF_ABA = qual;
  for(var k in RADAI_TF_ABAS){
   var b = document.getElementById(RADAI_TF_ABAS[k][0]);
@@ -1079,6 +1207,7 @@ function radaiTfAba(qual){
   var pn = document.getElementById('radai_tf_pn_l');
   if(pn && RADAI_TF_LOG_FIM) pn.scrollTop = pn.scrollHeight;
  }
+ if(mudou){if(qual==='fila')recuperarFilaAoAbrir=true;atualizarAbaVisivel();}
  return true;
 }
 function radaiTfAbrirAba(qual, deMao){
@@ -1087,6 +1216,8 @@ function radaiTfAbrirAba(qual, deMao){
  if(qual === 'log') radaiTfLog();
 }
 document.addEventListener('radai:dir', function(){
+ if(mostraAbaDaBarra('fila'))recuperarFilaAoAbrir=true;
+ atualizarAbaVisivel();
  try{ radaiTfPontoFila() }catch(e){}
 });
 document.addEventListener('click', function(ev){
@@ -1106,47 +1237,50 @@ document.addEventListener('keydown', function(ev){
 });
 
 var RADAI_TF_LOG_PRIMEIRA = true;
-var RADAI_TF_LOG_AVISOS = {erro:false, ok:false};
+var RADAI_TF_LOG_AVISOS = {};
 function radaiTfPontoLog(ligado, tipo){
- if(!ligado) RADAI_TF_LOG_AVISOS = {erro:false, ok:false};
- else if(tipo === 'ok') RADAI_TF_LOG_AVISOS.ok = true;
- else RADAI_TF_LOG_AVISOS.erro = true;
- var a = document.getElementById('radai_tf_ab_log_rot');
- if(!a) return;
- var ab = document.getElementById('radai_tf_ab_log');
- if(ab){
-  if(ligado) ab.setAttribute('aria-label', RADAI_TF_LOG_AVISOS.erro
-   ? (RADAI_TF_LOG_AVISOS.ok ? 'Log — erros e conclusões novos' : 'Log — erro novo')
-   : 'Log — conclusão nova');
-  else ab.removeAttribute('aria-label');
-  try{ if(ligado && window.radaiRetraduzir) window.radaiRetraduzir() }catch(e){}
- }
- if(a.style && a.style.setProperty) a.style.setProperty('--ui-ponto-cor', RADAI_TF_LOG_AVISOS.erro
-  ? (RADAI_TF_LOG_AVISOS.ok ? 'var(--warn,#E8A33D)' : 'var(--perigo,#E96A5C)')
-  : 'var(--success,#5BC57F)');
- if(window.uiPonto){ var ponto = window.uiPonto(a, !!ligado);
-  if(ponto) ponto.style.background = 'var(--ui-ponto-cor)'; return }
- a.classList.toggle('ui-ponto-alvo', !!ligado);
+ if(!ligado) RADAI_TF_LOG_AVISOS = {};
+ else RADAI_TF_LOG_AVISOS[tipo] = true;
+ var l = RADAI_TF_LOG_AVISOS;
+ var cor = l.erro && !l.ok ? 'var(--perigo,#E96A5C)' : l.erro || l.aviso ? 'var(--warn,#E8A33D)'
+  : l.ok ? 'var(--success,#5BC57F)' : 'var(--accent,#82b9ff)';
+ var rotulo = l.erro ? (l.ok ? 'Log — erros e conclusões novos' : 'Log — erro novo') :
+  l.aviso ? 'Log — aviso novo' : l.ok ? 'Log — conclusão nova' : 'Log — atividade nova';
+ var aba = document.getElementById('radai_tf_ab_log'), icone = document.getElementById('radai_tf_ic_log');
+ [aba, icone].forEach(function(el){
+  if(!el) return;
+  if(ligado) el.setAttribute('aria-label', radaiFilaFrase(rotulo));
+  else if(el === icone) el.setAttribute('aria-label', radaiFilaFrase('Log'));
+  else el.removeAttribute('aria-label');
+ });
+ [document.getElementById('radai_tf_ab_log_rot'), icone].forEach(function(el){
+  if(!el) return;
+  el.style.setProperty('--ui-ponto-cor', cor);
+  if(window.uiPonto) window.uiPonto(el, !!ligado);
+  else el.classList.toggle('ui-ponto-alvo', !!ligado);
+ });
 }
 
-var RADAI_TF_LOG_N = 0, RADAI_TF_LOG_T = null, RADAI_TF_LOG_FIM = true;
-var RADAI_TF_LOG_VOO = false;
+var RADAI_TF_LOG_N = 0, RADAI_TF_LOG_FIM = true;
 function radaiTfLogRecebeu(d){
  var cx = document.getElementById('radai_tf_log');
  var pn = document.getElementById('radai_tf_pn_l');
  var L = (d && d.linhas) || [];
  if(cx && L.length){
   var h = L.map(function(x){
-   var n = (x.nivel === 'ok' || x.nivel === 'erro') ? (' ' + x.nivel) : '';
+   var n = (x.nivel === 'ok' || x.nivel === 'erro' || x.nivel === 'aviso') ? (' ' + x.nivel) : '';
    return '<span class="l' + n + '"><span class="h">' + radaiTfEsc(x.t)
     + '</span><span class="m">' + radaiTfEsc(x.txt) + '</span></span>';
   }).join('');
   cx.insertAdjacentHTML('beforeend', h);
+  while(cx.childElementCount > 500) cx.removeChild(cx.firstElementChild);
   if(pn && RADAI_TF_LOG_FIM) pn.scrollTop = pn.scrollHeight;
  }
  var erro = L.some(function(x){ return x.nivel === 'erro' });
- if(!RADAI_TF_LOG_PRIMEIRA && RADAI_TF_ABA !== 'log'){
+ if(!RADAI_TF_LOG_PRIMEIRA && (RADAI_TF_ABA !== 'log' || radaiTfRecolhida())){
+  if(L.some(function(x){return x.nivel === 'atividade'})) radaiTfPontoLog(true, 'atividade');
   if(erro) radaiTfPontoLog(true, 'erro');
+  if(L.some(function(x){return x.nivel === 'aviso'})) radaiTfPontoLog(true, 'aviso');
   if(L.some(function(x){ return x.nivel === 'ok' })) radaiTfPontoLog(true, 'ok');
  }
  RADAI_TF_LOG_PRIMEIRA = false;
@@ -1171,23 +1305,14 @@ function radaiTfLogRecebeu(d){
  }
 }
 function radaiTfLog(){
- if(RADAI_TF_LOG_VOO) return;
+ if(!mostraAbaDaBarra('log')) return;
  var cx = document.getElementById('radai_tf_log');
  if(!cx) return;
  var pn = document.getElementById('radai_tf_pn_l');
  if(!pn) return;
- if(document.documentElement.classList.contains('dir-recolhida')){
-  if(RADAI_TF_LOG_T) clearTimeout(RADAI_TF_LOG_T);
-  RADAI_TF_LOG_T = setTimeout(radaiTfLog, 3000);
-  return;
- }
- RADAI_TF_LOG_VOO = true;
- fetch('/api/log?desde=' + RADAI_TF_LOG_N).then(function(r){ return r.json() })
- .then(radaiTfLogRecebeu).catch(function(){})
- .then(function(){
-  RADAI_TF_LOG_VOO = false;
-  if(RADAI_TF_LOG_T) clearTimeout(RADAI_TF_LOG_T);
-  RADAI_TF_LOG_T = setTimeout(radaiTfLog, 3000);
+ lerNaBarra('log','/api/log?desde=' + RADAI_TF_LOG_N,function(d){
+  radaiTfLogRecebeu(d);
+  if((d.linhas||[]).length>=400) radaiTfLog();
  });
 }
 function radaiAbrirLog(){
@@ -1212,13 +1337,13 @@ document.addEventListener('DOMContentLoaded', function(){
 });
 
 var RADAI_AVISO_ANTES = null;
-var RADAI_AVISO_FINAIS = {pronto: 'ok', parcial: 'ok', falhou: 'erro'};
+var RADAI_AVISO_FINAIS = {pronto: 'ok', parcial: 'aviso', falhou: 'erro'};
 function radaiAvisosDaFila(d){
  var L = (d && d.cards) || [], agora = {}, uids = {};
  L.forEach(function(c){
   if(c && c.tipo === 'serie' && (c.id || c.uid)){
    var k = c.id || c.uid;
-   agora[k] = c.ja_concluida ? '' : (c.estado || '');
+   agora[k] = (c.ja_concluida || c.neuro_desfecho === 'empty') ? '' : (c.estado || '');
    uids[k] = c.uid || '';
   }
  });
@@ -1227,7 +1352,7 @@ function radaiAvisosDaFila(d){
    var tipo = RADAI_AVISO_FINAIS[agora[k]];
    if(!tipo || RADAI_AVISO_ANTES[k] === agora[k]) return;
    var u = uids[k];
-   radaiAvisar(tipo, u);
+   radaiAvisar(tipo, u, k);
   });
  }
  RADAI_AVISO_ANTES = agora;
@@ -1245,19 +1370,29 @@ function radaiFraseNaLingua(frase){
   return t || frase;
  }catch(e){ return frase }
 }
-function radaiAvisar(tipo, uid){
- var k = 'radai_aviso_' + uid + '_' + tipo;
+function radaiAvisar(tipo, uid, id){
+ var entregue = tipo === 'ok' || tipo === 'aviso';
+ var k = 'radai_aviso_' + (id || uid) + '_' + (entregue ? 'entregue' : tipo);
  try{
-  var t = Number(localStorage.getItem(k)) || 0;
-  if(Date.now() - t < 120000) return;
-  localStorage.setItem(k, String(Date.now()));
+  var vistos = JSON.parse(localStorage.getItem('radai_entregas_avisadas') || '[]');
+  if(vistos.indexOf(k) >= 0) return;
+  vistos.push(k);
+  localStorage.setItem('radai_entregas_avisadas', JSON.stringify(vistos.slice(-256)));
  }catch(e){}
- radaiSom(tipo);
- if((tipo === 'erro' || tipo === 'ok') && RADAI_TF_ABA !== 'log') radaiTfPontoLog(true, tipo);
+ if(entregue && window.uiEntregue){
+  try{
+   var cont = Number(localStorage.getItem('radai_contador_entregas')) || 0;
+   window.uiEntregue(cont);
+   localStorage.setItem('radai_contador_entregas', String(cont+1));
+   window.uiEntregue(cont+1);
+  }catch(e){}
+ }
+ radaiSom(entregue ? 'ok' : 'erro');
+ if(RADAI_TF_ABA !== 'log') radaiTfPontoLog(true, tipo);
  try{
   if(!window.Notification || Notification.permission !== 'granted') return;
-  var frase = (tipo === 'ok')
-    ? radaiFraseNaLingua('todas as gravações feitas — pronta para o TPS')
+  var frase = (tipo === 'aviso') ? radaiFraseNaLingua('RTSTRUCT entregue com ressalvas. Consulte o log.')
+    : (tipo === 'ok') ? radaiFraseNaLingua('RTSTRUCT entregue.')
     : radaiFraseNaLingua('a série falhou — o motivo está na aba Log');
   new Notification('Radioterapia.AI', {body: '…' + uid + ' · ' + frase, tag: k});
  }catch(e){}
@@ -1323,7 +1458,10 @@ document.addEventListener('DOMContentLoaded', function(){
  try{ radaiTfPontoFila() }catch(e){}
 });
 
-radaiTfCarregar(); setInterval(radaiTfCarregar, 15000);
+document.addEventListener('visibilitychange',atualizarAbaVisivel);
+window.addEventListener('pagehide',function(){paginaDaBarraAtiva=false;pararLeiturasBarra()});
+window.addEventListener('pageshow',function(e){if(e.persisted){paginaDaBarraAtiva=true;atualizarAbaVisivel()}});
+atualizarAbaVisivel();
 </script>"""
 
 
@@ -1403,10 +1541,18 @@ _NIVEL = (
 
 def _classificar(txt):
     b = (txt or u"").lower()
+    plugin = any(marca in b for marca in ("[neuro rt]", "[lung rt]"))
+    if plugin:
+        if "falhou" in b:
+            return "erro"
+        if any(p in b for p in ("parcial", "sem contorno", "sem produzir contorno", "interrompido", "lacuna", "com falha")):
+            return "aviso"
+    if "parcial" in b or "entregue com ressalvas" in b:
+        return "aviso"
     for frag, nivel in _NIVEL:
         if frag in b:
             return nivel
-    return "info"
+    return "atividade" if plugin or "rocards •" in b else "info"
 
 
 def _modulo_do_vigia():

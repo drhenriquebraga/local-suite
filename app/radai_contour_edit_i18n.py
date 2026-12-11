@@ -1076,8 +1076,57 @@ for _key,_values in _EDITOR_824.items():
 ERRORS['EMPTY_STRUCTURE']=dict(zip(LANGUAGES,('A estrutura ainda não tem volume.','The structure has no volume yet.','La estructura aún no tiene volumen.','Die Struktur hat noch kein Volumen.','La structure n’a pas encore de volume.','La struttura non ha ancora volume.','Struktura nie ma jeszcze objętości.','構造にはまだボリュームがありません。','结构尚无体积。','لا يوجد حجم للبنية بعد.','구조물에 아직 볼륨이 없습니다.','স্ট্রাকচারের এখনও ভলিউম নেই।')))
 ERRORS['INVALID_INTERVAL']=dict(zip(LANGUAGES,('Desenhe a mesma estrutura em pelo menos dois cortes do plano ativo, deixando cortes intermediários.','Draw the same structure on at least two slices of the active plane, leaving intermediate slices.','Dibuje la misma estructura en al menos dos cortes del plano activo, dejando cortes intermedios.','Zeichnen Sie dieselbe Struktur auf mindestens zwei Schichten der aktiven Ebene mit Zwischenschichten.','Dessinez la même structure sur au moins deux coupes du plan actif, avec des coupes intermédiaires.','Disegna la stessa struttura su almeno due sezioni del piano attivo, lasciando sezioni intermedie.','Narysuj tę samą strukturę na co najmniej dwóch przekrojach aktywnej płaszczyzny, pozostawiając przekroje pośrednie.','同じ構造を現在の平面の2断面以上に描き、間に断面を残してください。','请在当前平面至少两个切片上绘制同一结构，并留出中间切片。','ارسم البنية نفسها على مقطعين على الأقل في المستوى النشط مع ترك مقاطع بينهما.','활성 평면의 두 개 이상 단면에 같은 구조물을 그리고 중간 단면을 남겨두세요.','সক্রিয় সমতলের অন্তত দুটি স্লাইসে একই স্ট্রাকচার আঁকুন, মাঝে স্লাইস রেখে।')))
 
+_EDITOR_91 = {
+    'cancelAction': ('Cancelar','Cancel','Cancelar','Abbrechen','Annuler','Annulla','Anuluj','キャンセル','取消','إلغاء','취소','বাতিল'),
+    'applyAction': ('Aplicar','Apply','Aplicar','Übernehmen','Appliquer','Applica','Zastosuj','適用','应用','تطبيق','적용','প্রয়োগ করুন'),
+    'contours': ('Contornos','Contours','Contornos','Konturen','Contours','Contorni','Kontury','輪郭','轮廓','الحدود','윤곽','কনট্যুর'),
+    'radialMenu': ('Ferramentas no cursor','Cursor tools','Herramientas del cursor','Cursor-Werkzeuge','Outils du curseur','Strumenti del cursore','Narzędzia kursora','カーソルツール','光标工具','أدوات المؤشر','커서 도구','কার্সার টুল'),
+    'smoothMenu': ('Suavizar…','Smooth…','Suavizar…','Glätten…','Lisser…','Leviga…','Wygładź…','平滑化…','平滑…','تنعيم…','다듬기…','মসৃণ করুন…'),
+    'smoothTitle': ('Suavização','Smoothing','Suavizado','Glättung','Lissage','Levigatura','Wygładzanie','平滑化','平滑','التنعيم','다듬기','মসৃণকরণ'),
+    'smoothHint': ('Arredonda a superfície em milímetros e mantém o volume. Pode ser desfeito.','Rounds the surface in millimetres and keeps the volume. It can be undone.','Redondea la superficie en milímetros y mantiene el volumen. Se puede deshacer.','Rundet die Oberfläche in Millimetern ab und erhält das Volumen. Rückgängig machbar.','Arrondit la surface en millimètres et conserve le volume. Annulable.','Arrotonda la superficie in millimetri e mantiene il volume. Si può annullare.','Zaokrągla powierzchnię w milimetrach i zachowuje objętość. Można cofnąć.','表面をミリ単位で滑らかにし、体積は保ちます。元に戻せます。','以毫米为单位平滑表面并保持体积，可撤销。','يُنعّم السطح بالمليمتر ويحافظ على الحجم. يمكن التراجع عنه.','표면을 밀리미터 단위로 다듬고 부피는 유지합니다. 실행 취소할 수 있습니다.','মিলিমিটারে পৃষ্ঠ মসৃণ করে এবং আয়তন বজায় রাখে। পূর্বাবস্থায় ফেরানো যায়।'),
+    'smoothApply': ('Aplicar suavização','Apply smoothing','Aplicar suavizado','Glättung anwenden','Appliquer le lissage','Applica levigatura','Zastosuj wygładzanie','平滑化を適用','应用平滑','تطبيق التنعيم','다듬기 적용','মসৃণকরণ প্রয়োগ করুন'),
+    'smoothLess': ('Menos suavização','Less smoothing','Menos suavizado','Weniger Glättung','Moins de lissage','Meno levigatura','Mniej wygładzania','平滑化を弱める','减少平滑','تنعيم أقل','덜 다듬기','কম মসৃণ'),
+    'smoothMore': ('Mais suavização','More smoothing','Más suavizado','Mehr Glättung','Plus de lissage','Più levigatura','Więcej wygładzania','平滑化を強める','增加平滑','تنعيم أكثر','더 다듬기','বেশি মসৃণ'),
+    'smoothBefore': ('Suavização ao inserir','Smoothing on insert','Suavizado al insertar','Glättung beim Einfügen','Lissage à l’insertion','Levigatura all’inserimento','Wygładzanie przy wstawianiu','挿入時の平滑化','插入时平滑','التنعيم عند الإدراج','삽입 시 다듬기','যোগ করার সময় মসৃণকরণ'),
+    'smoothOff': ('sem suavização','no smoothing','sin suavizado','ohne Glättung','sans lissage','senza levigatura','bez wygładzania','平滑化なし','不平滑','دون تنعيم','다듬기 없음','মসৃণকরণ ছাড়া'),
+    'nvAccept': ('Aceitar e inserir na lista','Accept and add to the list','Aceptar e insertar en la lista','Übernehmen und zur Liste hinzufügen','Accepter et ajouter à la liste','Accetta e aggiungi all’elenco','Zaakceptuj i dodaj do listy','承認してリストに追加','接受并加入列表','قبول وإضافة إلى القائمة','수락하고 목록에 추가','গ্রহণ করে তালিকায় যোগ করুন'),
+    'nvClose': ('Fechar IA','Close AI','Cerrar IA','KI schließen','Fermer l’IA','Chiudi IA','Zamknij AI','AIを閉じる','关闭 AI','إغلاق الذكاء الاصطناعي','AI 닫기','এআই বন্ধ করুন'),
+    'nvStructure': ('Estrutura','Structure','Estructura','Struktur','Structure','Struttura','Struktura','構造','结构','البنية','구조물','স্ট্রাকচার'),
+    'nvInserted': ('Inserida na lista','Added to the list','Insertada en la lista','Zur Liste hinzugefügt','Ajoutée à la liste','Aggiunta all’elenco','Dodano do listy','リストに追加しました','已加入列表','أُضيفت إلى القائمة','목록에 추가됨','তালিকায় যোগ হয়েছে'),
+    'centeredOnCursor': ('Planos centralizados no cursor (L).','Planes centred on the cursor (L).','Planos centrados en el cursor (L).','Ebenen auf den Cursor zentriert (L).','Plans centrés sur le curseur (L).','Piani centrati sul cursore (L).','Płaszczyzny wyśrodkowane na kursorze (L).','カーソル位置に断面を合わせました (L)。','平面已居中到光标 (L)。','تم توسيط المستويات عند المؤشر (L).','커서 위치로 평면을 맞췄습니다 (L).','কার্সারে তলগুলি কেন্দ্রে আনা হয়েছে (L)।'),
+}
+for _key,_values in _EDITOR_91.items():
+    for _language,_value in zip(LANGUAGES,_values):TEXT[_language][_key]=_value
+
+_EDITOR_92 = {
+    'loadVolume': ('Carregando a série na memória','Loading the series into memory','Cargando la serie en memoria','Serie wird in den Speicher geladen','Chargement de la série en mémoire','Caricamento della serie in memoria','Wczytywanie serii do pamięci','シリーズをメモリに読み込み中','正在将序列载入内存','جارٍ تحميل السلسلة في الذاكرة','시리즈를 메모리로 불러오는 중','সিরিজ মেমরিতে লোড হচ্ছে'),
+    'loadStructures': ('Carregando as estruturas','Loading the structures','Cargando las estructuras','Strukturen werden geladen','Chargement des structures','Caricamento delle strutture','Wczytywanie struktur','構造を読み込み中','正在载入结构','جارٍ تحميل البنى','구조물을 불러오는 중','স্ট্রাকচার লোড হচ্ছে'),
+}
+for _key,_values in _EDITOR_92.items():
+    for _language,_value in zip(LANGUAGES,_values):TEXT[_language][_key]=_value
+
+from radai_nv_click_ui import extend as _add_nv_labels
+_add_nv_labels(TEXT, ERRORS)
+
+
 def error_message(code, language="pt-BR"):
     """Translate a public error code; unknown codes use the localized general error."""
     language = language if language in LANGUAGES else "en"
     return ERRORS.get(str(code), ERRORS["EDIT_FAILED"])[language]
 
+
+for lang, sentence in zip(LANGUAGES, (
+    "Somente leitura. Os contornos originais ficam entre as imagens de referência. Os pontos mostram a interseção com este plano.",
+    "Read only. The original contours lie between the reference images. Dots show intersections with this plane.",
+    "Solo lectura. Los contornos originales están entre las imágenes de referencia. Los puntos muestran las intersecciones con este plano.",
+    "Schreibgeschützt. Die Originalkonturen liegen zwischen den Referenzbildern. Punkte zeigen die Schnittpunkte mit dieser Ebene.",
+    "Lecture seule. Les contours d’origine se situent entre les images de référence. Les points indiquent les intersections avec ce plan.",
+    "Sola lettura. I contorni originali si trovano tra le immagini di riferimento. I punti indicano le intersezioni con questo piano.",
+    "Tylko do odczytu. Oryginalne kontury leżą między obrazami referencyjnymi. Punkty oznaczają przecięcia z tą płaszczyzną.",
+    "読み取り専用。元の輪郭は参照画像の間にあります。点はこの平面との交点を示します。",
+    "只读。原始轮廓位于参考图像之间。点表示与当前平面的交点。",
+    "للقراءة فقط. تقع الحدود الأصلية بين الصور المرجعية. تُظهر النقاط التقاطعات مع هذا المستوى.",
+    "읽기 전용입니다. 원본 윤곽은 참조 영상 사이에 있습니다. 점은 이 평면과의 교차점을 표시합니다.",
+    "শুধু দেখার জন্য। মূল কনট্যুর রেফারেন্স ছবিগুলির মাঝখানে আছে। বিন্দুগুলি এই তলের সঙ্গে ছেদ দেখায়।"
+)):
+    TEXT[lang]['offPlane'] = sentence

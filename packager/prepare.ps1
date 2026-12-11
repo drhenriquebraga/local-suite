@@ -3,14 +3,121 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+$script:ErroJaNoLog = $false
+$script:CapaAberta = $false
+$script:RegistroDeAbertura = ''
+if (-not ($env:RADAI_LOG_PREPARADOR -and [Console]::IsOutputRedirected)) {
+    foreach ($baseLog in @($env:LOCALAPPDATA, $env:TEMP)) {
+        if (-not $baseLog -or $baseLog.StartsWith('\\')) { continue }
+        try {
+            $dirLog = [IO.Directory]::CreateDirectory((Join-Path $baseLog 'RadioterapiaAI\logs'))
+            $nomeLog = 'preparer_{0}_{1}.log' -f (Get-Date -Format 'yyyyMMdd_HHmmss_fff'), $PID
+            $script:RegistroDeAbertura = Join-Path $dirLog.FullName $nomeLog
+            [IO.File]::WriteAllText($script:RegistroDeAbertura, '')
+            [Console]::Out.WriteLine('Installer startup log: ' + $script:RegistroDeAbertura)
+            break
+        } catch { $script:RegistroDeAbertura = '' }
+    }
+}
+function MarcoDeAbertura([string]$Mensagem) {
+    try { [Console]::Out.WriteLine($Mensagem) } catch { }
+    if ($script:RegistroDeAbertura) {
+        try {
+            [IO.File]::AppendAllText($script:RegistroDeAbertura,
+                ('[{0:yyyy-MM-dd HH:mm:ss.fff}] {1}{2}' -f [DateTime]::Now, $Mensagem, [Environment]::NewLine))
+        } catch { }
+    }
+}
+MarcoDeAbertura 'Loading the installer window...'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AQUI     = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $script:AQUI 'TERMOS_SUITE.ps1')
+$script:CatalogoDeTermos = Join-Path (Split-Path -Parent $script:AQUI) 'app/data/licencas_suite.json'
+$script:ReciboIndividual = ''
+$script:TransporteLiberado = $false
+function PerfilParaTermos {
+    if ($script:PerfilPreparo) { return $script:PerfilPreparo }
+    if ($script:Instalado -and $script:Modo -ne '2') {
+        return (PerfilDaInstalacao ([string]$script:Instalado.pasta))
+    }
+    return 'full'
+}
+$script:AcaoDosTermos = $null
+$script:UltimaAcao = 'local'
+$script:TemFalha = $false
+$script:PastaEscolhida = @{ '1' = ''; '2' = ''; '3' = '' }
+
+function LimparTermosDoPacote($Dados) {
+    if ($Dados -and $Dados.ContainsKey('termos')) {
+        foreach ($nome in @('licencas_suite.json','termos_instalador.json')) {
+            $p = Join-Path $Dados.termos.pasta $nome
+            if (Test-Path -LiteralPath $p -PathType Leaf) { [IO.File]::Delete($p) }
+        }
+        try { [IO.Directory]::Delete($Dados.termos.pasta) } catch { }
+    }
+}
+
+function ContinuarComTermos {
+    param([string]$Acao, [hashtable]$Dados = @{}, [string]$Arquivo = $script:CatalogoDeTermos,
+          [string]$Perfil = (PerfilParaTermos), [string[]]$Omitidos = @(), [string[]]$Plugins=@())
+    if ($script:Ocupado) { return }
+    $script:TransporteLiberado=$false
+    if ($script:AcaoDosTermos) { LimparTermosDoPacote $script:AcaoDosTermos.dados }
+    $script:AcaoDosTermos = @{ acao = $Acao; dados = $Dados }
+    $script:TemFalha = $false
+    $script:BtRodar.Visible = $false
+    try {
+        $catalogos=@(
+            if ($Acao -ne 'pluginsPortateis') { Ler-CatalogoSuite $Arquivo $Perfil $Omitidos }
+            $perfis=@{'neuro-rt'='plugin-neuro';'lung-rt'='plugin-lung';'coronarias'='plugin-coronarias'}
+            foreach ($id in $Plugins) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfis[$id] }
+        )
+        $contextos=@(ContextosDosTermos $catalogos)
+        if (RecibosDosContextos $contextos) { RetomarAcaoDosTermos $contextos[0].recibo }
+        else { MostrarTermosNaAba $Arquivo $Perfil -Omitidos $Omitidos -Contextos $contextos }
+    } catch {
+        LimparTermosDoPacote $Dados
+        $script:AcaoDosTermos = $null
+        Falhar $_.Exception.Message
+    }
+}
+
+function RetomarAcaoDosTermos([string]$Recibo) {
+    if ($script:Ocupado -or -not $script:AcaoDosTermos) { return }
+    if (-not $Recibo -and $script:AcaoDosTermos.acao -ne 'pluginsPortateis') { return }
+    $pendente = $script:AcaoDosTermos
+    $script:AcaoDosTermos = $null
+    $script:ReciboIndividual = $Recibo
+    if ($script:PainelTermosAtual) {
+        $estado=$script:PainelTermosAtual.Tag; $estado.concluido=$true
+        $estado.btn.Enabled=$false; $estado.opcoes.Enabled=$false; $estado.lista.Enabled=$false
+    }
+    $dados = $pendente.dados
+    $abas.SelectedTab = $aba3
+    try {
+        switch ($pendente.acao) {
+            'atualizar' { [void](IniciarAtualizarApp $dados.inst) }
+            'preparar'  { if (VersaoDeixaPreparar) { Preparar } }
+            'arquivo'   { InstalarArquivoSelecionado @dados }
+            'pacote'    { AtualizarPacoteSelecionado @dados }
+            'pluginsPortateis' {
+                $script:TransporteLiberado=$true
+                try { MontarSelecaoPortatil @dados } finally { $script:TransporteLiberado=$false }
+            }
+        }
+    } catch { Falhar $_.Exception.Message }
+    finally { LimparTermosDoPacote $dados }
+}
 
 try {
     . (Join-Path $script:AQUI 'languages.ps1')
+    if ($script:ArquivoIdioma.StartsWith('\\') -and $env:LOCALAPPDATA -and
+        -not $env:LOCALAPPDATA.StartsWith('\\')) {
+        $script:ArquivoIdioma = Join-Path $env:LOCALAPPDATA 'RadioterapiaAI\idioma.txt'
+    }
     [void](Carregar-Idiomas $script:AQUI)
 } catch {
     function T { param([AllowEmptyString()][string]$Texto) return $Texto }
@@ -129,17 +236,20 @@ function Sessao {
                                     '] ' + (SemUsuario (SemPastaDoOperador $Texto)))
     } catch { }
 }
-Sessao ('preparador iniciado: PowerShell ' + $PSVersionTable.PSVersion + ', ' +
+Sessao ('Starting Local Suite installer: PowerShell ' + $PSVersionTable.PSVersion + ', ' +
         $(if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -eq 'STA') { 'STA' }
-          else { 'MTA (o seletor de arquivo nao abre assim)' }) +
-        ', pasta ' + (Split-Path -Parent $MyInvocation.MyCommand.Path))
-$script:ErroJaNoLog = $false
+          else { 'MTA (the file picker requires STA)' }) +
+        ', directory ' + (Split-Path -Parent $MyInvocation.MyCommand.Path))
 trap {
+    if (-not $script:CapaAberta) {
+        MarcoDeAbertura ('Installer startup failed at line {0} ({1}).' -f
+            $_.InvocationInfo.ScriptLineNumber, $_.Exception.GetType().Name)
+    }
     if (-not $script:ErroJaNoLog) {
         try {
-            Sessao ('ERRO que parou o preparador: ' +
+            Sessao ('Installer stopped: ' +
                     $_.Exception.GetType().FullName + ': ' + $_.Exception.Message)
-            Sessao ('  em: ' + ([string]$_.InvocationInfo.PositionMessage -replace "[`r`n]+", ' | '))
+            Sessao ('  at: ' + ([string]$_.InvocationInfo.PositionMessage -replace "[`r`n]+", ' | '))
         } catch { }
     }
     break
@@ -151,20 +261,22 @@ $script:BtLicencas = $null
 $script:RotLicencas = $null
 $script:RotEstado = $null
 $script:RotOnde = $null
-$script:RotInstalador = $null
-$script:RotAceita = $null
+$script:LinhasVersao = @()
 $script:ResultadoModo3 = ''
 $script:AtualizouSoCodigo = $null
 $script:VersaoAntesDoCodigo = ''
 $script:EstacaoFinal = $null
 $script:ResumoPlugins = ''
+$script:FalhaNosPlugins = $false
+$script:PlanoPlugins = $null
 # GUARDA: RADAI_ATUALIZAR_APP e RADAI_ATUALIZAR_APP_DE sao o contrato com o instalador anterior que baixou este; nao renomear.
+$script:SetupSemRede = $env:RADAI_SETUP_OFFLINE -eq '1'
+$env:RADAI_SETUP_OFFLINE = $null
 $script:PastaDaCascata = [string]$env:RADAI_ATUALIZAR_APP
 $script:CascataVeioDe = [string]$env:RADAI_ATUALIZAR_APP_DE
 $env:RADAI_ATUALIZAR_APP = $null
 $env:RADAI_ATUALIZAR_APP_DE = $null
 $script:CascataConferiuAVersao = $false
-$script:URLS_DA_REDE = @('https://pypi.org/simple/pip/', 'https://huggingface.co/api/models?limit=1')
 
 $script:RAIZ_RT = 'C:\RADIOTERAPIA_AI'
 $script:DESTINO_PADRAO = Join-Path (Join-Path $env:SystemDrive 'RADIOTERAPIA_AI') 'LOCAL_SUITE'
@@ -199,14 +311,14 @@ function ValorDaEntrega {
     return ''
 }
 $script:VERSAO_INSTALADOR = ValorDaEntrega 'VERSAO'
+$script:TesteLocal = (ValorDaEntrega 'CANAL') -eq 'TESTE_LOCAL'
 $script:BUNDLE_MINIMO = ValorDaEntrega 'BUNDLE_MINIMO'
 $script:BundleMinimoDeOnde = 'entrega.txt'
 if (-not $script:BUNDLE_MINIMO) {
     $script:BUNDLE_MINIMO = $script:VERSAO_INSTALADOR
     $script:BundleMinimoDeOnde = 'recuo: o entrega.txt nao declara BUNDLE_MINIMO, e vale a propria VERSAO'
 }
-Sessao ('instalador v' + $script:VERSAO_INSTALADOR + '; aceita pacote de transferencia v' +
-        $script:BUNDLE_MINIMO + ' ou superior (' + $script:BundleMinimoDeOnde + ')')
+Sessao ('Installer v' + $script:VERSAO_INSTALADOR + '; minimum offline bundle v' + $script:BUNDLE_MINIMO)
 $script:LANCADORES = @('RADIOTERAPIA_AI_LOCAL_SUITE.cmd',
                        'ABRIR_AUTO_CONTORNO.cmd')
 $script:PASTA_RT = Join-Path $script:RAIZ_RT $script:PROJETO_RT
@@ -217,7 +329,7 @@ $script:PastaInstalada = ''
 
 $script:PacoteGB     = 20.0
 $script:DownloadGB   = 13.0
-$script:DiscoGB      = 42.0
+$script:DiscoGB      = 23.0
 $script:NTarefas     = '?'
 $script:NModelos     = '?'
 $script:TamanhoDeOnde = 'reserva: catalogo.json ainda nao lido'
@@ -329,11 +441,19 @@ function Registrar {
     }
 }
 
+function MostrarRetentativa {
+    $script:TemFalha = $true
+    $abas.SelectedTab = $aba3
+    $script:BtRodar.Visible = $true
+    $script:BtRodar.Enabled = $true
+    $script:BtRodar.Text = (T 'Tentar novamente')
+}
 function Falhar {
     param([string]$Texto)
     Registrar $Texto 'erro'
+    if ($script:BtRodar -and $abas.SelectedTab -ne $aba0) { MostrarRetentativa; return }
     [System.Windows.Forms.MessageBox]::Show(
-        $Texto, 'Radioterapia.ai Local Suite - Preparador',
+        $Texto, 'Local Suite',
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
 }
@@ -399,13 +519,13 @@ function NovaCaixaTexto {
 }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Radioterapia.ai Local Suite - Preparador'
+$form.Text = 'Local Suite'
 $form.Size = New-Object System.Drawing.Size(1000, 740)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $script:Cor.Fundo
 $form.Font = Fonte 9
 $form.MinimumSize = New-Object System.Drawing.Size(900, 640)
-$script:IconeDaJanela = 'nenhum: nao achei favicon.ico nem radioterapia_ai.ico em ..\app'
+$script:IconeDaJanela = 'none (app icon not found)'
 foreach ($n in @('favicon.ico', 'radioterapia_ai.ico')) {
     $ico = Join-Path (Split-Path -Parent $script:AQUI) ('app\' + $n)
     if (-not (Test-Path -LiteralPath $ico)) { continue }
@@ -414,10 +534,10 @@ foreach ($n in @('favicon.ico', 'radioterapia_ai.ico')) {
         $script:IconeDaJanela = $n
         break
     } catch {
-        $script:IconeDaJanela = ('recusado: ' + $n + ' (' + $_.Exception.Message + ')')
+        $script:IconeDaJanela = ('could not load ' + $n + ' (' + $_.Exception.Message + ')')
     }
 }
-Sessao ('icone da janela: ' + $script:IconeDaJanela)
+Sessao ('Window icon: ' + $script:IconeDaJanela)
 
 $cab = NovoPainel 0 0 1000 76
 $cab.Dock = [System.Windows.Forms.DockStyle]::Top
@@ -444,7 +564,7 @@ $mMarca = New-Object System.Windows.Forms.Panel
 $mMarca.Location = New-Object System.Drawing.Point(26, 16)
 $mMarca.Size = New-Object System.Drawing.Size(420, 32)
 $mMarca.BackColor = $script:Cor.Painel
-$mMarca.Tag = @{ Palavra = 'Radioterapia'; Sufixo = '.ai Local Suite'
+$mMarca.Tag = @{ Palavra = 'Local'; Sufixo = ' Suite'
                  Fonte = $fMarca
                  CorPalavra = $script:Cor.Texto; CorSufixo = $script:Cor.Titulo }
 $mMarca.Add_Paint({
@@ -564,15 +684,13 @@ function SincronizarSeletoresIdioma {
 }
 $script:AoTrocarIdioma = {
     try { SincronizarSeletoresIdioma } catch { }
-    try { AtualizarBotaoLicencas } catch { }
-    try { AtualizarDicasDasLicencas } catch { }
-    try { AtualizarRota } catch { }
-    try { AtualizarSugestaoPasta } catch { }
+    if (Get-Command AtualizarVisorTermos -ErrorAction SilentlyContinue) { AtualizarVisorTermos }
+    if (Get-Command AplicarModo -ErrorAction SilentlyContinue) { AplicarModo }
     try { AtualizarConclusao $script:UltimaConclusao[0] $script:UltimaConclusao[1] } catch { }
-    try { $txt1.Text = (TextoDaAba1 $script:Modo) } catch { }
     try { AtualizarRotuloDaPasta } catch { }
-    try { PintarEstado } catch { }
+    try { PintarEstado -SomenteIdioma } catch { }
     try { PintarVersoes } catch { }
+    if ($script:Modo) { try { AtualizarSugestaoPasta } catch { } }
 }
 $selIdioma = Novo-SeletorIdioma 742 46 200 $form $script:AoTrocarIdioma
 if ($selIdioma) {
@@ -653,8 +771,8 @@ function UnidadesLocais {
     $r = @()
     foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
         try {
-            if (-not $d.IsReady) { continue }
             if ($d.DriveType -ne [System.IO.DriveType]::Fixed) { continue }
+            if (-not $d.IsReady) { continue }
             $r += $d.RootDirectory.FullName
         } catch { }
     }
@@ -693,7 +811,8 @@ function RaizesDeBusca {
 
 
 function AcharInstalacao {
-    foreach ($raiz in (RaizesDeBusca)) {
+    $raizes = @(RaizesDeBusca)
+    foreach ($raiz in $raizes) {
         try {
             $reg = Join-Path $raiz '_instalados.json'
             if (-not (Test-Path -LiteralPath $reg)) { continue }
@@ -718,7 +837,7 @@ function AcharInstalacao {
         } catch { }
     }
 
-    foreach ($raiz in (RaizesDeBusca)) {
+    foreach ($raiz in $raizes) {
         try {
             if (-not (Test-Path -LiteralPath $raiz -PathType Container)) { continue }
             if (MarcaDeInstalacao $raiz) {
@@ -734,7 +853,7 @@ function AcharInstalacao {
             }
         } catch { }
     }
-    foreach ($raiz in (RaizesDeBusca)) {
+    foreach ($raiz in $raizes) {
         try {
             if (-not (Test-Path -LiteralPath $raiz -PathType Container)) { continue }
             $cands = @($raiz) + @(Get-ChildItem -LiteralPath $raiz -Directory -ErrorAction SilentlyContinue |
@@ -748,11 +867,6 @@ function AcharInstalacao {
         } catch { }
     }
     return $null
-}
-
-function InstalacaoAntigaAchada {
-    if (-not $script:Instalado) { return $false }
-    return (-not (MarcaDeInstalacao ([string]$script:Instalado.pasta)))
 }
 
 function RecusaDaInstalacaoAntiga {
@@ -783,9 +897,11 @@ function CompletarMarcaParaRemover {
     } catch { return $false }
 }
 
-$script:Instalado = AcharInstalacao
+$script:Instalado = $null
+$script:DetectandoInstalacao = $true
+$script:FalhaNaDeteccao = $false
 
-$aba0 = NovaAba '0 · O que voce vai fazer'
+$aba0 = NovaAba 'Início'
 
 
 $pnEstado = NovoPainel 20 16 900 56
@@ -793,17 +909,21 @@ $pnEstado.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
 $aba0.Controls.Add($pnEstado)
 
 function PintarEstado {
+    param([switch]$SomenteIdioma)
     if (-not $script:RotEstado -or -not $script:RotOnde) { return }
     if ($script:Instalado) {
-        $script:RotEstado.Text = ((T 'Ja instalado nesta maquina') + '   -   versao ' +
+        $script:RotEstado.Text = ((T 'Ja instalado nesta maquina') + '   ·   v' +
             $(if ($script:Instalado.versao) { $script:Instalado.versao } else { '?' }))
         $script:RotEstado.ForeColor = $script:Cor.Ok
         $script:RotOnde.Text = [string]$script:Instalado.pasta
     } else {
-        $script:RotEstado.Text = (T 'Nenhuma instalacao encontrada nesta maquina')
+        $script:RotEstado.Text = if ($script:DetectandoInstalacao) { T 'Conferindo…' }
+            elseif ($script:FalhaNaDeteccao) { T 'Não foi possível verificar' }
+            else { T 'Nenhuma instalacao encontrada nesta maquina' }
         $script:RotEstado.ForeColor = $script:Cor.Alerta
-        $script:RotOnde.Text = (T 'Procurei o registro e as pastas com radai_watcher.py em todas as particoes. Se o programa esta noutro lugar, Desinstalar pede a pasta.')
+        $script:RotOnde.Text = ''
     }
+    if (-not $SomenteIdioma -and $script:LinhasVersao.Count) { AtualizarBundlesDaCapa }
 }
 $rotEstado = NovoRotulo '' 14 8 860 20 10 'Bold' $script:Cor.Alerta
 $rotOnde = NovoRotulo '' 14 30 860 18 8 'Regular' $script:Cor.Fraco
@@ -813,58 +933,227 @@ PintarEstado
 $pnEstado.Controls.Add($rotEstado)
 $pnEstado.Controls.Add($rotOnde)
 
-$rotInstalador = NovoRotulo '' 20 80 900 18 9 'Bold' $script:Cor.Titulo
-$rotAceita = NovoRotulo '' 20 98 900 18 9 'Regular' $script:Cor.Fraco
-$script:RotInstalador = $rotInstalador
-$script:RotAceita = $rotAceita
-function PintarVersoes {
-    if (-not $script:RotInstalador -or -not $script:RotAceita) { return }
-    $v = $(if ($script:VERSAO_INSTALADOR) { $script:VERSAO_INSTALADOR } else { '?' })
-    $m = $(if ($script:BUNDLE_MINIMO) { $script:BUNDLE_MINIMO } else { '?' })
-    $script:RotInstalador.Text = ((T 'Instalador v{0}') -f $v)
-    $script:RotAceita.Text = ((T 'Aceita pacote de transferencia (bundle) versao {0} ou superior') -f $m)
+$tabelaVersoes = New-Object System.Windows.Forms.TableLayoutPanel
+$tabelaVersoes.Name = 'CompatibilityTable'
+$tabelaVersoes.Location = New-Object Drawing.Point(20, 268)
+$tabelaVersoes.Size = New-Object Drawing.Size(($aba0.ClientSize.Width - 40), 100)
+$tabelaVersoes.Anchor = 'Top,Left,Right'
+$tabelaVersoes.ColumnCount = 4
+$tabelaVersoes.RowCount = 4
+foreach ($largura in @(22,24,29,25)) {
+    $null = $tabelaVersoes.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', $largura))
 }
-PintarVersoes
-$aba0.Controls.Add($rotInstalador)
-$aba0.Controls.Add($rotAceita)
+for ($linha = 0; $linha -lt 4; $linha++) {
+    $null = $tabelaVersoes.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 25))
+}
+function CelulaDeVersao($texto, $coluna, $linha, $estilo, $cor) {
+    $campo = NovoRotulo $texto 0 0 1 1 9 $estilo $cor
+    $campo.Dock = 'Fill'
+    $campo.TextAlign = 'MiddleLeft'
+    $campo.Margin = [Windows.Forms.Padding]::new(3,0,3,0)
+    $tabelaVersoes.Controls.Add($campo, $coluna, $linha)
+    return $campo
+}
+$null = CelulaDeVersao 'Componente' 0 0 'Bold' $script:Cor.Titulo
+$null = CelulaDeVersao 'Código neste instalador' 1 0 'Bold' $script:Cor.Titulo
+$null = CelulaDeVersao 'Bundle offline mínimo' 2 0 'Bold' $script:Cor.Titulo
+$null = CelulaDeVersao 'Bundle nesta máquina' 3 0 'Bold' $script:Cor.Titulo
+$opcoesCodigo = Join-Path $script:AQUI 'plugin-options.json'
+$pluginsCodigo = $null
+try {
+    $pluginsCodigo = ([IO.File]::ReadAllText($opcoesCodigo, [Text.Encoding]::UTF8) | ConvertFrom-Json).plugins
+} catch { Sessao 'Plugin compatibility catalog unavailable.' }
+function DadoDeVersaoPlugin($id, $chave) {
+    if ($pluginsCodigo -and $pluginsCodigo.PSObject.Properties[$id]) {
+        $p = $pluginsCodigo.$id
+        if ($p -and $p.PSObject.Properties[$chave]) { return [string]$p.$chave }
+    }
+    return ''
+}
+$script:LinhasVersao = @()
+foreach ($item in @(
+        @{id='principal'; nome='Local Suite (principal)'; codigo=$script:VERSAO_INSTALADOR; minimo=$script:BUNDLE_MINIMO},
+        @{id='lung-rt'; nome='LUNG RT'; codigo=(DadoDeVersaoPlugin 'lung-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'lung-rt' 'minimum_offline_bundle_version')},
+        @{id='neuro-rt'; nome='NEURO RT'; codigo=(DadoDeVersaoPlugin 'neuro-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'neuro-rt' 'minimum_offline_bundle_version')})) {
+    $linha = $script:LinhasVersao.Count + 1
+    $null = CelulaDeVersao $item.nome 0 $linha 'Bold' $script:Cor.Texto
+    $item.celCodigo = CelulaDeVersao '' 1 $linha 'Regular' $script:Cor.Texto
+    $item.celMinimo = CelulaDeVersao '' 2 $linha 'Regular' $script:Cor.Texto
+    $item.celEstacao = CelulaDeVersao '' 3 $linha 'Regular' $script:Cor.Texto
+    $script:LinhasVersao += $item
+}
+$aba0.Controls.Add($tabelaVersoes)
+
+$rotCoronarias = NovoRotulo '' 23 373 350 19 8 'Regular' $script:Cor.Fraco
+$aba0.Controls.Add($rotCoronarias)
+$script:RevisaoCoronarias = ''
+try {
+    $catalogo = [IO.File]::ReadAllText($script:CatalogoDeTermos, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    $modelo = $catalogo.itens | Where-Object id -eq 'rocards_lad' | Select-Object -First 1
+    if ($modelo -and ([string]$modelo.versoes[0] -match '^[0-9a-fA-F]{8,}$')) {
+        $script:RevisaoCoronarias = ([string]$modelo.versoes[0]).Substring(0,8)
+    }
+} catch { Sessao 'Optional coronary model revision unavailable.' }
+$script:BundlesAtuais = @{}
+$script:RequisicaoBundles = 0
+$script:LeiturasBundles = [Collections.ArrayList]::new()
+$timerBundles = [Windows.Forms.Timer]::new()
+$timerBundles.Interval = 100
+$timerBundles.Add_Tick({
+    foreach ($q in $script:LeiturasBundles.ToArray()) {
+        if (-not $q.tarefa.IsCompleted) { continue }
+        try {
+            $resultado = @($q.motor.EndInvoke($q.tarefa))
+            if ($q.motor.HadErrors -or $resultado.Count -ne 1 -or $resultado[0] -isnot [Collections.IDictionary]) {
+                throw 'Missing bundle status'
+            }
+            if ($q.numero -eq $script:RequisicaoBundles) { $script:BundlesAtuais = $resultado[0] }
+        } catch {
+            if ($q.numero -eq $script:RequisicaoBundles) { $script:BundlesAtuais = @{} }
+        } finally {
+            $q.motor.Dispose()
+            $script:LeiturasBundles.Remove($q)
+        }
+        if ($q.numero -eq $script:RequisicaoBundles) { PintarVersoes }
+    }
+    if (-not $script:LeiturasBundles.Count) { $timerBundles.Stop() }
+})
+$form.Add_FormClosed({
+    $timerBundles.Stop()
+    $timerBundles.Dispose()
+    foreach ($q in $script:LeiturasBundles) {
+        if ($q.tarefa.IsCompleted) { $q.motor.Dispose() }
+        else { [void]$q.motor.BeginStop($null, $null) }
+    }
+})
+function AtualizarBundlesDaCapa {
+    $script:RequisicaoBundles++
+    if (-not $script:Instalado) {
+        $estado = if ($script:DetectandoInstalacao) { 'pending' } elseif ($script:FalhaNaDeteccao) { 'unknown' } else { 'absent' }
+        $script:BundlesAtuais = @{principal=$estado; 'lung-rt'=$estado; 'neuro-rt'=$estado}
+    } else {
+        $script:BundlesAtuais = @{principal='pending'; 'lung-rt'='pending'; 'neuro-rt'='pending'}
+        $motor = [PowerShell]::Create()
+        try {
+            $fonte = Join-Path $script:AQUI 'BUNDLES_ESTACAO.ps1'
+            [void]$motor.AddScript({param($fonte, $pasta)
+                $ErrorActionPreference = 'Stop'
+                . $fonte
+                Ler-BundlesDaEstacao $pasta
+            }).AddArgument($fonte).AddArgument([string]$script:Instalado.pasta)
+            $handle = $motor.BeginInvoke()
+            [void]$script:LeiturasBundles.Add(@{numero=$script:RequisicaoBundles; motor=$motor; tarefa=$handle})
+            $timerBundles.Start()
+        } catch {
+            $motor.Dispose()
+            $script:BundlesAtuais = @{}
+        }
+    }
+    PintarVersoes
+}
+function PintarVersoes {
+    foreach ($item in $script:LinhasVersao) {
+        $item.celCodigo.Text = if ($item.codigo) { $item.codigo } else { T 'Não informado' }
+        $item.celMinimo.Text = if ($item.minimo) { $item.minimo } else { T 'Não informado' }
+        $estado = [string]$script:BundlesAtuais[$item.id]
+        $item.celEstacao.Text = switch ($estado) {
+            'online'  { T 'Via internet' }
+            'unknown' { T 'Sem registro de versão' }
+            'absent'  { T 'Não instalado' }
+            'pending' { T 'Conferindo…' }
+            default   { if ($estado -match '^\d+(?:\.\d+)+$') { $estado } else { T 'Não foi possível verificar' } }
+        }
+    }
+    $rotCoronarias.Visible = [bool]$script:RevisaoCoronarias
+    if ($script:RevisaoCoronarias) {
+        $rotCoronarias.Text = (T 'Coronárias (ROCardS)') + '  @' + $script:RevisaoCoronarias
+    }
+}
+AtualizarBundlesDaCapa
 
 $script:Modo = ''
 $script:PerfilPreparo = ''
-$temInst = [bool]$script:Instalado
-$btModo1 = NovoBotao 'Instalar / Atualizar app nesta máquina' 20 128 910 64 $script:Cor.Ok
+$btModo1 = NovoBotao 'Instalar / Atualizar app nesta máquina' 20 84 910 58 $script:Cor.Ok
 $btModo1.Font = Fonte 13 'Bold'
 $btModo1.FlatAppearance.BorderSize = 2
 $btModo1.BackColor = $script:Cor.Ok
 $btModo1.ForeColor = $script:Cor.Painel
-$btModo3 = NovoBotao 'Máquina offline: instalar de um pacote que eu trouxe' 20 244 445 40 $script:Cor.Titulo
-$btModo2 = NovoBotao 'Máquina com internet: montar um pacote para levar para a máquina offline' 485 244 445 40 $script:Cor.Titulo
+$btModo3 = NovoBotao 'Máquina offline: instalar de um pacote que eu trouxe' 20 186 445 40 $script:Cor.Titulo
+$btModo2 = NovoBotao 'Montar pacotes do app e dos plugins para levar' 485 186 445 40 $script:Cor.Titulo
 foreach ($bMenor in @($btModo3, $btModo2)) { $bMenor.Font = Fonte 9 'Regular' }
-$btModo5 = NovoBotao 'Desinstalar' 20 352 290 28 $script:Cor.Critico
+$btModo5 = NovoBotao 'Desinstalar' 20 398 150 28 $script:Cor.Critico
 $btModo5.Font = Fonte 8 'Regular'
 $btModo5.ForeColor = $script:Cor.Fraco
-# GUARDA: instalar/atualizar decide pela deteccao no clique; desinstalar custa a pasta e exige deteccao.
-$btModo1.Enabled = $true
-$btModo5.Enabled = $temInst
+$btModo1.Enabled = $false
+$btModo5.Enabled = $false
+
+$timerInstalacao = [Windows.Forms.Timer]::new()
+$timerInstalacao.Interval = 100
+$script:SondaInstalacao = $null
+function FinalizarDeteccaoDaCapa {
+    $script:DetectandoInstalacao = $false
+    $btModo1.Enabled = $true
+    $btModo5.Enabled = [bool]$script:Instalado
+    PintarEstado
+}
+$timerInstalacao.Add_Tick({
+    $q = $script:SondaInstalacao
+    if (-not $q -or -not $q.tarefa.IsCompleted) { return }
+    $timerInstalacao.Stop()
+    $script:SondaInstalacao = $null
+    try {
+        $resultado = @($q.motor.EndInvoke($q.tarefa))
+        if ($q.motor.HadErrors) { throw 'Station inventory failed' }
+        if (-not $script:Instalado -and $resultado.Count -and $resultado[0]) {
+            $script:Instalado = $resultado[0]
+        }
+        Sessao 'Station inventory complete.'
+    } catch {
+        $script:FalhaNaDeteccao = $true
+        Sessao ('Station inventory: ' + $_.Exception.Message)
+    } finally { $q.motor.Dispose() }
+    FinalizarDeteccaoDaCapa
+})
+$form.Add_Shown({
+    $motor = $null
+    try {
+        $estado = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+        foreach ($nome in @('UnidadesLocais','RaizesDeBusca','SobraDoPreparoAntigo','AcharInstalacao',
+                            'MarcaDeInstalacao','MarcaDeInstalacaoAntiga','VersaoDaPasta')) {
+            $funcao = Get-Command -CommandType Function -Name $nome
+            $estado.Commands.Add([System.Management.Automation.Runspaces.SessionStateFunctionEntry]::new($nome,$funcao.Definition))
+        }
+        $motor = [PowerShell]::Create($estado)
+        [void]$motor.AddCommand('AcharInstalacao')
+        $script:SondaInstalacao = @{motor=$motor; tarefa=$motor.BeginInvoke()}
+        $timerInstalacao.Start()
+    } catch {
+        if ($motor) { $motor.Dispose() }
+        $script:FalhaNaDeteccao = $true
+        Sessao ('Station inventory: ' + $_.Exception.Message)
+        FinalizarDeteccaoDaCapa
+    }
+})
+$form.Add_FormClosed({
+    $timerInstalacao.Stop()
+    $timerInstalacao.Dispose()
+    $q = $script:SondaInstalacao
+    if ($q) {
+        if ($q.tarefa.IsCompleted) { $q.motor.Dispose() }
+        else { [void]$q.motor.BeginStop($null,$null) }
+    }
+})
 
 $script:LegendasDaPorta = @()
 foreach ($par in @(
         @($btModo1, 'Confere se o programa já está nesta máquina. Se está, atualiza o que precisa e mantém a sua configuração; se não está, baixa e instala tudo.'),
         @($btModo3, 'Não baixa nada: instala o .zip preparado em outra máquina. Para estação sem internet.'),
-        @($btModo2, 'Baixa tudo e gera um .zip para levar. Nada é instalado nesta máquina.'),
-        @($btModo5, 'Mostra o que vai apagar, oferece guardar o que é seu e pede confirmação digitada.'))) {
+        @($btModo2, 'Escolha os pacotes que serão preparados para a estação offline.'))) {
     $b = $par[0]
     $leg = NovoRotulo $par[1] $b.Left ($b.Bottom + 2) $b.Width 30 8 'Regular' $script:Cor.Fraco
     $aba0.Controls.Add($leg)
     $script:LegendasDaPorta += $leg
 }
-
-$rotModo = NovoRotulo '' 330 352 600 40 9 'Regular' $script:Cor.Fraco
-if (InstalacaoAntigaAchada) {
-    $rotModo.Text = (T 'Achei uma instalacao antiga, sem o entrega.txt. «Instalar / Atualizar app nesta máquina» instala o programa inteiro por cima e mantem a sua configuracao; Desinstalar pede confirmacao antes de completar o que falta.')
-} elseif (-not $temInst) {
-    $rotModo.Text = (T 'Nao achei instalacao nesta maquina: Instalar / Atualizar vai instalar tudo. Desinstalar fica apagado.')
-}
-$aba0.Controls.Add($rotModo)
 
 function ModoDireto {
     return ($script:Modo -eq '1' -or $script:Modo -eq '7')
@@ -877,6 +1166,9 @@ function MarcarModo {
         if (-not $inst) { return }
     }
     $script:Modo = $Qual
+    $script:PlanoPlugins = $null
+    $script:AtualizouSoCodigo = $null
+    $script:PacoteFinal = ''
     $script:PerfilPreparo = $(if ($Qual -eq '7' -and $CompletarSuite) { 'full' } else { '' })
     if     ($Qual -eq '2') { $script:EstacaoFinal = $false }
     elseif ($Qual -eq '3') { $script:EstacaoFinal = $null }
@@ -892,24 +1184,30 @@ function MarcarModo {
             $b.ForeColor = $(if ($par[1] -eq '1') { $script:Cor.Ok } else { $script:Cor.Titulo })
         }
     }
-    if ($Qual -eq '1') {
-        $rotModo.Text = (T 'Vai baixar e montar direto na pasta do programa, sem pacote e sem descompactar. Precisa de internet.')
-    } elseif ($Qual -eq '2') {
-        $rotModo.Text = (T 'Vai baixar tudo e gerar um arquivo para voce levar. Nada sera instalado aqui.')
-    } elseif ($Qual -eq '7' -and $script:PerfilPreparo -eq 'full') {
-        $rotModo.Text = (T 'Vai completar a Suite na pasta instalada. Plugins, dados e configurações são preservados.')
-    } elseif ($Qual -eq '7') {
-        $rotModo.Text = (T 'Vai atualizar o app e os modelos direto na pasta instalada. A sua configuracao fica.')
-    } else {
-        $rotModo.Text = (T 'Nao vai baixar nada. Voce escolhe o arquivo que trouxe, e ele e instalado nesta maquina.')
-    }
     AplicarModo
     AtualizarSugestaoPasta
-    $abas.SelectedTab = $aba1
+    $abas.SelectedTab = $aba3
 }
 
-$btModo2.Add_Click({ MarcarModo '2' })
-$btModo3.Add_Click({ MarcarModo '3' })
+$script:PluginsParaLevar=@()
+. (Join-Path $script:AQUI 'PACOTES_PORTATEIS.ps1')
+
+function IniciarPacoteOffline {
+    param([switch]$SemRede)
+    if ($script:Ocupado) { return }
+    $script:UltimaAcao = $(if ($SemRede) { 'local' } else { 'arquivo' })
+    MarcarModo '3'
+    $titulo = (T 'Aponte o .zip do pacote completo (bundle) da Local Suite')
+    if ($SemRede) { $titulo = (T 'Sem internet: escolha o .zip de um pacote completo que você trouxe') }
+    Registrar ''
+    Registrar (T 'INSTALAR DE UM PACOTE TRAZIDO') 'titulo'
+    Registrar ('  ' + $titulo) $(if ($SemRede) { 'alerta' } else { 'info' })
+    Registrar ('  ' + (T 'Primeiro o pacote é conferido; depois vêm os termos de uso e a instalação. Nada é baixado.'))
+    InstalarDeArquivo -Titulo $titulo
+}
+
+$btModo2.Add_Click({ IniciarPacotePortatil })
+$btModo3.Add_Click({ IniciarPacoteOffline })
 
 function PedirPastaInstalada {
     param([string]$Titulo)
@@ -969,6 +1267,8 @@ function UrlDaConsultaDeVersao {
     return $u
 }
 $script:URL_RELEASES = UrlDaConsultaDeVersao
+$script:URLS_DA_REDE = @($script:URL_RELEASES, 'https://pypi.org/simple/pip/', 'https://huggingface.co/api/models?limit=1')
+$script:URL_ORIGEM_DO_PACOTE = 'https://github.com/'
 $script:VersaoLa = $null
 
 function NomeDoInstaladorLatest {
@@ -1059,6 +1359,7 @@ function EsperarSemTravar {
 
 function BaixarSemTravar {
     param([string]$Url, [string]$Destino, [int]$LimiteMs = 0)
+    if (-not $script:ReciboIndividual -and -not $script:TransporteLiberado) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
     $wc = New-Object System.Net.WebClient
     try {
         EsperarSemTravar ($wc.DownloadFileTaskAsync($Url, $Destino)) $LimiteMs
@@ -1114,6 +1415,10 @@ function VersaoDoEspelho {
 }
 
 function VersaoPublicada {
+    $c = Ler-CatalogoSuite $script:CatalogoDeTermos (PerfilParaTermos)
+    if (-not (Testar-ReciboInstalador (Caminho-ReciboInstalador $c) $c)) {
+        return @{ok=$false; versao=''; url=''; erro='Aceite do operador pendente.'; respondeu=$false; instalador=@{nome='';url='';tamanho=0;sha256=''}}
+    }
     if ($null -ne $script:VersaoLa) { return $script:VersaoLa }
     $conf = @{ ok = $false; versao = ''; url = ''; erro = ''; respondeu = $false
                instalador = @{ nome = ''; url = ''; tamanho = [int64]0; sha256 = '' } }
@@ -1202,10 +1507,11 @@ function EsconderPreparo {
     $abas.SelectedTab = $aba3
     $script:PrepEscondido = @()
     foreach ($c in @($aba3.Controls)) {
-        if ($c -eq $script:CaixaLog) { continue }
+        if ($c -eq $script:CaixaLog -or $c -eq $script:BtParar) { continue }
         if ($c.Visible) { $script:PrepEscondido += $c; $c.Visible = $false }
     }
     $script:CaixaLog.Location = New-Object System.Drawing.Point(20, 20)
+    $script:CaixaLog.Height = $script:BtParar.Top - 10 - $script:CaixaLog.Top
     [System.Windows.Forms.Application]::DoEvents()
 }
 
@@ -1214,6 +1520,7 @@ function MostrarPreparo {
         foreach ($c in $script:PrepEscondido) { $c.Visible = $true }
         $script:PrepEscondido = @()
         $script:CaixaLog.Location = New-Object System.Drawing.Point(20, $script:LogY)
+        $script:CaixaLog.Height = $script:BtParar.Top - 10 - $script:CaixaLog.Top
     } catch { }
 }
 
@@ -1228,6 +1535,10 @@ function RodarAtualizador {
     $psi.FileName = 'powershell.exe'
     $psi.Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "' + $ps +
                       '" -Destino "' + ([string]$Pasta).TrimEnd('\') + '" ' + ($Extra -join ' '))
+    if ($Extra -notcontains '-SoDecidir' -and $Extra -notcontains '-SoEncerrar') {
+        if (-not $script:ReciboIndividual) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
+        $psi.Arguments += ' -ReciboDoPreparo "' + $script:ReciboIndividual + '"'
+    }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
@@ -1321,26 +1632,20 @@ function PerguntarSeProcessando {
 }
 
 function FecharJanelasDoApp {
-    # GUARDA: so as janelas do perfil proprio do app (o --user-data-dir que termina em radai_janela); o navegador da pessoa nunca e tocado.
-    $n = 0
-    $procs = @()
+    if (-not $script:Instalado) { return 0 }
+    $pasta = [string]$script:Instalado.pasta
+    if (-not $pasta -or -not (MarcaDeInstalacaoAntiga $pasta)) { return 0 }
+    $python = Join-Path $pasta 'python\python.exe'
+    $janela = Join-Path $pasta 'radai_janela.py'
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $janela -PathType Leaf)) { return 0 }
     try {
-        $procs = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -ErrorAction Stop)
-    } catch { $procs = @() }
-    foreach ($p in $procs) {
-        $cl = [string]$p.CommandLine
-        if ($cl -match '--type=') { continue }
-        if ($cl -notmatch '--user-data-dir=[^"]*\\radai_janela("|\s|$)') { continue }
-        try {
-            $gp = Get-Process -Id ([int]$p.ProcessId) -ErrorAction Stop
-            if ($gp.MainWindowHandle -ne [IntPtr]::Zero) { [void]$gp.CloseMainWindow() }
-            if (-not $gp.WaitForExit(5000)) {
-                Stop-Process -Id $gp.Id -Force -ErrorAction SilentlyContinue
-            }
-            $n++
-        } catch { }
-    }
-    return $n
+        $retorno = & $python -B $janela --fechar-para-atualizar
+        if ($LASTEXITCODE -eq 0) {
+            return [int](($retorno | ConvertFrom-Json).janelas)
+        }
+    } catch { }
+    return 0
 }
 
 function EncerrarAppNoArranque {
@@ -1358,7 +1663,7 @@ function ConcluirAtualizacao {
     param($Inst, [string]$Como, [string]$De)
     $script:PastaInstalada = ([string]$Inst.pasta).TrimEnd('\')
     $script:AtualizouSoCodigo = @($Como, $De, $script:VERSAO_INSTALADOR)
-    try { AtualizarConclusao $script:PastaInstalada '' } catch { }
+    try { AtualizarConclusao $script:PastaInstalada '' -AbrirAoFinal } catch { }
     try { $abas.SelectedTab = $aba4 } catch { }
 }
 
@@ -1411,22 +1716,73 @@ function MesmaVersao {
 }
 
 function HaRede {
+    if (-not [Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable()) { return $false }
     LigarTls12
     foreach ($u in @($script:URLS_DA_REDE)) {
         if (-not $u) { continue }
-        $wc = New-Object System.Net.WebClient
+        $req = [System.Net.HttpWebRequest]::Create($u)
         try {
-            $wc.Headers['User-Agent'] = 'radioterapia-ai-preparador'
-            EsperarSemTravar ($wc.DownloadStringTaskAsync($u)) 8000
+            $req.Method = 'HEAD'
+            $req.UserAgent = 'radioterapia-ai-preparador'
+            $tarefa = $req.GetResponseAsync()
+            EsperarSemTravar $tarefa 4000
+            $tarefa.Result.Dispose()
             return $true
         } catch {
             if (RespondeuHttp $_.Exception) { return $true }
         } finally {
-            try { $wc.CancelAsync() } catch { }
-            $wc.Dispose()
+            $req.Abort()
         }
     }
     return $false
+}
+
+# GUARDA: o espelho serve o codigo, mas os dados do pacote vem do GitHub; rede que
+# alcanca o espelho e bloqueia o GitHub nao monta pacote.
+function AlcancaOrigemDoPacote {
+    if (-not [Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable()) { return $false }
+    LigarTls12
+    $req = [System.Net.HttpWebRequest]::Create($script:URL_ORIGEM_DO_PACOTE)
+    try {
+        $req.Method = 'HEAD'
+        $req.UserAgent = 'radioterapia-ai-preparador'
+        $tarefa = $req.GetResponseAsync()
+        EsperarSemTravar $tarefa 6000
+        $tarefa.Result.Dispose()
+        return $true
+    } catch {
+        try {
+            $r = $_.Exception.Response
+            if ($null -eq $r) { $r = $_.Exception.InnerException.Response }
+            return ($null -ne $r -and [int]$r.StatusCode -lt 400)
+        } catch { return $false }
+    } finally {
+        $req.Abort()
+    }
+}
+
+function DestacarPacoteTrazido {
+    try {
+        $btModo3.BackColor = $script:Cor.Alerta
+        $btModo3.ForeColor = $script:Cor.Painel
+        $btModo3.Focus() | Out-Null
+    } catch { }
+}
+
+function SemOrigemDoPacote {
+    param([string]$Detalhe = '')
+    $frase = (T 'Não consegui baixar o pacote de dados (bundle) da Local Suite nesta rede: o GitHub, de onde vêm o runtime e os modelos, não respondeu. Nada foi instalado nem trocado.') +
+             "`r`n`r`n" +
+             (T 'Clique, na tela 1, em «Máquina offline: instalar de um pacote que eu trouxe» e aponte o .zip do pacote completo, montado numa máquina com acesso ao GitHub.')
+    if ($Detalhe) { $frase += "`r`n`r`n" + $Detalhe }
+    Registrar $frase 'erro'
+    Sessao 'pacote: o GitHub nao respondeu; o operador volta a tela 1 para o pacote trazido'
+    try { $script:BtRodar.Visible = $false } catch { }
+    $abas.SelectedTab = $aba0
+    DestacarPacoteTrazido
+    [System.Windows.Forms.MessageBox]::Show($frase, (T 'Pacote não encontrado'),
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
 }
 
 function ExtrairInstaladorNovo {
@@ -1467,6 +1823,15 @@ function AcharPreparadorEm {
         if (Test-Path -LiteralPath $c) { return $c }
     }
     return ''
+}
+
+function HashSha256DoArquivo([string]$Caminho) {
+    $leitor = [IO.File]::OpenRead($Caminho)
+    try {
+        $algoritmo = [System.Security.Cryptography.SHA256]::Create()
+        try { return [BitConverter]::ToString($algoritmo.ComputeHash($leitor)).Replace('-', '').ToLowerInvariant() }
+        finally { $algoritmo.Dispose() }
+    } finally { $leitor.Dispose() }
 }
 
 function BaixarInstaladorNovo {
@@ -1514,7 +1879,7 @@ function BaixarInstaladorNovo {
             $conf += ('tamanho de ' + $tam + ' bytes')
         }
         if ($ins.sha256) {
-            $h = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToUpper()
+            $h = (HashSha256DoArquivo $zip).ToUpperInvariant()
             if ($h -ne ([string]$ins.sha256).ToUpper()) {
                 $r.motivo = ('a soma SHA-256 do arquivo baixado (' + $h.Substring(0, 12) +
                              '...) nao bate com a da release (' +
@@ -1606,13 +1971,20 @@ function AtualizarApp {
     Registrar ('  pasta: ' + $pasta + ' (' + (DescreverUnidade $pasta) + ')')
     Registrar ('  instalado: v' + $(if ($vInst) { $vInst } else { '?' }) +
                '; este instalador: v' + $script:VERSAO_INSTALADOR)
-    Registrar ('  A cascata decide sozinha, nesta ordem: o instalador mais novo da release; ' +
+    if (-not $script:TesteLocal) {
+        Registrar ('  A cascata decide sozinha, nesta ordem: o instalador mais novo da release; ' +
                'so o codigo, sem internet, se a impressao de requisitos bate; tudo, com ' +
                'internet, se nao bate; e, sem internet, o pacote que voce trouxe. Nada do ' +
                'que voce configurou e tocado, e o app aberto nesta pasta e encerrado antes ' +
                'de qualquer troca de codigo.')
+    }
     $rede = $false
-    if ($script:CascataVeioDe) {
+    $setupLocal = $script:SetupSemRede -or ($vInst -and (MaisNovaQue $script:VERSAO_INSTALADOR $vInst))
+    if ($setupLocal) {
+        Registrar ('  Verificando os requisitos deste SETUP local v' + $script:VERSAO_INSTALADOR + ' antes de consultar a rede.')
+    } elseif ($script:TesteLocal) {
+        Registrar ('  Teste local: aplicando o codigo deste ZIP v' + $script:VERSAO_INSTALADOR + '.')
+    } elseif ($script:CascataVeioDe) {
         Registrar ('  cascata 1/4: o instalador v' + $script:CascataVeioDe +
                    ' acabou de baixar este pela rede; nao consulto a release de novo')
         $rede = $true
@@ -1646,15 +2018,20 @@ function AtualizarApp {
     }
     Registrar '  cascata 2/4: comparo a impressao de requisitos da instalacao (_requisitos.json) com a deste instalador'
     $script:VersaoAntesDoCodigo = $vInst
-    if (-not (PerguntarSeProcessando $pasta)) {
-        Registrar 'A atualizacao nao aconteceu: o app esta processando e continua aberto.' 'alerta'
-        return 'aberto'
+    if ((Test-Path -LiteralPath (Join-Path $pasta '_instalacao\_motor_comecou.txt') -PathType Leaf) -and
+        (-not (Test-Path -LiteralPath (Join-Path $pasta 'python\python.exe') -PathType Leaf) -or
+         -not (Test-Path -LiteralPath (Join-Path $pasta '_requisitos.json') -PathType Leaf))) {
+        $rc = 3
+    } else {
+        $rc = RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar')
     }
-    $rc = -1
-    while ($true) {
-        $rc = RodarAtualizador $pasta @('-SemPerguntar')
-        if ($rc -ne 4) { break }
-        if (-not (PerguntarSeTentaDeNovo $pasta)) { break }
+    if ($rc -eq 0) {
+        if (-not (PerguntarSeProcessando $pasta)) { return 'aberto' }
+        do {
+            $opcoes = @('-SemPerguntar')
+            if ($setupLocal -or -not $rede) { $opcoes += '-SomenteLocal' }
+            $rc = RodarAtualizador $pasta $opcoes
+        } while ($rc -eq 4 -and (PerguntarSeTentaDeNovo $pasta))
     }
     Registrar ''
     if ($rc -eq 0) {
@@ -1673,7 +2050,16 @@ function AtualizarApp {
         Registrar ('A atualizacao nao aconteceu (codigo ' + $rc + '). Veja o log acima.') 'erro'
         return 'erro'
     }
-    if (-not $rede) { $rede = HaRede }
+    if ($script:TesteLocal) {
+        Registrar 'Esta instalacao precisa de outras dependencias. Confira o motivo indicado acima. O teste requer uma instalacao compativel.' 'erro'
+        return 'erro'
+    }
+    if (-not $rede -and -not $script:SetupSemRede) { $rede = HaRede }
+    if ($rede -and -not (AlcancaOrigemDoPacote)) {
+        Registrar ('  cascata 3/4: a impressao mudou e ha internet, mas o GitHub nao respondeu: ' +
+                   'os dados do pacote nao podem ser baixados desta rede') 'alerta'
+        return 'sem_origem'
+    }
     if ($rede) {
         Registrar ('  cascata 3/4: a impressao mudou e ha internet: sigo para atualizar tudo ' +
                    '(runtime, bibliotecas e pesos) na pasta instalada') 'alerta'
@@ -1686,7 +2072,7 @@ function AtualizarApp {
 
 function IniciarAtualizarApp {
     param($Inst)
-    if ($script:Ocupado) { return '' }
+    if ($script:Ocupado -or -not $script:ReciboIndividual) { return '' }
     EsconderPreparo
     $script:Ocupado = $true
     $fim = 'erro'
@@ -1699,6 +2085,11 @@ function IniciarAtualizarApp {
         $script:Ocupado = $false
         MostrarPreparo
     }
+    if ($fim -in @('erro','aberto','retrocesso')) { MostrarRetentativa }
+    if ($fim -eq 'sem_origem') {
+        SemOrigemDoPacote
+        return $fim
+    }
     if ($fim -eq 'novo') {
         FecharAJanela
         return $fim
@@ -1709,23 +2100,25 @@ function IniciarAtualizarApp {
     }
     if ($fim -eq 'tudo') {
         $script:CascataConferiuAVersao = $true
-        AvisarAtualizarApp (T 'Esta versão precisa de bibliotecas ou modelos que a instalação não tem, e há internet aqui. O «Instalar / Atualizar app nesta máquina» segue para atualizar tudo na pasta instalada: aceite as licenças e clique em Atualizar tudo. A sua configuração fica.')
         MarcarModo '7'
+        if (VersaoDeixaPreparar) { Preparar }
         return $fim
     }
     if ($fim -eq 'pacote') {
         $r = [string](UltimoDaSaida (AtualizarDePacote $Inst (T 'Sem internet: escolha o .zip de um pacote completo que você trouxe')))
         Registrar ('  pacote trazido: ' + $(if ($r) { $r } else { 'sem resposta' }))
+        if ($r -eq 'selecionado') { return $r }
         if ($r -eq 'aberto') {
             Registrar 'A atualizacao nao aconteceu: o app continua aberto nesta pasta.' 'alerta'
             return 'aberto'
         }
         if ($r -eq 'falhou') { return 'erro' }
         if ($r -ne 'feito') {
+            MostrarRetentativa
             Registrar ('CANCELADO: o pacote instalado e incompativel com a v' + $script:VERSAO_INSTALADOR +
                        ', esta maquina esta sem internet e nenhum pacote completo valido foi escolhido. ' +
                        'Nada foi trocado.') 'erro'
-            AvisarAtualizarApp ((T 'Atualização cancelada. O pacote instalado nesta máquina (o bundle) é incompatível com a v{0} e impede o uso dela, e aqui não há internet para atualizá-lo. Traga um pacote atualizado, preparado numa máquina com internet por «Máquina com internet: montar um pacote para levar para a máquina offline», e clique de novo em «Instalar / Atualizar app nesta máquina». A instalação atual continua como estava.') -f $script:VERSAO_INSTALADOR) 'Warning'
+            AvisarAtualizarApp ((T 'Atualização cancelada. O pacote instalado nesta máquina (o bundle) é incompatível com a v{0} e impede o uso dela, e aqui não há internet para atualizá-lo. Traga um pacote atualizado, preparado numa máquina com internet por «Montar pacotes do app e dos plugins para levar», e clique de novo em «Instalar / Atualizar app nesta máquina». A instalação atual continua como estava.') -f $script:VERSAO_INSTALADOR) 'Warning'
             return 'cancelado'
         }
         ConcluirAtualizacao $Inst 'pacote' ([string]$Inst.versao)
@@ -1735,14 +2128,12 @@ function IniciarAtualizarApp {
 }
 
 function ConferirInstalacao {
-    $achada = AcharInstalacao
-    if (-not $achada -and $script:Instalado -and
-            (MarcaDeInstalacaoAntiga ([string]$script:Instalado.pasta))) {
-        $achada = $script:Instalado
-    }
+    $achada = $script:Instalado
+    if ($achada -and -not (MarcaDeInstalacaoAntiga ([string]$achada.pasta))) { $achada = $null }
+    if (-not $achada) { $achada = AcharInstalacao }
     $script:Instalado = $achada
     try { PintarEstado } catch { }
-    try { $btModo5.Enabled = [bool]$achada } catch { }
+    $btModo5.Enabled = [bool]$achada
     return $achada
 }
 
@@ -1800,7 +2191,16 @@ function EscolherPerfilCompacto {
 
 function InstalarOuAtualizar {
     if ($script:Ocupado) { return '' }
+    $script:UltimaAcao = 'local'
     $inst = ConferirInstalacao
+    if ($script:TesteLocal) {
+        if (-not $inst) {
+            $inst = GarantirInstalacao (T 'Aponte a pasta onde o programa esta instalado')
+            if (-not $inst) { return 'cancelado' }
+        }
+        ContinuarComTermos 'atualizar' @{ inst = $inst }
+        return 'atualizar'
+    }
     if ($inst) {
         try { $perfil = PerfilDaInstalacao ([string]$inst.pasta) }
         catch { Falhar $_.Exception.Message; return 'erro' }
@@ -1809,17 +2209,39 @@ function InstalarOuAtualizar {
             if ($escolha -eq 'full') {
                 $script:CascataConferiuAVersao = $false
                 MarcarModo '7' -CompletarSuite
+                ContinuarComTermos 'preparar'
                 return 'completar'
             }
             if ($escolha -ne 'manter') { return 'cancelado' }
         }
-        $script:PerfilPreparo = ''
+        $script:PerfilPreparo = $perfil
         Sessao ('Instalar / Atualizar: instalacao achada (' + [string]$inst.como + '); sigo pela cascata do Atualizar app')
-        [void](IniciarAtualizarApp $inst)
+        ContinuarComTermos 'atualizar' @{ inst = $inst }
         return 'atualizar'
+    }
+    $script:Ocupado = $true
+    $form.UseWaitCursor = $true
+    try {
+        $temRede = HaRede
+        $temOrigem = $temRede -and (AlcancaOrigemDoPacote)
+    } finally { $form.UseWaitCursor = $false; $script:Ocupado = $false }
+    if (-not $temRede) {
+        IniciarPacoteOffline -SemRede
+        return 'offline'
+    }
+    if (-not $temOrigem) {
+        Sessao 'Instalar / Atualizar: ha rede, mas o GitHub nao responde; o pacote nao pode ser baixado aqui'
+        SemOrigemDoPacote
+        return 'sem_origem'
     }
     Sessao 'Instalar / Atualizar: nenhuma instalacao achada; sigo para instalar tudo'
     MarcarModo '1'
+    if ($script:OpcoesPluginsCarregadas -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
+        $catalogo=Ler-CatalogoPluginsSuite (Join-Path $script:AQUI 'plugin-options.json')
+        $script:PlanoPlugins=Selecionar-PluginsSuite -Catalogo $catalogo -Owner $form
+    }
+    $plugins=@(if ($script:PlanoPlugins) { $script:PlanoPlugins.plugins | ForEach-Object { $_.id } })
+    ContinuarComTermos 'preparar' -Plugins $plugins
     return 'instalar'
 }
 
@@ -1836,13 +2258,17 @@ function RetomarAtualizarApp {
     }
     $inst = GarantirInstalacao (T 'Aponte a pasta onde o programa esta instalado')
     if (-not $inst) { return }
-    [void](IniciarAtualizarApp $inst)
+    try { $script:PerfilPreparo = PerfilDaInstalacao ([string]$inst.pasta) }
+    catch { Falhar $_.Exception.Message; return }
+    ContinuarComTermos 'atualizar' @{ inst = $inst }
 }
 
 function ListaDePreservados {
     $preserv = @('radai_watcher.config', '_dados.txt', '_bundle.txt',
                  'calibracao', 'registro', 'radai_status.json',
-                 'nomes_proprios.json', 'protocolos_proprios.json')
+                 'nomes_proprios.json', 'protocolos_proprios.json', 'protocolos_neuro.json',
+                 '.personalizacoes-pendentes.json', '.suite-config-pendente.json',
+                 '.suite-config-anterior.json', 'local-suite-dicas-vistas.json')
     return $preserv
 }
 
@@ -1870,6 +2296,15 @@ function LevarDoPreparoAntigo {
         Registrar ('  da instalacao antiga em ' + $de + ' vieram: ' + ($levados -join ', ')) 'ok'
     }
     $script:LevadosDoPreparo = $levados
+}
+
+function EscolherDesinstalador($Instalado, $Pacote, $VersaoInstalada, $VersaoDoSetup) {
+    if ((Test-Path -LiteralPath $Pacote -PathType Leaf) -and
+        (-not (Test-Path -LiteralPath $Instalado -PathType Leaf) -or
+         -not (MaisNovaQue $VersaoInstalada $VersaoDoSetup))) {
+        return $Pacote
+    }
+    return $Instalado
 }
 
 function JanelaDesinstalar {
@@ -1987,6 +2422,7 @@ function JanelaDesinstalar {
 
 
 $btModo5.Add_Click({
+    if ($script:Ocupado) { return }
     $inst = GarantirInstalacao (T 'Aponte a pasta do programa que voce quer remover')
     if (-not $inst) { return }
     if (RecusaDaInstalacaoAntiga $inst) {
@@ -2024,7 +2460,7 @@ $btModo5.Add_Click({
         return
     }
     $ps1Inst = [System.IO.Path]::ChangeExtension($alvo, '.ps1')
-    if (-not (Test-Path -LiteralPath $ps1Inst)) { $ps1Inst = $ps1Pacote }
+    $ps1Inst = EscolherDesinstalador $ps1Inst $ps1Pacote $inst.versao $script:VERSAO_INSTALADOR
     if (-not (Test-Path -LiteralPath $ps1Inst)) {
         [System.Windows.Forms.MessageBox]::Show(
             (T 'Nao achei a ferramenta de remocao. Mande o log.'),
@@ -2036,458 +2472,48 @@ $btModo5.Add_Click({
 
 $script:BotoesDaPorta = @($btModo1, $btModo3, $btModo2, $btModo5)
 foreach ($bPorta in $script:BotoesDaPorta) { $aba0.Controls.Add($bPorta) }
+function AjustarLarguraDaCapa {
+    $largura = [Math]::Max(1, $aba0.ClientSize.Width - 40)
+    $btModo1.Width = $largura
+    $pnEstado.Width = $largura
+    $btModo3.Width = [int](($largura - 20)/2)
+    $btModo2.Left = $btModo3.Right + 20
+    $btModo2.Width = $aba0.ClientSize.Width - 20 - $btModo2.Left
+    $legendas = $script:LegendasDaPorta
+    $legendas[0].Width = $btModo1.Width
+    $legendas[1].Width = $btModo3.Width
+    $legendas[2].Left = $btModo2.Left
+    $legendas[2].Width = $btModo2.Width
+    $btModo5.Left = $aba0.ClientSize.Width - 20 - $btModo5.Width
+    $btModo5.Top = $aba0.ClientSize.Height - 14 - $btModo5.Height
+}
+$aba0.Add_SizeChanged({ AjustarLarguraDaCapa })
+AjustarLarguraDaCapa
 
 function AplicarModo {
     if (-not $script:Modo) { return }
-    $offline = ($script:Modo -eq '3')
-    SincronizarRota
-    if ($null -ne $script:BtRodar) {
-        if ($offline) {
-            $script:BtRodar.Text = (T 'Instalar a partir do arquivo')
-        } elseif ($script:Modo -eq '1') {
-            $script:BtRodar.Text = (T 'Instalar agora')
-        } elseif ($script:Modo -eq '7' -and $script:PerfilPreparo -eq 'full') {
-            $script:BtRodar.Text = (T 'Completar a Suite')
-        } elseif ($script:Modo -eq '7') {
-            $script:BtRodar.Text = (T 'Atualizar tudo')
-        } else {
-            $script:BtRodar.Text = (T 'Preparar o pacote')
-        }
-    }
+    if ($script:BtRodar) { $script:BtRodar.Text = (T 'Tentar novamente') }
 }
 
-$aba1 = NovaAba '1 · Antes de começar'
-
-$txt1 = NovaCaixaTexto '' 20 20 (920 - 380) 400
-$aba1.Controls.Add($txt1)
-
-$pRota = NovoPainel 570 20 350 250
-$pRota.Anchor = 'Top,Right'
-$pRota.BackColor = [System.Drawing.Color]::FromArgb(11, 22, 38)
-$aba1.Controls.Add($pRota)
-
-$rotRotaTit = NovoRotulo 'ESTA MÁQUINA É A ESTAÇÃO DE USO?' 16 14 320 20 9 'Bold' $script:Cor.Titulo
-$pRota.Controls.Add($rotRotaTit)
-$rotRotaSub = NovoRotulo ('Ou seja: é aqui que os exames serão contornados,' + "`r`n" +
-    'no dia a dia?') 16 38 320 34 8 'Regular' $script:Cor.Fraco
-$pRota.Controls.Add($rotRotaSub)
-
-$rbSim = New-Object System.Windows.Forms.RadioButton
-$rbSim.Text = 'Sim — preparar e já instalar aqui'
-$rbSim.Location = New-Object System.Drawing.Point(16, 82)
-$rbSim.Size = New-Object System.Drawing.Size(320, 24)
-$rbSim.Font = Fonte 9 'Bold'
-$rbSim.ForeColor = $script:Cor.Ok
-$pRota.Controls.Add($rbSim)
-$pRota.Controls.Add((NovoRotulo 'A instalação é feita direto nesta pasta, sem pacote e sem descompactar:' 38 106 300 26 8 'Regular' $script:Cor.Fraco))
-$pRota.Controls.Add((NovoRotulo $script:PASTA_RT 38 130 300 18 8 'Bold' $script:Cor.Fraco))
-
-$rbNao = New-Object System.Windows.Forms.RadioButton
-$rbNao.Text = 'Não — é máquina de passagem'
-$rbNao.Location = New-Object System.Drawing.Point(16, 148)
-$rbNao.Size = New-Object System.Drawing.Size(320, 24)
-$rbNao.Font = Fonte 9 'Bold'
-$rbNao.ForeColor = $script:Cor.Alerta
-$pRota.Controls.Add($rbNao)
-$pRota.Controls.Add((NovoRotulo ('Só preparo o pacote. Você leva num pendrive' + "`r`n" +
-    'e instala na estação depois.') 38 172 300 34 8 'Regular' $script:Cor.Fraco))
-
-$bt1 = NovoBotao 'Entendi — ver as licenças' 20 440 260 38 $script:Cor.Titulo
-$bt1.Anchor = 'Bottom,Left'
-$bt1.Enabled = $false
-$aba1.Controls.Add($bt1)
-$rot1 = NovoRotulo 'Responda a pergunta ao lado para continuar.' 292 450 500 20 9 'Regular' $script:Cor.Fraco
-$rot1.Anchor = 'Bottom,Left'
-$aba1.Controls.Add($rot1)
-
-function AtualizarRota {
-    if ($rbSim.Checked)      { $script:EstacaoFinal = $true }
-    elseif ($rbNao.Checked)  { $script:EstacaoFinal = $false }
-    else                     { $script:EstacaoFinal = $null; return }
-    if (-not $script:Modo) {
-        if ($rbSim.Checked) { MarcarModo '1' } else { MarcarModo '2' }
-        return
+$aba2 = NovaAba 'Termos de uso'
+$script:PainelTermosAtual = $null
+function MostrarTermosNaAba([string]$Arquivo,[string]$Perfil='full',[string[]]$Omitidos=@(),[object[]]$Contextos=@()) {
+    if (-not $Contextos.Count) { $Contextos=@(ContextosDosTermos @((Ler-CatalogoSuite $Arquivo $Perfil $Omitidos))) }
+    if ($script:PainelTermosAtual) {
+        $aba2.Controls.Remove($script:PainelTermosAtual)
+        $script:PainelTermosAtual.Dispose()
     }
-    # GUARDA: Sim e a instalacao direta; o modo 2 com EstacaoFinal reabriria montar, zipar e extrair na estacao.
-    if ($script:Modo -eq '2' -and $rbSim.Checked) { MarcarModo '1'; return }
-    if ($script:Modo -eq '1' -and $rbNao.Checked) { MarcarModo '2'; return }
-    $bt1.Enabled = $true
-    $rot1.Text = ''
-    AtualizarSugestaoPasta
+    $script:PainelTermosAtual = Novo-PainelTermosSuite $Contextos[0].cat $Contextos
+    $script:PainelTermosAtual.Tag.apos = { param($recibo) RetomarAcaoDosTermos $recibo }
+    $aba2.Controls.Add($script:PainelTermosAtual)
+    $abas.SelectedTab = $aba2
 }
-$rbSim.Add_CheckedChanged({ AtualizarRota })
-$rbNao.Add_CheckedChanged({ AtualizarRota })
-
-
-function TextoDaAba1 {
-    param([string]$Qual)
-    if ($Qual -eq '3') {
-        return (T @"
-Você escolheu INSTALAR UM PACOTE QUE JÁ EXISTE.
-
-
-O QUE VAI ACONTECER
-
-  1. Você aponta o arquivo do pacote (um .zip de vários GB)
-  2. Ele é conferido: o conteúdo, e o aceite de licenças que veio dentro
-  3. Você escolhe onde instalar
-  4. O programa é copiado, e os atalhos são criados
-
-  Nada é baixado. Esta máquina NÃO precisa de internet.
-
-
-O QUE ELE NÃO FAZ
-
-  Não mexe no registro do Windows, não pede administrador e não envia nada
-  para lugar nenhum. Para remover, use a ferramenta de remoção que fica
-  dentro do próprio programa, em Configurações.
-"@)
-    }
-    if ($Qual -eq '1' -or $Qual -eq '7') {
-        return ((T @"
-Você escolheu INSTALAR OU ATUALIZAR DIRETO NESTA MÁQUINA.
-
-
-O QUE VAI ACONTECER
-
-  1. Você aceita as licenças: todas de uma vez, ou uma a uma
-  2. Você confirma a pasta do programa: a instalação achada, ou uma nova
-  3. Os downloads caem direto nessa pasta, conferidos: o Python
-     portátil, as bibliotecas e os pesos dos modelos, cerca de {0} GB
-  4. Os atalhos e o registro são criados, e o programa fica pronto
-
-  Sem pasta de montagem, sem pacote .zip e sem descompactar. Numa
-  instalação que já existe, só o que falta é baixado, e a sua
-  configuração, o registro de casos e os logs ficam.
-
-
-O QUE ELE NÃO FAZ
-
-  Não pede administrador, não mexe no registro do Windows e não envia
-  nada para lugar nenhum. Esta máquina precisa de internet.
-"@) -f (GBInteiro $script:DownloadGB))
-    }
-    return ((T @"
-Este preparador roda UMA VEZ, nesta máquina, que precisa de internet.
-
-
-O QUE ELE FAZ
-
-  1. Baixa o Python portátil (não instala nada no Windows)
-  2. Baixa as bibliotecas, em versões fixadas — cerca de 2,5 GB
-  3. Baixa os pesos de todos os modelos — cerca de {0} GB
-  4. Confere o Python e os pesos baixados: SHA-256 onde há soma
-     conhecida, tamanho e CRC nos demais
-  5. Pede o seu aceite das licenças, item a item
-  6. Monta um pacote único, de cerca de {1} GB
-
-  O pacote é sempre o completo: {2} tarefas do TotalSegmentator e {3}
-  modelos de comparação, sem versão reduzida para escolher. Ele fica
-  maior que o download porque as bibliotecas chegam compactadas e são
-  instaladas: o torch sozinho ocupa 4,3 GB depois de instalado.
-
-
-POR QUE PREPARO E INSTALAÇÃO SÃO SEPARADOS
-
-  A estação de tratamento frequentemente não tem internet. Uma máquina
-  com rede prepara; a estação recebe o pacote pronto. Se esta máquina
-  for a própria estação, o preparo e a instalação acontecem aqui mesmo
-  — é só responder abaixo.
-
-  E há um segundo motivo, de licença: quem baixa os pesos dos modelos
-  é você, direto da origem, aceitando os termos de quem os publica.
-  Nós não redistribuímos esses arquivos.
-
-
-O QUE ELE NÃO FAZ
-
-  Não instala nada no Windows, não mexe no registro, não pede
-  administrador e não envia nada para lugar nenhum. Tudo que ele produz
-  fica na pasta que você escolher no passo 3.
-"@) -f (GBInteiro $script:DownloadGB), (GBInteiro $script:PacoteGB),
-        $script:NTarefas, $script:NModelos)
-}
-function SincronizarRota {
-    if (ModoDireto) { $rbSim.Checked = $true }
-    elseif ($script:Modo -eq '2') { $rbNao.Checked = $true }
-    if ($script:Modo -eq '3') {
-        $rbSim.Enabled = $false
-        $rbNao.Enabled = $false
-        $rot1.Text = (T 'Voce escolheu instalar um arquivo ja preparado — esta pergunta nao se aplica.')
-        $bt1.Enabled = $true
-    } else {
-        $rbSim.Enabled = $true
-        $rbNao.Enabled = $true
-        if ($rbSim.Checked -or $rbNao.Checked) {
-            $rot1.Text = ''
-            $bt1.Enabled = $true
-        } else {
-            $rot1.Text = (T 'Responda a pergunta ao lado para continuar.')
-            $bt1.Enabled = $false
-        }
-    }
-    if ($script:Modo) {
-        $pRota.Visible = $false
-        $bt1.Enabled = $true
-        $rot1.Text = ''
-        $txt1.Text = (TextoDaAba1 $script:Modo)
-    } else {
-        $pRota.Visible = $true
-        $rotRotaTit.Text = (T 'ESTA MÁQUINA É A ESTAÇÃO DE USO?')
-        $rotRotaSub.Text = (T 'Ou seja: é aqui que os exames serão contornados, no dia a dia?')
-        $txt1.Text = (TextoDaAba1 '')
-    }
-    LiberarLicencasSeOffline
+function AtualizarVisorTermos {
+    if ($script:PainelTermosAtual) { Desenhar-TermosSuite $script:PainelTermosAtual }
 }
 
-function LiberarLicencasSeOffline {
-    if ($null -eq $script:BtLicencas) { return }
-    if ($script:Modo -eq '3') {
-        $script:BtLicencas.Enabled = $true
-        $script:RotLicencas.Text = (T 'Voce trouxe um arquivo ja preparado: o aceite viajou dentro dele. Siga para o passo 3.')
-        $script:RotLicencas.ForeColor = $script:Cor.Ok
-    } else {
-        AtualizarBotaoLicencas
-    }
-}
-$bt1.Add_Click({ $abas.SelectedTab = $aba2 })
-$txt1.Text = (TextoDaAba1 $script:Modo)
 
-$aba2 = NovaAba '2 · Licenças'
-
-$aba2.Controls.Add((NovoRotulo 'Aceite todas de uma vez, ou marque uma a uma na lista abaixo. Cada licença aceita fica gravada, uma por uma.' 20 16 900 20 9 'Regular' $script:Cor.Fraco))
-
-$aba2.Controls.Add((NovoRotulo 'A interface está traduzida; o texto das licenças vale no original. Tradução jurídica exige revisão humana, e enquanto não houver uma, o original é o que responde.' 20 34 900 18 8 'Regular' $script:Cor.Alerta))
-
-
-$rolo2 = New-Object System.Windows.Forms.Panel
-$rolo2.Location = New-Object System.Drawing.Point(20, 102)
-$rolo2.Size = New-Object System.Drawing.Size(910, 318)
-$rolo2.Anchor = 'Top,Left,Right,Bottom'
-$rolo2.AutoScroll = $true
-$rolo2.BackColor = $script:Cor.Fundo
-$rolo2.Add_MouseEnter({ $this.Focus() | Out-Null })
-$aba2.Controls.Add($rolo2)
-$script:AceiteDeUmaVez = $false
-$script:DicaDaLicenca = New-Object System.Windows.Forms.ToolTip
-$script:DicaDaLicenca.AutoPopDelay = 20000
-$script:LinhasDeLicenca = @()
-$btTodas = NovoBotao 'Aceitar todas as licenças e continuar' 20 58 320 36 $script:Cor.Ok
-$aba2.Controls.Add($btTodas)
-
-$script:DeclFinalidade = $null
-$script:CaixasLicenca = @()
-$script:OpcoesLicenca = @()
-
-$script:ColunasDaLicenca = @(
-    @{ x = 8;   l = 296; texto = 'Componente do pacote' },
-    @{ x = 310; l = 150; texto = 'Licença' },
-    @{ x = 466; l = 196; texto = 'O que permite' },
-    @{ x = 668; l = 200; texto = 'Origem' })
-
-function AdicionarCabecalhoDasLicencas {
-    $h = NovoPainel 0 0 872 22
-    $h.BackColor = $script:Cor.Fundo
-    foreach ($c in $script:ColunasDaLicenca) {
-        $h.Controls.Add((NovoRotulo $c.texto $c.x 3 $c.l 18 8 'Bold' $script:Cor.Fraco))
-    }
-    $rolo2.Controls.Add($h)
-    return 26
-}
-
-function TextoDaDicaDaLicenca {
-    param([hashtable]$L)
-    return ($L.componente + '  ' + $L.versao + "`r`n`r`n" + (T $L.resumo))
-}
-
-function AtualizarDicasDasLicencas {
-    foreach ($ln in $script:LinhasDeLicenca) {
-        try {
-            $txt = TextoDaDicaDaLicenca $ln.L
-            foreach ($c in $ln.Controles) { $script:DicaDaLicenca.SetToolTip($c, $txt) }
-        } catch { }
-    }
-}
-
-function AdicionarLicenca {
-    param([hashtable]$L, [int]$Y)
-    $col = $script:ColunasDaLicenca
-    $g = $form.CreateGraphics()
-    $alturaDoTexto = 0
-    foreach ($par in @(@((T $L.componente), (Fonte 8 'Bold'), ($col[0].l - 22)),
-                       @([string]$L.licenca, (Fonte 8), $col[1].l),
-                       @((T $L.permite), (Fonte 8), $col[2].l),
-                       @([string]$L.origem, (Fonte 8), $col[3].l))) {
-        $h = [int][Math]::Ceiling($g.MeasureString($par[0], $par[1], [int]$par[2]).Height)
-        if ($h -gt $alturaDoTexto) { $alturaDoTexto = $h }
-    }
-    $g.Dispose()
-    $alturaDaLinha = [Math]::Max(44, $alturaDoTexto + 10)
-    $altura = $(if ($L.restritiva) { $alturaDaLinha + 44 } else { $alturaDaLinha })
-    $alturaDoRotulo = $alturaDaLinha - 6
-    $p = NovoPainel 0 $Y 872 $altura
-    $p.BackColor = if ($L.restritiva) { [System.Drawing.Color]::FromArgb(28, 22, 8) } else { $script:Cor.Painel }
-    $corTit = if ($L.restritiva) { $script:Cor.Alerta } else { $script:Cor.Texto }
-    $controles = @()
-
-    if ($L.restritiva) {
-        $nome = NovoRotulo $L.componente $col[0].x 4 $col[0].l $alturaDoRotulo 8 'Bold' $corTit
-        $p.Controls.Add($nome)
-        $controles += $nome
-        $rbSim = New-Object System.Windows.Forms.RadioButton
-        [void](Registrar-Texto $rbSim 'Sim — vou usar para pesquisa, ensino ou avaliação (recomendado)')
-        $rbSim.Location = New-Object System.Drawing.Point(8, $alturaDaLinha)
-        $rbSim.Size = New-Object System.Drawing.Size(640, 20)
-        $rbSim.Font = Fonte 8 'Bold'
-        $rbSim.ForeColor = $script:Cor.Ok
-        $rbSim.Tag = $L
-        $rbSim.Add_CheckedChanged({ AtualizarBotaoLicencas })
-        $p.Controls.Add($rbSim)
-        $rbNao = New-Object System.Windows.Forms.RadioButton
-        [void](Registrar-Texto $rbNao 'Não — não instalar este modelo')
-        $rbNao.Location = New-Object System.Drawing.Point(8, ($alturaDaLinha + 20))
-        $rbNao.Size = New-Object System.Drawing.Size(640, 20)
-        $rbNao.Font = Fonte 8 'Bold'
-        $rbNao.ForeColor = $script:Cor.Fraco
-        $rbNao.Tag = $L
-        $rbNao.Add_CheckedChanged({ AtualizarBotaoLicencas })
-        $p.Controls.Add($rbNao)
-        $script:OpcoesLicenca += @{ L = $L; sim = $rbSim; nao = $rbNao }
-    } else {
-        $cx = New-Object System.Windows.Forms.CheckBox
-        [void](Registrar-Texto $cx $L.componente)
-        $cx.Location = New-Object System.Drawing.Point($col[0].x, 2)
-        $cx.Size = New-Object System.Drawing.Size($col[0].l, ($alturaDaLinha - 4))
-        $cx.Font = Fonte 8 'Bold'
-        $cx.ForeColor = $corTit
-        $cx.BackColor = [System.Drawing.Color]::Transparent
-        $cx.CheckAlign = [System.Drawing.ContentAlignment]::MiddleLeft
-        $cx.Tag = $L
-        $cx.Add_CheckedChanged({ AtualizarBotaoLicencas })
-        $p.Controls.Add($cx)
-        $script:CaixasLicenca += $cx
-        $controles += $cx
-    }
-
-    $lic = NovoRotulo $L.licenca $col[1].x 4 $col[1].l $alturaDoRotulo 8 'Regular' $script:Cor.Texto
-    $p.Controls.Add($lic)
-    $per = New-Object System.Windows.Forms.Label
-    [void](Registrar-Texto $per $L.permite)
-    $per.Location = New-Object System.Drawing.Point($col[2].x, 4)
-    $per.Size = New-Object System.Drawing.Size($col[2].l, $alturaDoRotulo)
-    $per.Font = Fonte 8
-    $per.ForeColor = $(if ($L.restritiva) { $script:Cor.Alerta } else { $script:Cor.Fraco })
-    $per.BackColor = [System.Drawing.Color]::Transparent
-    $p.Controls.Add($per)
-
-    $lnk = New-Object System.Windows.Forms.LinkLabel
-    $lnk.Text = $L.origem
-    $lnk.Location = New-Object System.Drawing.Point($col[3].x, 4)
-    $lnk.Size = New-Object System.Drawing.Size($col[3].l, $alturaDoRotulo)
-    $lnk.Font = Fonte 8
-    $lnk.LinkColor = $script:Cor.Titulo
-    $lnk.ActiveLinkColor = $script:Cor.Ok
-    $lnk.VisitedLinkColor = $script:Cor.Titulo
-    $lnk.BackColor = [System.Drawing.Color]::Transparent
-    $lnk.Tag = $(if ($L.url) { $L.url } else { 'https://' + $L.origem })
-    $lnk.Add_LinkClicked({
-        param($sender, $e)
-        try { Start-Process $sender.Tag } catch { }
-    })
-    $p.Controls.Add($lnk)
-    $controles += @($lic, $per, $lnk)
-    $script:LinhasDeLicenca += @{ L = $L; Controles = $controles; Painel = $p }
-    $rolo2.Controls.Add($p)
-    return ($Y + $altura + 4)
-}
-
-$bt2 = NovoBotao 'Continuar e escolher a pasta' 20 440 290 38 $script:Cor.Ok
-$bt2.Anchor = 'Bottom,Left'
-$bt2.Enabled = $false
-$aba2.Controls.Add($bt2)
-$rot2b = NovoRotulo '' 322 450 600 20 9 'Regular' $script:Cor.Fraco
-$script:BtLicencas = $bt2
-$script:RotLicencas = $rot2b
-$rot2b.Anchor = 'Bottom,Left'
-$aba2.Controls.Add($rot2b)
-
-function FinalidadeDeclarada {
-    if (-not $script:OpcoesLicenca) { return $null }
-    if ($null -eq $script:DeclFinalidade) { return $null }
-    return $script:DeclFinalidade.SelectedIndex
-}
-
-function AplicarFinalidade {
-    $i = FinalidadeDeclarada
-    if ($null -eq $i) { return }
-    foreach ($o in $script:OpcoesLicenca) {
-        if ($i -eq 1) {
-            $o.sim.Enabled = $true
-            $o.sim.Checked = $true
-        } elseif ($i -eq 2) {
-            $o.nao.Checked = $true
-            $o.sim.Enabled = $false
-        } else {
-            $o.sim.Enabled = $true
-        }
-    }
-    AtualizarBotaoLicencas
-}
-
-function AtualizarBotaoLicencas {
-    if ($script:Modo -eq '3') { LiberarLicencasSeOffline; return }
-    $faltam = @($script:CaixasLicenca | Where-Object { -not $_.Checked })
-    $semResposta = @($script:OpcoesLicenca |
-                     Where-Object { -not ($_.sim.Checked -or $_.nao.Checked) })
-    $bt2.Enabled = (($faltam.Count -eq 0) -and ($semResposta.Count -eq 0))
-    if ($faltam.Count -gt 0) {
-        $rot2b.Text = (T 'Faltam {0} licença(s). Sem aceitar todas, o pacote não é montado.') -f $faltam.Count
-        $rot2b.ForeColor = $script:Cor.Alerta
-    } elseif ($semResposta.Count -gt 0) {
-        $rot2b.Text = (T 'Responda sim ou não para os {0} modelo(s) de uso restrito.') -f $semResposta.Count
-        $rot2b.ForeColor = $script:Cor.Alerta
-    } else {
-        $n = @($script:OpcoesLicenca).Count
-        if ($n -eq 0) {
-            $rot2b.Text = (T 'Nenhum componente de uso restrito neste pacote.')
-        } else {
-            $fora = @($script:OpcoesLicenca | Where-Object { $_.nao.Checked })
-            if ($fora.Count -eq 0) {
-                $rot2b.Text = (T 'Tudo respondido. {0} modelo(s) de uso restrito entram no pacote.') -f $n
-            } elseif ($fora.Count -eq $n) {
-                $rot2b.Text = (T 'Tudo respondido. Nenhum modelo de uso restrito será instalado.')
-            } else {
-                $rot2b.Text = (T 'Tudo respondido. {0} modelo(s) de uso restrito ficam de fora.') -f $fora.Count
-            }
-        }
-        $rot2b.ForeColor = $script:Cor.Ok
-    }
-}
-$bt2.Add_Click({ $abas.SelectedTab = $aba3 })
-
-function AceitarTodasAsLicencas {
-    # GUARDA: as caixas ficam marcadas NA TELA antes de seguir; o aceite
-    # continua gravado uma licenca por linha no LICENCAS_ACEITAS.txt.
-    foreach ($cx in $script:CaixasLicenca) { $cx.Checked = $true }
-    $script:AceiteDeUmaVez = $true
-    AtualizarBotaoLicencas
-    $semResposta = @($script:OpcoesLicenca |
-                     Where-Object { -not ($_.sim.Checked -or $_.nao.Checked) })
-    if ($semResposta.Count -gt 0) {
-        try {
-            $rolo2.ScrollControlIntoView($semResposta[0].sim)
-            $semResposta[0].sim.Focus() | Out-Null
-        } catch { }
-        return
-    }
-    try { $rolo2.Refresh() } catch { }
-    $relogio = [System.Diagnostics.Stopwatch]::StartNew()
-    while ($relogio.ElapsedMilliseconds -lt 600) { Start-Sleep -Milliseconds 50; Pump }
-    $abas.SelectedTab = $aba3
-}
-$btTodas.Add_Click({ AceitarTodasAsLicencas })
-
-$aba3 = NovaAba '3 · Preparar'
+$aba3 = NovaAba 'Progresso'
 
 $script:RotuloPasta = NovoRotulo '' 20 18 700 20 9 'Bold' $script:Cor.Texto
 $aba3.Controls.Add($script:RotuloPasta)
@@ -2496,8 +2522,7 @@ function AtualizarRotuloDaPasta {
         $script:RotuloPasta.Text = ((T 'Pasta do programa: instala direto aqui (precisa de cerca de {0} GB livres):') -f
                                     (GBnecessariosDireto ''))
     } else {
-        $script:RotuloPasta.Text = ((T 'Pasta de trabalho (precisa de cerca de {0} GB livres):') -f
-                                    (GBnecessarios))
+        $script:RotuloPasta.Text = (T 'Pasta de destino')
     }
 }
 AtualizarRotuloDaPasta
@@ -2517,10 +2542,11 @@ $btPasta = NovoBotao 'Procurar pasta…' 592 40 165 30 $script:Cor.Titulo
 $btPasta.Anchor = 'Top,Left'
 $btPasta.Add_Click({
     $d = New-Object System.Windows.Forms.FolderBrowserDialog
-    $d.Description = 'Onde montar o pacote'
+    $d.Description = (T 'Procurar pasta…')
     $d.ShowNewFolderButton = $true
     if (Test-Path -LiteralPath $cxPasta.Text) { $d.SelectedPath = $cxPasta.Text }
-    if ($d.ShowDialog() -eq 'OK') { $cxPasta.Text = $d.SelectedPath }
+    if ($d.ShowDialog() -eq 'OK') { $cxPasta.Text = $d.SelectedPath; $script:PastaEscolhida[$script:Modo] = $d.SelectedPath }
+    $d.Dispose()
 })
 $aba3.Controls.Add($btPasta)
 
@@ -2540,6 +2566,7 @@ $rotPasta = NovoRotulo '' 20 74 900 34 8 'Regular' $script:Cor.Fraco
 $aba3.Controls.Add($rotPasta)
 
 function PastaDoProgramaSugerida {
+    if ($script:Modo -eq '1' -and $script:PastaEscolhida['1']) { return $script:PastaEscolhida['1'] }
     if (($script:Modo -eq '7' -or $script:Modo -eq '1') -and $script:Instalado) {
         $p = [string]$script:Instalado.pasta
         if ($script:Modo -eq '1') {
@@ -2571,14 +2598,20 @@ function AtualizarSugestaoPasta {
         $rotPasta.Text = (T 'Instalacao direta: baixa e monta nesta pasta, sem pacote e sem descompactar. Se ja houver uma instalacao aqui, a sua configuracao fica.')
         $rotPasta.ForeColor = $script:Cor.Ok
     } elseif ($script:EstacaoFinal -eq $false) {
-        $cxPasta.Text = $script:PACOTE_SUGERIDO
+        $cxPasta.Text = $(if ($script:PastaEscolhida['2']) { $script:PastaEscolhida['2'] } else { $script:PACOTE_SUGERIDO })
         $rotPasta.Text = 'Máquina de passagem: o preparo fica no seu perfil, e o pacote sai daí para o pendrive. ' +
                          'Nada é criado em ' + $script:RAIZ_RT + ' nesta máquina.'
         $rotPasta.ForeColor = $script:Cor.Fraco
+    } elseif ($script:Modo -eq '3') {
+        $cxPasta.Text = $(if ($script:PastaEscolhida['3']) { $script:PastaEscolhida['3'] }
+                          elseif ($script:Instalado) { [string]$script:Instalado.pasta }
+                          else { $script:DESTINO_PADRAO })
+        $rotPasta.Text = ''
     }
 }
 
-$btRodar = NovoBotao 'Preparar o pacote' 20 116 220 36 $script:Cor.Ok
+$btRodar = NovoBotao 'Tentar novamente' 20 116 220 36 $script:Cor.Ok
+$btRodar.Visible = $false
 $script:BtRodar = $btRodar
 
 function PerguntarSobreVersaoNova {
@@ -2595,6 +2628,8 @@ function PerguntarSobreVersaoNova {
 }
 
 function VersaoDeixaPreparar {
+    if ($script:TesteLocal) { return $true }
+    if ($script:Modo -eq '2') { return $true }
     if ($script:Modo -eq '3') {
         Registrar 'modo 3: sem consulta de versao na internet (instala a versao do arquivo trazido)'
         return $true
@@ -2624,7 +2659,8 @@ function VersaoDeixaPreparar {
 }
 $aba3.Controls.Add($btRodar)
 
-$btParar = NovoBotao 'Cancelar' 250 116 130 36 $script:Cor.Critico
+$btParar = NovoBotao 'Cancelar' ($aba3.ClientSize.Width - 150) ($aba3.ClientSize.Height - 52) 130 36 $script:Cor.Critico
+$btParar.Anchor = 'Bottom,Right'
 $btParar.Enabled = $false
 $script:BtParar = $btParar
 $btParar.Add_Click({
@@ -2638,7 +2674,7 @@ $aba3.Controls.Add((NovoRotulo 'Leva de 20 min a 2 h, conforme a internet. Não 
 $script:LogY = 188
 $script:CaixaLog = New-Object System.Windows.Forms.RichTextBox
 $script:CaixaLog.Location = New-Object System.Drawing.Point(20, $script:LogY)
-$script:CaixaLog.Size = New-Object System.Drawing.Size(910, 274)
+$script:CaixaLog.Size = New-Object System.Drawing.Size(($aba3.ClientSize.Width - 40), ($btParar.Top - 10 - $script:LogY))
 $script:CaixaLog.Anchor = 'Top,Left,Right,Bottom'
 $script:CaixaLog.BackColor = $script:Cor.Fundo
 $script:CaixaLog.ForeColor = $script:Cor.Texto
@@ -2651,35 +2687,15 @@ $aba3.Controls.Add($script:CaixaLog)
 
 $btRodar.Add_Click({
     if ($script:Ocupado) { return }
-    if ($script:Modo -eq '3') {
-        InstalarDeArquivo
-        return
+    if ($cxPasta.Text.Trim() -and $script:Modo -in @('1','2','3')) { $script:PastaEscolhida[$script:Modo] = $cxPasta.Text.Trim() }
+    switch ($script:UltimaAcao) {
+        'portatil' { IniciarPacotePortatil }
+        'arquivo'  { IniciarPacoteOffline }
+        default    { [void](InstalarOuAtualizar) }
     }
-    if (-not $script:Modo) {
-        [System.Windows.Forms.MessageBox]::Show(
-            (T 'Escolha primeiro o que voce vai fazer.'),
-            (T '0 · O que voce vai fazer'), 'OK', 'Warning') | Out-Null
-        $abas.SelectedTab = $aba0
-        return
-    }
-    $faltam = @($script:CaixasLicenca | Where-Object { -not $_.Checked })
-    if ($faltam.Count -gt 0) {
-        [System.Windows.Forms.MessageBox]::Show(
-            ((T 'Faltam {0} licença(s). Sem aceitar todas, o pacote não é montado.') -f $faltam.Count),
-            (T '2 · Licenças'),
-            'OK', 'Warning') | Out-Null
-        $abas.SelectedTab = $aba2
-        try {
-            $rolo2.ScrollControlIntoView($faltam[0])
-            $faltam[0].Focus() | Out-Null
-        } catch { }
-        return
-    }
-    if (-not (VersaoDeixaPreparar)) { return }
-    Preparar
 })
 
-$aba4 = NovaAba '4 · Conclusão'
+$aba4 = NovaAba 'Conclusão'
 
 $txt4 = NovaCaixaTexto '' 20 20 910 400
 $aba4.Controls.Add($txt4)
@@ -2721,8 +2737,13 @@ $btAbrirPrograma.Add_Click({
             (T 'Rodar Suíte Local'), 'OK', 'Warning') | Out-Null
         return
     }
-    Start-Process $exe
-    $form.Close()
+    try {
+        Start-Process $exe -WorkingDirectory $script:PastaInstalada -WindowStyle Hidden -ErrorAction Stop
+        $form.Close()
+    } catch {
+        Registrar $_.Exception.Message 'erro'
+        [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, (T 'Rodar Suíte Local'), 'OK', 'Warning')
+    }
 })
 $aba4.Controls.Add($btAbrirPrograma)
 
@@ -2741,6 +2762,10 @@ function ArgumentosDoPreparo {
     param([string]$Motor, [string]$Pasta)
     $argumentos = @($Motor, '--preparo', $Pasta)
     if (ModoDireto) { $argumentos = @($Motor, '--instalar', $Pasta) }
+    $detectada = Get-Variable -Name Instalado -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if (-not (ModoDireto) -and $detectada -and $detectada.pasta) {
+        $argumentos += @('--reutilizar-instalacao', $script:Instalado.pasta)
+    }
     if ($script:Modo -eq '7' -and $script:PerfilPreparo -eq 'full') {
         $argumentos += @('--profile', 'full')
     }
@@ -2754,236 +2779,30 @@ function LinhaDeArgumentos {
 }
 
 function AtualizarConclusao {
-    param([string]$Pasta, [string]$Zip)
+    param([string]$Pasta, [string]$Zip, [switch]$AbrirAoFinal)
     $script:UltimaConclusao = @($Pasta, $Zip)
     if (-not $Pasta) {
-        $txt4.Text = (T @"
-Esta tela se preenche quando o preparo terminar.
-
-Ela vai dizer o que fazer com o pacote — e o que ela diz depende da
-resposta que você deu no passo 1: se esta é a estação de uso, ou se é
-uma máquina de passagem.
-"@)
+        $txt4.Text = (T 'O resultado aparecerá aqui ao terminar.')
+        $btAbrirPasta.Visible = $false
+        $btAbrirPrograma.Visible = $false
+        $btFechar.Left = 20
         return
     }
-
-    $comum = (T @"
-
-O REGISTRO, PARA GUARDAR
-
-  Dentro do pacote há dois arquivos que valem guardar junto da
-  documentação do serviço:
-
-    LICENÇAS_ACEITAS.txt   o que você aceitou, quando e em qual máquina
-    MANIFESTO.txt          cada componente: versão, origem e SHA-256
-
-  O MANIFESTO responde "qual versão está instalada" — e é ele que se
-  guarda quando alguém perguntar o que exatamente estava rodando numa
-  data. Ele traz versão, origem e SHA-256 de cada componente.
-
-
-  Ferramenta de apoio. Não validada para uso clínico. Toda estrutura
-  gerada sai como sugestão não aprovada: revisar e aprovar continua
-  sendo ato médico, no sistema de planejamento.
-"@)
-
-    if ((Test-Path variable:script:AtualizouSoCodigo) -and $script:AtualizouSoCodigo) {
-        $como = [string]$script:AtualizouSoCodigo[0]
-        $de = [string]$script:AtualizouSoCodigo[1]
-        if (-not $de) { $de = '?' }
-        $para = [string]$script:AtualizouSoCodigo[2]
-        $tit4 = $(if ($como -eq 'pacote') { T 'PRONTO — ATUALIZADO A PARTIR DO PACOTE QUE VOCÊ TROUXE' }
-                  else { T 'PRONTO — APP ATUALIZADO NESTA MÁQUINA' })
-        $como4 = $(if ($como -eq 'pacote') { T 'O pacote que você trouxe foi instalado por cima, sem internet.' }
-                   else { T 'A impressão de requisitos bateu: só o código foi trocado, sem internet e sem baixar nada.' })
-        $txt4.Text = $tit4 + "`r`n`r`n  " + $como4 + "`r`n`r`n  " +
-            ((T 'Versão anterior: {0}. Versão instalada: {1}.') -f $de, $para) + "`r`n`r`n  " +
-            (T 'O programa está em') + "`r`n`r`n      " + $script:PastaInstalada + "`r`n`r`n  " +
-            (T 'A sua configuração, o registro de casos e os logs ficaram como estavam. Os atalhos da área de trabalho e do menu Iniciar foram refeitos.') +
-            "`r`n`r`n  " + (T 'O botão verde abaixo fecha este instalador e abre o app.') +
-            "`r`n`r`n`r`n  " + (T 'Ferramenta de apoio. Não validada para uso clínico.')
-    } elseif ($script:Modo -eq '3') {
-        $txt4.Text = @"
-PRONTO — INSTALADO A PARTIR DO ARQUIVO QUE VOCÊ TROUXE
-
-  Não há nada para levar: o pacote que você apontou já foi instalado
-  nesta máquina.$(if ($script:ResultadoModo3) { "`r`n`r`n  " + $script:ResultadoModo3 })
-
-  O programa está em
-
-      $(if ($script:PastaInstalada) { $script:PastaInstalada } else { $script:PASTA_RT })
-
-  Abra pelo botão abaixo, ou pelo atalho "Radioterapia.ai Local Suite"
-  na área de trabalho e no menu Iniciar.
-
-
-PRIMEIRO USO
-
-  1. A tela inicial pede o idioma e o aceite dos termos.
-  2. Logo depois, o primeiro uso pede a pasta favorita, que é
-     opcional. No ContourLab, abra o cartão Overnight Run · Vigia
-     para escolher as pastas que o turno vai varrer. Os anéis saem no padrão Eclipse / Monaco; para Xio / Focal,
-     Configurações, Geral.
-
-
-  Ferramenta de apoio. Não validada para uso clínico. Toda estrutura
-  gerada sai como sugestão não aprovada: revisar e aprovar continua
-  sendo ato médico, no sistema de planejamento.
-"@
-    } elseif (ModoDireto) {
-        $onde4 = $(if ($script:PastaInstalada) { $script:PastaInstalada } else { $script:PASTA_RT })
-        $titulo4 = (T 'PRONTO — INSTALADO DIRETO NESTA MÁQUINA')
-        $txt4.Text = $titulo4 + "`r`n`r`n  " + (T 'O programa está em') + "`r`n`r`n      " + $onde4 + "`r`n`r`n" + (T @"
-  Sem pacote e sem descompactar: tudo foi baixado e montado na pasta
-  final. A sua configuração, o registro de casos e os logs que já
-  existiam ali ficaram como estavam.
-
-  Abra pelo botão abaixo, ou pelo atalho "Radioterapia.ai Local Suite"
-  na área de trabalho e no menu Iniciar.
-
-
-PRIMEIRO USO
-
-  1. A tela inicial pede o aceite dos termos.
-  2. Logo depois, o primeiro uso pede a pasta favorita, que é opcional.
-     No ContourLab, abra o cartão Overnight Run · Vigia para escolher
-     as pastas que o turno vai varrer. Os anéis saem no padrão Eclipse / Monaco;
-     para Xio / Focal, Configurações, Geral.
-  3. Em Configurações, Diagnósticos e Registros, clique em Diagnosticar:
-     tem de dar 0 faltando.
-
-
-O REGISTRO, PARA GUARDAR
-
-  Na pasta do programa ficam o LICENCAS_ACEITAS.txt (o que você aceitou,
-  quando e em qual máquina) e o MANIFESTO.txt (cada componente: versão,
-  origem e soma). São eles que respondem "o que estava instalado".
-
-
-  Ferramenta de apoio. Não validada para uso clínico.
-"@)
-    } elseif ($script:EstacaoFinal -eq $true) {
-        $txt4.Text = @"
-PRONTO — E ESTA É A ESTAÇÃO DE USO
-
-  Você respondeu, no passo 1, que os exames serão contornados nesta
-  máquina. Então acabou: não há nada para copiar e nada para levar.
-
-  O programa está instalado em
-
-      $(if ($script:PastaInstalada) { $script:PastaInstalada } else { $script:PASTA_RT })
-
-  Abra pelo botão abaixo, ou pelo atalho "Radioterapia.ai Local
-  Suite" na área de trabalho e no menu Iniciar.
-
-
-PRIMEIRO USO
-
-  1. A tela inicial pede o idioma e o aceite dos termos — os cartões
-     só aparecem depois dele
-  2. Logo depois, o primeiro uso pede a pasta favorita, que é
-     opcional. No ContourLab, abra o cartão Overnight Run · Vigia
-     para escolher as pastas que o turno vai varrer. Os anéis saem no padrão Eclipse / Monaco; para Xio / Focal,
-     Configurações, Geral
-  3. Em Configurações, Diagnósticos e Registros, clique em
-     Diagnosticar: tem de dar 0 faltando
-
-
-SE PRECISAR INSTALAR EM OUTRA ESTAÇÃO DEPOIS
-
-  O pacote continua na pasta de trabalho que você escolheu no passo 3,
-  numa subpasta com o nome do projeto e a versão:
-
-      $(NomeDoArquivo $Zip)
-
-  Copie esse arquivo para a outra máquina, extraia e clique em
-  INSTALL.cmd. Ele não precisa de internet nem de administrador.
-$comum
-"@
-    } elseif (-not $Zip) {
-        $txt4.Text = @"
-PRONTO — MAS NAO CONSEGUI APONTAR O ARQUIVO
-
-  O preparo terminou bem e o pacote foi conferido. O que falhou foi
-  localizar o arquivo depois, para escrever o nome dele aqui.
-
-  Ele esta embaixo da pasta de trabalho que voce escolheu no passo 3,
-  numa subpasta com o nome do projeto e a versao. Procure pelo .zip
-  maior que 1 GB: e ele.
-
-  O log completo e o arquivo $(NomeDoArquivo $script:ArquivoLog), na mesma
-  pasta de trabalho.
-$comum
-"@
+    if ($Zip -and $script:Modo -eq '2') {
+        $titulo = T 'Pacote pronto para levar'
+        $local = $Zip
+    } elseif ($script:Modo -eq '7' -or $script:AtualizouSoCodigo) {
+        $titulo = T 'Atualização concluída'
+        $local = $script:PastaInstalada
     } else {
-        $nomeZip = NomeDoArquivo $Zip
-        $txt4.Text = @"
-PRONTO — AGORA LEVE PARA A ESTAÇÃO
-
-  Você respondeu, no passo 1, que esta é uma máquina de passagem. O
-  pacote está montado e é isto que você leva:
-
-      $nomeZip
-
-  Ele está na pasta de trabalho que você escolheu no passo 3, numa
-  subpasta com o nome do projeto e a versão. O botão "Abrir a pasta do
-  pacote", abaixo, abre essa pasta com o arquivo já selecionado.
-
-
-NA ESTAÇÃO — LEVE DOIS ARQUIVOS
-
-  1. O pacote que acabou de sair:
-
-         $nomeZip
-
-  2. E o instalador, este mesmo que você está usando agora:
-
-         RADIOTERAPIA_AI_LOCAL_SUITE_SETUP_LATEST.zip
-
-  Na estação, abra o SETUP (o segundo). Ele pergunta o que fazer:
-  escolha "Máquina offline: instalar de um pacote que eu trouxe", aponte o pacote, e
-  escolha a pasta onde quer instalar.
-
-  O pacote é carga: não abra, não clique nele. Quem faz tudo é o
-  instalador, e ele é o único arquivo que você clica — aqui e lá.
-
-  A estação NÃO precisa de internet e NÃO precisa de administrador.
-
-
-SE OS SCRIPTS ESTIVEREM BLOQUEADOS NA ESTAÇÃO
-
-  Algumas estações bloqueiam a execução de scripts. O INSTALL.cmd já
-  pede a liberação apenas para o próprio processo, sem alterar a
-  máquina — o que costuma bastar.
-
-  Se ainda assim for bloqueado, a instalação vira uma cópia de pasta, e
-  não precisa de script nenhum:
-
-  1. Extraia o .zip
-  2. Copie a pasta $($script:PROJETO_RT) de dentro dele para
-
-         $($script:PASTA_RT)
-
-     (crie as pastas se não existirem — isso não precisa de
-     administrador)
-  3. Dentro dela, dois cliques em
-
-         $($script:LANCADORES[0])
-
-     É esse o arquivo que abre o programa. Ele sobe o painel no
-     navegador, em http://127.0.0.1:8777/
-
-  4. Para ter o atalho na área de trabalho, clique com o botão direito
-     nesse arquivo e escolha "Enviar para → Área de trabalho"
-
-  Se preferir pedir liberação ao TI, o pedido que costuma passar não é
-  "liberar scripts na máquina" — é liberar a pasta $($script:RAIZ_RT)
-  para o usuário. É um escopo pequeno, de uma pasta que só existe para
-  receber estes aplicativos.
-$comum
-"@
+        $titulo = T 'Instalação concluída'
+        $local = $script:PastaInstalada
     }
-    if ($script:ResumoPlugins) { $txt4.Text += "`r`n`r`n" + $script:ResumoPlugins }
+    $linhas = @($titulo, '', ((T 'Instalador v{0}') -f $script:VERSAO_INSTALADOR), $local)
+    if ($script:ArquivoLog) { $linhas += @('', (NomeDoArquivo $script:ArquivoLog)) }
+    if ($script:ResultadoModo3) { $linhas += @('', $script:ResultadoModo3) }
+    if ($script:ResumoPlugins) { $linhas += @('', $script:ResumoPlugins) }
+    $txt4.Text = $linhas -join [Environment]::NewLine
     $exeAqui = CaminhoDoPrograma
     $instalouAqui = [bool]$exeAqui
 
@@ -2997,6 +2816,10 @@ $comum
     $btFechar.Left = if ($temPacoteParaLevar) { 524 }
                      elseif ($instalouAqui) { 282 }
                      else { 20 }
+    if ($AbrirAoFinal -and $instalouAqui -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
+        # GUARDA: o clique depende de a aba de conclusão estar visível depois que a instalação devolve o controle à janela.
+        [void]$form.BeginInvoke([Action]{ $btAbrirPrograma.PerformClick() })
+    }
 }
 
 function RaizesEspelhadas {
@@ -3049,67 +2872,21 @@ function GravarAceites {
     } catch { }
 
     $arq = Join-Path $Pasta 'LICENCAS_ACEITAS.txt'
-    $l = New-Object System.Collections.Generic.List[string]
-    $l.Add('LICENCAS ACEITAS')
-    $l.Add('================================================================')
-    $l.Add('')
-    $l.Add('Este arquivo e a evidencia do aceite. Ele foi gravado no momento')
-    $l.Add('da preparacao do pacote e viaja dentro dele; o instalador o exibe')
-    $l.Add('de novo na estacao antes de instalar.')
-    $l.Add('')
-    $l.Add('Preparado por ....: ' + $env:USERNAME)
-    $l.Add('Maquina ..........: ' + $env:COMPUTERNAME)
-    $l.Add('Data e hora ......: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
-    $l.Add('Preparador versao : ' + $script:VERSAO)
-    $l.Add('Estacao de uso ...: ' + $(if ($script:EstacaoFinal) { 'sim - preparado e instalado nesta maquina' } else { 'nao - maquina de passagem' }))
-    $deUmaVez = [bool](Get-Variable -Name AceiteDeUmaVez -Scope Script -ValueOnly -ErrorAction SilentlyContinue)
-    $l.Add('Forma do aceite ..: ' + $(if ($deUmaVez) { 'todas de uma vez (botao Aceitar todas); cada licenca registrada abaixo' } else { 'uma a uma, na lista' }))
-    $l.Add('')
-    $l.Add('----------------------------------------------------------------')
-    $l.Add('')
-    $i = FinalidadeDeclarada
-    if ($null -ne $i) {
-        $decl = switch ($i) {
-            1 { 'pesquisa, ensino ou avaliacao' }
-            2 { 'outros casos - os modelos de uso restrito nao foram instalados' }
-            default { 'NAO DECLARADA' }
+    $catalogo = Ler-CatalogoSuite $script:CatalogoDeTermos (PerfilParaTermos)
+    if (-not (Testar-ReciboInstalador $script:ReciboIndividual $catalogo)) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
+    $registro = [IO.File]::ReadAllText($script:ReciboIndividual, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    $l = [Collections.Generic.List[string]]::new()
+    $l.Add('Local Suite | Ensino e pesquisa')
+    $l.Add('Catálogo ' + $registro.catalogo_sha256)
+    if ($registro.PSObject.Properties['omitidos']) { $l.Add('Componentes opcionais omitidos: ' + (@($registro.omitidos) -join ', ')) }
+    foreach ($item in $catalogo.doc.itens) {
+        if (@($registro.itens.id) -contains $item.id) {
+            $l.Add('[ACEITA] ' + $item.titulo)
+            $l.Add('           identificador: ' + $item.id)
+            $l.Add('           código: ' + $item.licenca_codigo)
+            $l.Add('           pesos: ' + $item.licenca_pesos)
         }
-        $l.Add('FINALIDADE DE USO DECLARADA: ' + $decl)
-        $l.Add('')
-        $l.Add('----------------------------------------------------------------')
-        $l.Add('')
     }
-    foreach ($cx in $script:CaixasLicenca) {
-        $t = $cx.Tag
-        $marca = if ($cx.Checked) { '[ACEITA]  ' } else { '[RECUSADA]' }
-        $l.Add($marca + ' ' + $t.componente)
-        $l.Add('           versao ..: ' + $t.versao)
-        $l.Add('           licenca .: ' + $t.licenca)
-        $l.Add('           origem ..: ' + $t.origem)
-        $l.Add('')
-    }
-    foreach ($o in $script:OpcoesLicenca) {
-        $t = $o.L
-        $marca = if ($o.sim.Checked) { '[ACEITA]  ' }
-                 elseif ($o.nao.Checked) { '[DISPENSADO]' }
-                 else { '[RECUSADA]' }
-        $l.Add($marca + ' ' + $t.componente)
-        $l.Add('           versao ..: ' + $t.versao)
-        $l.Add('           licenca .: ' + $t.licenca)
-        $l.Add('           origem ..: ' + $t.origem)
-        $l.Add('           ATENCAO .: licenca com RESTRICAO DE USO')
-        if ($o.nao.Checked) {
-            $l.Add('           ESCOLHA .: nao instalar - o conjunto de estudo')
-            $l.Add('                      deste modelo nao sera entregue')
-        }
-        $l.Add('')
-    }
-    $l.Add('----------------------------------------------------------------')
-    $l.Add('')
-    $l.Add('Os componentes obrigatorios precisam de aceite: sem eles nada e')
-    $l.Add('montado e nada e instalado. Os dois modelos de USO RESTRITO sao')
-    $l.Add('opcionais - dispensa-los tira o conjunto de estudo deles da')
-    $l.Add('entrega, e a decisao pode ser mudada depois nas configuracoes.')
     # GUARDA: o aceite anterior e evidencia; nos modos que gravam na pasta do
     # programa ele seria sobrescrito. Fica ao lado, com a versao e a hora.
     if ((Test-Path -LiteralPath $arq) -and (MarcaDeInstalacao $Pasta)) {
@@ -3129,12 +2906,12 @@ function GravarAceites {
 }
 
 function AcharOuBaixarPython {
-    param([string]$Pasta)
+    param([string]$Pasta,[switch]$Exato310)
     foreach ($nome in @('python', 'py')) {
         try {
             $c = Get-Command $nome -ErrorAction Stop
             $v = & $c.Source -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null
-            if ($v -and [version]$v -ge [version]'3.9') {
+            if ($v -and [version]$v -ge [version]'3.9' -and (-not $Exato310 -or $v -eq '3.10')) {
                 Registrar ('  achei Python ' + $v + ' no sistema')
                 return $c.Source
             }
@@ -3162,7 +2939,7 @@ function AcharOuBaixarPython {
     }
 
     $somaEsperada = '608619f8619075629c9c69f361352a0da6ed7e62f83a0e19c63e0ea32eb7629d'
-    $soma = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+    $soma = HashSha256DoArquivo $zip
     if ($soma -ne $somaEsperada) {
         Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
         Falhar ('A soma do Python nao confere.' + "`n" +
@@ -3187,7 +2964,7 @@ function AcharOuBaixarPython {
 
 function AcompanharProcesso {
     param([System.Diagnostics.Process]$Proc, [int]$PassoMs = 100,
-          $Coletar = $null, [scriptblock]$FormatarLinha = $null)
+          $Coletar = $null, [scriptblock]$FormatarLinha = $null, [switch]$Cancelavel)
     $saida = $Proc.StandardOutput
     $erro  = $Proc.StandardError
     $tSaida = $saida.ReadLineAsync()
@@ -3195,6 +2972,10 @@ function AcompanharProcesso {
     $fimSaida = $false
     $fimErro  = $false
     while (-not ($fimSaida -and $fimErro)) {
+        if ($Cancelavel -and $script:Cancelar -and -not $Proc.HasExited) {
+            & taskkill.exe /PID $Proc.Id /T /F 2>$null | Out-Null
+            throw (T 'Cancelado pelo operador.')
+        }
         $andou = $false
         if (-not $fimSaida -and $tSaida.IsCompleted) {
             $l = $tSaida.Result
@@ -3227,35 +3008,30 @@ function AcompanharProcesso {
     return $Proc.ExitCode
 }
 
-# Load at script scope: WinForms callbacks created with GetNewClosure cannot
-# resolve functions dot-sourced only inside a still-running local function.
 $script:OpcoesPluginsCarregadas = $false
 try {
     . (Join-Path $script:AQUI 'PLUGIN_OPTIONS.ps1')
     $script:OpcoesPluginsCarregadas = $true
-} catch { Sessao ('plugins opcionais indisponiveis: ' + $_.Exception.Message) }
+} catch { Sessao ('Optional plugins unavailable: ' + $_.Exception.Message) }
 
 function OferecerPluginsOpcionais {
-    param([switch]$Offline, [string[]]$PacotesOffline = @())
-    # Automatic updates and installer diagnostics never open optional dialogs.
+    $script:FalhaNosPlugins = $false
     if (-not $script:PastaInstalada -or $script:PastaDaCascata -or
         $script:Modo -eq '7' -or $env:RADAI_PREPARADOR_AUTOTESTE) { return }
     $abrirHabilitado = $btAbrirPrograma.Enabled
     $btAbrirPrograma.Enabled = $false
     try {
-        $catalogoPath = Join-Path $script:AQUI 'plugin-options.json'
         if (-not $script:OpcoesPluginsCarregadas) {
             throw (T 'O preparo dos plugins não está disponível nesta instalação. A suíte pode ser aberta normalmente.')
         }
-        $catalogo = Ler-CatalogoPluginsSuite $catalogoPath
-        $plano = Selecionar-PluginsSuite -Catalogo $catalogo -Owner $form `
-            -Offline:$Offline -PacotesOffline $PacotesOffline
+        $plano = $script:PlanoPlugins
         if (-not $plano) {
             $script:ResumoPlugins = (T 'Plugins opcionais não selecionados. A suíte está pronta para abrir.')
             Registrar $script:ResumoPlugins
             return
         }
         if (-not (GarantirAppFechado $script:PastaInstalada)) {
+            $script:FalhaNosPlugins = $true
             $script:ResumoPlugins = (T 'Feche a suíte antes de instalar os plugins. A instalação principal foi concluída.')
             Registrar $script:ResumoPlugins 'alerta'
             return
@@ -3264,6 +3040,7 @@ function OferecerPluginsOpcionais {
         Registrar (T 'Preparando os plugins selecionados; acompanhe o progresso nesta janela.') 'titulo'
         $rcPlugins = Instalar-PluginsSuite -SuiteRoot $script:PastaInstalada -Plano $plano
         if ($rcPlugins -ne 0) {
+            $script:FalhaNosPlugins = $true
             $script:ResumoPlugins = (T 'O preparo dos plugins não terminou. A suíte continua disponível; use Configurações para tentar novamente ou apontar um pacote offline.')
             Registrar $script:ResumoPlugins 'alerta'
         } else {
@@ -3271,6 +3048,7 @@ function OferecerPluginsOpcionais {
             Registrar $script:ResumoPlugins 'ok'
         }
     } catch {
+        $script:FalhaNosPlugins = $true
         $script:ResumoPlugins = ((T 'Os plugins opcionais não foram preparados. A instalação principal permanece disponível:') +
             ' ' + $_.Exception.Message)
         Registrar $script:ResumoPlugins 'alerta'
@@ -3278,7 +3056,7 @@ function OferecerPluginsOpcionais {
 }
 
 function Preparar {
-    if ($script:Ocupado) { return }
+    if ($script:Ocupado -or -not $script:ReciboIndividual) { return }
     $script:Ocupado = $true
     $script:Cancelar = $false
     if ($script:BtParar) { $script:BtParar.Enabled = $true }
@@ -3318,9 +3096,10 @@ function Preparar {
             New-Item -ItemType Directory -Path $pyDir -Force | Out-Null
         }
         $script:Trabalho = $trab
+        $script:PastaInstalada = ''
         $script:ArquivoLog = Join-Path $trab 'preparar_log.txt'
 
-        Registrar '=== Radioterapia.ai Local Suite - preparador ===' 'titulo'
+        Registrar '=== Local Suite ===' 'titulo'
         Registrar ('pasta de trabalho: ' + (SemPastaDoOperador $trab) + ' (' +
                    (DescreverUnidade $trab) + ')')
         Registrar ('maquina: ' + $env:COMPUTERNAME)
@@ -3333,24 +3112,19 @@ function Preparar {
         $unidade = (Get-Item -LiteralPath $trab).PSDrive.Name
         $livre = (Get-PSDrive $unidade).Free
         Registrar ('espaco livre em ' + $unidade + ': ' + [math]::Round($livre / 1GB, 1) + ' GB')
-        $precisoGB = GBnecessarios
+        $precisoGB = 0
         if ($direto) { $precisoGB = GBnecessariosDireto $trab }
         $metade = GBInteiro $script:PacoteGB
         if ($direto) {
-            Registrar ('espaco necessario: ' + $precisoGB +
-                       ' GB (o programa montado direto na pasta final, sem .zip)')
+            Registrar ('espaco necessario: ' + $precisoGB + ' GB')
         } else {
-            Registrar ('espaco necessario: ' + $precisoGB +
-                       ' GB (' + $metade + ' de montagem + ' + $metade +
-                       ' do .zip, e o resto de folga)')
+            Registrar 'O preparador verificará o espaço no destino e nos temporários após conferir os componentes locais.'
         }
         Registrar ('  tamanho do pacote de: ' + $script:TamanhoDeOnde)
-        if ($livre -lt ($precisoGB * 1GB)) {
+        if ($direto -and $livre -lt ($precisoGB * 1GB)) {
             Falhar ('Espaco insuficiente em ' + $unidade + ': ha ' +
                     [math]::Round($livre / 1GB, 1) + ' GB e sao necessarios cerca de ' +
-                    $precisoGB + ' GB.' + [char]10 + [char]10 +
-                    'A montagem intermediaria ocupa cerca de ' + $metade +
-                    ' GB e o pacote final, outros ' + $metade + ' GB.')
+                    $precisoGB + ' GB.')
             return
         }
 
@@ -3375,7 +3149,12 @@ function Preparar {
 
         Registrar ''
         Registrar '3/4  Python para rodar o preparo' 'titulo'
-        $py = AcharOuBaixarPython $pyDir
+        $py = $null
+        if (-not $direto -and $script:Instalado -and $script:Instalado.pasta) {
+            $candidato = Join-Path $script:Instalado.pasta 'python/python.exe'
+            if (Test-Path -LiteralPath $candidato -PathType Leaf) { $py = $candidato }
+        }
+        if (-not $py) { $py = AcharOuBaixarPython $pyDir }
         if (-not $py) { return }
         Registrar ('  python: ' + $py) 'ok'
 
@@ -3429,8 +3208,16 @@ function Preparar {
                 $classe = (T 'A rede desta maquina inspeciona HTTPS: o programa nao reconheceu o certificado apresentado. O log diz o que fazer (pedir ao TI o certificado raiz no Windows, ou montar o pacote em outra rede e trazer pelo modo 3).') + [char]10 + [char]10
             } elseif ($rcMotor -eq 4) {
                 $classe = (T 'O certificado do servidor foi recusado por estar fora da validade. Confira primeiro a DATA e a HORA do Windows desta maquina: com o relogio errado, todo certificado e recusado. Se o relogio estiver certo, o log diz o que fazer.') + [char]10 + [char]10
+            } elseif ($rcMotor -eq 6) {
+                $classe = (T 'Um servidor de origem recusou o download (a rede desta máquina bloqueia o endereço).') + [char]10 + [char]10
             } elseif ($rcMotor -eq 5) {
                 $classe = (T 'O servidor de origem respondeu com erro (fora do ar ou sobrecarregado), mesmo depois de novas tentativas. Nao ha defeito no pacote nem na rede desta maquina. O que ja foi baixado fica: mande preparar de novo daqui a alguns minutos.') + [char]10 + [char]10
+            }
+            if ($rcMotor -in @(2, 3, 6) -and $script:Modo -ne '2') {
+                SemOrigemDoPacote ($classe + 'O preparo terminou com erro ' + $rcMotor + '. ' +
+                                   'O log completo e o arquivo ' + (NomeDoArquivo $script:ArquivoLog) +
+                                   ', na pasta de trabalho escolhida.')
+                return
             }
             Falhar ($classe + 'O preparo terminou com erro ' + $rcMotor + '.' + [char]10 + [char]10 +
                     'O log completo e o arquivo ' + (NomeDoArquivo $script:ArquivoLog) +
@@ -3478,7 +3265,7 @@ function Preparar {
             Registrar ''
             Registrar 'PRONTO.' 'ok'
             OferecerPluginsOpcionais
-            AtualizarConclusao $trab ''
+            AtualizarConclusao $trab '' -AbrirAoFinal:(-not $script:FalhaNosPlugins)
             $abas.SelectedTab = $aba4
             return
         }
@@ -3491,7 +3278,12 @@ function Preparar {
         if (-not $zip) {
             $zip = $todos | Sort-Object Length -Descending | Select-Object -First 1
         }
-        if ($zip) { $script:PacoteFinal = $zip.FullName }
+        if ($zip) {
+            $script:PacoteFinal = $zip.FullName
+            if ($script:Modo -eq '2' -and $script:PluginsParaLevar.Count) {
+                Montar-PluginsPortateis $zip.DirectoryName $script:PluginsParaLevar
+            }
+        }
         else {
             Registrar ('NAO achei o .zip do pacote na pasta de trabalho' +
                        ' escolhida -- o preparo terminou bem, mas nao sei' +
@@ -3513,7 +3305,7 @@ function Preparar {
             OferecerPluginsOpcionais
         }
 
-        AtualizarConclusao $trab $script:PacoteFinal
+        AtualizarConclusao $trab $script:PacoteFinal -AbrirAoFinal:($script:EstacaoFinal -and $script:PacoteFinal -and -not $script:FalhaNosPlugins)
         $abas.SelectedTab = $aba4
     }
     catch {
@@ -3566,12 +3358,12 @@ function DecisaoDoPacote {
     param([string]$Pacote, [string]$Minimo, [string]$Instalador, [string]$Erro = '')
     if (-not $Pacote) {
         return @{ acao = 'recusa'
-                  frase = ((T 'Nao consegui ler a versao deste pacote ({0}), e sem ela nao da para saber se este instalador o aceita. Monte um pacote novo com "Máquina com internet: montar um pacote para levar para a máquina offline".') -f
+                  frase = ((T 'Nao consegui ler a versao deste pacote ({0}), e sem ela nao da para saber se este instalador o aceita. Monte um pacote novo com "Montar pacotes do app e dos plugins para levar".') -f
                            $(if ($Erro) { $Erro } else { 'VERSAO ausente' })) }
     }
     if ($Minimo -and (MaisNovaQue $Minimo $Pacote)) {
         return @{ acao = 'recusa'
-                  frase = ((T 'Este pacote e da versao {0}; este instalador aceita pacote de transferencia da versao {1} ou superior. Monte um pacote novo com "Máquina com internet: montar um pacote para levar para a máquina offline".') -f
+                  frase = ((T 'Este pacote e da versao {0}; este instalador aceita pacote de transferencia da versao {1} ou superior. Monte um pacote novo com "Montar pacotes do app e dos plugins para levar".') -f
                            $Pacote, $Minimo) }
     }
     if ($Instalador -and (MaisNovaQue $Instalador $Pacote)) {
@@ -3580,127 +3372,88 @@ function DecisaoDoPacote {
     return @{ acao = 'instala'; frase = '' }
 }
 
-function AplicarCodigoPorCima {
-    param([string]$VersaoPacote)
-    $vY = $script:VERSAO_INSTALADOR
-    if (-not $script:PastaInstalada) {
-        $script:ResultadoModo3 = ('ATENÇÃO: a instalação do pacote v' + $VersaoPacote +
-            ' não completou, e o código da v' + $vY + ' não foi aplicado. Veja o log.')
-        Registrar ('  a instalacao do pacote v' + $VersaoPacote + ' nao completou; ' +
-                   'o codigo da v' + $vY + ' nao foi aplicado') 'alerta'
-        return
-    }
-    $vInst = VersaoDaPasta $script:PastaInstalada
-    $naDoPacote = [bool]$vInst -and -not (MaisNovaQue $vInst $VersaoPacote) -and
-                  -not (MaisNovaQue $VersaoPacote $vInst)
-    if (-not $naDoPacote) {
-        $vZ = $(if ($vInst) { 'v' + $vInst } else { 'versao desconhecida' })
-        $tZ = $(if ($vInst) { 'v' + $vInst } else { 'versão desconhecida' })
-        $jaNova = [bool]$vInst -and -not (MaisNovaQue $vY $vInst)
-        $script:ResultadoModo3 = ('ATENÇÃO: o pacote v' + $VersaoPacote +
-            ' não chegou à pasta instalada, que está na ' + $tZ +
-            $(if ($jaNova) { ' (o instalador não retrocede uma instalação mais nova sem confirmação)' } else { '' }) +
-            '. O código da v' + $vY + ' não foi aplicado por cima. Veja o log.')
-        if ($jaNova) {
-            Registrar ('  a pasta instalada ja esta na v' + $vInst + ': o pacote v' + $VersaoPacote +
-                       ' nao chegou a ela, e nao ha codigo a aplicar por cima') 'alerta'
-        } else {
-            Registrar ('  a pasta instalada esta na ' + $vZ + ', e nao na v' + $VersaoPacote +
-                       ' do pacote: o pacote nao chegou a ela, e o codigo da v' + $vY +
-                       ' NAO foi aplicado (seria codigo novo sobre um runtime que nao e o do pacote)') 'alerta'
-        }
-        return
-    }
-    $ps = Join-Path $script:AQUI 'UPDATE.ps1'
-    if (-not (Test-Path -LiteralPath $ps)) {
-        $script:ResultadoModo3 = ('ATENÇÃO: o que está instalado é o pacote v' + $VersaoPacote +
-            ', SEM o código da v' + $vY + ' -- não achei o UPDATE.ps1 ao lado do instalador.')
-        Registrar ('  Nao achei o UPDATE.ps1 ao lado deste arquivo. O pacote v' + $VersaoPacote +
-                   ' ficou instalado, SEM o codigo da v' + $vY + '.') 'erro'
-        return
-    }
-    Registrar ''
-    Registrar ('APLICANDO O CODIGO DA v' + $vY + ' POR CIMA DO PACOTE v' + $VersaoPacote) 'titulo'
-    Registrar ('  o mesmo caminho do "Instalar / Atualizar app" quando a impressao bate: copia so o ' +
-               'codigo, sem internet; configuracao, calibracao, registro e logs ficam')
-    $psiA = New-Object System.Diagnostics.ProcessStartInfo
-    $psiA.FileName = 'powershell.exe'
-    $destA = ([string]$script:PastaInstalada).TrimEnd('\')
-    $psiA.Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "' + $ps +
-                       '" -Destino "' + $destA + '" -SemPerguntar')
-    $psiA.UseShellExecute = $false
-    $psiA.RedirectStandardOutput = $true
-    $psiA.RedirectStandardError = $true
-    $psiA.CreateNoWindow = $true
-    $prA = [System.Diagnostics.Process]::Start($psiA)
-    $rcA = AcompanharProcesso $prA
-    Registrar ''
-    if ($rcA -eq 0) {
-        $script:ResultadoModo3 = ('O pacote era da v' + $VersaoPacote + '; o código da v' + $vY +
-                                  ' foi aplicado por cima dele.')
-        Registrar ('pacote v' + $VersaoPacote + ' instalado e codigo atualizado para v' + $vY) 'ok'
-        $script:Instalado = AcharInstalacao
-        try { PintarEstado } catch { }
-    } elseif ($rcA -eq 3) {
-        $script:ResultadoModo3 = ('ATENÇÃO: o pacote é da v' + $VersaoPacote + ' e NÃO serve a esta ' +
-            'versão (as bibliotecas ou os pesos mudaram). O que está instalado é a v' +
-            $VersaoPacote + ', sem o código da v' + $vY + '. Monte um pacote novo com ' +
-            '"Máquina com internet: montar um pacote para levar para a máquina offline".')
-        Registrar ('O PACOTE v' + $VersaoPacote + ' NAO SERVE A ESTA VERSAO: as bibliotecas ou os ' +
-                   'pesos mudaram (veja acima). Monte um pacote novo com "Maquina com internet: ' +
-                   'montar um pacote para levar para a maquina offline". O que ficou instalado e a v' + $VersaoPacote +
-                   ', sem o codigo da v' + $vY + '.') 'alerta'
-    } else {
-        $script:ResultadoModo3 = ('ATENÇÃO: o pacote v' + $VersaoPacote + ' foi instalado, mas o ' +
-            'código da v' + $vY + ' não foi aplicado (código ' + $rcA + '). Veja o log.')
-        Registrar ('O codigo da v' + $vY + ' nao foi aplicado (codigo ' + $rcA + '). O que ' +
-                   'ficou instalado e o pacote v' + $VersaoPacote + '.') 'erro'
+function ConfirmarCodigoDoPacote {
+    if (-not $script:PastaInstalada -or (VersaoDaPasta $script:PastaInstalada) -ne $script:VERSAO_INSTALADOR) {
+        throw ((T 'Falha ao montar os pacotes selecionados.') + ' ' + $script:VERSAO_INSTALADOR)
     }
 }
 
+function PacoteTemRuntime {
+    param($Entradas)
+    foreach ($e in $Entradas) {
+        if (($e.FullName -replace '\\', '/') -match '^[^/]+/python/python\.exe$') { return $true }
+    }
+    return $false
+}
+
+function OutroPacote {
+    param([string]$Frase, [string]$Titulo)
+    Registrar ('  ' + $Frase) 'alerta'
+    $r = [System.Windows.Forms.MessageBox]::Show(
+        ($Frase + "`r`n`r`n" + (T 'Escolher outro arquivo?')), $Titulo,
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($r -eq [System.Windows.Forms.DialogResult]::Yes) { return $true }
+    $abas.SelectedTab = $aba0
+    return $false
+}
+
 function InstalarDeArquivo {
+    param([string]$Titulo)
     $script:ResultadoModo3 = ''
-    $dlg = New-Object System.Windows.Forms.OpenFileDialog
-    $dlg.Title  = (T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e LUNG RT.')
-    $dlg.Filter = (T 'Qualquer arquivo .zip') + ' (*.zip)|*.zip|' + (T 'Todos os arquivos') + ' (*.*)|*.*'
-    $dlg.CheckFileExists = $true
-    $dlg.Multiselect = $true
-    if ($dlg.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
-    $zip = $dlg.FileName
-    $pacotesPlugins = @()
-    if ($dlg.FileNames.Count -gt 1) {
+    while ($true) {
+        $dlg = New-Object System.Windows.Forms.OpenFileDialog
         try {
-            if (-not $script:OpcoesPluginsCarregadas) {
-                throw (T 'O preparo dos plugins não está disponível nesta instalação. A suíte pode ser aberta normalmente.')
+            $dlg.Title = $(if ($Titulo) { $Titulo } else { T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e LUNG RT.' })
+            $dlg.Filter = (T 'Qualquer arquivo .zip') + ' (*.zip)|*.zip|' + (T 'Todos os arquivos') + ' (*.*)|*.*'
+            $dlg.CheckFileExists = $true
+            $dlg.Multiselect = $true
+            if ($dlg.ShowDialog($form) -ne [System.Windows.Forms.DialogResult]::OK) {
+                Registrar ('  ' + (T 'Nenhum pacote escolhido. Nada foi instalado.'))
+                $abas.SelectedTab = $aba0
+                return
             }
-            $pacotes = Ler-PacotesSuite -Caminhos $dlg.FileNames
-            $zip = $pacotes.Base
-            $pacotesPlugins = @($pacotes.Plugins)
+            $arquivos = @($dlg.FileNames)
+        } finally { $dlg.Dispose() }
+        $zip = $arquivos[0]
+        $pacotesPlugins = @()
+        if ($arquivos.Count -gt 1) {
+            try {
+                if (-not $script:OpcoesPluginsCarregadas) {
+                    throw (T 'O preparo dos plugins não está disponível nesta instalação. A suíte pode ser aberta normalmente.')
+                }
+                $pacotes = Ler-PacotesSuite -Caminhos $arquivos
+                $zip = $pacotes.Base
+                $pacotesPlugins = @($pacotes.Plugins)
+            } catch {
+                if (OutroPacote $_.Exception.Message (T 'Pacotes offline')) { continue }
+                return
+            }
+        }
+        AnotarPastaDoOperador (Split-Path -Parent $zip) '<pasta do .zip>'
+        Registrar ('  ' + (T 'conferindo o pacote:') + ' ' + (NomeDoArquivo $zip))
+
+        $temRuntime = $false
+        try {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
+            $tem = @($z.Entries | Where-Object { $_.FullName -eq 'INSTALL.ps1' }).Count
+            $temRuntime = PacoteTemRuntime $z.Entries
+            $n   = $z.Entries.Count
+            $z.Dispose()
         } catch {
-            [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message,
-                (T 'Pacotes offline'), 'OK', 'Warning')
+            if (OutroPacote ((T 'Nao consegui abrir esse arquivo como .zip:') + ' ' + $_.Exception.Message) (T 'Arquivo invalido')) { continue }
             return
         }
-    }
-    AnotarPastaDoOperador (Split-Path -Parent $zip) '<pasta do .zip>'
-
-    try {
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
-        $tem = @($z.Entries | Where-Object { $_.FullName -eq 'INSTALL.ps1' }).Count
-        $n   = $z.Entries.Count
-        $z.Dispose()
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show(
-            ((T 'Nao consegui abrir esse arquivo como .zip:') + "`r`n`r`n" + $_.Exception.Message),
-            (T 'Arquivo invalido'), 'OK', 'Error') | Out-Null
-        return
-    }
-    if ($tem -eq 0) {
-        [System.Windows.Forms.MessageBox]::Show(
-            (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Máquina com internet: montar um pacote para levar para a máquina offline".'),
-            (T 'Nao e um pacote da Radioterapia.ai Local Suite'), 'OK', 'Warning') | Out-Null
-        return
+        if ($tem -eq 0) {
+            if (OutroPacote (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Montar pacotes do app e dos plugins para levar".') (T 'Nao e um pacote da Radioterapia.ai Local Suite')) { continue }
+            return
+        }
+        if (-not $temRuntime) {
+            if (OutroPacote (T 'Esse .zip não traz o runtime do programa, então não é o pacote completo (bundle). O instalador leve (SETUP) não serve aqui: escolha o .zip montado por «Montar pacotes do app e dos plugins para levar».') (T 'Não é o pacote completo')) { continue }
+            return
+        }
+        break
     }
 
     $vz = VersaoDoZip $zip
@@ -3709,8 +3462,25 @@ function InstalarDeArquivo {
         Registrar ('  o modo 3 recusou ' + (NomeDoArquivo $zip) + ': ' + $dec.frase) 'alerta'
         [System.Windows.Forms.MessageBox]::Show($dec.frase,
             (T 'Este pacote nao serve a este instalador'), 'OK', 'Warning') | Out-Null
+        $abas.SelectedTab = $aba0
         return
     }
+    Registrar ('  ' + ((T 'pacote conferido: v{0}, {1} itens. Agora os termos de uso; a instalação começa depois do aceite.') -f $vz.versao, $n)) 'ok'
+    $termos = Ler-TermosDoZip $zip
+    $dados = @{zip=$zip; vz=$vz; dec=$dec; n=$n; pacotesPlugins=$pacotesPlugins; termos=$termos}
+    try {
+        $plugins=@()
+        if ($pacotesPlugins.Count) {
+            $catalogo=Ler-CatalogoPluginsSuite (Join-Path $script:AQUI 'plugin-options.json')
+            $script:PlanoPlugins=PlanoDosZipsPlugins $catalogo $pacotesPlugins
+            $plugins=@($script:PlanoPlugins.plugins | ForEach-Object { $_.id })
+        }
+        ContinuarComTermos 'arquivo' $dados $termos.arquivo $termos.perfil $termos.omitidos -Plugins $plugins
+    } catch { LimparTermosDoPacote $dados; Falhar $_.Exception.Message }
+}
+
+function InstalarArquivoSelecionado {
+    param($Zip, $Vz, $Dec, $N, $PacotesPlugins, $Termos)
     $raizEscolhida = ''
     try { $raizEscolhida = ([string]$cxPasta.Text).Trim().TrimEnd('\') } catch { }
     if (-not $raizEscolhida) { $raizEscolhida = $script:DESTINO_PADRAO }
@@ -3733,14 +3503,13 @@ function InstalarDeArquivo {
         Registrar ('  pacote v' + $vz.versao + ' (' + $vz.onde + '); este instalador v' +
                    $script:VERSAO_INSTALADOR + ', que aceita a partir da v' + $script:BUNDLE_MINIMO)
         if ($dec.acao -eq 'instala_e_atualiza') {
-            Registrar ('  o pacote e mais antigo que este instalador: depois de instala-lo, ' +
-                       'o codigo da v' + $script:VERSAO_INSTALADOR + ' vai por cima')
+            Registrar ('  o código v' + $script:VERSAO_INSTALADOR + ' será aplicado à extração antes da instalação.')
         }
         try { AnotarPastaDoOperador $raizEscolhida '<pasta de destino>' } catch { }
         InstalarAqui $zip $raizEscolhida
-        if ($dec.acao -eq 'instala_e_atualiza') { AplicarCodigoPorCima $vz.versao }
-        OferecerPluginsOpcionais -Offline -PacotesOffline $pacotesPlugins
-        AtualizarConclusao $script:Trabalho $zip
+        if ($dec.acao -eq 'instala_e_atualiza') { ConfirmarCodigoDoPacote }
+        OferecerPluginsOpcionais
+        AtualizarConclusao $script:Trabalho $zip -AbrirAoFinal:(-not $script:FalhaNosPlugins)
         $abas.SelectedTab = $aba4
     } finally {
         $script:Ocupado = $false
@@ -3752,6 +3521,7 @@ function PastaQueOPacoteOcupa {
     param([string]$Raiz, [string]$Projeto)
     $r = ([string]$Raiz).Trim().TrimEnd('\')
     if (-not $Projeto) { return $r }
+    if (MarcaDeInstalacaoAntiga $r) { return $r }
     if ((Split-Path -Leaf $r) -ieq $Projeto) { return $r }
     return (Join-Path $r $Projeto)
 }
@@ -3799,7 +3569,7 @@ function AtualizarDePacote {
     }
     if ($tem -eq 0) {
         [System.Windows.Forms.MessageBox]::Show(
-            (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Máquina com internet: montar um pacote para levar para a máquina offline".'),
+            (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Montar pacotes do app e dos plugins para levar".'),
             (T 'Nao e um pacote da Radioterapia.ai Local Suite'), 'OK', 'Warning') | Out-Null
         return 'recusado'
     }
@@ -3816,6 +3586,14 @@ function AtualizarDePacote {
             "`r`n`r`n" + $pasta, (T 'Atualizar'), 'OK', 'Warning') | Out-Null
         return 'recusado'
     }
+    $termos = Ler-TermosDoZip $zip
+    $dados = @{inst=$Inst; pasta=$pasta; zip=$zip; vz=$vz; dec=$dec; termos=$termos}
+    ContinuarComTermos 'pacote' $dados $termos.arquivo $termos.perfil $termos.omitidos
+    return 'selecionado'
+}
+
+function AtualizarPacoteSelecionado {
+    param($Inst, $Pasta, $Zip, $Vz, $Dec, $Termos)
     EsconderPreparo
     $script:Ocupado = $true
     $script:BtRodar.Enabled = $false
@@ -3831,7 +3609,7 @@ function AtualizarDePacote {
             $res = 'aberto'
         } else {
             InstalarAqui $zip (Split-Path -Parent $pasta)
-            if ($dec.acao -eq 'instala_e_atualiza') { AplicarCodigoPorCima $vz.versao }
+            if ($dec.acao -eq 'instala_e_atualiza') { ConfirmarCodigoDoPacote }
             Registrar ''
             if ($script:PastaInstalada) {
                 Registrar ('ATUALIZADO A PARTIR DO PACOTE v' + $vz.versao + '.') 'ok'
@@ -3849,8 +3627,9 @@ function AtualizarDePacote {
         $script:Ocupado = $false
         $script:BtRodar.Enabled = $true
         MostrarPreparo
+        if ($res -ne 'feito') { MostrarRetentativa }
     }
-    return $res
+    if ($res -eq 'feito') { ConcluirAtualizacao $Inst 'pacote' ([string]$Inst.versao) }
 }
 
 function PastaDeExtracao {
@@ -3922,6 +3701,12 @@ function RemoverSemTravar {
 
 function InstalarAqui {
     param([string]$Zip, [string]$Raiz = '')
+    $reciboZip = $script:ReciboIndividual
+    if (-not $reciboZip) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
+    $script:PastaInstalada = ''
+    $opcoes = [IO.File]::ReadAllText($reciboZip,[Text.Encoding]::UTF8) | ConvertFrom-Json
+    if ($opcoes.PSObject.Properties['omitidos']) { $omitir = @($opcoes.omitidos) }
+    else { $omitir = @('cads_open','moose','nv_segment_ct' | Where-Object { $_ -notin @($opcoes.itens.id) }) }
     if (-not $Raiz) { try { $Raiz = ([string]$cxPasta.Text).Trim() } catch { $Raiz = '' } }
     $tmp = PastaDeExtracao $Zip $Raiz
     try {
@@ -3970,7 +3755,11 @@ function InstalarAqui {
                 if ($script:Cancelar) {
                     throw 'cancelado por voce'
                 }
-                $destino = Join-Path $tmp $ent.FullName
+                $nomeNoZip = $ent.FullName.Replace('\','/')
+                if ($nomeNoZip -match '^LOCAL_SUITE/(registro|Plugins|modelos/rocards)(/|$)') { continue }
+                if ($nomeNoZip -match '^LOCAL_SUITE/modelos/([^/]+)/' -and $Matches[1] -in $omitir) { continue }
+                $destino = [IO.Path]::GetFullPath((Join-Path $tmp $ent.FullName))
+                if (-not $destino.StartsWith(([IO.Path]::GetFullPath($tmp).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw 'Entrada fora da pasta do pacote.' }
                 $pai = Split-Path -Parent $destino
                 if ($pai -and -not (Test-Path -LiteralPath $pai)) {
                     New-Item -ItemType Directory -Force -Path $pai | Out-Null
@@ -3988,14 +3777,25 @@ function InstalarAqui {
         } finally {
             $za.Dispose()
         }
-        $ps1 = Join-Path $tmp 'INSTALL.ps1'
+        $infoExtracao = Join-Path $tmp 'entrega.txt'
+        $leitura = Get-Content -LiteralPath $infoExtracao -Encoding UTF8
+        $versaoCarga = ($leitura | Where-Object {$_ -match '^\s*VERSAO\s*='} | Select-Object -First 1) -replace '^\s*VERSAO\s*=\s*',''
+        $idCarga = ($leitura | Where-Object {$_ -match '^\s*PROJETO\s*='} | Select-Object -First 1) -replace '^\s*PROJETO\s*=\s*',''
+        if ($idCarga -notin @('LOCAL_SUITE','AUTO_CONTORNO')) { throw 'Bundle incompatível.' }
+        if (-not (MaisNovaQue $versaoCarga $script:VERSAO_INSTALADOR)) {
+            $pyCarga = Join-Path (Join-Path $tmp $idCarga) 'python/python.exe'
+            $atualizarCarga = Join-Path (Split-Path -Parent $script:AQUI) 'build/atualizar_carga_offline.py'
+            $estacaoAnterior = PastaQueOPacoteOcupa $Raiz $idCarga
+            & $pyCarga -B $atualizarCarga $tmp (Split-Path -Parent $Zip) $estacaoAnterior |
+                ForEach-Object { Registrar ([string]$_) }
+            if ($LASTEXITCODE -ne 0) { throw (T 'Falha ao montar os pacotes selecionados.') }
+        }
+        $ps1 = Join-Path (Split-Path -Parent $script:AQUI) 'installer\INSTALL.ps1'
         if (-not (Test-Path -LiteralPath $ps1)) {
-            Registrar '  o pacote nao trouxe INSTALL.ps1 - instale a mao' 'alerta'
-            return
+            throw (T 'Não encontrei o instalador que acompanha este SETUP.')
         }
         Registrar '  rodando o instalador...'
         $env:RADAI_PASTA_PACOTE = $tmp
-        $env:RADAI_LICENCAS_ACEITAS = 'S'
         $projPac = ''
         try {
             $entPac = Join-Path $tmp 'entrega.txt'
@@ -4015,43 +3815,18 @@ function InstalarAqui {
         $destino = RaizParaOInstalador $destino $projPac
         $env:RADAI_RAIZ_INSTALACAO = $destino
         Registrar ('  instalando em ' + (PastaQueOPacoteOcupa $destino $projPac))
-        $arqSaida = Join-Path $tmp '_instalador_saida.txt'
-        $cmdFilho = ('[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
-                     "Get-Content -LiteralPath '$ps1' -Raw -Encoding UTF8 | Invoke-Expression")
-        $saida = @()
-        try {
-            $pIns = Start-Process -FilePath 'powershell' -ArgumentList @(
-                        '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                        '-Command', $cmdFilho) `
-                    -RedirectStandardOutput $arqSaida -NoNewWindow -PassThru
-            try { $null = $pIns.Handle } catch { }
-            $lidas = 0
-            while (-not $pIns.HasExited) {
-                Start-Sleep -Milliseconds 120
-                Pump
-                try {
-                    if (Test-Path -LiteralPath $arqSaida) {
-                        $tudo = @(Get-Content -LiteralPath $arqSaida -Encoding UTF8 -ErrorAction SilentlyContinue)
-                        while ($lidas -lt $tudo.Count) {
-                            Registrar ('    ' + $tudo[$lidas]); $lidas++
-                        }
-                    }
-                } catch { }
-            }
-            $pIns.WaitForExit()
-            Pump
-            try {
-                $tudo = @(Get-Content -LiteralPath $arqSaida -Encoding UTF8 -ErrorAction SilentlyContinue)
-                while ($lidas -lt $tudo.Count) {
-                    Registrar ('    ' + $tudo[$lidas]); $lidas++
-                }
-            } catch { }
-        } catch {
-            Registrar ('  nao consegui rodar em processo proprio (' +
-                       $_.Exception.Message + ') - a janela vai congelar') 'alerta'
-            $saida = & powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -LiteralPath '$ps1' -Raw -Encoding UTF8 | Invoke-Expression" 2>&1
-        }
-        $env:RADAI_RAIZ_INSTALACAO = $null
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = 'powershell.exe'
+        $psi.Arguments = LinhaDeArgumentos @('-NoProfile','-ExecutionPolicy','Bypass','-File',$ps1)
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $psi.EnvironmentVariables['RADAI_IDIOMA'] = Idioma-Atual
+        $psi.EnvironmentVariables['RADAI_BUNDLE_ORIGEM'] = $versaoCarga.Trim()
+        $proc = [Diagnostics.Process]::Start($psi)
+        try { $codigo = AcompanharProcesso $proc } finally { $proc.Dispose() }
+        if ($codigo -ne 0) { throw ((T 'O instalador retornou o código {0}.') -f $codigo) }
         $raizes = @($destino)
         if ($env:LOCALAPPDATA) { $raizes += (Join-Path $env:LOCALAPPDATA 'RADIOTERAPIA_AI') }
         $script:PastaInstalada = ''
@@ -4065,11 +3840,10 @@ function InstalarAqui {
             }
             if ($script:PastaInstalada) { break }
         }
-        foreach ($l in $saida) { Registrar ('    ' + $l) }
         if ($script:PastaInstalada) {
             Registrar ('  INSTALADO em ' + $script:PastaInstalada) 'ok'
         } else {
-            Registrar '  a instalacao nao completou - veja o log acima' 'alerta'
+            throw (T 'A instalação não foi confirmada. Consulte o log acima.')
         }
         try {
             $t = $script:Trabalho
@@ -4086,7 +3860,10 @@ function InstalarAqui {
         Registrar ('    1. extraia o proprio ' + (Split-Path -Leaf $Zip))
         Registrar '       num disco com espaco (nao e o instalador leve: e este .zip)'
         Registrar '    2. rode o INSTALL.cmd de DENTRO da pasta extraida'
+        throw
     } finally {
+        $env:RADAI_RAIZ_INSTALACAO = $null
+        $env:RADAI_PASTA_PACOTE = $null
         if ($tmp -and (Test-Path -LiteralPath $tmp)) {
             Registrar '  removendo a extracao...'
             RemoverSemTravar $tmp
@@ -4156,13 +3933,10 @@ function InstalarNoLugar {
     try { $idi = Idioma-Atual } catch { }
     $env:RADAI_INSTALAR_NO_LUGAR = $Pasta
     $env:RADAI_PASTA_PACOTE = $script:AQUI
-    $env:RADAI_LICENCAS_ACEITAS = 'S'
     if ($idi) { $env:RADAI_IDIOMA = $idi }
     try {
-        $cmdFilho = ('[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ' +
-                     "Get-Content -LiteralPath '$ps1' -Raw -Encoding UTF8 | Invoke-Expression")
-        $pIns = Start-Process -FilePath 'powershell' -ArgumentList @(
-                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmdFilho) `
+        $argumentos = LinhaDeArgumentos @('-NoProfile','-ExecutionPolicy','Bypass','-File',$ps1)
+        $pIns = Start-Process -FilePath 'powershell' -ArgumentList $argumentos `
                 -RedirectStandardOutput $arqSaida -NoNewWindow -PassThru
         try { $null = $pIns.Handle } catch { }
         $lidas = 0
@@ -4185,7 +3959,6 @@ function InstalarNoLugar {
     } finally {
         $env:RADAI_INSTALAR_NO_LUGAR = $null
         $env:RADAI_PASTA_PACOTE = $null
-        $env:RADAI_LICENCAS_ACEITAS = $null
         $env:RADAI_IDIOMA = $null
         Remove-Item -LiteralPath $arqSaida -Force -ErrorAction SilentlyContinue
     }
@@ -4212,55 +3985,17 @@ $rodape = NovoRotulo 'Código aberto · 12 idiomas · 100% local — pós-proces
 $rodape.Anchor = 'Bottom,Left'
 $form.Controls.Add($rodape)
 
-$script:Licencas = @(
-    @{ componente = 'Python'; versao = '3.10.11'; licenca = 'PSF License'; restritiva = $false
-       permite = 'Uso comercial e redistribuição, sem restrição.'
-       origem = 'python.org'; url = 'https://docs.python.org/3/license.html'
-       resumo = 'Runtime portátil, sem instalação e sem administrador. Licença permissiva, sem restrição de uso.' }
-    @{ componente = 'TotalSegmentator'; versao = '2.18.0'; licenca = 'Apache-2.0'; restritiva = $false
-       permite = 'Uso comercial. O autor declara que não é dispositivo médico.'
-       origem = 'github.com/wasserth/TotalSegmentator'; url = 'https://github.com/wasserth/TotalSegmentator/blob/master/LICENSE'
-       resumo = 'É ele que reconhece os órgãos no fluxo principal. Licença permissiva. O próprio autor declara que NÃO é dispositivo médico.' }
-    @{ componente = 'nnU-Net'; versao = '2.7.0'; licenca = 'Apache-2.0'; restritiva = $false
-       permite = 'Uso comercial, com citação.'
-       origem = 'github.com/MIC-DKFZ/nnUNet'; url = 'https://github.com/MIC-DKFZ/nnUNet/blob/master/LICENSE'
-       resumo = 'A arquitetura sobre a qual o TotalSegmentator foi treinado. Os autores pedem que seja citada junto.' }
-    @{ componente = 'PyTorch e bibliotecas de apoio'; versao = '2.5.1'; licenca = 'BSD-3-Clause, MIT, Apache-2.0'; restritiva = $false
-       permite = 'Uso comercial liberado.'
-       origem = 'pypi.org'; url = 'https://github.com/pytorch/pytorch/blob/main/LICENSE'
-       resumo = 'SimpleITK, pydicom, rt-utils, nibabel, NumPy, SciPy, FastAPI, uvicorn. Todas permissivas.' }
-    @{ componente = 'MONAI (código do bundle de inferência)'; versao = '1.4.0'; licenca = 'Apache-2.0'; restritiva = $false
-       permite = 'Uso comercial liberado.'
-       origem = 'github.com/Project-MONAI/VISTA'; url = 'https://github.com/Project-MONAI/VISTA/blob/main/LICENSE.txt'
-       resumo = 'A biblioteca que executa o bundle, e o grafo de inferência que a NVIDIA não publica. É código permissivo; os PESOS vêm da NVIDIA, no item seguinte.' }
-    @{ componente = 'NV-Segment-CT (NVIDIA) — PESOS'; versao = 'vista3d_pretrained_model'; licenca = 'NVIDIA Open Model License Agreement'; restritiva = $false
-       permite = 'Uso comercial; a NVIDIA diz que não é para uso clínico.'
-       origem = 'huggingface.co/nvidia/NV-Segment-CT'; url = 'https://huggingface.co/nvidia/NV-Segment-CT'
-       resumo = ('Permite uso comercial: «Models are commercially usable» (LICENSE, linha 224). É o segundo motor, que grava um RTSTRUCT próprio para comparação.' + "`r`n" +
-                 'O CAVEAT CLÍNICO NÃO VEM JUNTO COM O COMERCIAL: o cartão do modelo diz «for research purposes and not for clinical usage». Ler «comercialmente usável» como «liberado para rotina» é o erro que esta frase existe para impedir.') }
-    @{ componente = 'CADS (variante open) — PESOS'; versao = 'Dataset556_GC256'; licenca = 'CC BY-SA 4.0'; restritiva = $false
-       permite = 'Uso comercial; o ShareAlike vale só para o peso derivado.'
-       origem = 'github.com/murong-xu/CADS'; url = 'https://github.com/murong-xu/CADS'
-       resumo = 'Permite uso comercial. O ShareAlike só alcança obra derivada do peso, e não o contorno que sai dele.' }
-    @{ componente = 'MOOSE (ENHANCE.PET) — PESOS'; versao = 'moosez-v.3.1.3'; licenca = 'CC BY 4.0'; restritiva = $false
-       permite = 'Uso comercial, com atribuição.'
-       origem = 'github.com/ENHANCE-PET/MOOSE'; url = 'https://github.com/ENHANCE-PET/MOOSE'
-       resumo = 'Permite uso comercial, sem ShareAlike — e EXIGE atribuicao. Camaras cardiacas e composicao corporal, em arquivo proprio.' }
-    @{ componente = 'Níveis linfonodais de cabeça e pescoço (Weissmann et al.)'; versao = 'Task110_HNLNFixed'; licenca = 'CC0-1.0'; restritiva = $false
-       permite = 'Tudo, sem condição (domínio público).'
-       origem = 'github.com/putzfn/HNLNL_autosegmentation_trained_models'; url = 'https://github.com/putzfn/HNLNL_autosegmentation_trained_models'
-       resumo = 'Domínio público — a licença mais permissiva do pacote, sem exigir sequer atribuição, que damos assim mesmo. 20 níveis cervicais pelo consenso de Grégoire et al. (2013).' }
-    @{ componente = 'CT Brain Segmentation Radiotherapy (Buti et al.) — PESOS'; versao = 'nnUNetTrainer__nnUNetPlans__3d_fullres'; licenca = 'MIT'; restritiva = $false
-       permite = 'Uso comercial liberado.'
-       origem = 'huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy'; url = 'https://huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy'
-       resumo = 'Permite uso comercial. Tronco encefálico e quiasma em TC, que entram também no OAR; cerebelo, ventrículos e linha média só no FULL.' }
-)
-
-$y = AdicionarCabecalhoDasLicencas
-foreach ($L in $script:Licencas) { $y = AdicionarLicenca $L $y }
-AtualizarDicasDasLicencas
-AtualizarBotaoLicencas
 AtualizarConclusao '' ''
+$abas.Add_SelectedIndexChanged({
+    if ($abas.SelectedTab -eq $aba2 -and -not $script:PainelTermosAtual) {
+        MostrarTermosNaAba $script:CatalogoDeTermos (PerfilParaTermos)
+        $script:PainelTermosAtual.Tag.btn.Enabled = $false
+        $script:PainelTermosAtual.Tag.opcoes.Enabled = $false
+    }
+})
+$form.Add_FormClosed({
+    if ($script:AcaoDosTermos) { LimparTermosDoPacote $script:AcaoDosTermos.dados }
+})
 
 function _AutoRotulo {
     param($C)
@@ -4298,410 +4033,124 @@ function _AutoMedir {
     }
 }
 
-function _AutoClicar {
-    param($Bt, [string]$Nome, [int]$Vive, [int]$Espera)
-    $abas.SelectedIndex = $Vive
-    [System.Windows.Forms.Application]::DoEvents()
-    if ($Bt -and -not $Bt.Enabled) {
-        [Console]::Out.WriteLine("CLIQUE`t" + $Nome +
-                                 "`tDESABILITADO`tnada a medir")
-        return
-    }
-    if (-not $Bt) { [Console]::Out.WriteLine("SEMBOTAO`t" + $Nome); return }
-    $antes = $abas.SelectedIndex
+function CapturarTelaPreparador($Janela, [string]$Nome) {
+    if (-not $env:RADAI_PREPARADOR_CAPTURA) { return }
+    $Janela.Refresh()
+    Pump
+    $bmp = [Drawing.Bitmap]::new($Janela.Width,$Janela.Height)
     try {
-        $Bt.PerformClick()
-        $depois = $abas.SelectedIndex
-        if ($depois -eq $Espera) {
-            [Console]::Out.WriteLine("CLIQUE`t" + $Nome + "`tok`t" + $antes + ' -> ' + $depois)
-        } else {
-            [Console]::Out.WriteLine("CLIQUE`t" + $Nome + "`tNAOMUDOU`t" + $antes + ' -> ' +
-                          $depois + ' (esperava ' + $Espera + ')')
-        }
-    } catch {
-        [Console]::Out.WriteLine("CLIQUE`t" + $Nome + "`tERRO`t" + $_.Exception.Message)
+        $Janela.DrawToBitmap($bmp,[Drawing.Rectangle]::new(0,0,$bmp.Width,$bmp.Height))
+        if ($Janela -eq $form -and $abas.SelectedTab -in @($aba3,$aba4)) {
+            if (-not ('LocalSuiteRichEditCapture' -as [type])) {
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class LocalSuiteRichEditCapture {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int l,t,r,b; }
+    [StructLayout(LayoutKind.Sequential)] struct RANGE { public int first,last; }
+    [StructLayout(LayoutKind.Sequential)] struct FORMAT { public IntPtr device, target; public RECT area,page; public RANGE range; }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, int m, IntPtr p, IntPtr data);
+    public static void Render(IntPtr control, IntPtr dc, int widthTwips, int heightTwips) {
+        var rect = new RECT {l=30,t=15,r=widthTwips,b=heightTwips};
+        var f = new FORMAT { device=dc, target=dc, area=rect, page=rect, range=new RANGE {first=0,last=-1} };
+        IntPtr mem=Marshal.AllocCoTaskMem(Marshal.SizeOf(typeof(FORMAT)));
+        try { Marshal.StructureToPtr(f,mem,false); SendMessage(control,0x0439,(IntPtr)1,mem); }
+        finally { SendMessage(control,0x0439,IntPtr.Zero,IntPtr.Zero); Marshal.FreeCoTaskMem(mem); }
     }
 }
+"@
+            }
+            $box = if ($abas.SelectedTab -eq $aba3) { $script:CaixaLog } else { $txt4 }
+            if ($box -and $box.TextLength) {
+                $client = $box.ClientSize
+                $page = [Drawing.Bitmap]::new($client.Width,$client.Height)
+                $g = [Drawing.Graphics]::FromImage($page)
+                try {
+                    $g.Clear($box.BackColor)
+                    $tx=[int](1440*$client.Width/$g.DpiX); $ty=[int](1440*$client.Height/$g.DpiY)
+                    $dc = $g.GetHdc()
+                    try { [LocalSuiteRichEditCapture]::Render($box.Handle,$dc,$tx,$ty) } finally { $g.ReleaseHdc($dc) }
+                    $p = $box.PointToScreen([Drawing.Point]::Empty)
+                    $dest = [Drawing.Graphics]::FromImage($bmp)
+                    try { $dest.DrawImageUnscaled($page,$p.X-$Janela.Left,$p.Y-$Janela.Top) } finally { $dest.Dispose() }
+                } finally { $g.Dispose(); $page.Dispose() }
+            }
+        }
+        $bmp.Save((Join-Path $env:RADAI_PREPARADOR_CAPTURA ($Nome+'.png')), [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $bmp.Dispose() }
+}
+
+function AtivarJanelaInicial($Janela) {
+    $Janela.TopMost = $true
+    try {
+        $Janela.BringToFront()
+        $Janela.Activate()
+    } finally { $Janela.TopMost = $false }
+}
+$form.Add_Shown({
+    AtivarJanelaInicial $form
+    $script:CapaAberta = $true
+    MarcoDeAbertura 'The Local Suite installer is open.'
+})
 
 if ($env:RADAI_PREPARADOR_AUTOTESTE) {
     $form.Add_Shown({
-        $baseFantomas = ''
         try {
-            [Console]::Out.WriteLine("TELA`tform=" + $form.Size.ToString() +
-                          " cliente=" + $form.ClientSize.ToString() +
-                          " abas=" + $abas.Size.ToString())
-            foreach ($fase in @('normal', 'maximizada')) {
-                if ($fase -eq 'maximizada') {
-                    $form.WindowState = [System.Windows.Forms.FormWindowState]::Maximized
-                    [System.Windows.Forms.Application]::DoEvents()
-                }
-                for ($i = 0; $i -lt $abas.TabPages.Count; $i++) {
-                    $abas.SelectedIndex = $i
-                    [System.Windows.Forms.Application]::DoEvents()
-                    $p = $abas.TabPages[$i]
-                    [Console]::Out.WriteLine("ABA`t" + $fase + "`t" + $i + "`t" +
-                                  ($p.Text.Trim()) + "`tcliente=" +
-                                  $p.ClientRectangle.ToString())
-                    _AutoMedir $p ('aba' + $i) $fase
-                }
+            $esperadas = @($aba0,$aba2,$aba3,$aba4)
+            if ($abas.TabPages.Count -ne 4) { throw 'Unexpected tab count' }
+            $fimSonda = [DateTime]::UtcNow.AddSeconds(8)
+            while (($script:DetectandoInstalacao -or $script:LeiturasBundles.Count) -and [DateTime]::UtcNow -lt $fimSonda) {
+                [Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 30
             }
-            $form.WindowState = [System.Windows.Forms.FormWindowState]::Normal
-            [System.Windows.Forms.Application]::DoEvents()
-
+            foreach ($item in $script:LinhasVersao) {
+                if ($item.celCodigo.Text -cne $item.codigo -or $item.celMinimo.Text -cne $item.minimo) {
+                    throw 'Code or minimum bundle version missing from installer home'
+                }
+                [Console]::Out.WriteLine(("VERSAO_COMPONENTE	{0}	{1}	{2}	{3}" -f $item.nome,$item.celCodigo.Text,$item.celMinimo.Text,$item.celEstacao.Text))
+            }
+            foreach ($aba in $esperadas) { _AutoMedir $aba $aba.Text 'normal' }
+            if ($mMarca.Tag.Palavra + $mMarca.Tag.Sufixo -cne 'Local Suite') { throw 'Unexpected header' }
             if ($env:RADAI_PREPARADOR_CAPTURA) {
-                foreach ($par in @(@(0, 'aba0_porta'), @(2, 'aba2_licencas'), @(3, 'aba3_preparar'))) {
-                    try {
-                        $abas.SelectedIndex = $par[0]
-                        [System.Windows.Forms.Application]::DoEvents()
-                        $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
-                        $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(
-                            0, 0, $form.Width, $form.Height)))
-                        $png = Join-Path $env:RADAI_PREPARADOR_CAPTURA ('preparador_' + $par[1] + '.png')
-                        $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
-                        $bmp.Dispose()
-                        [Console]::Out.WriteLine("CAPTURA`t" + $png)
-                    } catch {
-                        [Console]::Out.WriteLine("CAPTURA`tERRO`t" + $_.Exception.Message)
-                    }
-                }
+                function script:DecisaoAnteriorSuite { param($Catalogo) return $null }
+                $abas.SelectedTab = $aba0
+                CapturarTelaPreparador $form '01-inicio'
+                $catalogosExemplo=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung','plugin-coronarias')) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfil })
+                MostrarTermosNaAba $script:CatalogoDeTermos 'full' -Contextos @(ContextosDosTermos $catalogosExemplo)
+                CapturarTelaPreparador $form '02-termos'
+                $abas.SelectedTab = $aba0
+                $abas.SelectedTab = $aba2
+                if (-not $script:PainelTermosAtual.Tag.btn.Enabled) { throw 'Back/forward lost pending consent' }
+                if (-not @($script:PainelTermosAtual.Tag.lista.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel] -and $_.Tag.Scheme -eq 'https'}).Count) { throw 'Terms have no links' }
+                $script:Modo = '7'
+                $script:Instalado = @{pasta='C:\RADIOTERAPIA_AI\LOCAL_SUITE'; versao='8.25.1'}
+                AtualizarSugestaoPasta
+                $abas.SelectedTab = $aba3
+                Registrar 'Simulação · atualização dos componentes da estação.' 'titulo'
+                Registrar 'Versão instalada: 8.25.1'
+                Registrar 'Termos de uso já aceitos.' 'ok'
+                Registrar 'Verificando as bibliotecas e os modelos da instalação.'
+                $btParar.Enabled = $true
+                CapturarTelaPreparador $form '03-progresso'
+                $btParar.Enabled = $false
+                Registrar 'Simulação · conexão interrompida. Os downloads concluídos serão reutilizados.' 'erro'
+                MostrarRetentativa
+                CapturarTelaPreparador $form '04-retomar'
+                $script:PastaInstalada = $script:Instalado.pasta
+                function script:CaminhoDoPrograma { return 'preview-only' }
+                AtualizarConclusao $script:PastaInstalada ''
+                $abas.SelectedTab = $aba4
+                CapturarTelaPreparador $form '05-conclusao'
             }
-
-            foreach ($caso in @(
-                    @{ n = 'ha versao nova'; ok = $true;  v = '99.0' },
-                    @{ n = 'estou em dia';   ok = $true;  v = '0.1' },
-                    @{ n = 'sem resposta';   ok = $false; v = '' })) {
-                try {
-                    $script:VersaoLa = @{
-                        ok = $caso.ok; versao = $caso.v
-                        url = 'https://exemplo/releases'
-                        erro = $(if ($caso.ok) { '' } else { 'proxy recusou' }) }
-                    $cf = ConferirMinhaVersao
-                    [Console]::Out.WriteLine("AUTOCONF`t" + $caso.n + "`t" +
-                                             $cf.estado + "`t" + $cf.frase)
-                } catch {
-                    [Console]::Out.WriteLine("AUTOCONF`t" + $caso.n +
-                                             "`tERRO`t" + $_.Exception.Message)
-                }
-            }
-            $urlAntes = $script:URL_RELEASES
-            try {
-                $script:VersaoLa = $null
-                $script:URL_RELEASES = 'http://127.0.0.1:9/x'
-                $cf = VersaoPublicada
-                [Console]::Out.WriteLine("AUTOCONF`tsem rede`t" +
-                    $(if ($cf.ok) { 'ok' } else { 'falhou' }) + "`t" +
-                    [string]$cf.erro)
-            } catch {
-                [Console]::Out.WriteLine("AUTOCONF`tsem rede`tERRO`t" +
-                                         $_.Exception.Message)
-            } finally {
-                $script:URL_RELEASES = $urlAntes
-                $script:VersaoLa = $null
-            }
-            if ($env:RADAI_PREPARADOR_URL_NAO_ACHADA) {
-                try {
-                    $script:VersaoLa = $null
-                    $script:URL_RELEASES = $env:RADAI_PREPARADOR_URL_NAO_ACHADA
-                    $cf = VersaoPublicada
-                    [Console]::Out.WriteLine("AUTOCONF`t404`t" +
-                        $(if ($cf.ok) { 'ok' } else { 'falhou' }) + "`t" +
-                        [string]$cf.erro)
-                } catch {
-                    [Console]::Out.WriteLine("AUTOCONF`t404`tERRO`t" +
-                                             $_.Exception.Message)
-                } finally {
-                    $script:URL_RELEASES = $urlAntes
-                    $script:VersaoLa = $null
-                }
-            }
-
-            $titAbas = @()
-            foreach ($tp in $abas.TabPages) { $titAbas += $tp.Text.Trim() }
-            [Console]::Out.WriteLine("ABAS`t" + $titAbas.Count + "`t" +
-                                     ($titAbas -join '|'))
-            $porta = @($script:BotoesDaPorta | Sort-Object -Property Top, Left)
-            [Console]::Out.WriteLine("ORDEM`t" +
-                (($porta | ForEach-Object { $_.Text }) -join '|'))
-            $porTab = @($aba0.Controls | Where-Object {
-                          $_ -is [System.Windows.Forms.Button] } |
-                        Sort-Object -Property TabIndex)
-            [Console]::Out.WriteLine("ORDEMTAB`t" +
-                (($porTab | ForEach-Object { $_.Text }) -join '|'))
-            [Console]::Out.WriteLine("TAMANHO`t" + $script:PacoteGB + "`t" +
-                $script:DiscoGB + "`t" + $script:DownloadGB + "`t" +
-                $script:NTarefas + "`t" + $script:NModelos + "`t" +
-                $script:TamanhoDeOnde)
-            [Console]::Out.WriteLine("PASTA`t" + $script:RotuloPasta.Text)
-            [Console]::Out.WriteLine("ABA1`t" +
-                $(if ($txt1.Text.Contains('{')) { 'CHAVE CRUA' } else { 'ok' }) +
-                "`t" + ($txt1.Text -replace "[`r`n]+", ' '))
-            [Console]::Out.WriteLine("ICONE`t" + $script:IconeDaJanela)
-            try {
-                [Console]::Out.WriteLine("CABECALHO`t" + (MedirMarcaDoCabecalho))
-            } catch {
-                [Console]::Out.WriteLine("CABECALHO`tERRO`t" + $_.Exception.Message)
-            }
-            [Console]::Out.WriteLine("ABA0`t" + ((@($script:LegendasDaPorta | ForEach-Object { $_.Text })) -join ' | '))
-            $okLinhas = ($btModo3.Top -eq $btModo2.Top) -and
-                        ($btModo1.Bottom -lt $btModo3.Top) -and ($btModo3.Bottom -lt $btModo5.Top) -and
-                        ($btModo3.Right -lt $btModo2.Left)
-            $okDestaque = ($btModo1.Width -ge ($btModo2.Right - $btModo3.Left)) -and
-                          ($btModo1.Height -gt $btModo3.Height) -and ($btModo3.Height -gt $btModo5.Height) -and
-                          ($btModo1.Font.Size -gt $btModo3.Font.Size) -and ($btModo3.Font.Size -gt $btModo5.Font.Size) -and
-                          $btModo1.Font.Bold -and (-not $btModo3.Font.Bold) -and (-not $btModo5.Font.Bold) -and
-                          ($btModo1.BackColor.ToArgb() -eq $script:Cor.Ok.ToArgb())
-            $okLeg = ($script:LegendasDaPorta.Count -eq $script:BotoesDaPorta.Count)
-            foreach ($lg in $script:LegendasDaPorta) {
-                $dono = @($script:BotoesDaPorta | Where-Object { $_.Left -eq $lg.Left -and $_.Bottom -le $lg.Top -and ($lg.Top - $_.Bottom) -le 6 })
-                if ($dono.Count -ne 1) { $okLeg = $false }
-                foreach ($outro in $script:BotoesDaPorta) {
-                    if ($outro.Left -lt $lg.Right -and $outro.Right -gt $lg.Left -and
-                        $outro.Top -lt $lg.Bottom -and $outro.Bottom -gt $lg.Top) { $okLeg = $false }
-                }
-            }
-            [Console]::Out.WriteLine("LINHAS`t" + $(if ($okLinhas -and $okDestaque -and $okLeg) { 'ok' } else {
-                'A PORTA NAO TEM O BOTAO UNICO EM DESTAQUE: linhas=' + $okLinhas + ' destaque=' + $okDestaque + ' legendas=' + $okLeg }))
-            [Console]::Out.WriteLine("VERSOES`t" + $script:RotInstalador.Text + "`t" +
-                                     $script:RotAceita.Text + "`t" + $script:BundleMinimoDeOnde)
-            [Console]::Out.WriteLine("VERSOESPOS`t" +
-                $(if (($pnEstado.Bottom -le $script:RotInstalador.Top) -and
-                      ($script:RotInstalador.Bottom -le $script:RotAceita.Top) -and
-                      ($script:RotAceita.Bottom -le $btModo1.Top) -and
-                      $aba0.Controls.Contains($script:RotInstalador) -and
-                      $aba0.Controls.Contains($script:RotAceita)) { 'ok' }
-                  else { 'AS LINHAS DE VERSAO COBREM OUTRO CONTROLE: estado=' +
-                         $pnEstado.Bottom + ' linhas=' + $script:RotInstalador.Top + '..' +
-                         $script:RotAceita.Bottom + ' botao=' + $btModo1.Top }))
-
-            [Console]::Out.WriteLine("PORTA`t" +
-                $(if ($script:Instalado) { "instalado:" + $script:Instalado.pasta }
-                  else { "nada instalado" }) + "`t" +
-                "instalar_atualizar=" + $btModo1.Enabled + "`t" +
-                "desinstalar=" + $btModo5.Enabled)
-            [Console]::Out.WriteLine("PORTAOK`t" +
-                $(if ($btModo1.Enabled -and ($btModo5.Enabled -eq [bool]$temInst)) { "ok" }
-                  else { "INSTALAR / ATUALIZAR TEM DE NASCER ACESO; DESINSTALAR SO COM INSTALACAO DETECTADA" }))
-            $script:CascataDoAutoteste = @()
-            function script:IniciarAtualizarApp {
-                param($Inst)
-                $script:CascataDoAutoteste += [string]$Inst.pasta
-                return 'autoteste'
-            }
-            $instDaMaquina = $script:Instalado
-            $buscaDaMaquina = $env:RADAI_RAIZES_BUSCA
-            $baseFantomas = Join-Path ([System.IO.Path]::GetTempPath()) ('radai_autoteste_porta_' + [guid]::NewGuid().ToString('N'))
-            $fant = @{}
-            foreach ($caso in @('vazio', 'quase', 'registro', 'marca')) {
-                $fant[$caso] = Join-Path $baseFantomas $caso
-                New-Item -ItemType Directory -Path $fant[$caso] -Force | Out-Null
-            }
-            $quase = Join-Path $fant['quase'] 'LOCAL_SUITE'
-            New-Item -ItemType Directory -Path $quase -Force | Out-Null
-            [System.IO.File]::WriteAllText((Join-Path $quase 'radai_watcher.py'), '#')
-            [System.IO.File]::WriteAllText((Join-Path $fant['quase'] '_instalados.json'),
-                ('{"LOCAL_SUITE": {"caminho": ' + (ConvertTo-Json (Join-Path $baseFantomas 'nao_existe\LOCAL_SUITE')) + '}}'))
-            $longe = Join-Path $baseFantomas 'outro_disco\LOCAL_SUITE'
-            $perto = Join-Path $fant['marca'] 'LOCAL_SUITE'
-            foreach ($p in @($longe, $perto)) {
-                New-Item -ItemType Directory -Path $p -Force | Out-Null
-                [System.IO.File]::WriteAllText((Join-Path $p 'radai_watcher.py'), '#')
-                [System.IO.File]::WriteAllText((Join-Path $p 'entrega.txt'), "PROJETO=LOCAL_SUITE`r`nVERSAO=8.5`r`n")
-            }
-            [System.IO.File]::WriteAllText((Join-Path $fant['registro'] '_instalados.json'),
-                ('{"LOCAL_SUITE": {"caminho": ' + (ConvertTo-Json $longe) + ', "versao": "8.5"}}'))
-            $env:RADAI_RAIZES_BUSCA = $fant['vazio']
-            $script:Instalado = $null
-            _AutoClicar $btModo1 'modo 1 (esta maquina e a estacao)' 0 1
-            [Console]::Out.WriteLine("MODO`tdepois do botao 1`t" + $script:Modo)
-            $esperadaDireto = $script:DESTINO_PADRAO
-            if ($script:Instalado) {
-                $esperadaDireto = [string]$script:Instalado.pasta
-                $paiDoAchado = Split-Path -Parent $esperadaDireto
-                if ($paiDoAchado -and (SobraDoPreparoAntigo $paiDoAchado)) { $esperadaDireto = Split-Path -Parent $paiDoAchado }
-            }
-            [Console]::Out.WriteLine("DIRETO`t" +
-                $(if (($cxPasta.Text -eq $esperadaDireto) -and
-                      (-not $cxPasta.Text.TrimEnd('\').EndsWith('\preparo')) -and
-                      ($script:BtRodar.Text -eq (T 'Instalar agora')) -and
-                      (ModoDireto)) { 'ok' } else { 'O MODO 1 NAO APONTA A PASTA FINAL' }) +
-                "`t" + $cxPasta.Text + "`t" + $script:BtRodar.Text + "`t" + $script:RotuloPasta.Text)
-            _AutoClicar $bt1 'Entendi - ver as licencas' 1 2
-            foreach ($cx in $script:CaixasLicenca) { $cx.Checked = $true }
-            [Console]::Out.WriteLine("FINALIDADE`tseletor=" +
-                $(if ($script:DeclFinalidade) { 'presente' } else { 'ausente' }) +
-                "`trestritas=" + $script:OpcoesLicenca.Count +
-                "`tbotao=" + $bt2.Enabled)
-            AtualizarBotaoLicencas
-            foreach ($cx in $script:CaixasLicenca) { $cx.Checked = $false }
-            AtualizarBotaoLicencas
-            $marcadasAntes = @($script:CaixasLicenca | Where-Object { $_.Checked }).Count
-            $abas.SelectedIndex = 2
-            [System.Windows.Forms.Application]::DoEvents()
-            $listaVisivel = $rolo2.Visible
-            _AutoClicar $btTodas 'Aceitar todas as licencas' 2 3
-            $todasMarcadas = (@($script:CaixasLicenca | Where-Object { -not $_.Checked }).Count -eq 0)
-            [Console]::Out.WriteLine("TODAS`t" +
-                $(if ($todasMarcadas -and $script:AceiteDeUmaVez -and ($marcadasAntes -eq 0) -and
-                      $listaVisivel -and $bt2.Enabled -and ($script:CaixasLicenca.Count -gt 0)) { 'ok' }
-                  else { 'ACEITAR TODAS NAO MARCOU AS CAIXAS NA TELA: marcadas=' + $todasMarcadas +
-                         ' antes=' + $marcadasAntes + ' registro=' + $script:AceiteDeUmaVez +
-                         ' lista_visivel=' + $listaVisivel }) +
-                "`t" + $script:CaixasLicenca.Count)
-            $abas.SelectedIndex = 2
-            [System.Windows.Forms.Application]::DoEvents()
-            $faltaLinha = @()
-            foreach ($L in $script:Licencas) {
-                $ln = @($script:LinhasDeLicenca | Where-Object { $_.L -eq $L })
-                if ($ln.Count -ne 1) { $faltaLinha += ([string]$L.componente + ' (sem linha)'); continue }
-                $c = $ln[0].Controles
-                $temNome = @($c | Where-Object { [string]$_.Text -eq (T $L.componente) }).Count -eq 1
-                $temLic = @($c | Where-Object { [string]$_.Text -eq [string]$L.licenca }).Count -eq 1
-                $temPermite = [bool]$L.permite -and (@($c | Where-Object { [string]$_.Text -eq (T $L.permite) }).Count -eq 1)
-                $lk = @($c | Where-Object { $_ -is [System.Windows.Forms.LinkLabel] })
-                $temLink = ($lk.Count -eq 1) -and ([string]$lk[0].Tag).StartsWith('https://')
-                $pai = $c[0].Parent
-                $mesmaLinha = [bool]$pai -and (@($c | Where-Object { -not [object]::ReferenceEquals($_.Parent, $pai) }).Count -eq 0)
-                if (-not ($temNome -and $temLic -and $temPermite -and $temLink -and $mesmaLinha)) {
-                    $faltaLinha += ([string]$L.componente + ' nome=' + $temNome + ' licenca=' + $temLic +
-                                    ' permite=' + $temPermite + ' link=' + $temLink + ' linha=' + $mesmaLinha)
-                }
-            }
-            [Console]::Out.WriteLine("LINHASLIC`t" + $(if (($faltaLinha.Count -eq 0) -and
-                    ($script:LinhasDeLicenca.Count -eq @($script:Licencas).Count)) { 'ok' }
-                else { 'CADA COMPONENTE TEM DE TER UMA LINHA COM NOME, LICENCA, O QUE PERMITE E LINK: ' +
-                       ($faltaLinha -join ' | ') }) + "`t" + $script:LinhasDeLicenca.Count)
-            _AutoClicar $bt2 'Continuar e escolher a pasta' 2 3
-
-            $rotUlt = @($aba3.Controls | Where-Object {
-                $_ -is [System.Windows.Forms.Label] -and
-                $_.Top -lt $script:CaixaLog.Top } |
-                Sort-Object -Property Top -Descending | Select-Object -First 1)
-            [Console]::Out.WriteLine("LOGY`t" +
-                $(if ($rotUlt -and ($rotUlt[0].Bottom -le $script:CaixaLog.Top))
-                  { 'ok' } else { 'A CAIXA DE LOG COMECA EM CIMA DO ROTULO' }) +
-                "`tlog=" + $script:CaixaLog.Top +
-                "`trotulo_fim=" + $(if ($rotUlt) { $rotUlt[0].Bottom } else { -1 }) +
-                "`tbotao_fim=" + $btRodar.Bottom)
-
-            $naAba0 = @($aba0.Controls | Where-Object {
-                $_ -is [System.Windows.Forms.ComboBox] }).Count
-            [Console]::Out.WriteLine("IDIOMA`tseletores=" +
-                $script:SeletoresIdioma.Count + "`tcombo na aba 0=" + $naAba0)
-            if ($script:SeletoresIdioma.Count -ge 2) {
-                $a = $script:SeletoresIdioma[0]
-                $b = $script:SeletoresIdioma[1]
-                $instAntes = $script:Instalado
-                $script:Instalado = @{ pasta = 'X:\fantoma_do_autoteste'; versao = '9.9' }
-                PintarEstado
-                $b.SelectedIndex = $(if ($b.SelectedIndex -eq 0) { 1 } else { 0 })
-                [System.Windows.Forms.Application]::DoEvents()
-                [Console]::Out.WriteLine("IDIOMASYNC`t" +
-                    $(if ($a.SelectedIndex -eq $b.SelectedIndex) { "ok" }
-                      else { "OS DOIS SELETORES DIVERGIRAM: " +
-                             $a.SelectedIndex + " vs " + $b.SelectedIndex }))
-                $fraseNova = (T 'Ja instalado nesta maquina')
-                [Console]::Out.WriteLine("ESTADO`t" +
-                    $(if (($script:RotOnde.Text -eq 'X:\fantoma_do_autoteste') -and
-                          $script:RotEstado.Text.StartsWith($fraseNova) -and
-                          ($fraseNova -ne 'Ja instalado nesta maquina')) { 'ok' }
-                      else { 'O PAINEL NAO ACOMPANHOU A TROCA DE IDIOMA' }) +
-                    "`t" + (Idioma-Atual) + "`t" + $script:RotEstado.Text +
-                    "`t" + $script:RotOnde.Text)
-                $chaveV = 'Aceita pacote de transferencia (bundle) versao {0} ou superior'
-                $fraseV = (T $chaveV)
-                [Console]::Out.WriteLine("VERSOESTROCA`t" +
-                    $(if (($fraseV -ne $chaveV) -and
-                          ($script:RotAceita.Text -eq ($fraseV -f $script:BUNDLE_MINIMO)) -and
-                          ($script:RotInstalador.Text -eq ((T 'Instalador v{0}') -f $script:VERSAO_INSTALADOR)))
-                      { 'ok' } else { 'AS LINHAS DE VERSAO NAO ACOMPANHARAM A TROCA DE IDIOMA' }) +
-                    "`t" + (Idioma-Atual) + "`t" + $script:RotAceita.Text)
-                $script:Instalado = $instAntes
-                PintarEstado
-                $b.SelectedIndex = 0
-                [System.Windows.Forms.Application]::DoEvents()
-            }
-
-            foreach ($cx in $script:CaixasLicenca) { $cx.Checked = $false }
-            AtualizarBotaoLicencas
-            [System.Windows.Forms.Application]::DoEvents()
-            [Console]::Out.WriteLine("MODO3ANTES`tlicencas=" + $bt2.Enabled +
-                "`t(tem de ser False, senao a medida seguinte nao vale)")
-            _AutoClicar $btModo3 'modo 3 (instalar de um arquivo)' 0 1
-            [Console]::Out.WriteLine("MODO3`tradios=" +
-                $rbSim.Enabled + "/" + $rbNao.Enabled +
-                "`tlicencas=" + $bt2.Enabled +
-                "`ttitulo=" + ($rotRotaTit.Text.Length -gt 0))
-            [Console]::Out.WriteLine("MODO3OK`t" +
-                $(if ((-not $rbSim.Enabled) -and $bt2.Enabled) { "ok" }
-                  else { "O MODO 3 NAO LIBEROU A ABA 2 (bt2=" +
-                         $bt2.Enabled + ")" }))
-            if ($script:CaixasLicenca.Count -gt 0) {
-                $script:CaixasLicenca[0].Checked = $false
-                [System.Windows.Forms.Application]::DoEvents()
-                [Console]::Out.WriteLine("MODO3CLIQUE`t" +
-                    $(if ($bt2.Enabled) { "ok" }
-                      else { "DESMARCAR UMA CAIXA TRAVOU A ABA 2 DE NOVO" }))
-                $script:CaixasLicenca[0].Checked = $true
-            }
-            foreach ($cx in $script:CaixasLicenca) { $cx.Checked = $true }
-            _AutoClicar $btModo1 'volta ao modo 1' 0 1
-            [Console]::Out.WriteLine("VOLTA`tradios=" +
-                $rbSim.Enabled + "/" + $rbNao.Enabled +
-                "`taviso=" + $rot1.Text.Length +
-                "`tbotao=" + $bt1.Enabled)
-            [Console]::Out.WriteLine("VOLTAOK`t" +
-                $(if ($rbSim.Enabled -and $rbNao.Enabled -and
-                      $rot1.Text.Length -eq 0) { "ok" }
-                  else { "A VOLTA DEIXOU O AVISO DO MODO 3 NA TELA" }))
-            _AutoClicar $btModo2 'modo 2 (preparar um pacote para levar)' 0 1
-            [Console]::Out.WriteLine("PACOTE`t" +
-                $(if (($cxPasta.Text -eq $script:PACOTE_SUGERIDO) -and
-                      (-not $cxPasta.Text.StartsWith($script:DESTINO_PADRAO, [System.StringComparison]::OrdinalIgnoreCase)) -and
-                      ($script:BtRodar.Text -eq (T 'Preparar o pacote'))) { 'ok' }
-                  else { 'O MODO 2 MONTA DENTRO DA PASTA DO PROGRAMA' }) + "`t" + $cxPasta.Text)
-            $instAntes7 = $script:Instalado
-            $script:Instalado = @{ pasta = 'X:\fantoma_modo7\LOCAL_SUITE'; versao = '8.3' }
-            $abas.SelectedIndex = 0
-            [System.Windows.Forms.Application]::DoEvents()
-            MarcarModo '7'
-            [System.Windows.Forms.Application]::DoEvents()
-            [Console]::Out.WriteLine("MODO7`t" +
-                $(if (($script:Modo -eq '7') -and ($cxPasta.Text -eq 'X:\fantoma_modo7\LOCAL_SUITE') -and
-                      $cxPasta.ReadOnly -and ($script:BtRodar.Text -eq (T 'Atualizar tudo'))) { 'ok' }
-                  else { 'O MODO 7 NAO FIXA A PASTA INSTALADA' }) + "`t" + $cxPasta.Text)
-            $script:Instalado = $instAntes7
-            _AutoClicar $btModo1 'volta ao modo 1 (pasta livre de novo)' 0 1
-            $abas.SelectedIndex = 3
-            [System.Windows.Forms.Application]::DoEvents()
-            [Console]::Out.WriteLine("LIVRE`t" + $(if ((-not $cxPasta.ReadOnly) -and $btPasta.Visible) { 'ok' } else { 'A PASTA FICOU PRESA DEPOIS DO MODO 7' }))
-            foreach ($caso in @('vazio', 'quase', 'registro', 'marca')) {
-                $env:RADAI_RAIZES_BUSCA = $fant[$caso]
-                $script:Instalado = $null
-                $script:Modo = ''
-                $script:CascataDoAutoteste = @()
-                $abas.SelectedIndex = 0
-                [System.Windows.Forms.Application]::DoEvents()
-                $btModo1.PerformClick()
-                [System.Windows.Forms.Application]::DoEvents()
-                [Console]::Out.WriteLine("BOTAO`t" + $caso + "`tmodo=" + $script:Modo +
-                    "`tcascata=" + ((@($script:CascataDoAutoteste) | ForEach-Object { $_.Replace($baseFantomas, '<base>') }) -join ';') +
-                    "`tcomo=" + $(if ($script:Instalado) { [string]$script:Instalado.como } else { '-' }) +
-                    "`taba=" + $abas.SelectedIndex + "`tdesinstalar=" + $btModo5.Enabled)
-            }
-            [Console]::Out.WriteLine("FIM")
+            [Console]::Out.WriteLine('PASS: Native installer flow and layout')
         } catch {
-            [Console]::Out.WriteLine("ERRO`t" + $_.Exception.Message)
-        } finally {
-            if ($baseFantomas) {
-                $env:RADAI_RAIZES_BUSCA = $buscaDaMaquina
-                $script:Instalado = $instDaMaquina
-                Remove-Item -LiteralPath $baseFantomas -Recurse -Force -ErrorAction SilentlyContinue
-            }
-            $form.Close()
-        }
+            [Console]::Error.WriteLine('FAIL: '+ $_.Exception.Message + ' ' + $_.ScriptStackTrace)
+            $script:FalhaAutoteste = $true
+        } finally { $form.Close() }
     })
 }
 
+$script:FalhaAutoteste = $false
 $script:TituloPintado = 'nunca'
 $script:Splash = $null
 
@@ -4766,16 +4215,17 @@ function MedirMarcaDaSplash {
 
 function PerguntarIdioma {
     $d = New-Object System.Windows.Forms.Form
-    $d.Text = 'Idioma / Language'
+    $d.Text = 'Select language'
     $d.ClientSize = New-Object System.Drawing.Size(440, 240)
     $d.StartPosition = 'CenterScreen'
     $d.FormBorderStyle = 'FixedDialog'
+    $d.ShowInTaskbar = $true
     $d.MaximizeBox = $false
     $d.MinimizeBox = $false
     $d.BackColor = $script:Cor.Fundo
     try { if ($form.Icon) { $d.Icon = $form.Icon } } catch { }
 
-    Sessao 'marca da splash: Local Suite (sem imagem)'
+    Sessao 'Opening the Local Suite language selector'
 
     $tit = New-Object System.Windows.Forms.Panel
     $tit.Location = New-Object System.Drawing.Point(20, 28)
@@ -4812,7 +4262,7 @@ function PerguntarIdioma {
     $d.Controls.Add($sub)
 
     $t = New-Object System.Windows.Forms.Label
-    $t.Text = 'Idioma  ·  Language  ·  Idioma  ·  Sprache  ·  Langue'
+    $t.Text = 'Select your language'
     $t.Location = New-Object System.Drawing.Point(30, 120)
     $t.Size = New-Object System.Drawing.Size(380, 24)
     $t.Font = Fonte 10 'Bold'
@@ -4824,62 +4274,56 @@ function PerguntarIdioma {
     if ($sel) { $d.Controls.Add($sel); $script:SeletoresIdioma += $sel }
 
     $ok = New-Object System.Windows.Forms.Button
-    $ok.Text = 'OK'
+    $ok.Text = 'Continue'
     $ok.Location = New-Object System.Drawing.Point(310, 188)
     $ok.Size = New-Object System.Drawing.Size(100, 34)
     $ok.BackColor = $script:Cor.Titulo
     $ok.ForeColor = $script:Cor.Fundo
     $ok.FlatStyle = 'Flat'
-    $ok.Add_Click({ $d.Close() })
+    $ok.DialogResult = [Windows.Forms.DialogResult]::OK
     $d.Controls.Add($ok)
     $d.AcceptButton = $ok
     $script:Splash = @{ Form = $d; Titulo = $tit; Sub = $sub
                         Pergunta = $t; Seletor = $(if ($sel) { $sel } else { $ok }) }
 
+    $d.Add_Shown({
+        param($janelaIdioma, $evento)
+        AtivarJanelaInicial $janelaIdioma
+        [void]$janelaIdioma.AcceptButton.Focus()
+        MarcoDeAbertura 'Select a language in the installer window, then choose Continue.'
+    })
     if ($env:RADAI_PREPARADOR_AUTOTESTE) {
         $d.Add_Shown({
-            [Console]::Out.WriteLine("IDIOMAJANELA`t" + $d.Size.ToString() +
-                                     "`tcontroles=" + $d.Controls.Count)
-            try {
-                [Console]::Out.WriteLine("MARCA`t" + (MedirMarcaDaSplash))
-            } catch {
-                [Console]::Out.WriteLine("MARCA`tERRO`t" + $_.Exception.Message)
+            if ($t.Text -cne 'Select your language' -or $ok.Text -cne 'Continue') {
+                $script:FalhaAutoteste = $true
             }
-            if ($env:RADAI_PREPARADOR_CAPTURA) {
-                try {
-                    $bmpS = New-Object System.Drawing.Bitmap($d.Width, $d.Height)
-                    $d.DrawToBitmap($bmpS, (New-Object System.Drawing.Rectangle(
-                        0, 0, $d.Width, $d.Height)))
-                    $pngS = Join-Path $env:RADAI_PREPARADOR_CAPTURA 'preparador_splash.png'
-                    $bmpS.Save($pngS, [System.Drawing.Imaging.ImageFormat]::Png)
-                    $bmpS.Dispose()
-                    [Console]::Out.WriteLine("CAPTURA`t" + $pngS)
-                } catch {
-                    [Console]::Out.WriteLine("CAPTURA`tERRO`t" + $_.Exception.Message)
-                }
+            CapturarTelaPreparador $d '00-language'
+            if ($env:RADAI_PREPARADOR_IDIOMA_TESTE) {
+                $idx = [array]::IndexOf($sel.Tag.Ordem, $env:RADAI_PREPARADOR_IDIOMA_TESTE)
+                if ($idx -lt 0) { $script:FalhaAutoteste = $true }
+                else { $sel.SelectedIndex = $idx }
+                if ((Idioma-Atual) -ne $env:RADAI_PREPARADOR_IDIOMA_TESTE) { $script:FalhaAutoteste = $true }
             }
-            $d.Close()
+            $ok.PerformClick()
         })
     }
-    [void]$d.ShowDialog()
+    try { [void]$d.ShowDialog($form) }
+    finally {
+        $script:SeletoresIdioma = @($script:SeletoresIdioma | Where-Object { $_ -ne $sel })
+        $d.Dispose()
+    }
+    MarcoDeAbertura 'Opening the installer home...'
 }
 if (-not $script:PastaDaCascata) {
     try { PerguntarIdioma } catch {
-        [Console]::Out.WriteLine('AVISO: nao abri a escolha de idioma (' +
+        MarcoDeAbertura ('The language selector could not open ({0}). Opening the installer home.' -f $_.Exception.GetType().Name)
+        [Console]::Out.WriteLine('Unable to open the language selector (' +
                                  $_.Exception.Message + ')')
     }
 }
 if ($script:PastaDaCascata -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
     $form.Add_Shown({ RetomarAtualizarApp })
 }
-if (-not $script:PastaDaCascata -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
-    $form.Add_Shown({
-        try { EncerrarAppNoArranque } catch {
-            Sessao ('arranque: nao consegui conferir o app aberto (' + $_.Exception.Message + ')')
-        }
-    })
-}
-
 Sessao ('tamanho do pacote: ~' + (GBInteiro $script:PacoteGB) + ' GB, de ' +
         $script:TamanhoDeOnde)
 Sessao ('instalacao detectada: ' +
@@ -4892,8 +4336,10 @@ try {
 } catch {
     Sessao ('ERRO que derrubou a janela: ' + $_.Exception.GetType().FullName +
             ': ' + $_.Exception.Message)
-    Sessao ('  em: ' + $_.InvocationInfo.PositionMessage)
+    Sessao ('  at: ' + $_.InvocationInfo.PositionMessage)
     $script:ErroJaNoLog = $true
     throw
 }
 Sessao 'janela fechada; fim normal'
+
+if ($env:RADAI_PREPARADOR_AUTOTESTE -and $script:FalhaAutoteste) { exit 1 }

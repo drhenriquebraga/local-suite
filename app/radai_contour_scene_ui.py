@@ -14,17 +14,18 @@ function create(canvas){
   var w=Math.max(1,Math.round(rect.width*ratio)),h=Math.max(1,Math.round(rect.height*ratio));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   gl.viewport(0,0,w,h);gl.clearColor(.015,.025,.045,1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!count)return;
   gl.useProgram(program);var aspect=w/h,k=1.7*zoom/extent;gl.uniform3fv(u.target,target);gl.uniform2f(u.angle,yaw,pitch);gl.uniform3f(u.scale,k/Math.max(1,aspect),k*Math.min(1,aspect),-.7/extent);
-  buffers.forEach(function(item){if(!item.count)return;gl.bindBuffer(gl.ARRAY_BUFFER,item.buffer);attrs.forEach(function(a,i){gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});gl.drawArrays(gl.TRIANGLES,0,item.count);});
+  buffers.forEach(function(item){if(!item.count)return;gl.bindBuffer(gl.ARRAY_BUFFER,item.buffer);attrs.forEach(function(a,i){gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});gl.drawArrays(item.lines?gl.LINES:gl.TRIANGLES,0,item.count);});
  }
- function update(next){scene=next;var meshes=next.meshes||[],triangles=meshes.reduce(function(sum,m){return sum+(m.faces||[]).length;},0);if(triangles>500000)throw Error('RESOURCE_LIMIT');
+ function update(next){scene=next;var meshes=next.meshes||[],triangles=meshes.reduce(function(sum,m){return sum+(m.faces||[]).length+(m.lines||[]).reduce((n,r)=>n+r.length,0);},0);if(triangles>500000)throw Error('RESOURCE_LIMIT');
   var lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],present=new Set();
   meshes.forEach(function(m){var key=next.session+':'+m.roi,signature=String(m.geometry_revision)+':'+m.color.join(','),item=buffers.get(key);present.add(key);
-   if(!item||item.signature!==signature){if(item)gl.deleteBuffer(item.buffer);var data=new Float32Array((m.faces||[]).length*27),offset=0,rgb=m.color.map(function(v){return v/255;}),v=m.vertices||[],low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];v.forEach(function(p){for(var j=0;j<3;j++){low[j]=Math.min(low[j],p[j]);high[j]=Math.max(high[j],p[j]);}});
+   if(!item||item.signature!==signature){if(item)gl.deleteBuffer(item.buffer);var lineCount=(m.lines||[]).reduce((n,r)=>n+r.length,0);var data=new Float32Array((m.faces||[]).length*27+lineCount*18),offset=0,rgb=m.color.map(function(v){return v/255;}),v=m.vertices||[],low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];v.forEach(function(p){for(var j=0;j<3;j++){low[j]=Math.min(low[j],p[j]);high[j]=Math.max(high[j],p[j]);}});
    (m.faces||[]).forEach(function(f){var a=v[f[0]],b=v[f[1]],c=v[f[2]],ab=b.map(function(x,j){return x-a[j];}),ac=c.map(function(x,j){return x-a[j];});
     var n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]],len=Math.hypot.apply(null,n)||1;n=n.map(function(x){return x/len;});
     [a,b,c].forEach(function(p){data.set(p,offset);data.set(n,offset+3);data.set(rgb,offset+6);offset+=9;});
    });
-   item={buffer:gl.createBuffer(),count:(m.faces||[]).length*3,signature:signature,low:low,high:high};gl.bindBuffer(gl.ARRAY_BUFFER,item.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);buffers.set(key,item);uploads++;
+   (m.lines||[]).forEach(function(r){r.forEach(function(p,i){const q=r[(i+1)%r.length];for(let j=0;j<3;j++){low[j]=Math.min(low[j],p[j]);high[j]=Math.max(high[j],p[j]);}for (const pt of [p,q]){data.set(pt,offset);data.set([0,0,1],offset+3);data.set(rgb,offset+6);offset+=9}})});
+   item={buffer:gl.createBuffer(),lines:!!lineCount,count:data.length/9,signature:signature,low:low,high:high};gl.bindBuffer(gl.ARRAY_BUFFER,item.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);buffers.set(key,item);uploads++;
    }
    for(var j=0;j<3;j++){lo[j]=Math.min(lo[j],item.low[j]);hi[j]=Math.max(hi[j],item.high[j]);}
   });

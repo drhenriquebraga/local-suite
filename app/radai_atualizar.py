@@ -80,6 +80,10 @@ def o_que_segura(status):
     try:
         import radai_queue_state as Q
         dono = Q.quem_tem_a_vez().get("dono")
+        if dono == "lote":
+            return SEGURA_LOTE
+        if dono == "vigia":
+            return SEGURA_VIGIA
         if dono == "neuro":
             return SEGURA_NEURO
         if dono in ("lung", "lung-report", "lung-screening", "lung-xray-report"):
@@ -192,11 +196,11 @@ def raiz_do_pacote(pasta):
 
 def campo_da_entrega(pasta, chave):
     try:
-        for linha in io.open(os.path.join(pasta, "entrega.txt"),
-                             encoding="utf-8-sig", errors="replace"):
-            linha = linha.strip()
-            if linha.upper().startswith(chave.upper() + "="):
-                return linha.split("=", 1)[1].strip()
+        with io.open(os.path.join(pasta, "entrega.txt"), encoding="utf-8-sig", errors="replace") as arquivo:
+            for linha in arquivo:
+                linha = linha.strip()
+                if linha.upper().startswith(chave.upper() + "="):
+                    return linha.split("=", 1)[1].strip()
     except Exception:
         pass
     return u""
@@ -282,6 +286,9 @@ def lancar_atualizador(raiz, programa, pid, popen=None):
         processo = popen(cmd, creationflags=base | (
             CREATE_BREAKAWAY_FROM_JOB if os.name == "nt" else 0), **kw)
     except OSError:
+        import radai_job
+        if radai_job.flags_de_saida():
+            raise
         processo = popen(cmd, creationflags=base, **kw)
     processo.radai_sinal_pronto = pronto
     processo.radai_chave_pronto = chave
@@ -316,10 +323,12 @@ def esperar_atualizador_pronto(raiz, processo, teto_s=TETO_DO_PRONTO_S,
     return False
 
 
-def lancar_preparador(raiz, programa, versao_aqui, popen=None):
+def lancar_preparador(raiz, programa, versao_aqui, popen=None, *, offline=False):
     popen = popen or subprocess.Popen
     prep = os.path.join(raiz, "packager", "prepare.ps1")
     amb = ambiente_do_atualizador()
+    if offline:
+        amb["RADAI_SETUP_OFFLINE"] = "1"
     amb["RADAI_ATUALIZAR_APP"] = programa
     amb["RADAI_ATUALIZAR_APP_DE"] = versao_aqui or u"0"
     cmd = [powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA",
@@ -331,6 +340,9 @@ def lancar_preparador(raiz, programa, versao_aqui, popen=None):
         return popen(cmd, creationflags=base | (
             CREATE_BREAKAWAY_FROM_JOB if os.name == "nt" else 0), **kw)
     except OSError:
+        import radai_job
+        if radai_job.flags_de_saida():
+            raise
         return popen(cmd, creationflags=base, **kw)
 
 
@@ -532,12 +544,48 @@ def _registrar_tentativa_no_arranque(programa, versao):
         return False
 
 
+def _offline_ativo():
+    processo = _CTX.get("setup_offline")
+    return bool(_CTX.get("recebendo_setup") or (processo is not None and processo.poll() is None))
+
+
+def _impedimento_offline(programa):
+    if not e_instalacao(programa):
+        return M_NAO_INSTALADO
+    if etapa() not in (LIVRE, ERRO):
+        return "Aguarde a conclusão da atualização."
+    return o_que_segura(_status())
+
+
+def abrir_setup_offline(programa, pasta, digest):
+    import sys
+    with _TRAVA:
+        motivo = _impedimento_offline(programa)
+        if motivo:
+            return {"erro": motivo}
+        helper = os.path.join(os.path.dirname(__file__), "radai_setup_offline.py")
+        args = [sys.executable, "-B", helper, programa, pasta, digest]
+        opcoes = dict(close_fds=True, stdin=subprocess.DEVNULL, cwd=programa, env=ambiente_do_atualizador())
+        try:
+            try:
+                p = subprocess.Popen(args, creationflags=CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, **opcoes)
+            except OSError:
+                import radai_job
+                if radai_job.flags_de_saida():
+                    raise
+                p = subprocess.Popen(args, creationflags=CREATE_NO_WINDOW, **opcoes)
+        except OSError:
+            return {"erro": M_ABRIR}
+        _CTX["setup_offline"] = p
+        return {"ativo": True}
+
+
 def iniciar_no_arranque(info, porta):
     if info.get("estado") != "nova" or info.get("fonte") != "espelho" or not porta:
         return
     with _TRAVA:
         programa = pasta_do_programa()
-        if etapa() != LIVRE or not e_instalacao(programa) or o_que_segura(_status()):
+        if _offline_ativo() or etapa() != LIVRE or not e_instalacao(programa) or o_que_segura(_status()):
             return
         if not _registrar_tentativa_no_arranque(programa, str(info.get("versao") or "")):
             return
@@ -568,12 +616,14 @@ def agir(acao, porta=None):
     acao = str(acao or u"")
     with _TRAVA:
         atual = _E["etapa"]
+        if _offline_ativo() and acao in ("comecar", "interromper", "esperar", "bundle", "instalador"):
+            return estado_publico()
         if acao in (u"comecar", u"esperar", u"interromper") and \
                 atual in EM_ANDAMENTO:
             return estado_publico()
         if acao == u"consultar":
             import radai_version as V
-            V.iniciar_consulta(forcar=True)
+            V.iniciar_consulta(forcar=True, ambas=True)
         elif acao == u"comecar":
             try:
                 import radai_version as V
@@ -694,6 +744,77 @@ def montar(app, ler_vigia=None, registrar=None):
                         media_type="application/javascript",
                         headers={"Cache-Control": "no-store"})
 
+    @app.post("/api/setup-offline/pacote")
+    async def _offline(request: Request):
+        import radai_setup_offline as offline
+        from starlette.concurrency import run_in_threadpool
+        from starlette.requests import ClientDisconnect
+        from pathlib import Path
+        import hashlib
+        import errno
+
+        if not offline.envio_local(request.scope, request.headers):
+            return JSONResponse({"erro": "Acesso local obrigatório."}, status_code=403)
+        try:
+            tamanho = int(request.headers.get("content-length", ""))
+        except ValueError:
+            tamanho = 0
+        if not 0 < tamanho <= offline.MAX_ZIP:
+            return JSONResponse({"erro": offline.INVALIDO}, status_code=413)
+        idioma = request.headers.get("x-radai-idioma", "pt-BR")[:12]
+        programa = pasta_do_programa()
+        with _TRAVA:
+            motivo = "Aguarde a conclusão da atualização." if _offline_ativo() else _impedimento_offline(programa)
+            if motivo:
+                return JSONResponse({"erro": motivo}, status_code=409)
+            _CTX["recebendo_setup"] = True
+        pasta = None
+        try:
+            pasta = tempfile.mkdtemp(prefix="local-suite-setup-")
+            copia = Path(pasta) / "setup.zip"
+            if shutil.disk_usage(pasta).free < tamanho:
+                return JSONResponse({"erro": "Não há espaço livre suficiente para copiar o ZIP local."}, status_code=507)
+            soma = hashlib.sha256()
+            recebido = 0
+            with copia.open("xb") as saida:
+                def gravar(bloco):
+                    soma.update(bloco)
+                    saida.write(bloco)
+                async for bloco in request.stream():
+                    recebido += len(bloco)
+                    if recebido > tamanho:
+                        return JSONResponse({"erro": offline.INVALIDO}, status_code=413)
+                    if bloco:
+                        await run_in_threadpool(gravar, bloco)
+            if recebido != tamanho:
+                return JSONResponse({"erro": offline.INVALIDO}, status_code=400)
+            atual, nova = await run_in_threadpool(offline.conferir, copia, programa, Path(pasta) / "extraido")
+            digest = soma.hexdigest()
+            if await request.is_disconnected():
+                return Response(status_code=499)
+            if not await run_in_threadpool(offline.confirmar, atual, nova, digest, idioma):
+                return {"cancelado": True}
+            if await request.is_disconnected():
+                return Response(status_code=499)
+            entrega = await run_in_threadpool(abrir_setup_offline, programa, pasta, digest)
+            if entrega.get("erro"):
+                return JSONResponse(entrega, status_code=409)
+            pasta = None  # O preparador independente passa a ser dono da cópia privada.
+            return {"versao": nova, "sha256": digest}
+        except ClientDisconnect:
+            return Response(status_code=499)
+        except (ValueError, zipfile.BadZipFile, RuntimeError):
+            return JSONResponse({"erro": offline.INVALIDO}, status_code=422)
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC:
+                return JSONResponse({"erro": "Não há espaço livre suficiente para copiar o ZIP local."}, status_code=507)
+            return JSONResponse({"erro": M_PASTA}, status_code=500)
+        finally:
+            if pasta:
+                await run_in_threadpool(shutil.rmtree, pasta, True)
+            with _TRAVA:
+                _CTX.pop("recebendo_setup", None)
+
     @app.post("/api/atualizar")
     async def _agir(request: Request):
         # GUARDA: so a propria tela dispara a atualizacao; sem Origin igual
@@ -718,6 +839,8 @@ def montar(app, ler_vigia=None, registrar=None):
 MARCA = u"radai-atualizar-js"
 
 CSS = u"""<style id="radai-atualizar-css">
+#consultaVersaoOrigens output[data-state="error"],#consultaVersaoErro:not([hidden]),#subAtu[data-state="error"]{color:var(--perigo,#df5358)}
+#consultaVersaoOrigens output[data-state="error"]::before{background:currentColor}
 .ra-modal .ui-modal-corpo{padding:18px 20px 20px}
 .ra-cx{display:flex;flex-direction:column;gap:12px;min-width:0}
 .ra-v{display:flex;align-items:center;gap:10px;margin:0;
@@ -930,26 +1053,78 @@ JS = u"""<script id="radai-atualizar-js">
    fechar();
   }
  }
+ let setupUpload=null;
+ function enviarSetupLocal(files){
+  const bt=document.getElementById('btSetupOffline'), msg=document.getElementById('setupOfflineStatus');
+  if(!bt || !msg || setupUpload || !files.length)return;
+  function mostrar(frase,estado,sufixo){
+   msg.dataset.state=estado||'';
+   msg.textContent=T(frase)+(sufixo?' · '+sufixo:'');
+  }
+  const arquivo=files[0];
+  if(files.length!==1 || !arquivo.name.toLowerCase().endsWith('.zip') || !arquivo.size || arquivo.size>256*1024*1024){
+   mostrar('Escolha um SETUP mais recente da Local Suite.','error');return;
+  }
+  const xhr=new XMLHttpRequest();
+  setupUpload=xhr;
+  bt.disabled=true;
+  mostrar('Enviando ZIP local…');
+  xhr.open('POST','/api/setup-offline/pacote');
+  xhr.responseType='json';
+  xhr.setRequestHeader('Content-Type','application/zip');
+  xhr.setRequestHeader('X-RadAI-Setup','local-zip');
+  xhr.setRequestHeader('X-RadAI-Idioma',document.documentElement.lang||'pt-BR');
+  xhr.upload.onprogress=e=>{
+   if(e.lengthComputable && e.loaded<e.total)mostrar('Enviando ZIP local…','',Math.round(100*e.loaded/e.total)+'%');
+  };
+  xhr.upload.onload=()=>mostrar('Confirme a origem do instalador antes de atualizar.');
+  xhr.onload=()=>{
+   const d=xhr.response||{};
+   if(xhr.status!==200 || d.erro)mostrar(d.erro||'O app não respondeu.','error');
+   else if(d.cancelado)mostrar('Atualização cancelada.');
+   else mostrar('Pacote conferido','ok',d.versao);
+  };
+  xhr.onerror=()=>mostrar('O app não respondeu.','error');
+  xhr.onloadend=()=>{setupUpload=null;bt.disabled=false;};
+  xhr.send(arquivo);
+ }
+ document.addEventListener('click',e=>{
+  if(e.target.closest && e.target.closest('#btSetupOffline'))document.getElementById('setupOfflineFile').click();
+ });
+ document.addEventListener('change',e=>{
+  if(e.target.id==='setupOfflineFile'){enviarSetupLocal(e.target.files);e.target.value='';}
+ });
+ ['dragover','dragleave','drop'].forEach(tipo=>document.addEventListener(tipo,e=>{
+  const bt=e.target.closest && e.target.closest('#btSetupOffline');
+  if(!bt)return;
+  e.preventDefault();
+  bt.classList.toggle('sobre',tipo==='dragover' && !bt.disabled);
+  if(tipo==='drop')enviarSetupLocal(e.dataTransfer.files);
+ }));
+ window.addEventListener('pagehide',()=>{if(setupUpload)setupUpload.abort();});
  window.radaiConsultarVersao = function(){
   var bt=document.getElementById('btConsultarVersao');
   var msg=document.getElementById('subAtu');
   function mostrar(d){
    if(!d){ if(bt) bt.disabled=false; if(msg) msg.textContent=T('Não foi possível verificar atualizações.'); return }
    if(bt) bt.disabled=!!d.consultando;
+   if(msg)msg.dataset.state=!d.consultando && d.consulta_estado==='erro'?'error':'';
    if(msg) msg.textContent=T(d.consultando ? 'Verificando atualizações…' :
      (d.nova ? 'Versão nova disponível' : (d.consulta_estado==='atual' ? 'O programa está atualizado.' : 'Não foi possível verificar atualizações.')))
      +(!d.consultando && d.publicada ? ' ('+d.publicada+')' : '');
    var fontes=document.getElementById('consultaVersaoOrigens');
    var erro=document.getElementById('consultaVersaoErro');
    var origens=d.consulta_origens||{};
-   var estados=['github','espelho'].map(function(nome){
+   if(fontes) ['github','espelho'].forEach(function(nome){
+    var campo=fontes.querySelector('[data-versao-origem="'+nome+'"]');
+    if(!campo) return;
     var origem=origens[nome];
-    if(!origem) return nome==='espelho'&&origens.github?T('Espelho')+': '+T('Ainda não consultado'):'';
-    var ok=origem.estado==='nova'||origem.estado==='atual';
-    return (nome==='github'?'GitHub':T('Espelho'))+': '+T(ok?'Disponível':'Indisponível');
-   }).filter(Boolean);
-   if(fontes){fontes.textContent=d.consultando?T('Consultando…'):estados.join(' · ');
-    fontes.hidden=!fontes.textContent;}
+    var ok=origem && (origem.estado==='nova'||origem.estado==='atual');
+    campo.dataset.state=d.consultando?'checking':(origem?(ok?'ok':'error'):'');
+    campo.textContent=T(d.consultando?'Consultando…':(origem?(ok?'Disponível':'Indisponível'):'Ainda não consultado'))
+      +(ok&&origem.versao?' · '+origem.versao:'');
+    campo.title=origem&&origem.erro?String(origem.erro):'';
+   });
    if(erro){erro.textContent=!d.consultando&&d.consulta_erro?String(d.consulta_erro):'';
     erro.hidden=!erro.textContent;}
    var agora=document.getElementById('btAtuAgora');

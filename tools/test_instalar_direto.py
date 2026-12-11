@@ -1370,9 +1370,19 @@ $script:VERSAO = '8.4'; $script:EstacaoFinal = $true
 
 _CORPO_BOTAO_UNICO = u"""
 $script:Ocupado = $false
+$script:TesteLocal = $false
+$script:OpcoesPluginsCarregadas = $false
+$script:PlanoPlugins = $null
+$form = New-Object psobject -Property @{ UseWaitCursor = $false }
 $btModo5 = New-Object psobject -Property @{ Enabled = $null }
 function Sessao { param($Texto) }
 function PintarEstado { }
+function HaRede { return $true }
+function PerfilDaInstalacao { return 'full' }
+function ContinuarComTermos {
+    param($Acao, $Dados, $Plugins)
+    if ($Acao -eq 'atualizar') { [void](IniciarAtualizarApp $Dados.inst) }
+}
 function IniciarAtualizarApp { param($Inst) $script:Cascata += [string]$Inst.pasta; return 'x' }
 function MarcarModo { param($Qual) $script:Modo = $Qual }
 $base = '%(base)s'
@@ -1480,11 +1490,12 @@ def teste_o_botao_unico_confere_a_instalacao():
            and u"$btModo1.Add_Click({ MarcarModo '1' })" not in fp)
     i = fp.find(u"function IniciarAtualizarApp")
     corpo_ia = fp[i:fp.find(u"\n}", i)]
-    j = fp.find(u"function AtualizarApp")
+    j = fp.find(u"function AtualizarApp {")
     corpo_aa = fp[j:fp.find(u"\n}", j)]
     checar(u"a cascata continua encerrando o app da pasta antes de trocar codigo "
            u"(o atualizador, sem perguntar)",
-           u"AtualizarApp $Inst" in corpo_ia and u"RodarAtualizador $pasta @('-SemPerguntar')" in corpo_aa)
+           u"AtualizarApp $Inst" in corpo_ia and u"PerguntarSeProcessando $pasta" in corpo_aa
+           and u"$opcoes = @('-SemPerguntar')" in corpo_aa and u"RodarAtualizador $pasta $opcoes" in corpo_aa)
     k = fp.find(u"if (-not (ConfirmarSeRetrocede $trab)) { return }")
     checar(u"e o instalar tudo encerra o app da pasta antes de montar nela",
            k >= 0 and u"GarantirAppFechado $trab" in fp[k:k + 200])

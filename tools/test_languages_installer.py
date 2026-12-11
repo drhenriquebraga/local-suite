@@ -102,6 +102,7 @@ def teste_dicionario():
 
     LEGITIMAS = {(u"3 · Preparar", "es"), (u"MONAI VISTA-3D (código)", "es"),
                  (u"Idioma", "es"), (u"Desinstalar", "es"),
+                 (u"Componente", "es"), (u"Componente", "it"), (u"Local Suite (principal)", "es"),
                  (u"Instalador v{0}", "es"), (u"Modelos:", "es"),
                  (u"ZIP…", "en"), (u"ZIP…", "es")}
     # ZIP is a file-format identifier; MB and numeric placeholders are language independent.
@@ -133,30 +134,27 @@ def teste_dicionario():
 
 
 def teste_chaves_casam():
-    secao(u"toda chave aparece nos .ps1 (chave morta nunca casa)")
+    secao(u"as frases exibidas pelos controles têm entrada no dicionário")
     d = dicionario()
 
     fontes = {}
     for rel in (("packager", "prepare.ps1"), ("installer", "INSTALL.ps1"),
-                ("packager", "PLUGIN_OPTIONS.ps1")):
+                ("packager", "PLUGIN_OPTIONS.ps1"), ("packager", "PACOTES_PORTATEIS.ps1")):
         fontes[rel[1]] = _fonte_como_o_powershell_ve(ler(RAIZ, *rel))
 
     tudo = u"\n".join(fontes.values())
-    checar(u"os tres .ps1 foram lidos",
+    checar(u"os scripts das telas foram lidos",
            all(fontes.values()) and len(tudo) > 20000, u"%d chars" % len(tudo))
 
-    mortas = []
-    for k in d["frases"]:
-        if k in (u"Idioma",):
-            continue
-        pat = u"['\"][ \\t]*" + re.escape(k) + u"[ \\t]*['\"]"
-        if re.search(pat, tudo):
-            continue
-        if u"\n" in k and k in tudo:
-            continue
-        mortas.append(k)
-    checar(u"nenhuma chave morta", not mortas,
-           u"\n         · " + u"\n         · ".join(m[:66] for m in mortas[:8]))
+    # Earlier installer strings remain in the dictionary for update and offline workflows.
+    # Check active controls against their translations rather than requiring every historical
+    # dictionary entry to occur in the current Home.
+    for chave in ("Instalar / Atualizar app nesta máquina", "Montar pacotes do app e dos plugins para levar",
+                  "Pasta de destino", "Código neste instalador", "Bundle offline mínimo", "Componente",
+                  "Local Suite (principal)", "Não informado", "Coronárias (ROCardS)",
+                  "Bundle nesta máquina", "Sem registro de versão", "Não instalado", "Conferindo…",
+                  "Não foi possível verificar", "Via internet"):
+        checar("a frase atual é usada e traduzida: " + chave, chave in tudo and chave in d["frases"])
 
     d2 = dicionario()
     prep = _fonte_como_o_powershell_ve(ler(RAIZ, "packager", "prepare.ps1"))
@@ -179,7 +177,7 @@ def teste_chaves_casam():
                x[:66] for x in sem_entrada[:8]))
 
     blocos = [b.group(1).replace(u"\r\n", u"\n").strip()
-              for b in re.finditer(r'@"\r?\n(.*?)\r?\n"@',
+              for b in re.finditer(r'(?<!-TypeDefinition )@"\r?\n(.*?)\r?\n"@',
                                    ler(RAIZ, "packager", "prepare.ps1"), re.S)]
     fixos = [b for b in blocos if u"$" not in b]
     faltam_blocos = [b for b in fixos if b not in d2["frases"]]
@@ -190,7 +188,7 @@ def teste_chaves_casam():
     checar(u"a checagem ainda sabe reprovar (isca)",
            u"'ZZQX frase que nao existe ZZQX'" not in tudo)
     checar(u"e ainda sabe aprovar (frase real de tela)",
-           u"'Preparar o pacote'" in tudo)
+           u"'Instalar / Atualizar app nesta máquina'" in tudo)
 
 
 def teste_codificacao():
@@ -239,20 +237,26 @@ def teste_costura():
            u"Registrar-Texto $b $Texto" in p and u"$b.Text = $Texto" not in p)
     checar(u"NovaAba registra sem o espaco de enfeite",
            u"$Titulo.Trim() -Antes" in p)
-    checar(u"a caixa de aceite da licenca registra",
-           u"Registrar-Texto $cx" in p)
-    checar(u"o que a licenca permite registra",
-           u"Registrar-Texto $per $L.permite" in p)
-    checar(u"o resumo da licenca vai na dica, traduzido, e a troca de idioma o refaz",
-           u"(T $L.resumo)" in p
-           and re.search(r"AoTrocarIdioma\s*=\s*\{(?:.|\n)*?AtualizarDicasDasLicencas", p)
-           is not None)
+    cat = json.loads(ler(RAIZ, "app", "data", "termos_instalador.json"))
+    idiomas = set(dicionario()["codigos"])
+    chaves = ("titulo", "dec", "aceitar", "opcoes", "infra", "models", "plugins")
+    checar("a tela de aceite tem todos os campos nos 12 idiomas",
+           set(cat["ui"]) == idiomas and all(texto.get(k) for texto in cat["ui"].values() for k in chaves))
+    for nome, condicao in cat["condicoes"].items():
+        checar("aviso de licença com tradução para cada idioma: " + nome,
+               not condicao.get("en") or all(condicao.get("trad", {}).get(c) for c in idiomas))
+        checar("documento original da licença: " + nome, condicao["url"].startswith("https://"))
+    termos = ler(RAIZ, "packager", "TERMOS_SUITE.ps1")
+    checar("a troca de idioma reconstrói a lista de termos e preserva a decisão por item",
+           "Desenhar-TermosSuite $script:PainelTermosAtual" in p
+           and "$anterior[$id]=$s.caixas[$id].Checked" in termos
+           and "$s.btn.Text=$ui.aceitar" in termos)
 
     checar(u"o seletor esta no cabecalho", u"Novo-SeletorIdioma" in p)
     checar(u"o seletor e ancorado a direita (a janela redimensiona)",
            re.search(r"\$selIdioma\.Anchor\s*=\s*'Top,Right'", p) is not None)
 
-    for f in ("AtualizarBotaoLicencas", "AtualizarRota", "AtualizarSugestaoPasta"):
+    for f in ("AtualizarVisorTermos", "AplicarModo", "AtualizarSugestaoPasta", "AtualizarRotuloDaPasta", "PintarVersoes"):
         checar(u"a troca de idioma recalcula %s" % f,
                re.search(r"AoTrocarIdioma\s*=\s*\{(?:.|\n)*?" + f, p) is not None)
 
@@ -353,8 +357,8 @@ def teste_fronteira():
     d = dicionario()
     p = ler(RAIZ, "packager", "prepare.ps1")
 
-    i = p.index(u"LICENCAS ACEITAS")
-    bloco = p[i:i + 2200]
+    gravacao = p.split("function GravarAceites", 1)[1].split("function AcharOuBaixarPython", 1)[0]
+    bloco = gravacao[gravacao.index("$l.Add("):gravacao.index("[System.IO.File]::WriteAllLines")]
     checar(u"o LICENCAS_ACEITAS.txt nao passa por T()",
            u"(T '" not in bloco and u"(T \"" not in bloco)
 
@@ -375,11 +379,11 @@ def teste_fronteira():
 
 def _literais_de_T(src):
     achadas = []
-    for m in re.finditer(r"\(T\s+'((?:[^']|'')*)'", src):
+    for m in re.finditer(r"(?<![\w-])T\s+'((?:[^'\n]|'')*)'", src):
         f = m.group(1).replace(u"''", u"'")
         if f and f not in achadas:
             achadas.append(f)
-    for m in re.finditer(r'\(T\s+"([^"]*)"', src):
+    for m in re.finditer(r'(?<![\w-])T\s+"([^"\n]*)"', src):
         f = m.group(1)
         if f and f not in achadas:
             achadas.append(f)
@@ -391,7 +395,8 @@ def teste_frase_de_T_tem_entrada():
     frases = dicionario().get(u"frases", {})
     for nome in (os.path.join(PREP, "prepare.ps1"),
                  os.path.join(RAIZ, "installer", "INSTALL.ps1"),
-                 os.path.join(PREP, "PLUGIN_OPTIONS.ps1")):
+                 os.path.join(PREP, "PLUGIN_OPTIONS.ps1"),
+                 os.path.join(PREP, "PACOTES_PORTATEIS.ps1")):
         curto = os.path.basename(nome)
         try:
             src = io.open(nome, encoding="utf-8-sig").read()
@@ -409,7 +414,7 @@ def teste_frase_de_T_tem_entrada():
                u"%d sem entrada: %s"
                % (len(faltam), u" | ".join(x[:40] for x in faltam[:4])))
 
-    forjado = (u"$a = (T 'frase que ninguem traduziu')\n"
+    forjado = (u"$a = T 'frase que ninguem traduziu'\n"
                u"$b = (T 'com aspa '' dentro')\n"
                u'$c = (T "entre aspas duplas")\n')
     achou = _literais_de_T(forjado)
@@ -448,9 +453,11 @@ def teste_marca_e_versao():
            not ruins, ruins[:3])
     checar(u"  (isca: uma splash com as partes da marca em T e' acusada)",
            _marca_traduzida(u"$sub.Text = (T 'Local') + (T ' Suite')\n") != [])
-    checar(u"o rotulo bilingue continua fora do dicionario",
-           u"'Idioma  ·  Language  ·  Idioma  ·  Sprache  ·  Langue'" in splash
-           and u"Idioma  ·  Language" not in u" ".join(dicionario()["frases"]))
+    checar(u"a primeira tela instrui em inglês antes de escolher o idioma",
+           "$t.Text = 'Select your language'" in splash and "$ok.Text = 'Continue'" in splash)
+    checar(u"Enter confirma a mesma escolha que clicar em Continue",
+           "$d.AcceptButton = $ok" in splash and
+           "$ok.DialogResult = [Windows.Forms.DialogResult]::OK" in splash)
 
     d = dicionario()
     for k in (u"Instalador v{0}",

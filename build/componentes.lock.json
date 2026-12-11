@@ -1,35 +1,115 @@
 {
-  "_leia": "A versÃ£o de cada app que o empacotador baixa com --dos-repositorios. A tag Ã© a do repositÃ³rio do app; arvore_sha256 Ã© o sha256 do manifesto da Ã¡rvore extraÃ­da (uma linha Â«<sha256 do arquivo>  <caminho relativo, sem a pasta de topo do zip>Â» por arquivo, em ordem, com os bytes como o zip os entrega), e prova identidade com o que foi conferido (nÃ£o autenticidade). Os bytes do zip nÃ£o entram: o GitHub nÃ£o os promete estÃ¡veis. Tag nula: o app ainda nÃ£o publicou versÃ£o, e o download para. Escrever: python build/baixar_componentes.py --travar <tag>.",
+  "_leia": "A versão 9.2 já incorpora os componentes em app/. Os arquivos integrados permitem conferir o pacote sem downloads. Tags e impressões registram a procedência da base histórica.",
   "componentes": [
     {
       "nome": "CONTOURLAB",
       "repositorio": "drhenriquebraga/contourlab",
       "tag": "v8.25",
-      "arvore_sha256": "ee873b7c862466af3f39788235dd4e2cf62de737c7f210b49e983d5e555a6c9b"
+      "arvore_sha256": "ee873b7c862466af3f39788235dd4e2cf62de737c7f210b49e983d5e555a6c9b",
+      "arquivos_integrados": [
+        "app/engine.py",
+        "app/radai_arranque.py",
+        "app/radai_batch.py",
+        "app/radai_cache_tasks.py",
+        "app/radai_cads.py",
+        "app/radai_cads_engine.py",
+        "app/radai_compare.py",
+        "app/radai_constructs.py",
+        "app/radai_cranio_engine.py",
+        "app/radai_devices.py",
+        "app/radai_etapas.py",
+        "app/radai_falhas.py",
+        "app/radai_hnlnl.py",
+        "app/radai_hnlnl_engine.py",
+        "app/radai_lung.py",
+        "app/radai_lung_4d.py",
+        "app/radai_lung_receipts.py",
+        "app/radai_lung_screen.py",
+        "app/radai_models.py",
+        "app/radai_modes.py",
+        "app/radai_moose.py",
+        "app/radai_moose_engine.py",
+        "app/radai_motores_full.py",
+        "app/radai_names.py",
+        "app/radai_notify.py",
+        "app/radai_nv_engine.py",
+        "app/radai_output.py",
+        "app/radai_overnight.py",
+        "app/radai_phase.py",
+        "app/radai_plausibility.py",
+        "app/radai_provenance.py",
+        "app/radai_provenance_screen.py",
+        "app/radai_records.py",
+        "app/radai_review.py",
+        "app/radai_rotulos.py",
+        "app/radai_rt.py",
+        "app/radai_sets.py",
+        "app/radai_skin.py",
+        "app/radai_station_check.py",
+        "app/radai_tasks.py",
+        "app/radai_terms.py",
+        "app/radai_topography.py",
+        "app/radai_triage.py",
+        "app/radai_ts_runner.py",
+        "app/radai_view.py",
+        "app/radai_viewseg.py",
+        "app/radai_watcher.py",
+        "app/radai_zip_split.py"
+      ]
     },
     {
       "nome": "DICOM_BRIDGE",
       "repositorio": "drhenriquebraga/dicom-bridge",
       "tag": "v8.10",
-      "arvore_sha256": "0b34b5029000ce6a22222dee47e2a47144bb1b82fe184f213c15fe7e6ba385e9"
+      "arvore_sha256": "0b34b5029000ce6a22222dee47e2a47144bb1b82fe184f213c15fe7e6ba385e9",
+      "arquivos_integrados": [
+        "app/radai_bridge.py",
+        "app/radai_bridge_entrada.py",
+        "app/radai_bridge_uids.py",
+        "app/radai_image.py",
+        "app/radai_image_screen.py",
+        "app/radai_task_help.py"
+      ]
     },
     {
       "nome": "RECON_3D",
       "repositorio": "drhenriquebraga/recon-3d",
       "tag": "v8.25",
-      "arvore_sha256": "e4060727acee25003442455a0c4cfc6b1e0fa2868b87262e1805566e499c2b8c"
+      "arvore_sha256": "e4060727acee25003442455a0c4cfc6b1e0fa2868b87262e1805566e499c2b8c",
+      "arquivos_integrados": [
+        "app/radai_projection.py",
+        "app/radai_projection_bone.py",
+        "app/radai_projection_consensus.py",
+        "app/radai_recon3d.py",
+        "app/radai_recon3d_carm.py",
+        "app/radai_recon3d_desenho.py",
+        "app/radai_recon3d_gl.py",
+        "app/radai_recon3d_screen.py",
+        "app/radai_recon3d_vascular.py",
+        "app/radai_recon3d_vascular_core.py"
+      ]
     },
     {
       "nome": "ELASTIC_RT",
       "repositorio": "drhenriquebraga/elastic-rt",
       "tag": "v8.24",
-      "arvore_sha256": "33025293c4281d125447c9b48ae90609f48b557f8859d3cd51db4a8d77d49046"
+      "arvore_sha256": "33025293c4281d125447c9b48ae90609f48b557f8859d3cd51db4a8d77d49046",
+      "arquivos_integrados": [
+        "app/radai_elastic.py",
+        "app/radai_elastic_screen.py"
+      ]
     },
     {
       "nome": "3D_PRINTED_BOLUS",
       "repositorio": "drhenriquebraga/3d-printed-bolus",
       "tag": "v8.24",
-      "arvore_sha256": "da565e033bf1368ec998933cd2f2b8d649a44e96129f5a48cad849ac203d6371"
+      "arvore_sha256": "da565e033bf1368ec998933cd2f2b8d649a44e96129f5a48cad849ac203d6371",
+      "arquivos_integrados": [
+        "app/radai_bolus.py",
+        "app/radai_bolus_aplicador.py",
+        "app/radai_bolus_leitura.py",
+        "app/radai_bolus_screen.py"
+      ]
     }
   ]
 }

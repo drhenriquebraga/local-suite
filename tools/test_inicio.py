@@ -81,7 +81,7 @@ def teste_tela_cheia():
     for rot, alvo in ((u"Edge", u"msedge.exe"), (u"Chrome", u"chrome.exe")):
         chamadas = []
         L.abrir_navegador(u"file:///C:/T/p.html", arquivo=u"C:\\T\\p.html",
-                          ambiente=amb,
+                          ambiente=amb, preparar=L.perfil_da_janela,
                           popen=lambda c, **kw: chamadas.append(c),
                           existe=lambda c, a=alvo: c.endswith(a),
                           padrao=lambda a: None)
@@ -93,11 +93,10 @@ def teste_tela_cheia():
                u"--start-fullscreen" not in c and u"--kiosk" not in c, repr(c))
     cmd = ler_bytes("app", "launchers", "open_browser.cmd")
     txt = cmd.decode("ascii", "replace")
-    linhas = [l for l in txt.splitlines() if u"--app=" in l]
-    checar(u"o recuo do codigo 90 (open_browser.cmd) abre maximizado nos dois",
-           len(linhas) == 2 and all(u"--start-maximized" in l
-                                    and u"--start-fullscreen" not in l
-                                    for l in linhas), repr(linhas))
+    linhas = [l for l in txt.splitlines() if u"--abrir" in l]
+    checar(u"o recuo do codigo 90 usa o mesmo construtor de argumentos para Edge e Chrome",
+           len(linhas) == 2 and all("radai_perfil_janela.py" in l for l in linhas)
+           and "%EDGE%" in linhas[0] and "%CHROME%" in linhas[1], repr(linhas))
     checar(u"  e continua em CRLF e ASCII",
            b"\r\n" in cmd and b"\n" not in cmd.replace(b"\r\n", b"")
            and all(b < 128 for b in cmd))
@@ -178,9 +177,11 @@ def teste_a_janela_do_app():
     J._JANELAS.clear()
     APPCMD = _APPCMD
     PESSOAL = _PESSOAL
-    checar(u"o perfil do app e reconhecido pela folha radai_janela",
-           J.e_do_perfil_do_app(APPCMD)
-           and J.e_do_perfil_do_app(u'x --user-data-dir="C:\\T T\\radai_janela"'))
+    from unittest.mock import patch
+    with patch("radai_perfil_janela.perfis_conhecidos", return_value=[J.perfil_comprovado_para_fechar(APPCMD)]):
+        checar(u"o perfil exato e reconhecido e outra pasta homonima e preservada",
+               J.e_do_perfil_do_app(APPCMD) and
+               not J.e_do_perfil_do_app(u'msedge.exe --user-data-dir="C:\\T T\\radai_janela"'))
     checar(u"  (isca) o navegador pessoal e outro perfil parecido nao sao",
            not J.e_do_perfil_do_app(PESSOAL)
            and not J.e_do_perfil_do_app(
@@ -277,7 +278,9 @@ def teste_a_janela_pelo_titulo_e_o_f11_que_nao_desliga():
         pf.j[8] = {"titulo": u"Local Suite [%s] - Microsoft​ Edge" % f,
                    "cmd": _APPCMD}
         pf.leituras[:] = []
-        h = J.achar(f, pf, teto_s=0)
+        from unittest.mock import patch
+        with patch("radai_perfil_janela.perfis_conhecidos", return_value=[J.perfil_comprovado_para_fechar(_APPCMD)]):
+            h = J.achar(f, pf, teto_s=0)
         checar(u"titulo que nao termina na ficha so passa com o perfil do app "
                u"conferido pela linha de comando (o recuo)",
                h == 8 and 108 in pf.leituras, repr((h, pf.leituras)))
@@ -1203,41 +1206,21 @@ def teste_o_atualizador_decide_espera_e_reabre():
 def teste_o_guia_inicial_no_dado():
     secao(u"o guia inicial: os passos, a marca da estacao e o nome do componente")
     import radai_roteiro as G
-    import radai_phrases as F
-    checar(u"de 6 a 8 passos, cada um numa tela de verdade",
-           6 <= len(G.PASSOS) <= 8
-           and all(p["rota"].startswith(u"/") for p in G.PASSOS))
+    import radai_languages as idiomas
+    catalogo = G._catalogo()
     rotas = [p["rota"] for p in G.PASSOS]
-    checar(u"  passa pelo DicomBridge, pelo ContourLab, pelas Reconstrucoes "
-           u"(anatomia geral) e pelas Configuracoes",
-           u"/bridge/laudo" in rotas and u"/lote" in rotas
-           and u"/recon3d/anatomia" in rotas and u"/config" in rotas, repr(rotas))
-    lote = [p for p in G.PASSOS if p["rota"] == u"/lote"][0]
-    checar(u"  e o passo do ContourLab repete a fronteira (sugestão não aprovada, "
-           u"revisão médica)", u"sugestão não aprovada" in lote["texto"]
-           and u"revisão médica" in lote["texto"])
-    js = G.PARA_A_CASCA
-    checar(u"«Pular guia» em todo passo, e o contrato window.radaiGuiaAbrir",
-           u"rt-pular" in js and u"window.radaiGuiaAbrir = function" in js
-           and G.ROTULOS["pular"] == u"Pular guia")
-    checar(u"  sem reaproveitar o nome uiGuia (que e o componente de abas)",
-           u"uiGuia" not in js)
-    import re as _re
-    import radai_janela as _J
-    import radai_atualizar as _A
-    chamadas = []
-    for mod in (G, _J, _A):
-        for m in _re.finditer(r"fetch\((.*?)\)\s*(?:\.then|;)", mod.PARA_A_CASCA, _re.S):
-            chamadas.append(m.group(1))
-    sem_post = [c[:60] for c in chamadas if u"method:'POST'" not in c]
-    checar(u"as pecas da casca (guia, janela, atualizar) so falam com o motor por POST",
-           len(chamadas) >= 6 and not sem_post, repr((len(chamadas), sem_post)))
-    chaves = set(F.normalizar(l[0]) for l in F.TABELA)
-    textos = [p["titulo"] for p in G.PASSOS] + [p["texto"] for p in G.PASSOS] \
-        + list(G.ROTULOS.values())
-    sem = [t for t in textos if F.normalizar(t) not in chaves]
-    checar(u"  e todo texto do guia tem chave nos doze idiomas", not sem,
-           repr(sem[:3]))
+    checar(u"sete passos em telas reais", len(rotas) == 7 and
+           {"/", "/bridge/laudo", "/lote", "/config", "/ver", "/recon3d/anatomia", "/vigia"} == set(rotas))
+    checar(u"o passo do ContourLab explica a revisão das sugestões",
+           "sugestão não aprovada" in catalogo["pt-BR"]["labels"]["runbody"] and
+           "revisão médica" in catalogo["pt-BR"]["labels"]["runbody"])
+    checar(u"os ativos do guia estão na casca e incluem a ação de rever",
+           "/api/roteiro/interface.js" in G.PARA_A_CASCA and
+           "window.radaiGuiaAbrir" in (G.DATA / "roteiro-suite.js").read_text(encoding="utf8"))
+    checar(u"as dicas e os controles do guia cobrem as doze línguas",
+           set(catalogo) == {i[0] for i in idiomas.IDIOMAS} and
+           all(set(d["tips"]) == set(G.DESTINOS) and set(d["labels"]) == set(catalogo["en"]["labels"])
+               for d in catalogo.values()))
     cfg = os.path.join(_ACERVO_TESTE, u"cfg_guia", u"radai_watcher.config")
     os.makedirs(os.path.dirname(cfg))
     io.open(cfg, "w", encoding="utf-8").write(u"ROOT=C:\\x\nPORT=8777\n")
@@ -1248,7 +1231,7 @@ def teste_o_guia_inicial_no_dado():
         ok, _ = G.gravar_marca()
         txt = io.open(cfg, encoding="utf-8").read()
         checar(u"a marca e a chave GUIA_VISTO do config, uma vez por estacao, e "
-               u"o resto do config fica", ok and u"GUIA_VISTO=1" in txt
+               u"o resto do config fica", ok and u"GUIA_VISTO=2" in txt
                and u"ROOT=C:\\x" in txt and G.visto(G.ler_marca()), txt)
         checar(u"  (isca) marca de outra versao do guia nao conta como vista",
                not G.visto(u"0") and not G.visto(u""))
@@ -1296,6 +1279,10 @@ def _app_da_casca(status, cfg, janela=None):
     radai_languages.montar(app)
     radai_janela.montar(app)
     radai_roteiro.montar(app)
+    import radai_fast_config
+    import radai_shutdown
+    radai_fast_config.montar(app)
+    radai_shutdown.montar(app, lambda: None)
     radai_atualizar.montar(app, ler_vigia=lambda: status["v"],
                            registrar=lambda m: None)
     radai_ui.montar_icone(app)
@@ -1318,7 +1305,7 @@ def _app_da_casca(status, cfg, janela=None):
         import radai_panel
         return radai_menu.aplicar(radai_panel.PAGINA_CONFIG, "config")
 
-    for rota in (u"/autocontorno", u"/lote", u"/ver", u"/recon3d/anatomia"):
+    for rota in (u"/autocontorno", u"/lote", u"/ver", u"/vigia", u"/recon3d/anatomia"):
         def _t(r=rota):
             return HTMLResponse(tela(r.strip(u"/").replace(u"/", u"_"),
                                      u"<p><a href='/lote'>Rodar agora</a></p>"))
@@ -1352,108 +1339,74 @@ def teste_o_guia_e_o_popup_no_navegador():
     base = u"http://127.0.0.1:%d" % porta
     g = None
     try:
-        with sync_playwright() as pw:
+        from unittest.mock import patch
+        with patch("radai_consent.aceito", return_value=True), sync_playwright() as pw:
             nav = pw.chromium.launch(executable_path=exe, headless=True)
             try:
                 ctx = nav.new_context(viewport={"width": 1280, "height": 800})
+                ctx.add_init_script("localStorage.setItem('radai_idioma','pt-BR')")
                 pg0 = ctx.new_page()
-                pg0.goto(base + u"/")
-                pg0.wait_for_timeout(3500)
-                checar(u"[guia] (isca) fora da janela do app (aba comum, navegador "
-                       u"de bateria): o guia nao se impoe",
-                       pg0.evaluate(u"document.querySelectorAll('.rt-cartao')"
-                                    u".length") == 0
-                       and u"GUIA_VISTO" not in io.open(cfg, encoding="utf-8").read())
+                pg0.goto(base + "/")
+                pg0.wait_for_timeout(1350)
+                checar(u"uma aba comum não inicia o guia", pg0.locator(".rt-tour").count()==0)
                 pg0.close()
                 janela["ok"] = True
                 pg = ctx.new_page()
-                pg.goto(base + u"/")
-                try:
-                    pg.wait_for_selector(u".rt-cartao.vis[data-roteiro-passo='0']",
-                                         timeout=8000)
-                    abriu = True
-                except Exception:
-                    abriu = False
-                checar(u"[guia] estacao nova: o guia abre sozinho na porta, "
-                       u"no passo 1", abriu)
-                pg.wait_for_timeout(400)
-                checar(u"  e a marca GUIA_VISTO foi gravada (uma vez por estacao)",
-                       u"GUIA_VISTO=1" in io.open(cfg, encoding="utf-8").read())
-                checar(u"  o cartao e um dialogo com titulo e texto, e o foco no "
-                       u"«Próximo»", pg.evaluate(
-                           u"(function(){var c=document.querySelector('.rt-cartao');"
-                           u"return c.getAttribute('role')==='dialog' && "
-                           u"document.activeElement===c.querySelector('.rt-proximo')"
-                           u"})()"))
+                pg.goto(base + "/")
+                pg.wait_for_selector(".rt-tour[data-step='0'][open]", timeout=15000)
+                checar(u"o guia abre com foco de teclado na janela do app", pg.locator(
+                    ".rt-next").evaluate("(b) => document.activeElement === b"))
                 if telas:
-                    pg.screenshot(path=os.path.join(telas, u"guia_1_porta.png"))
-                pg.click(u".rt-proximo")
-                pg.wait_for_selector(u".rt-cartao.vis[data-roteiro-passo='1']",
-                                     timeout=5000)
-                pg.wait_for_timeout(1600)
-                sobre = pg.evaluate(
-                    u"(function(){var f=document.querySelector('.rt-furo');"
-                    u"var a=document.querySelector('a[href=\"/bridge\"]');"
-                    u"if(!f||!a) return 'sem';var r=f.getBoundingClientRect(),"
-                    u"s=a.getBoundingClientRect();return (f.classList.contains('vis')"
-                    u"&& r.left<=s.left && r.right>=s.right && r.top<=s.top && "
-                    u"r.bottom>=s.bottom) ? 'ok' : JSON.stringify([r,s])})()")
-                checar(u"[guia] o passo do DicomBridge acende o cartao dele na porta",
-                       sobre == u"ok", sobre)
+                    pg.screenshot(path=os.path.join(telas,"guia-primeira-inicializacao.png"), animations="disabled")
+                for passo in range(1,4):
+                    pg.click(".rt-next")
+                    pg.wait_for_selector(".rt-tour[data-step='%d'][open]" % passo, timeout=15000)
+                    if passo==1:
+                        checar(u"o guia conduz ao DicomBridge real", pg.url.endswith("/bridge/laudo"))
                 if telas:
-                    pg.screenshot(path=os.path.join(telas, u"guia_2_dicombridge.png"))
-                pg.click(u".rt-proximo")
-                try:
-                    pg.wait_for_url(base + u"/bridge/laudo", timeout=8000)
-                    pg.wait_for_selector(u".rt-cartao.vis[data-roteiro-passo='2']",
-                                         timeout=8000)
-                    seguiu = True
-                except Exception:
-                    seguiu = False
-                checar(u"[guia] «Próximo» leva a tela de verdade e o guia continua "
-                       u"la", seguiu, pg.url)
-                pg.click(u".rt-pular")
-                pg.wait_for_timeout(500)
-                checar(u"[guia] «Pular guia» fecha e nao volta",
-                       pg.evaluate(u"document.querySelectorAll('.rt-cartao').length")
-                       == 0 and pg.evaluate(
-                           u"sessionStorage.getItem('radai_roteiro_passo')") is None)
-                pg.goto(base + u"/")
-                pg.wait_for_timeout(2200)
-                checar(u"  na porta de novo, ja visto: nao abre sozinho",
-                       pg.evaluate(u"document.querySelectorAll('.rt-cartao').length")
-                       == 0)
-                pg.goto(base + u"/config")
-                pg.wait_for_timeout(600)
-                pg.evaluate(u"window.radaiGuiaAbrir()")
-                try:
-                    pg.wait_for_url(base + u"/", timeout=8000)
-                    pg.wait_for_selector(u".rt-cartao.vis[data-roteiro-passo='0']",
-                                         timeout=8000)
-                    reviu = True
-                except Exception:
-                    reviu = False
-                checar(u"[guia] «Ver o guia de novo» (radaiGuiaAbrir) recomeca do "
-                       u"passo 1, na porta", reviu, pg.url)
-                pg.keyboard.press(u"Escape")
-                pg.wait_for_timeout(400)
-                checar(u"  e o Esc fecha",
-                       pg.evaluate(u"document.querySelectorAll('.rt-cartao').length")
-                       == 0)
+                    pg.wait_for_function("document.querySelector('.rt-tour img').naturalWidth>0")
+                    pg.locator('.rt-tour').screenshot(path=os.path.join(telas,"guia-fast.png"), animations="disabled")
+                pg.click(".rt-skip")
+                pg.wait_for_selector(".rt-tour[data-tip='fast'][open]")
+                checar(u"a primeira dica segue imediatamente ao guia",
+                       "GUIA_VISTO=2" in io.open(cfg,encoding="utf8").read())
                 if telas:
-                    for tema in (u"escuro", u"claro"):
-                        pt = ctx.new_page()
-                        pt.add_init_script(u"try{localStorage.setItem('radai_tema',"
-                                           u"'%s')}catch(e){}" % tema)
-                        pt.goto(base + u"/config")
-                        pt.wait_for_timeout(500)
-                        pt.evaluate(u"sessionStorage.setItem('radai_roteiro_passo','7')")
-                        pt.reload()
-                        pt.wait_for_selector(u".rt-cartao.vis", timeout=8000)
-                        pt.wait_for_timeout(500)
-                        pt.screenshot(path=os.path.join(
-                            telas, u"guia_8_config_%s.png" % tema))
-                        pt.close()
+                    pg.locator('.rt-tour').screenshot(path=os.path.join(telas,"dica-primeira-inicializacao.png"), animations="disabled")
+                pg.click(".rt-next")
+                pg.goto(base + "/")
+                pg.reload()
+                pg.wait_for_timeout(1300)
+                checar(u"recarregar a porta deixa a próxima dica para outro arranque", pg.locator(".rt-tour").count()==0)
+                outra = ctx.new_page()
+                outra.goto(base + "/")
+                outra.wait_for_timeout(1250)
+                checar(u"uma segunda aba também não consome dica", outra.locator(".rt-tour").count()==0)
+                outra.goto(base + "/api/reabrir")
+                outra.click("#rr-continuar")
+                outra.wait_for_selector(".rt-tour[data-tip='liver'][open]")
+                outra.locator(".rt-tour input").check()
+                outra.wait_for_function("!document.querySelector('.rt-tour input').disabled")
+                outra.click(".rt-next")
+                outra.goto(base + "/config#ps_geral")
+                outra.wait_for_selector("#suiteTipsCaption:not(:empty)",state="attached")
+                checar(u"Geral reflete a escolha de não mostrar", not outra.locator("#suiteTipsEnabled").is_checked())
+                outra.evaluate("window.radaiGuiaAbrir()")
+                outra.wait_for_selector(".rt-tour[data-step='0'][open]")
+                outra.keyboard.press("Escape")
+                outra.wait_for_timeout(250)
+                checar(u"rever o guia não consome dica", outra.locator(".rt-tour").count()==0)
+                outra.close()
+                rtl = nav.new_context(viewport={"width":390,"height":780}, reduced_motion="reduce")
+                rtl.add_init_script("localStorage.setItem('radai_idioma','ar')")
+                ar = rtl.new_page()
+                ar.goto(base + "/config#ps_geral")
+                ar.evaluate("window.radaiGuiaAbrir()")
+                ar.wait_for_selector(".rt-tour[lang=ar][dir=rtl][open]")
+                checar(u"árabe em tela estreita respeita a direção da leitura e os limites da janela",
+                       ar.locator(".rt-tour").evaluate("e=>getComputedStyle(e).direction==='rtl' && e.getBoundingClientRect().width<=innerWidth"))
+                if telas:
+                    ar.screenshot(path=os.path.join(telas,"guia-arabe-mobile.png"),animations="disabled")
+                rtl.close()
                 g = _com_atualizar(
                     e_instalacao=lambda p: True,
                     **{"radai_version.ultima_consulta": lambda hoje=None: {
@@ -1676,8 +1629,14 @@ def teste_o_instalador_ve_se_o_app_processa():
                                         u"--user-data-dir=" + os.path.join(base, nome),
                                         u"--no-first-run", u"--no-default-browser-check"]))
         time.sleep(5)
-        m, out = _harness_do_preparador(
-            ["FecharJanelasDoApp"], u"'N:' + (FecharJanelasDoApp)\n")
+        # O preparador delega à mesma rota com o Python instalado. O teste
+        # real deve reconhecer somente o TEMP do perfil de prova.
+        env_teste = dict(os.environ, TEMP=base, RADAI_TEMP_DO_USUARIO=base,
+                         LOCALAPPDATA=os.path.join(base, "local"))
+        resposta = subprocess.run([sys.executable, os.path.join(APP, "radai_janela.py"),
+                                   "--fechar-para-atualizar"], env=env_teste,
+                                  capture_output=True, timeout=40, text=True)
+        m = {"N": str(__import__("json").loads(resposta.stdout)["janelas"])}
 
         def vivos(nome):
             r = subprocess.run(

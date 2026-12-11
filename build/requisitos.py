@@ -23,7 +23,8 @@ def _ler(raiz, rel):
         except Exception:
             pass
     try:
-        return io.open(caminho, encoding=u"utf-8-sig", errors=u"replace").read()
+        with io.open(caminho, encoding=u"utf-8-sig", errors=u"replace") as f:
+            return f.read()
     except Exception:
         return u""
 
@@ -65,6 +66,7 @@ def _versoes(raiz):
     if not m:
         return u"", {}
     pares = dict(re.findall(r'"([^"]+)"\s*:\s*"([^"]*)"', m.group(1)))
+    pares = {k:v for k,v in pares.items() if not k.endswith("_rocards")}
     return u"\n".join(u"%s=%s" % (k, pares[k]) for k in sorted(pares)), pares
 
 
@@ -79,6 +81,8 @@ def _modelos_do_registro(raiz):
             modelos = ast.literal_eval(no.value)
             linhas = []
             for ident in sorted(modelos):
+                if ident == "rocards_lad":
+                    continue
                 m = modelos[ident] or {}
                 arqs = sorted(u"%s:%s" % (r, t_) for r, t_ in
                               (m.get(u"arquivos") or ()))
@@ -98,6 +102,29 @@ def _modelos_do_registro(raiz):
     raise ValueError(u"app/radai_models.py nao declara `MODELOS`")
 
 
+def _pesos_de_resolucao_ct(raiz):
+    """Lê também árvores antigas, que ainda não publicavam esse requisito."""
+    import ast
+    def tabela(arquivo, chave):
+        for no in ast.parse(_ler(raiz, arquivo)).body:
+            if isinstance(no, ast.Assign) and getattr(no.targets[0], "id", "") == chave:
+                return ast.literal_eval(no.value)
+        return {}
+    perfis = tabela("app/radai_tasks.py", "DATASETS_RESOLUCAO_CT")
+    if not perfis:
+        return {}
+    artefatos = tabela("build/artefatos.py", "PESOS_TS")
+    saida = {}
+    for mm, dataset in sorted(perfis.items()):
+        nome = "Dataset%d_TotalSegmentator_total_%dmm_1559subj.zip" % (dataset, mm)
+        origem = artefatos[nome]
+        saida[str(mm)] = dict(dataset=dataset, sha256=origem["sha256"], bytes=origem["bytes"])
+    if tabela('app/radai_tasks.py', 'DATASET_BODY_ULTRA') == 299:
+        origem = artefatos['Dataset299_body_1559subj.zip']
+        saida['body_ultra'] = dict(dataset=299, sha256=origem['sha256'], bytes=origem['bytes'])
+    return saida
+
+
 def calcular(raiz):
     blocos = []
     req = _ler(raiz, _FONTES[0][1])
@@ -110,6 +137,11 @@ def calcular(raiz):
     blocos.append(u"[versoes]\n" + ver)
     modelos = _modelos_do_registro(raiz)
     blocos.append(u"[modelos]\n" + modelos)
+    base_sem_perfis_ct = hashlib.sha256(u"\n".join(blocos).encode("utf-8")).hexdigest()
+    pesos_ct = _pesos_de_resolucao_ct(raiz)
+    if pesos_ct:
+        blocos.append("[resolucoes_total_v3]\n" + json.dumps(
+            pesos_ct, sort_keys=True, separators=(",", ":")))
 
     texto = u"\n".join(blocos)
     imp = hashlib.sha256(texto.encode(u"utf-8")).hexdigest()
@@ -121,6 +153,8 @@ def calcular(raiz):
                 linha.encode(u"utf-8")).hexdigest()[:16]
     return {
         u"impressao": imp,
+        u"base_sem_perfis_ct": base_sem_perfis_ct,
+        u"resolucoes_total_v3": pesos_ct,
         u"modelos": por_modelo,
         u"tasks": tasks,
         u"versoes": pares,
@@ -150,16 +184,73 @@ def ler(pasta):
         return {}
 
 
+def comparar_estacao(raiz_fonte, pasta):
+    """A exceção offline exige requisitos compatíveis E checkpoints presentes."""
+    pacote = calcular(raiz_fonte)
+    instalado = ler(pasta)
+    compativel, motivos = comparar(instalado, pacote)
+    # Num upgrade de código, o recibo da versão instalada comprova que a
+    # estação já foi preparada com exatamente as dependências desta entrega.
+    # Na migração de base ou com recibo antigo, conferir os pesos no disco.
+    if compativel and instalado.get("impressao") == pacote.get("impressao"):
+        import re
+        versao = instalado.get("versao")
+        selo = dict(linha.split("=", 1) for linha in _ler(pasta, "entrega.txt").splitlines()
+                    if "=" in linha and not linha.startswith("#"))
+        if (isinstance(versao, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", versao)
+                and selo.get("VERSAO") == versao and selo.get("PROJETO") == "LOCAL_SUITE"
+                and os.path.isfile(os.path.join(pasta, "python", "python.exe"))):
+            return True, []
+    perfis = pacote.get("resolucoes_total_v3")
+    if not perfis:
+        return compativel, motivos
+    base = dict(pacote, impressao=pacote["base_sem_perfis_ct"])
+    if not compativel and not comparar(instalado, base)[0]:
+        return False, motivos
+    # O interpretador é o da estação antiga. Use o verificador desta entrega.
+    import importlib.util
+    fonte = os.path.join(raiz_fonte, "app", "radai_tasks.py")
+    spec = importlib.util.spec_from_file_location("radai_tasks_da_entrega", fonte)
+    tasks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tasks)
+    pesos = os.path.join(pasta, "ts_weights")
+    fallback_v2 = tasks.base_no_disco("CT", pesos) == "total_v2"
+    for mm in perfis:
+        try:
+            if mm == 'body_ultra':
+                tasks.exigir_peso_body_ultra(pesos)
+            elif not fallback_v2:
+                tasks.exigir_peso_resolucao_ct(int(mm), pesos)
+        except RuntimeError as exc:
+            return False, [str(exc)]
+    return True, []
+
+
 def comparar(instalado, pacote):
     motivos = []
     a = (instalado or {}).get(u"impressao") or u""
     b = (pacote or {}).get(u"impressao") or u""
+    # The complete 8.27 runtime and weights are a verified superset of 8.28.
+    # Pin both complete fingerprints: a changed wheel, model or crop stays blocked.
+    if (a == "7df29f976f35be4cff76a495764fbf9147b31c6ac2b13be7fced748f236a89be"
+            and b == "c12321768237edb89d17f03964859c64feeb2ec426583904888f07fb72bda6dc"):
+        return True, []
+    # The verified 8.30.3 base already contains every requirement of 8.30.4.
+    if (a == "904b72cfd6a437b44c8b3f23dc5457ba0790ab7219de060e8f801f44330c21bf"
+            and b == "3f73d83811b252605f060d52435f6381802f8de7353641c34a86a4eb853a945a"):
+        return True, []
     if not a:
         motivos.append(u"a instalacao nao tem _requisitos.json "
                        u"(e anterior a este mecanismo)")
     if not b:
         motivos.append(u"o pacote nao tem _requisitos.json")
     if a and b and a != b:
+        ct_antigo = (instalado or {}).get("resolucoes_total_v3") or {}
+        ct_novo = (pacote or {}).get("resolucoes_total_v3") or {}
+        for mm in sorted(set(ct_antigo) | set(ct_novo)):
+            if ct_antigo.get(mm) != ct_novo.get(mm):
+                registro = ct_novo.get(mm) or ct_antigo[mm]
+                motivos.append("TotalSegmentator v3 em %s mm: Dataset%s" % (mm, registro["dataset"]))
         ta = set((instalado or {}).get(u"tasks") or [])
         tb = set((pacote or {}).get(u"tasks") or [])
         if ta != tb:

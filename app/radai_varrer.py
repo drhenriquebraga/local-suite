@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 import os
+from datetime import datetime, time as hora, timedelta
 import threading
 import time
 import uuid
+from radai_leitura_ativa import Leitura, LeituraCancelada
 
-DIAS_DO_FILTRO = (1, 3, 7, 30, 0)
+# Zero já significa todas as datas nas preferências salvas. -1 identifica hoje.
+DIAS_DO_FILTRO = (-1, 1, 3, 7, 30, 0)
 DIAS_PADRAO = 7
 
 TETO_PASTAS = 20000
@@ -12,20 +15,25 @@ TETO_SERIES = 500
 TETO_ARQUIVOS = 200000
 TETO_GUARDADAS = 8
 TETO_RODANDO = 3
+TETO_REDE = 1
+TETO_PASTAS_REDE = 2500
+TETO_ARQUIVOS_REDE = 40000
 VALIDADE_S = 900.0
+PRAZO_DA_INTERFACE_S = 15.0
 
 SEM_PASTA = u"informe a pasta"
 PASTA_NAO_ENCONTRADA = u"Pasta não encontrada."
 USO_DESCONHECIDO = u"esta tela não tem varredura de pasta"
 VARREDURA_DESCONHECIDA = (u"Esta busca não existe mais — o programa pode ter "
                           u"sido reiniciado. Procure de novo.")
-BUSCA_INTERROMPIDA = (u"A descoberta foi interrompida; as séries já encontradas terminaram de ser lidas.")
+BUSCA_INTERROMPIDA = (u"A busca foi interrompida: a lista tem só o que foi achado até ali.")
 BUSCA_CORTADA_PASTAS = (u"A busca parou depois de %d pastas olhadas. Aponte "
                         u"a pasta do exame, e não a raiz do disco.")
 BUSCA_CORTADA_SERIES = (u"A busca parou em %d séries. Aponte uma pasta mais "
                         u"perto do exame.")
 BUSCA_CORTADA_ARQUIVOS = (u"A busca parou depois de %d arquivos lidos. Aponte "
                           u"a pasta do exame, e não a raiz do disco.")
+BUSCA_CORTADA_ENTRADAS = u"A busca atingiu o limite de entradas. Escolha uma pasta mais específica."
 PASTAS_ILEGIVEIS = (u"%d pasta(s) não puderam ser lidas e ficaram de fora "
                     u"da lista.")
 ZIPS_NAO_ABERTOS = (u"A busca não abre .zip, e esta pasta tem %d. Extraia o "
@@ -76,28 +84,51 @@ def normalizar_dias(valor):
     return d if d in DIAS_DO_FILTRO else DIAS_PADRAO
 
 
-def limite_da_data(dias, agora=None):
+def intervalo_da_data(dias, agora=None):
     d = normalizar_dias(dias)
     if not d:
-        return None
-    return float(agora if agora is not None else time.time()) - d * 86400.0
+        return None, None
+    agora_local = time.time()
+    try:
+        referencia = float(agora)
+        if not 0 < referencia <= agora_local:
+            referencia = agora_local
+    except (TypeError, ValueError, OverflowError):
+        referencia = agora_local
+    hoje = datetime.fromtimestamp(referencia).date()
+    primeiro_dia = hoje - timedelta(days=max(0, d))
+    amanha = hoje + timedelta(days=1)
+    return (datetime.combine(primeiro_dia, hora.min).timestamp(),
+            datetime.combine(amanha, hora.min).timestamp())
 
 
-def dentro_da_data(pasta, limite):
+def limite_da_data(dias, agora=None):
+    return intervalo_da_data(dias, agora)[0]
+
+
+def dentro_da_data(pasta, limite, fim=None):
     if limite is None:
         return True
     try:
-        return os.stat(pasta).st_mtime >= limite
+        mtime = os.stat(pasta).st_mtime
+        return mtime >= limite and (fim is None or mtime < fim)
     except OSError:
         # GUARDA: pasta que não responde ao stat não some calada da lista: ela é lida.
         return True
 
 
 def _novo(nome, pasta, dias, opcoes):
+    from radai_archive import _parece_rede
+    rede = _parece_rede(pasta)
+    inicio, fim = intervalo_da_data(dias, (opcoes or {}).get("referencia_filtro"))
     return {"v": uuid.uuid4().hex, "uso": nome, "pasta": pasta, "raiz": pasta,
-            "dias": dias, "limite": limite_da_data(dias), "opcoes": opcoes,
+            "rede": rede, "interface": False,
+            "teto_pastas": min(TETO_PASTAS, TETO_PASTAS_REDE) if rede else TETO_PASTAS,
+            "teto_arquivos": min(TETO_ARQUIVOS, TETO_ARQUIVOS_REDE) if rede else TETO_ARQUIVOS,
+            "dias": dias, "limite": inicio, "limite_fim": fim, "opcoes": opcoes,
             "inicio": time.time(), "fim_em": None, "fim": False,
-            "parado": False, "erro": None, "pastas": 0, "arquivos": 0,
+            "parado": False, "leitura": Leitura(), "concluida": threading.Event(),
+            "ultimo_contato": time.monotonic(), "erro": None, "pastas": 0, "arquivos": 0,
             "fora_da_data": 0, "falhas": 0, "zips": 0, "cortada": None,
             "versao": 0, "linhas": [], "extra": {}, "final": False,
             "etapa": "lendo", "dados": {}, "trava": threading.Lock()}
@@ -127,13 +158,81 @@ def contar_arquivo(job, n=1):
         job["arquivos"] += int(n)
 
 
-def _falhou(job):
-    def _f(_erro):
-        job["falhas"] += 1
-    return _f
+def _pastas_para_ler(job, raiz, uso):
+    # os.walk materializa a pasta inteira antes de devolver o controle ao chamador.
+    pilha = [raiz]
+    vistos = examinados = 0
+    teto_entradas = job["teto_pastas"] + job["teto_arquivos"]
+    while pilha and not job["parado"]:
+        atual = pilha.pop()
+        dirs, arqs = [], []
+        try:
+            with os.scandir(atual) as entradas:
+                for e in entradas:
+                    examinados += 1
+                    if job["rede"] and examinados > teto_entradas:
+                        job["cortada"] = "entradas"
+                        break
+                    if job["parado"]:
+                        return
+                    if e.is_symlink():
+                        continue
+                    if e.is_dir(follow_symlinks=False):
+                        if not uso.pular(e.name):
+                            if len(dirs) + len(pilha) + job["pastas"] + 1 < job["teto_pastas"]:
+                                dirs.append(e.name)
+                            else:
+                                job["cortada"] = "pastas"
+                                if job["rede"]:
+                                    break
+                    else:
+                        arqs.append(e.name)
+                        vistos += 1
+                        if vistos >= job["teto_arquivos"]:
+                            job["cortada"] = "arquivos"
+                            break
+        except OSError:
+            job["falhas"] += 1
+            continue
+        job["enumerados"] = vistos
+        yield atual, arqs
+        if job["cortada"] in ("arquivos", "entradas"):
+            return
+        pilha.extend(os.path.join(atual, d) for d in sorted(dirs, reverse=True))
+
+
+def _interromper(job):
+    job["parado"] = True
+    job["leitura"].parar()
+
+
+def _vigiar_interface(job):
+    while not job["concluida"].wait(PRAZO_DA_INTERFACE_S / 2):
+        if time.monotonic() - job["ultimo_contato"] >= PRAZO_DA_INTERFACE_S:
+            _interromper(job)
+            return
 
 
 def trabalhar(job, u):
+    try:
+        with job["leitura"].participante():
+            _percorrer(job, u)
+    except LeituraCancelada:
+        pass
+    finally:
+        if job["parado"]:
+            with job["trava"]:
+                job["linhas"] = [s for s in job["linhas"] if not s.get("carregando")]
+                job["erro"] = None
+                job["final"] = True
+                job["versao"] += 1
+        job["dados"] = {}
+        job["fim_em"] = time.time()
+        job["fim"] = True
+        job["concluida"].set()
+
+
+def _percorrer(job, u):
     pool = None
     try:
         if u.iniciar is not None:
@@ -147,21 +246,28 @@ def trabalhar(job, u):
         limite = job["limite"] if u.filtra else None
         from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
         pendentes = set()
-        pool = ThreadPoolExecutor(max_workers=3) if u.paralela else None
+        pool = ThreadPoolExecutor(max_workers=3) if u.paralela and not job["rede"] else None
 
         def ler_pasta(atual, arqs):
-            if job["parado"]:
+            try:
+                with job["leitura"].participante():
+                    if u.ler(job, atual, arqs) and not job["parado"]:
+                        publicar_linhas(job, u.linhas)
+            except LeituraCancelada:
                 return
-            if u.ler(job, atual, arqs):
-                publicar_linhas(job, u.linhas)
 
-        for atual, dirs, arqs in os.walk(raiz, onerror=_falhou(job)):
+        for atual, arqs in _pastas_para_ler(job, raiz, u):
             if job["parado"]:
                 break
-            dirs[:] = sorted(d for d in dirs if not u.pular(d))
             job["pastas"] += 1
+            marcas = job["dados"].get("carimbo_da_arvore")
+            if marcas is not None:
+                try:
+                    marcas.append((atual, os.path.getmtime(atual)))
+                except OSError:
+                    job["dados"]["carimbo_da_arvore"] = None
             if arqs:
-                if not dentro_da_data(atual, limite):
+                if not dentro_da_data(atual, limite, job["limite_fim"]):
                     job["fora_da_data"] += 1
                 elif pool is None:
                     ler_pasta(atual, sorted(arqs))
@@ -173,10 +279,10 @@ def trabalhar(job, u):
                             futuro.result()
             if job["parado"]:
                 break
-            if job["pastas"] >= TETO_PASTAS:
+            if job["pastas"] >= job["teto_pastas"]:
                 job["cortada"] = "pastas"
                 break
-            if job["arquivos"] >= TETO_ARQUIVOS:
+            if job["arquivos"] >= job["teto_arquivos"]:
                 job["cortada"] = "arquivos"
                 break
             if len(job["linhas"]) >= TETO_SERIES:
@@ -189,6 +295,8 @@ def trabalhar(job, u):
             finally:
                 pool.shutdown(wait=True)
                 pool = None
+        if job["parado"]:
+            return
         job["etapa"] = "fechando"
         if u.fechar is not None:
             linhas, extra = u.fechar(job)
@@ -200,8 +308,6 @@ def trabalhar(job, u):
     finally:
         if pool is not None:
             pool.shutdown(wait=True)
-        job["fim_em"] = time.time()
-        job["fim"] = True
 
 
 def avisos(job):
@@ -214,7 +320,9 @@ def avisos(job):
     elif c == "series":
         fora.append(BUSCA_CORTADA_SERIES % len(job.get("linhas") or ()))
     elif c == "arquivos":
-        fora.append(BUSCA_CORTADA_ARQUIVOS % int(job.get("arquivos") or 0))
+        fora.append(BUSCA_CORTADA_ARQUIVOS % max(int(job.get("arquivos") or 0), int(job.get("enumerados") or 0)))
+    elif c == "entradas":
+        fora.append(BUSCA_CORTADA_ENTRADAS)
     if job.get("zips"):
         fora.append(ZIPS_NAO_ABERTOS % int(job["zips"]))
     if job.get("falhas"):
@@ -231,13 +339,10 @@ def _faxina(agora=None):
                      key=lambda j: j["inicio"])
     while prontas and len(_VARREDURAS) >= TETO_GUARDADAS:
         _VARREDURAS.pop(prontas.pop(0)["v"], None)
-    rodando = sorted((j for j in _VARREDURAS.values() if not j["fim"]),
-                     key=lambda j: j["inicio"])
-    while len(rodando) >= TETO_RODANDO:
-        rodando.pop(0)["parado"] = True
 
 
-def iniciar(nome, pasta, dias=None, opcoes=None, em_segundo_plano=True):
+
+def iniciar(nome, pasta, dias=None, opcoes=None, em_segundo_plano=True, interface=False):
     u = uso(nome)
     if u is None:
         return {"erro": USO_DESCONHECIDO, "fim": True}
@@ -246,12 +351,28 @@ def iniciar(nome, pasta, dias=None, opcoes=None, em_segundo_plano=True):
         return {"erro": SEM_PASTA, "fim": True}
     dias = normalizar_dias(dias) if u.filtra else 0
     job = _novo(u.nome, pasta, dias, dict(opcoes or {}))
+    job["interface"] = interface
     with _TRAVA:
         _faxina()
+        ativas = [j for j in _VARREDURAS.values() if not j["fim"]]
+        if len(ativas) >= TETO_RODANDO or (job["rede"] and sum(bool(j.get("rede")) for j in ativas) >= TETO_REDE):
+            return {"fim": True, "erro": "Há outras buscas em andamento. Tente novamente."}
         _VARREDURAS[job["v"]] = job
     if em_segundo_plano:
-        threading.Thread(target=trabalhar, args=(job, u), daemon=True,
-                         name="radai_varrer").start()
+        try:
+            worker = threading.Thread(target=trabalhar, args=(job, u), daemon=True, name="radai_varrer")
+            worker.start()
+        except RuntimeError:
+            with _TRAVA:
+                _VARREDURAS.pop(job["v"], None)
+            raise
+        if interface:
+            try:
+                threading.Thread(target=_vigiar_interface, args=(job,), daemon=True,
+                                 name="radai_varrer_janela").start()
+            except RuntimeError:
+                _interromper(job)
+                raise
     else:
         trabalhar(job, u)
     return estado(job["v"])
@@ -263,6 +384,7 @@ def estado(v, versao=None):
     if job is None:
         return {"erro": VARREDURA_DESCONHECIDA, "fim": True,
                 "desconhecida": True}
+    job["ultimo_contato"] = time.monotonic()
     with job["trava"]:
         d = {"v": job["v"], "uso": job["uso"], "fim": job["fim"],
              "final": job["final"], "parado": job["parado"],
@@ -284,7 +406,8 @@ def parar(v):
         job = _VARREDURAS.get(str(v or u""))
     if job is None:
         return estado(v)
-    job["parado"] = True
+    if not job["fim"]:
+        _interromper(job)
     return estado(v)
 
 
@@ -310,13 +433,13 @@ def _iniciar_series(job, resolver=None):
     import radai_dicom
     job['source_original'] = job['pasta']
     if resolver is not None:
-        if resolver is _resolver_series_compartilhadas:
+        if resolver is _resolver_series_compartilhadas or (job['pasta'].lower().endswith('.zip') and resolver.__module__ == 'radai_viewseg'):
             from radai_series_source import resolve_folder
             alvo, erro = resolve_folder(job['pasta'], cancelled=lambda: job['parado'])
         else:
             alvo, erro = resolver(job["pasta"])
         if erro or not alvo:
-            job["erro"] = erro or PASTA_NAO_ENCONTRADA
+            job["erro"] = PASTA_NAO_ENCONTRADA if not erro or erro == "Pasta ou ZIP não encontrado." else erro
             return
         job["pasta"] = alvo
     job["raiz"] = radai_dicom.caminho_longo(job["pasta"])
@@ -332,6 +455,7 @@ def linha_da_serie(pasta, s, bilhete):
     linha.pop("pasta", None)
     linha.update({"bilhete": bilhete, "curto": uid[-12:],
                   "desc": linha.get("descricao") or u"",
+                  "nome": s.get("nome") or u"",
                   "date": linha.get("data") or u""})
     return linha
 
@@ -341,6 +465,8 @@ def _aceitar_series(job, pasta, r, enriquecer=None, carregando=False):
     d = job["dados"]
     irmas = tuple(str(x.get("uid") or u"") for x in r.get("series") or ())
     for serie in r.get("series") or ():
+        if job["parado"]:
+            return
         uid = serie["uid"]
         mod = str(serie.get("modalidade") or u"").upper()
         cortes = int(serie.get("cortes") or 0)
@@ -375,24 +501,17 @@ def _aceitar_series(job, pasta, r, enriquecer=None, carregando=False):
 def _ler_series(job, pasta, nomes, enriquecer=None):
     import radai_dicom
 
-    conhecidas = set()
-
-    def encontradas(r):
-        return dict(r, series=[s for s in r.get("series", ())
-                               if s["uid"] in conhecidas])
-
     def parcial(r):
-        if not job["parado"]:
-            conhecidas.update(s["uid"] for s in r.get("series", ())
-                              if int(s.get("cortes") or 0) >= 2)
-        _aceitar_series(job, pasta, encontradas(r), carregando=True)
+        if job["parado"]:
+            return
+        _aceitar_series(job, pasta, r, carregando=True)
         publicar_linhas(job, _linhas_series)
 
     r = radai_dicom.varrer_pasta(
-        pasta, parar=lambda: job["parado"] and not conhecidas,
+        pasta, parar=lambda: job["parado"],
         ao_ler=lambda: contar_arquivo(job), nomes=nomes, ao_atualizar=parcial)
     if job["parado"]:
-        r = encontradas(r)
+        return False
     if r.get("erro"):
         job["falhas"] += 1
     job["zips"] += sum(1 for n, _p in r.get("ignorados") or ()
@@ -423,7 +542,6 @@ registrar_series_de_pasta("series", resolver=_resolver_series_compartilhadas)
 
 
 RESOURCETYPE_DISK = 1
-DRIVE_REMOTE = 4
 SEM_DIALOGO = u"o mapeamento de unidade só existe no Windows"
 MAPEAMENTO_CANCELADO = u"nenhuma unidade foi mapeada"
 
@@ -435,13 +553,8 @@ def letras_de_rede():
         import ctypes
         k = ctypes.windll.kernel32
         mapa = int(k.GetLogicalDrives())
-        fora = []
-        for i in range(26):
-            if mapa & (1 << i):
-                raiz = u"%s:\\" % chr(65 + i)
-                if int(k.GetDriveTypeW(raiz)) == DRIVE_REMOTE:
-                    fora.append(raiz)
-        return fora
+        # O diálogo só precisa da diferença entre as letras antes/depois.
+        return [chr(65 + i) + ":\\" for i in range(26) if mapa & (1 << i)]
     except Exception:
         return []
 
@@ -562,8 +675,28 @@ def montar(app):
     async def _iniciar(request: Request):
         try:
             c = await _corpo(request)
-            return iniciar(c.get("uso") or u"series", c.get("pasta"),
-                           c.get("dias"), c.get("opcoes"))
+            pasta = c.get("pasta")
+            anterior = c.get("substitui")
+            if isinstance(anterior, str) and len(anterior) == 32:
+                # Somente a janela que iniciou a busca recebeu esse bilhete de parada.
+                with _TRAVA:
+                    velha = _VARREDURAS.get(anterior)
+                if velha and velha["rede"] and velha["interface"] and not velha["fim"]:
+                    from radai_archive import _parece_rede
+                    if _parece_rede(pasta):
+                        import asyncio
+                        from radai_leitura_ativa import desconexao_do_pedido
+                        _interromper(velha)
+                        async with desconexao_do_pedido(request) as desconexao:
+                            fim = time.monotonic() + 2.5
+                            while not velha["concluida"].is_set():
+                                if desconexao.done() or time.monotonic() >= fim:
+                                    return {"fim": True, "erro": BUSCA_INTERROMPIDA}
+                                await asyncio.sleep(.05)
+                            if desconexao.done():
+                                return {"fim": True, "erro": BUSCA_INTERROMPIDA}
+            return iniciar(c.get("uso") or u"series", pasta, c.get("dias"),
+                           c.get("opcoes"), interface=True)
         except Exception as e:
             return _erro(e)
 
@@ -584,12 +717,11 @@ def montar(app):
             return _erro(e)
 
     @app.post("/api/pastas/mapear")
-    async def _mapear():
+    async def _mapear(request: Request):
         try:
-            import radai_web
-            return await radai_web.no_threadpool(mapear_unidade)
+            from radai_consulta_isolada import ler, erro_da_consulta
+            return await ler(request, "mapear_unidade", {}, prazo=300)
         except Exception as e:
-            return {"ok": False, "erro": u"%s: %s" % (type(e).__name__,
-                                                      str(e)[:200])}
+            return {"ok": False, "novas": [], **erro_da_consulta(e)}
 
     return app

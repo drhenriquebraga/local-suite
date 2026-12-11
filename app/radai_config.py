@@ -4,6 +4,7 @@ import json
 import os
 import re
 from pathlib import Path
+from contextlib import contextmanager
 
 VERSAO_CONFIG = "1.0"
 
@@ -25,6 +26,11 @@ def ler_arquivo(caminho):
         if not p.exists():
             return u"", {}
         texto = p.read_text(encoding="utf-8-sig", errors="ignore")
+        try:
+            with p.with_name(".suite-config-pendente.json").open(encoding="utf-8") as j:
+                texto = (json.load(j)[p.name] or "").lstrip("\ufeff")
+        except FileNotFoundError:
+            pass
         return texto, ler_bruto(texto)
     except Exception:
         return u"", {}
@@ -70,7 +76,29 @@ def chave_configurada(nome):
 
 
 def escrever(caminho, mudancas, modelo=u""):
+    try:
+        with _editar_personalizadas(caminho):
+            return _escrever_sem_trava(caminho, mudancas, modelo)
+    except (OSError, ValueError) as e:
+        return False, str(e)
+
+
+def _escrever_sem_trava(caminho, mudancas, modelo=u""):
     mudancas = dict(mudancas or {})
+    if "PRIORIDADE_BAIXA_CPU" in mudancas and mudancas["PRIORIDADE_BAIXA_CPU"] not in ("0", "1"):
+        return False, "A prioridade de CPU deve ser 0 (normal) ou 1 (abaixo do normal)."
+    if "ESFORCO_PADRAO" in mudancas:
+        from radai_velocidade_tc import NIVEIS
+        if not isinstance(mudancas["ESFORCO_PADRAO"], str) or mudancas["ESFORCO_PADRAO"] not in NIVEIS:
+            return False, MOTIVO_TPS
+    if "FAST_TC_MM" in mudancas:
+        from radai_velocidade_tc import VALORES
+        if str(mudancas["FAST_TC_MM"]).strip() not in VALORES:
+            return False, MOTIVO_TPS
+    if "FAST_NIVEL" in mudancas:
+        from radai_fast_config import VALORES
+        if str(mudancas["FAST_NIVEL"]).strip() not in VALORES:
+            return False, MOTIVO_TPS
     for k, v in mudancas.items():
         if "\n" in str(v) or "\r" in str(v):
             return False, u"o valor de %s tem quebra de linha" % k
@@ -98,9 +126,7 @@ def escrever(caminho, mudancas, modelo=u""):
     novo = u"\n".join(saida).rstrip(u"\n") + u"\n"
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_name(p.name + ".tmp")
-        tmp.write_text(novo, encoding="utf-8")
-        os.replace(str(tmp), str(p))
+        _gravar_bytes(p, novo.encode("utf-8"))
         return True, u""
     except Exception as e:
         return False, u"nao consegui gravar em %s (%s)" % (caminho, e)
@@ -154,9 +180,7 @@ def remover(caminho, chaves, copia=True, agora=None):
             marca = (agora or _dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
             destino_copia = str(p.with_name(p.name + ".antes-da-migracao-" + marca))
             Path(destino_copia).write_bytes(bruto)
-        tmp = p.with_name(p.name + ".tmp")
-        tmp.write_text(novo, encoding="utf-8")
-        os.replace(str(tmp), str(p))
+        _gravar_bytes(p, novo.encode("utf-8"))
         return True, removidas, destino_copia, u""
     except Exception as e:
         return False, [], destino_copia, u"nao consegui gravar em %s (%s)" % (caminho, e)
@@ -185,15 +209,9 @@ def tps_destino():
 def _unidades():
     if os.name != "nt":
         return ["/"]
-    achadas = []
-    for letra in "CDEFGHIJKLMNOPQRSTUVWXYZ":
-        raiz = "%s:\\" % letra
-        try:
-            if os.path.exists(raiz):
-                achadas.append(raiz)
-        except Exception:
-            pass
-    return achadas
+    import ctypes
+    mascara = ctypes.windll.kernel32.GetLogicalDrives()
+    return [chr(65 + i) + ":\\" for i in range(26) if mascara & (1 << i)]
 
 
 EXTENSOES_LISTAVEIS = (".zip",)
@@ -223,31 +241,41 @@ def listar_pastas(caminho="", arquivos="", busca=""):
         pai = p.parent
         r["pai"] = "" if str(pai) == str(p) else str(pai)
         nomes, arqs = [], []
+        termo = _sem_acento(busca)
+        qtd_pastas = 0
         try:
-            for entrada in os.scandir(str(p)):
-                try:
-                    if entrada.is_dir():
-                        nomes.append(entrada.name)
-                    elif pedidas and entrada.name.lower().endswith(pedidas):
-                        arqs.append(entrada.name)
-                except Exception:
-                    pass
+            with os.scandir(str(p)) as entradas:
+                for entrada in entradas:
+                    nome = entrada.name
+                    if termo and termo not in _sem_acento(nome):
+                        continue
+                    try:
+                        if entrada.is_dir():
+                            alvo = nomes
+                            qtd_pastas += 1
+                        elif pedidas and nome.lower().endswith(pedidas):
+                            alvo = arqs
+                        else:
+                            continue
+                    except OSError:
+                        continue
+                    alvo.append(nome)
+                    if len(alvo) == 3000:
+                        alvo.sort(key=str.lower)
+                        del alvo[1500:]
         except PermissionError as e:
             r["erro"] = u"sem permissao para listar (%s)" % e
             return r
-        termo = _sem_acento(busca)
         if termo:
-            nomes = [n for n in nomes if termo in _sem_acento(n)]
-            arqs = [n for n in arqs if termo in _sem_acento(n)]
             r["busca"] = str(busca or "").strip()
-            r["achados"] = len(nomes)
+            r["achados"] = qtd_pastas
         nomes.sort(key=lambda s: s.lower())
         r["pastas"] = [{"nome": n, "caminho": str(p / n)} for n in nomes[:1500]]
         arqs.sort(key=lambda s: s.lower())
         r["arquivos"] = [{"nome": n, "caminho": str(p / n)} for n in arqs[:1500]]
-        if len(nomes) > 1500:
+        if qtd_pastas > 1500:
             r["erro"] = (u"mostrando 1500 de %d pastas — %s"
-                         % (len(nomes),
+                         % (qtd_pastas,
                             u"refine a busca" if termo else
                             u"use a busca, ou digite o caminho para ir direto"))
     except Exception as e:
@@ -255,7 +283,7 @@ def listar_pastas(caminho="", arquivos="", busca=""):
     return r
 
 
-def validar_pasta(caminho):
+def validar_pasta(caminho, testar_escrita=True):
     r = {"caminho": caminho or "", "vazio": not str(caminho or "").strip(),
          "existe": False, "leitura": False, "escrita": False, "erro": "", "aviso": "",
          "codigo": "", "detalhe": ""}
@@ -271,26 +299,27 @@ def validar_pasta(caminho):
             r["codigo"] = "nao_existe"
             return r
         try:
-            next(iter(os.scandir(str(p))), None)
+            with os.scandir(str(p)) as entradas:
+                next(entradas, None)
             r["leitura"] = True
         except Exception as e:
             r["erro"] = u"sem permissao de leitura (%s)" % e
             r["codigo"], r["detalhe"] = "sem_leitura", u"%s" % e
             return r
-        teste = p / ("_radai_teste_escrita_%d.tmp" % os.getpid())
+        if not testar_escrita:
+            return r
+        from tempfile import NamedTemporaryFile
         try:
-            teste.write_text(u"x", encoding="utf-8")
+
+            with NamedTemporaryFile(dir=str(p), prefix="_radai_teste_escrita_") as teste:
+                teste.write(b"x")
+                teste.flush()
             r["escrita"] = True
         except Exception as e:
             r["erro"] = (u"da para LER mas NAO para escrever (%s). O vigia grava o "
                          u"RTSTRUCT e os marcadores _RadAI na propria pasta da serie: "
                          u"sem escrita, nenhuma serie e processada. Fale com o TI." % e)
             r["codigo"], r["detalhe"] = "sem_escrita", u"%s" % e
-        finally:
-            try:
-                teste.unlink()
-            except Exception:
-                pass
     except Exception as e:
         r["erro"] = u"%s: %s" % (type(e).__name__, e)
         r["codigo"], r["detalhe"] = "erro", r["erro"]
@@ -320,6 +349,60 @@ def validar_favorita(caminho):
     except Exception as e:
         r["codigo"], r["detalhe"] = "erro", u"%s: %s" % (type(e).__name__, e)
     return r
+
+
+CHAVE_ENVIO_EXTERNO = "ENVIO_EXTERNO"
+CHAVE_RELATO_FALHA = "RELATOS_FALHA_ESCOPO"
+ESCOPO_RELATO_FALHA = "1"
+FRASE_ENVIO_DESLIGADO = (u"Conexões externas desligadas nesta estação. Ative em Configurações, "
+                         u"na seção Geral, ou instale pelo arquivo .zip.")
+
+
+class EnvioExternoDesligado(OSError):
+    pass
+
+
+def envio_externo(caminho=None):
+    try:
+        _t, valores = ler_arquivo(caminho or caminho_padrao())
+    except Exception:
+        return None
+    v = (valores.get(CHAVE_ENVIO_EXTERNO) or "").split("#")[0].strip().strip('"')
+    return True if v == "1" else False if v == "0" else None
+
+
+def exigir_envio_externo(caminho=None):
+    # GUARDA: sem o aceite gravado nada sai da estação; fechar a pergunta conta como recusa.
+    if envio_externo(caminho) is not True:
+        raise EnvioExternoDesligado(FRASE_ENVIO_DESLIGADO)
+
+
+def gravar_envio_externo(caminho, permitir, modelo=u""):
+    changes = {CHAVE_ENVIO_EXTERNO: "1" if permitir is True else "0"}
+    if permitir is not True:
+        changes[CHAVE_RELATO_FALHA] = "0"
+    return escrever(caminho, changes, modelo=modelo)
+
+
+def escopo_relatos(caminho=None):
+    _, values = ler_arquivo(caminho or caminho_padrao())
+    external = values.get(CHAVE_ENVIO_EXTERNO, "").split("#", 1)[0].strip().strip('"')
+    scope = values.get(CHAVE_RELATO_FALHA, "").strip()
+    if external == "1" and re.fullmatch(ESCOPO_RELATO_FALHA + r":[0-9a-f]{32}", scope):
+        return scope
+    return ""
+
+
+def gravar_relatos(caminho, permitir, modelo=""):
+    import uuid
+    try:
+        with _editar_personalizadas(caminho):
+            if permitir and envio_externo(caminho) is not True:
+                return False, FRASE_ENVIO_DESLIGADO
+            scope = escopo_relatos(caminho) or ESCOPO_RELATO_FALHA + ":" + uuid.uuid4().hex if permitir else "0"
+            return _escrever_sem_trava(caminho, {CHAVE_RELATO_FALHA: scope}, modelo)
+    except (OSError, ValueError) as error:
+        return False, str(error)
 
 
 def gravar_tps(caminho, tps, modelo=u""):
@@ -359,6 +442,7 @@ MOTIVO_VAZIO = u"escolha pelo menos uma estrutura"
 MOTIVO_SEM_NOME_UNIAO = u"dê um nome à união"
 MOTIVO_UNIAO_CURTA = u"uma união precisa de pelo menos duas estruturas"
 MOTIVO_UNIAO_REPETIDA = u"repete o nome de outra estrutura deste protocolo"
+MOTIVO_SEM_NOME_VAZIA = u"dê um nome à estrutura vazia"
 
 
 def ao_lado_do_config(nome, caminho_cfg=None):
@@ -374,19 +458,104 @@ def _ler_json(caminho):
         return None
 
 
+_JORNAL_PERSONALIZACOES = ".personalizacoes-pendentes.json"
+_ARQUIVOS_PERSONALIZADOS = (NOME_DOS_NOMES, NOME_DOS_PROTOCOLOS)
+
+
+def _gravar_bytes(caminho, conteudo):
+    from tempfile import NamedTemporaryFile
+    destino = Path(caminho)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=destino.parent, prefix=".personalizacoes-", delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(conteudo)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp, destino)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _gravar_json(caminho, dados):
     try:
-        pasta = os.path.dirname(os.path.abspath(caminho))
-        if not os.path.isdir(pasta):
-            os.makedirs(pasta)
-        tmp = caminho + ".tmp"
-        with io.open(tmp, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(dados, f, ensure_ascii=False, indent=1, sort_keys=True)
-            f.write(u"\n")
-        os.replace(tmp, caminho)
+        texto = json.dumps(dados, ensure_ascii=False, indent=1, sort_keys=True)
+        _gravar_bytes(caminho, (texto + "\n").encode("utf-8"))
         return True, u""
     except Exception as e:
         return False, u"nao consegui gravar em %s (%s)" % (caminho, e)
+
+
+def _ler_personalizada(nome, caminho_cfg):
+    destino = Path(ao_lado_do_config(nome, caminho_cfg))
+    dados = _ler_json(destino)
+    try:
+        with destino.with_name(".suite-config-pendente.json").open(encoding="utf-8") as f:
+            anterior = json.load(f)[nome]
+        return json.loads(anterior.lstrip("\ufeff")) if anterior is not None else None
+    except FileNotFoundError:
+        pass
+    try:
+        with destino.with_name(_JORNAL_PERSONALIZACOES).open(encoding="utf-8") as f:
+            anterior = json.load(f)[nome]
+    except FileNotFoundError:
+        return dados
+    return json.loads(anterior.lstrip("\ufeff")) if anterior is not None else None
+
+
+def _restaurar_personalizadas(jornal):
+
+    anteriores = json.loads(jornal.read_text(encoding="utf-8"))
+    if set(anteriores) != set(_ARQUIVOS_PERSONALIZADOS):
+        raise ValueError("Arquivo de personalizações inválido.")
+    for nome in _ARQUIVOS_PERSONALIZADOS:
+        destino = jornal.with_name(nome)
+        antes = anteriores[nome]
+        if antes is None:
+            destino.unlink(missing_ok=True)
+        else:
+            _gravar_bytes(destino, antes.encode("utf-8"))
+    jornal.unlink()
+
+
+@contextmanager
+def _editar_personalizadas(caminho_cfg):
+    from radai_archive import _travar_indice
+    jornal = Path(ao_lado_do_config(_JORNAL_PERSONALIZACOES, caminho_cfg))
+    jornal.parent.mkdir(parents=True, exist_ok=True)
+    with _travar_indice(jornal):
+        if jornal.exists():
+            _restaurar_personalizadas(jornal)
+        from radai_config_transferencia import recuperar
+        recuperar(caminho_cfg or caminho_padrao())
+        yield jornal
+
+
+def _salvar_personalizadas(jornal, alteradas):
+    if len(alteradas) > 1:
+        anteriores = {}
+        for nome in _ARQUIVOS_PERSONALIZADOS:
+            arquivo = jornal.with_name(nome)
+            anteriores[nome] = arquivo.read_bytes().decode("utf-8") if arquivo.exists() else None
+        ok, erro = _gravar_json(jornal, anteriores)
+        if not ok:
+            raise OSError(erro)
+    try:
+        for nome, dados in alteradas.items():
+            ok, erro = _gravar_json(jornal.with_name(nome), dados)
+            if not ok:
+                raise OSError(erro)
+        if len(alteradas) > 1:
+            jornal.unlink()
+    except BaseException:
+        if jornal.exists():
+            _restaurar_personalizadas(jornal)
+        raise
 
 
 def modalidade_canonica(bruto):
@@ -412,23 +581,33 @@ def motivo_do_nome(nome):
     return u""
 
 
+def motivo_do_nome_da_vazia(nome):
+    # GUARDA: a vazia nao leva contorno da IA; o alvo desenhado no TPS pode ter nome de alvo.
+    m = motivo_do_nome(nome)
+    if m == MOTIVO_RESERVADO and (u"%s" % nome).upper() not in NOMES_DE_CORPO:
+        return u""
+    return m
+
+
 def _limpar_nomes(bruto):
+    from radai_names import atualizar_nomes_musculares
     saida = {}
     if isinstance(bruto, dict):
         for k, v in bruto.items():
             if (isinstance(k, str) and isinstance(v, str)
                     and k.strip() and v != u""):
                 saida[k.strip()] = v
-    return saida
+    return atualizar_nomes_musculares(saida)
 
 
 def _limpar_cores(bruto):
+    from radai_names import atualizar_nomes_musculares
     if not isinstance(bruto, dict):
         return {}
-    return {k: list(v) for k, v in bruto.items()
+    return atualizar_nomes_musculares({k: list(v) for k, v in bruto.items()
             if isinstance(k, str) and k.strip()
             and isinstance(v, (list, tuple)) and len(v) == 3
-            and all(type(c) is int and 0 <= c <= 255 for c in v)}
+            and all(type(c) is int and 0 <= c <= 255 for c in v)})
 
 
 def cor_propria(nome_padrao, cfg=None, caminho_cfg=None):
@@ -440,7 +619,7 @@ def cor_propria(nome_padrao, cfg=None, caminho_cfg=None):
 
 
 def ler_nomes(caminho_cfg=None):
-    d = _ler_json(ao_lado_do_config(NOME_DOS_NOMES, caminho_cfg))
+    d = _ler_personalizada(NOME_DOS_NOMES, caminho_cfg)
     d = d if isinstance(d, dict) else {}
     modo = d.get("modo") if d.get("modo") in MODOS_DOS_NOMES else u"padrao"
     return {"modo": modo, "nomes": _limpar_nomes(d.get("nomes")),
@@ -471,11 +650,9 @@ def _padroes_da_lista(linhas):
 def unioes_por_modalidade(protocolos):
     saida = {}
     for p in protocolos or ():
-        for m in p.get("merges") or ():
-            nome = (m or {}).get("nome") or u""
-            if nome:
-                saida.setdefault(p.get("modalidade") or u"", set()).add(
-                    nome.casefold())
+        for nome in nomes_criados_no_protocolo(p):
+            saida.setdefault(p.get("modalidade") or u"", set()).add(
+                nome.casefold())
     return saida
 
 
@@ -519,6 +696,15 @@ def conferir_nomes(nomes, estruturas_por_modalidade, protocolos=()):
 
 def gravar_nomes(modo, nomes, estruturas_por_modalidade, protocolos=None,
                  caminho_cfg=None, cores=None):
+    try:
+        with _editar_personalizadas(caminho_cfg):
+            return _gravar_nomes_sem_trava(modo, nomes, estruturas_por_modalidade, protocolos, caminho_cfg, cores)
+    except (OSError, ValueError) as e:
+        return False, {"ok": False, "erro": str(e), "erros": {}}
+
+
+def _gravar_nomes_sem_trava(modo, nomes, estruturas_por_modalidade, protocolos=None,
+                 caminho_cfg=None, cores=None):
     modo = modo if modo in MODOS_DOS_NOMES else u"padrao"
     nomes = _limpar_nomes(nomes)
     if cores is None:
@@ -548,32 +734,42 @@ def _id_novo():
     return u"p" + os.urandom(5).hex()
 
 
+def _estruturas_do_protocolo(itens):
+    from radai_names import ALIAS_NOME_MUSCULO
+    nomes = (item.strip() for item in itens or () if isinstance(item, str) and item.strip())
+    return list(dict.fromkeys(ALIAS_NOME_MUSCULO.get(nome, nome) for nome in nomes))
+
+
 def _limpar_protocolo(bruto):
+    import radai_derivadas
     if not isinstance(bruto, dict):
         return None
     ident = u"%s" % (bruto.get("id") or u"")
-    estruturas = []
-    for e in bruto.get("estruturas") or ():
-        if isinstance(e, str) and e.strip() and e.strip() not in estruturas:
-            estruturas.append(e.strip())
+    estruturas = _estruturas_do_protocolo(bruto.get("estruturas"))
     merges = []
     for m in bruto.get("merges") or ():
         if not isinstance(m, dict):
             continue
-        de = []
-        for e in m.get("de") or ():
-            if isinstance(e, str) and e.strip() and e.strip() not in de:
-                de.append(e.strip())
+        de = _estruturas_do_protocolo(m.get("de"))
         merges.append({"nome": u"%s" % (m.get("nome") or u""), "de": de})
-    return {"id": ident if _ID_DO_PROTOCOLO.match(ident) else u"",
+    protocolo = {"id": ident if _ID_DO_PROTOCOLO.match(ident) else u"",
             "nome": u"%s" % (bruto.get("nome") or u""),
             "modalidade": modalidade_canonica(bruto.get("modalidade")),
             "estruturas": estruturas, "merges": merges,
             "tem_achado": bool(bruto.get("tem_achado"))}
+    vazias = [u"%s" % v for v in (bruto.get("vazias") or ()) if isinstance(v, str)]
+    if vazias:
+        protocolo["vazias"] = vazias
+    derivadas = [d for d in (radai_derivadas.limpar(x) for x in (bruto.get("derivadas") or ())) if d]
+    if derivadas:
+        protocolo["derivadas"] = derivadas
+    if protocolo["modalidade"] == "CT" and bruto.get("da_com_coracao") is False:
+        protocolo["da_com_coracao"] = False
+    return protocolo
 
 
 def ler_protocolos(caminho_cfg=None):
-    d = _ler_json(ao_lado_do_config(NOME_DOS_PROTOCOLOS, caminho_cfg))
+    d = _ler_personalizada(NOME_DOS_PROTOCOLOS, caminho_cfg)
     lista = d.get("protocolos") if isinstance(d, dict) else None
     saida = []
     for p in lista or ():
@@ -587,6 +783,32 @@ def protocolos_proprios(modalidade=None, caminho_cfg=None):
     m = modalidade_canonica(modalidade) if modalidade else None
     return [p for p in ler_protocolos(caminho_cfg)
             if m is None or p["modalidade"] == m]
+
+
+def protocolos_padrao_como_proprios():
+    """Protocolos de fábrica escritos como protocolo próprio, para duplicar e ajustar."""
+    import radai_modes as md
+    import radai_output as ro
+    saida = []
+    for mod in MODALIDADES:
+        linhas, _erro = linhas_da_tabela(mod)
+        validas = [l for l in linhas if l.get("protocolo") is not False]
+        for p in md.protocolos_de(mod):
+            if md.PROT_POR_COD[p["cod"]].get("especialista"):
+                continue
+            try:
+                chaves = ro.escopo_de_fabrica(md.MODO_PERSO, mod, protocolos=(p["cod"],))
+            except Exception:
+                chaves = None
+            if not chaves:
+                continue
+            estruturas = list(dict.fromkeys(l["nome_padrao"] for l in validas
+                                            if l["chave_anatomica"] in chaves))
+            if estruturas:
+                saida.append({"cod": p["cod"], "nome": p["rotulo"], "modalidade": mod,
+                              "ajuda": p.get("ajuda") or u"", "estruturas": estruturas,
+                              "merges": []})
+    return saida
 
 
 def tasks_de_achado():
@@ -634,6 +856,11 @@ def conferir_protocolo(bruto, linhas, nomes=None, outros=(), achados=None):
         erros["estruturas"] = MOTIVO_VAZIO
     nomes = _limpar_nomes(nomes)
     usados = dict(((nomes.get(e) or e).casefold(), e) for e in p["estruturas"])
+    por_chave = {l.get("chave_anatomica"): l.get("nome_padrao") for l in validas}
+    nome_da = por_chave.get("rocards_lad")
+    if (p["modalidade"] == "CT" and p.get("da_com_coracao") is not False
+            and por_chave.get("heart") in p["estruturas"] and nome_da):
+        usados[(nomes.get(nome_da) or nome_da).casefold()] = nome_da
     for i, m in enumerate(p["merges"]):
         chave = u"uniao:%d" % i
         if not m["nome"]:
@@ -654,6 +881,7 @@ def conferir_protocolo(bruto, linhas, nomes=None, outros=(), achados=None):
             erros[chave] = MOTIVO_UNIAO_REPETIDA
             continue
         usados[m["nome"].casefold()] = m["nome"]
+    _conferir_derivadas_e_vazias(p, erros, usados)
     achados = tasks_de_achado() if achados is None else frozenset(achados)
     partes = set(p["estruturas"])
     for m in p["merges"]:
@@ -663,7 +891,64 @@ def conferir_protocolo(bruto, linhas, nomes=None, outros=(), achados=None):
     return p, erros
 
 
+def _conferir_derivadas_e_vazias(p, erros, usados):
+    import radai_derivadas as D
+    unioes = dict((m["nome"].casefold(), m["nome"]) for m in p["merges"] if m["nome"])
+    origens = set(p["estruturas"]) | set(unioes.values())
+    for i, d in enumerate(p.get("derivadas") or ()):
+        chave = u"derivada:%d" % i
+        d["nome"] = d["nome"].strip()
+        if d["origem"].casefold() in unioes:
+            d["origem"] = unioes[d["origem"].casefold()]
+        elif d["origem"]:
+            d["origem"] = _estruturas_do_protocolo([d["origem"]])[0]
+        if not d["nome"]:
+            erros[chave] = D.MOTIVO_SEM_NOME
+        elif motivo_do_nome(d["nome"]):
+            erros[chave] = motivo_do_nome(d["nome"])
+        elif d["nome"].casefold() in usados:
+            erros[chave] = MOTIVO_UNIAO_REPETIDA
+        elif not d["origem"]:
+            erros[chave] = D.MOTIVO_SEM_ORIGEM
+        elif d["origem"] not in origens:
+            erros[chave] = D.MOTIVO_ORIGEM_FORA
+        elif D.motivo_da_medida(d):
+            erros[chave] = D.motivo_da_medida(d)
+        if chave not in erros:
+            usados[d["nome"].casefold()] = d["nome"]
+    vazias = []
+    for i, v in enumerate(p.get("vazias") or ()):
+        chave = u"vazia:%d" % i
+        v = v.strip()
+        vazias.append(v)
+        if not v:
+            erros[chave] = MOTIVO_SEM_NOME_VAZIA
+        elif motivo_do_nome_da_vazia(v):
+            erros[chave] = motivo_do_nome_da_vazia(v)
+        elif v.casefold() in usados:
+            erros[chave] = MOTIVO_UNIAO_REPETIDA
+        else:
+            usados[v.casefold()] = v
+    if "vazias" in p:
+        p["vazias"] = vazias
+
+
+def nomes_criados_no_protocolo(p):
+    nomes = [(m or {}).get("nome") or u"" for m in p.get("merges") or ()]
+    nomes += [(d or {}).get("nome") or u"" for d in p.get("derivadas") or ()]
+    nomes += [v for v in p.get("vazias") or () if isinstance(v, str)]
+    return [n for n in nomes if n]
+
+
 def gravar_protocolo(bruto, linhas, caminho_cfg=None, achados=None):
+    try:
+        with _editar_personalizadas(caminho_cfg):
+            return _gravar_protocolo_sem_trava(bruto, linhas, caminho_cfg, achados)
+    except (OSError, ValueError) as e:
+        return False, {"ok": False, "erro": str(e), "erros": {}}
+
+
+def _gravar_protocolo_sem_trava(bruto, linhas, caminho_cfg=None, achados=None):
     lista = ler_protocolos(caminho_cfg)
     p, erros = conferir_protocolo(bruto, linhas,
                                   nomes=ler_nomes(caminho_cfg)["nomes"],
@@ -681,6 +966,14 @@ def gravar_protocolo(bruto, linhas, caminho_cfg=None, achados=None):
 
 
 def apagar_protocolo(ident, caminho_cfg=None):
+    try:
+        with _editar_personalizadas(caminho_cfg):
+            return _apagar_protocolo_sem_trava(ident, caminho_cfg)
+    except (OSError, ValueError) as e:
+        return False, str(e)
+
+
+def _apagar_protocolo_sem_trava(ident, caminho_cfg=None):
     lista = ler_protocolos(caminho_cfg)
     nova = [o for o in lista if o["id"] != ident]
     if len(nova) == len(lista):
@@ -737,15 +1030,16 @@ def nomes_anatomicos():
 
 
 def nome_anatomico(chave, idioma=IDIOMA_BASE):
-    d = nomes_anatomicos().get(chave) or {}
+    tabela = nomes_anatomicos()
+    d = tabela.get(chave) or tabela.get((u"%s" % (chave or u"")).split(u"@", 1)[0]) or {}
     return d.get(idioma) or d.get(IDIOMA_BASE) or u""
 
 
 FORMATO_DA_EXPORTACAO = u"radai-configuracao"
 VERSAO_DA_EXPORTACAO = 1
 SECOES_DA_EXPORTACAO = ("configuracao", "nomes", "protocolos")
-# GUARDA: placa, dispositivo e porta sao desta maquina; GUIA_VISTO e da estacao.
-DA_MAQUINA = ("DEVICE", "PORT", "GUIA_VISTO")
+
+DA_MAQUINA = ("DEVICE", "PORT", "GUIA_VISTO", "MODO_DEDICADO", "PRIORIDADE_BAIXA_CPU", "ENVIO_EXTERNO", CHAVE_RELATO_FALHA)
 CHAVES_DE_PASTA = ("ROOT", "ROOTS", "OUT_DIR", "LOG_DIR", "STATUS_DIR", "PASTA_FAVORITA")
 MOTIVO_CAMINHO = u"caminho que não existe nesta máquina: não será gravado"
 MOTIVO_ROOT = (u"a pasta que o vigia varre precisa existir aqui, com leitura e "
@@ -762,6 +1056,21 @@ def exportar(caminho_cfg, chaves, versao=u"", agora=None):
     _t, valores = ler_arquivo(caminho_cfg)
     conf = {}
     for k in chaves or ():
+        if k == "DICAS_AO_INICIAR" and k not in valores:
+            conf[k] = "1"
+            continue
+        if k == "FAST_NIVEL":
+            from radai_fast_config import nivel
+            conf[k] = str(nivel(valores))
+            continue
+        if k == "ESFORCO_PADRAO":
+            from radai_velocidade_tc import normalizar_esforco
+            conf[k] = normalizar_esforco(valores.get(k))
+            continue
+        if k == "FAST_TC_MM":
+            from radai_velocidade_tc import mm_config
+            conf[k] = mm_config(valores)
+            continue
         if k in DA_MAQUINA or k not in valores:
             continue
         conf[k] = u"%s" % valores[k]
@@ -789,6 +1098,20 @@ def _secoes_da_exportacao(dados):
 
 
 def _aviso_da_chave(chave, valor, validar=None):
+    if chave == "ESFORCO_PADRAO":
+        from radai_velocidade_tc import NIVEIS
+        if valor.strip() not in NIVEIS:
+            return MOTIVO_TPS
+    if chave == "FAST_TC_MM":
+        from radai_velocidade_tc import VALORES
+        if valor.strip() not in VALORES:
+            return MOTIVO_TPS
+    if chave == "DICAS_AO_INICIAR" and str(valor).strip() not in ("0", "1"):
+        return MOTIVO_TPS
+    if chave == "FAST_NIVEL":
+        from radai_fast_config import VALORES
+        if valor.strip() not in VALORES:
+            return MOTIVO_TPS
     if u"\n" in valor or u"\r" in valor:
         return MOTIVO_QUEBRA
     if chave == "TPS_DESTINO" and valor.strip() and not tps_canonico(valor):
@@ -868,6 +1191,14 @@ def previa_da_importacao(dados, caminho_cfg, chaves, estruturas, validar=None,
 
 def importar(dados, secoes, caminho_cfg, chaves, estruturas, modelo=u"",
              validar=None, achados=None):
+    try:
+        with _editar_personalizadas(caminho_cfg) as jornal:
+            return _importar_sem_trava(dados, secoes, caminho_cfg, chaves, estruturas, modelo, validar, achados, jornal)
+    except (OSError, ValueError) as e:
+        return {"ok": False, "erro": str(e)}
+
+
+def _importar_sem_trava(dados, secoes, caminho_cfg, chaves, estruturas, modelo, validar, achados, jornal):
     previa = previa_da_importacao(dados, caminho_cfg, chaves, estruturas,
                                   validar=validar, achados=achados)
     if not previa.get("ok"):
@@ -879,17 +1210,14 @@ def importar(dados, secoes, caminho_cfg, chaves, estruturas, modelo=u"",
                    for i in previa["configuracao"]["itens"]
                    if i["muda"] and not i["aviso"])
         if mud:
-            ok, erro = escrever(caminho_cfg, mud, modelo=modelo)
+            ok, erro = _escrever_sem_trava(caminho_cfg, mud, modelo=modelo)
             if not ok:
                 return {"ok": False, "erro": erro}
         feito["gravado"]["configuracao"] = sorted(mud)
+    documentos = {}
     if "protocolos" in marcadas:
         validos = previa["protocolos"]["validos"]
-        ok, erro = _gravar_json(
-            ao_lado_do_config(NOME_DOS_PROTOCOLOS, caminho_cfg),
-            {"versao": 1, "protocolos": validos})
-        if not ok:
-            return {"ok": False, "erro": erro}
+        documentos[NOME_DOS_PROTOCOLOS] = {"versao": 1, "protocolos": validos}
         feito["gravado"]["protocolos"] = len(validos)
     if "nomes" in marcadas:
         validos = previa["nomes"]["validos"]
@@ -898,11 +1226,200 @@ def importar(dados, secoes, caminho_cfg, chaves, estruturas, modelo=u"",
                                    ler_protocolos(caminho_cfg))
             previa["nomes"]["recusados"].update(erros)
             validos = dict((k, v) for k, v in validos.items() if k not in erros)
-        ok, erro = _gravar_json(ao_lado_do_config(NOME_DOS_NOMES, caminho_cfg),
-                                {"versao": 1, "modo": previa["nomes"]["modo"],
-                                 "nomes": validos, "cores": previa["nomes"].get("cores", {})})
-        if not ok:
-            return {"ok": False, "erro": erro}
+        documentos[NOME_DOS_NOMES] = {"versao": 1, "modo": previa["nomes"]["modo"],
+                                      "nomes": validos, "cores": previa["nomes"].get("cores", {})}
         feito["gravado"]["nomes"] = len(validos)
+    _salvar_personalizadas(jornal, documentos)
     feito["previa"] = previa
     return feito
+
+
+_ARQUIVO_INVALIDO = "Arquivo de personalizações inválido."
+_INCOMPATIVEL = "As definições não são compatíveis com o catálogo desta estação."
+
+
+class ErroPersonalizacao(ValueError):
+    def __init__(self, mensagem, status=400, detalhes=()):
+        super().__init__(mensagem)
+        self.status = status
+        self.detalhes = list(detalhes)[:12]
+
+
+def _lista_de_nomes(lista):
+    return isinstance(lista, list) and all(isinstance(s, str) and s == s.strip() and s for s in lista)
+
+
+def _perfil_de_nomes(perfil):
+    if not isinstance(perfil, dict) or perfil.get("modo") not in MODOS_DOS_NOMES:
+        raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    nomes, cores = perfil.get("nomes"), perfil.get("cores", {})
+    if not isinstance(nomes, dict) or any(
+            not isinstance(k, str) or not k or k != k.strip()
+            or not isinstance(v, str) or not v for k,v in nomes.items()):
+        raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    if not isinstance(cores, dict) or any(
+            not isinstance(v, list) or not _limpar_cores({k: v}) for k, v in cores.items()):
+        raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    return {"modo": perfil["modo"], "nomes": _limpar_nomes(nomes), "cores": _limpar_cores(cores)}
+
+
+def _protocolos_do_pacote(lista):
+    if not isinstance(lista, list):
+        raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    chaves = set()
+    saida = []
+    for p in lista:
+        if not isinstance(p, dict) or not isinstance(p.get("nome"), str):
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        if not isinstance(p.get("modalidade"), str) or not modalidade_canonica(p["modalidade"]):
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        if "da_com_coracao" in p and type(p["da_com_coracao"]) is not bool:
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        if not _lista_de_nomes(p.get("estruturas", [])) or not isinstance(p.get("merges", []), list):
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        for uniao in p.get("merges", []):
+            if not isinstance(uniao, dict) or not isinstance(uniao.get("nome"), str) or not _lista_de_nomes(uniao.get("de")):
+                raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        if not isinstance(p.get("vazias", []), list) or not all(isinstance(v, str) for v in p.get("vazias", [])):
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        if not isinstance(p.get("derivadas", []), list) or not all(
+                isinstance(d, dict) and isinstance(d.get("nome"), str) and isinstance(d.get("origem"), str)
+                for d in p.get("derivadas", [])):
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        q = _limpar_protocolo(p)
+        q["nome"] = q["nome"].strip()
+        chave = _chave_protocolo(q)
+        if chave in chaves:
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO, detalhes=[MOTIVO_NOME_PROT_REPETIDO])
+        chaves.add(chave)
+        saida.append(q)
+    return saida
+
+
+def _chave_protocolo(p):
+    return p["modalidade"], p["nome"].strip().casefold()
+
+
+def _conteudo_protocolo(p):
+    return (p["nome"].strip(), p["estruturas"], p["merges"], p.get("da_com_coracao") is not False,
+            p.get("vazias") or [], p.get("derivadas") or [])
+
+
+def _estado_personalizado(caminho_cfg):
+
+    locais = {}
+    for nome in _ARQUIVOS_PERSONALIZADOS:
+        p = Path(ao_lado_do_config(nome, caminho_cfg))
+        try:
+            with p.open(encoding="utf-8-sig") as f:
+                locais[nome] = json.load(f)
+        except FileNotFoundError:
+            continue
+        if not isinstance(locais[nome], dict) or locais[nome].get("versao", 1) != 1:
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    perfil = _perfil_de_nomes(locais.get(NOME_DOS_NOMES, {"modo": "padrao", "nomes": {}}))
+    documento = locais.get(NOME_DOS_PROTOCOLOS, {"protocolos": []})
+    protocolos = _protocolos_do_pacote(documento.get("protocolos"))
+    ids = {p["id"] for p in protocolos}
+    if "" in ids or len(ids) != len(protocolos):
+        raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    return perfil, protocolos
+
+
+def exportar_personalizadas(caminho_cfg, versao=""):
+    import datetime
+    with _editar_personalizadas(caminho_cfg):
+        nomes, protocolos = _estado_personalizado(caminho_cfg)
+    return {"formato": FORMATO_DA_EXPORTACAO, "versao": VERSAO_DA_EXPORTACAO,
+            "gerado_em": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "programa": versao, "secoes": {"nomes": nomes, "protocolos": protocolos}}
+
+
+def _validar_perfil(perfil, estruturas, protocolos):
+    erros = conferir_nomes(perfil["nomes"], estruturas, protocolos)
+    conhecidas = set().union(*(_padroes_da_lista(ls) for ls in estruturas.values()))
+    for nome in perfil["cores"].keys() - conhecidas:
+        erros[nome] = MOTIVO_DESCONHECIDA
+    if erros:
+        raise ErroPersonalizacao(_INCOMPATIVEL, detalhes=[f"{k}: {v}" for k, v in erros.items()])
+
+
+def _protocolo_validado(p, perfil, estruturas, achados):
+    q, erros = conferir_protocolo(p, estruturas.get(p["modalidade"], []), nomes=perfil["nomes"], achados=achados)
+    if erros:
+        raise ErroPersonalizacao(_INCOMPATIVEL, detalhes=[f"{p['nome']} · {k}: {v}" for k, v in erros.items()])
+    return q
+
+
+def transferir_personalizadas(pedido, caminho_cfg, estruturas, *, aplicar=False, achados=None):
+    import hashlib
+    doc = pedido.get("dados")
+    secoes, erro = _secoes_da_exportacao(doc)
+    if erro or type(doc.get("versao")) is not int or doc["versao"] != VERSAO_DA_EXPORTACAO:
+        raise ErroPersonalizacao(erro or _ARQUIVO_INVALIDO)
+    if not {"nomes", "protocolos"}.intersection(secoes):
+        raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+    entrada = _perfil_de_nomes(secoes.get("nomes", {"modo": "padrao", "nomes": {}}))
+    protocolos = _protocolos_do_pacote(secoes.get("protocolos", []))
+    _validar_perfil(entrada, estruturas, protocolos)
+    achados = tasks_de_achado() if achados is None else achados
+    for p in protocolos:
+        _protocolo_validado(p, entrada, estruturas, achados)
+    with _editar_personalizadas(caminho_cfg) as jornal:
+        local, atuais = _estado_personalizado(caminho_cfg)
+        chave = json.dumps([local, atuais, "nomes" in secoes, entrada, protocolos], ensure_ascii=False,
+                           sort_keys=True, separators=(",", ":")).encode("utf-8")
+        revisao = hashlib.sha256(chave).hexdigest()
+        posicoes = {_chave_protocolo(p): i for i, p in enumerate(atuais)}
+        ids = {p["id"] for p in atuais}
+        novos, conflitos, iguais = [], [], []
+        alteracoes = []
+        for p in protocolos:
+            pos = posicoes.get(_chave_protocolo(p))
+            if pos is None:
+                grupo = novos
+            elif _conteudo_protocolo(p) == _conteudo_protocolo(atuais[pos]):
+                grupo = iguais
+            else:
+                grupo = conflitos
+            grupo.append({"nome": p["nome"], "modalidade": p["modalidade"]})
+            if grupo is not iguais:
+                alteracoes.append((pos, p))
+        qtd_local = len(local["nomes"].keys() | local["cores"].keys())
+        qtd_entrada = len(entrada["nomes"].keys() | entrada["cores"].keys())
+        mudar_perfil = "nomes" in secoes and entrada != local
+        perguntar = mudar_perfil and qtd_local > 0
+        if not aplicar:
+            return {"ok": True, "revisao": revisao, "perguntar_nomes": perguntar,
+                    "nomes_atuais": qtd_local, "nomes_importados": qtd_entrada,
+                    "novos": novos, "conflitos": conflitos, "iguais": iguais}
+        if pedido.get("revisao") != revisao:
+            raise ErroPersonalizacao("As configurações mudaram. Confira a nova prévia.", 409)
+        if ((perguntar and type(pedido.get("substituir_nomes")) is not bool)
+                or (conflitos and type(pedido.get("substituir_protocolos")) is not bool)):
+            raise ErroPersonalizacao("Escolha como resolver os conflitos.")
+        usar_entrada = mudar_perfil and (not perguntar or pedido["substituir_nomes"])
+        substituir = pedido.get("substituir_protocolos") is True
+        perfil = entrada if usar_entrada else local
+        finais = list(atuais)
+        for pos, p in alteracoes:
+            if pos is not None and not substituir:
+                continue
+            q = _protocolo_validado(p, perfil, estruturas, achados)
+            if pos is not None:
+                q["id"] = atuais[pos]["id"]
+                finais[pos] = q
+            else:
+                while q["id"] in ids:
+                    q["id"] = _id_novo()
+                ids.add(q["id"])
+                finais.append(q)
+        _validar_perfil(perfil, estruturas, finais)
+        documentos = {}
+        if usar_entrada:
+            documentos[NOME_DOS_NOMES] = {"versao": 1, **perfil}
+        if finais != atuais:
+            documentos[NOME_DOS_PROTOCOLOS] = {"versao": 1, "protocolos": finais}
+        _salvar_personalizadas(jornal, documentos)
+        return {"ok": True, "adicionados": len(novos), "substituidos": len(conflitos) if substituir else 0,
+                "mantidos": len(iguais) + (0 if substituir else len(conflitos)), "nomes_aplicados": usar_entrada}

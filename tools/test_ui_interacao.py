@@ -143,7 +143,7 @@ def _subir(base_tmp):
                           datetime.now() - timedelta(days=dias), cortes)
     cfg = os.path.join(base_tmp, "t.config")
     io.open(cfg, "w", encoding="utf-8").write(
-        u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nPORT=%d\nLOG_DIR=%s\n"
+        u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
         % (root, PORTA, os.path.join(base_tmp, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="BATERIA_UI",
                RADAI_CALIB_DIR=os.path.join(base_tmp, "calib"),
@@ -1898,7 +1898,7 @@ async def _ver_em_alemao(pg, root):
         await pg.wait_for_timeout(3500)
         await pg.evaluate("window.radaiRetraduzir && radaiRetraduzir(); true")
         await pg.wait_for_timeout(300)
-        bts = pg.locator("#vr_tab [data-abrir]")
+        bts = pg.locator("#vr_lista [data-ui-pasta-abrir]")
         lido["busca_n"] = await bts.count()
         lido["busca_rot"] = ((await bts.first.inner_text()).strip()
                              if lido["busca_n"] else u"")
@@ -1907,9 +1907,9 @@ async def _ver_em_alemao(pg, root):
             await pg.wait_for_timeout(2000)
             lido["busca_abriu"] = await _aberta()
         lido["isca_n"] = await pg.evaluate(
-            "(function(){ var t = document.querySelector('#vr_tab td.vr-acao');"
+            "(function(){ var t = document.querySelector('#vr_lista td.ua-acao');"
             " if(!t) return -1; t.textContent = t.textContent;"
-            " return document.querySelectorAll('#vr_tab [data-abrir]').length })()")
+            " return document.querySelectorAll('#vr_lista [data-ui-pasta-abrir]').length })()")
     finally:
         await pg.evaluate("localStorage.removeItem('radai_idioma'); true")
 

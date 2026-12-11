@@ -5,7 +5,7 @@
   {
    "task": "total_v3",
    "rotulo": "Corpo inteiro (117 estruturas)",
-   "mb": 1773,
+   "mb": 2380,
    "classes": 117,
    "modalidade": "CT",
    "nucleo": true,
@@ -61,15 +61,6 @@
    "rotulo": "Vasos e vias aéreas do pulmão (novo)",
    "mb": 230,
    "classes": 4,
-   "modalidade": "CT",
-   "nucleo": false,
-   "achado": false
-  },
-  {
-   "task": "lung_vessels_LEGACY",
-   "rotulo": "Vasos e vias aéreas (modelo clássico)",
-   "mb": 231,
-   "classes": 2,
    "modalidade": "CT",
    "nucleo": false,
    "achado": false
@@ -193,24 +184,33 @@
   },
   {
    "task": "liver_lesions",
-   "rotulo": "Lesões hepáticas — ACHADO",
+   "rotulo": "Lesões hepáticas",
    "mb": 231,
    "classes": 1,
    "modalidade": "CT",
    "nucleo": false,
-   "achado": true
+   "achado": false
   },
   {
    "task": "liver_lesions_mr",
-   "rotulo": "Lesões hepáticas em RM — ACHADO",
+   "rotulo": "Lesões hepáticas",
    "mb": 231,
    "classes": 1,
    "modalidade": "MR",
    "nucleo": false,
-   "achado": true
+   "achado": false
   }
  ],
  "modelos": [
+  {
+   "id": "cads_558",
+   "nome": "CADS Open · OAR de cabeça e pescoço (558)",
+   "licenca": "CC BY-SA 4.0 · CADS Open",
+   "nucleo": false,
+   "gpu_min_gb": null,
+   "mb": 726,
+   "sha256_conferidos": 4
+  },
   {
    "id": "cads_open",
    "nome": "CADS (variante open) — tarefa de radioterapia",
@@ -230,6 +230,15 @@
    "sha256_conferidos": 4
   },
   {
+   "id": "cubero_hn",
+   "nome": "Cubero · 25 OAR de cabeça e pescoço",
+   "licenca": "CC BY 4.0 · Cubero et al.",
+   "nucleo": false,
+   "gpu_min_gb": null,
+   "mb": 2193,
+   "sha256_conferidos": 4
+  },
+  {
    "id": "hnlnl",
    "nome": "Níveis linfonodais de cabeça e pescoço (Weissmann et al.)",
    "licenca": "CC0-1.0 (domínio público) — código E pesos",
@@ -237,6 +246,15 @@
    "gpu_min_gb": 8,
    "mb": 2158,
    "sha256_conferidos": 15
+  },
+  {
+   "id": "jhu_rectum",
+   "nome": "JHU — reto em TC pélvica",
+   "licenca": "Código MIT. Os autores publicam os pesos sem licença separada explícita.",
+   "nucleo": false,
+   "gpu_min_gb": null,
+   "mb": 117,
+   "sha256_conferidos": 4
   },
   {
    "id": "moose",
@@ -248,6 +266,15 @@
    "sha256_conferidos": 2
   },
   {
+   "id": "moose_ribs",
+   "nome": "MOOSE — complemento posterior das costelas",
+   "licenca": "Pesos MOOSE (ENHANCE.PET) · CC BY 4.0",
+   "nucleo": false,
+   "gpu_min_gb": null,
+   "mb": 439,
+   "sha256_conferidos": 4
+  },
+  {
    "id": "nv_segment_ct",
    "nome": "NV-Segment-CT (NVIDIA) — o VISTA-3D com licença comercial",
    "licenca": "código Apache 2.0 · PESOS sob NVIDIA Open Model License Agreement: «Models are commercially usable» (LICENSE, linha 224)",
@@ -255,6 +282,15 @@
    "gpu_min_gb": 16,
    "mb": 832,
    "sha256_conferidos": 3
+  },
+  {
+   "id": "rocards_lad",
+   "nome": "ROCardS — coronária descendente anterior",
+   "licenca": "CC BY-NC 4.0. Os autores reservam código e pesos à pesquisa não comercial.",
+   "nucleo": false,
+   "gpu_min_gb": null,
+   "mb": 117,
+   "sha256_conferidos": 29
   },
   {
    "id": "totalsegmentator",
@@ -267,14 +303,14 @@
   }
  ],
  "pacote": {
-  "tarefas": 23,
-  "modelos": 5,
-  "download_gib": 12.5,
-  "pacote_gib": 19.5,
-  "disco_gib": 41.0,
+  "tarefas": 22,
+  "modelos": 9,
+  "download_gib": 16.2,
+  "pacote_gib": 23.6,
+  "disco_gib": 26.0,
   "folga_gib": 2,
   "base_gib": 5.72,
   "fator_disco": 1.1,
-  "_leia": "pacote = base + fator x download, em GiB (o que o Explorer mostra). base e fator medidos numa montagem completa do pacote; download = soma do catalogo. disco = teto(2 x pacote) + folga (montagem e .zip convivem; a folga e nossa). Ver build/gerar_catalogo.py."
+  "_leia": "pacote = base + fator x download, em GiB (o que o Explorer mostra). base e fator medidos numa montagem completa do pacote; download = soma do catalogo. disco = teto(pacote) + folga indicativa. O preparador calcula o destino e a area temporaria conforme a selecao e os componentes locais."
  }
 }

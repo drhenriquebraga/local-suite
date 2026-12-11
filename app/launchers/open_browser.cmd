@@ -3,7 +3,8 @@ setlocal
 set "URL=%~1"
 if "%URL%"=="" set "URL=http://127.0.0.1:8777/"
 
-set "PERFIL=%TEMP%\radai_janela"
+set "PROG=%~dp0.."
+if not exist "%PROG%\radai_perfil_janela.py" set "PROG=%~dp0."
 
 set "PORTA=8777"
 for /f "tokens=3 delims=:/" %%P in ("%URL%") do set "PORTA=%%P"
@@ -13,20 +14,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$fim=(Get-Date).AddSecon
 
 REM GUARDA: o Windows 10 LTSB (build 14393) nao traz o Edge; o recuo tenta
 REM o Chrome e depois o navegador padrao.
+if not exist "%PROG%\radai_perfil_janela.py" goto padrao
+if not exist "%PROG%\python\python.exe" goto padrao
 set "EDGE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
 if not exist "%EDGE%" set "EDGE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
 if exist "%EDGE%" (
-  start "" "%EDGE%" --app=%URL% --start-maximized --user-data-dir="%PERFIL%"
-  exit /b 0
+  "%PROG%\python\python.exe" -B "%PROG%\radai_perfil_janela.py" --abrir "%EDGE%" "%URL%"
+  if not errorlevel 1 exit /b 0
 )
 
 set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not exist "%CHROME%" set "CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
 if exist "%CHROME%" (
-  start "" "%CHROME%" --app=%URL% --start-maximized --user-data-dir="%PERFIL%"
-  exit /b 0
+  "%PROG%\python\python.exe" -B "%PROG%\radai_perfil_janela.py" --abrir "%CHROME%" "%URL%"
+  if not errorlevel 1 exit /b 0
 )
 
+:padrao
 echo.
 echo   ==============================================================
 echo    NEM O EDGE NEM O CHROME FORAM ENCONTRADOS NESTA ESTACAO.

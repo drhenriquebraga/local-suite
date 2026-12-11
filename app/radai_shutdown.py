@@ -294,7 +294,10 @@ body.rr-corpo{margin:0;min-height:100vh;display:grid;place-items:center;
  descrever(document.getElementById('rr-agora'));
  perguntarAoMotor(function(como, d){ if(d && d.pid) pid0 = d.pid });
  try{ continuar.focus() }catch(e){}
- continuar.addEventListener('click', function(){ location.replace('/') });
+ continuar.addEventListener('click', function(){
+  try { sessionStorage.setItem('suite.guia.abertura', '@CONVITE_GUIA@'); } catch(e) {}
+  location.replace('/');
+ });
 
  function esperar(texto){
   espera.hidden = false;
@@ -377,8 +380,8 @@ def aplicar(pagina):
     return saida[:corte] + html + saida[corte:]
 
 
-def pagina_de_reabrir():
-    pagina = _com_js(PAGINA_REABRIR).replace(u"@CSS@", CSS)
+def pagina_de_reabrir(convite=""):
+    pagina = _com_js(PAGINA_REABRIR).replace(u"@CSS@", CSS).replace("@CONVITE_GUIA@", convite)
     try:
         import radai_ui
         pagina = radai_ui.aplicar(pagina)
@@ -463,7 +466,8 @@ def montar(app, ao_encerrar, sucessor=None):
 
     @app.get("/api/reabrir")
     def _reabrir():
-        return HTMLResponse(pagina_de_reabrir(),
+        emitir = getattr(app.state, "radai_convite_guia", None)
+        return HTMLResponse(pagina_de_reabrir(emitir() if emitir else ""),
                             headers={"Cache-Control": "no-store"})
 
     return app

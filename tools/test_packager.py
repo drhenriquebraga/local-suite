@@ -279,81 +279,33 @@ def teste_um_caminho():
 
 
 def teste_aceite_artefato():
-    secao(u"o aceite vira arquivo, e e PRE-CONDICAO do build")
-    ps = ler("packager/prepare.ps1")
-    checar(u"o preparador grava LICENCAS_ACEITAS.txt",
-           u"LICENCAS_ACEITAS.txt" in ps)
-    checar(u"com quem, maquina e data", u"$env:USERNAME" in ps
-           and u"$env:COMPUTERNAME" in ps and u"yyyy-MM-dd" in ps)
-    checar(u"registra tambem o RECUSADO, nao so o aceito",
-           u"[RECUSADA]" in ps, u"licenca recusada e informacao, nao ausencia")
-
-    i = ps.find(u"function GravarAceites {")
-    j = ps.find(u"\nfunction AcharOuBaixarPython {", i)
-    k = ps.find(u"function FinalidadeDeclarada {")
-    m = ps.find(u"\nfunction AplicarFinalidade {", k)
-    bloco = (ps[k:m] + u"\n" + ps[i:j]) if min(i, j, k, m) >= 0 else u""
-    checar(u"as funcoes do aceite foram recortadas", bool(bloco))
-    if bloco:
-        tmp = tempfile.mkdtemp(prefix="radai_aceite_")
+    secao("aceite individual no preparo e na estação")
+    sys.path.insert(0, os.path.join(RAIZ, "build"))
+    from consentimento_instalador import validar
+    import hashlib
+    from pathlib import Path
+    dados = json.loads(ler("app/data/licencas_suite.json"))
+    raw = (Path(RAIZ) / "app/data/licencas_suite.json").read_bytes()
+    checks = [{"id": it["id"], "sha256": it["sha256"]} for it in dados["itens"]
+              if "full" in it["perfis"] and not it["opcional"]]
+    registro = dict(schema="local-suite/aceite/1", contexto="instalador", finalidade="ensino-pesquisa",
+                    perfil="full", maquina="qa", usuario_sid="sid-qa", itens=checks,
+                    catalogo_sha256=hashlib.sha256(raw).hexdigest())
+    with tempfile.TemporaryDirectory() as pasta:
+        destino = Path(pasta) / "simulacao.json"
+        destino.write_text(json.dumps(registro), encoding="utf8")
+        omitidos = validar(Path(RAIZ) / "app/data/licencas_suite.json", destino, "full", "sid-qa", "qa")
+        checar("um operador pode dispensar os três comparadores", {"cads_open","nv_segment_ct","moose"} <= omitidos)
+        registro["itens"] = checks[:-1]
+        destino.write_text(json.dumps(registro), encoding="utf8")
         try:
-            dub = (
-                u"Set-StrictMode -Version Latest\n"
-                u"$ErrorActionPreference = 'Stop'\n"
-                u"$script:DeclFinalidade = $null\n"
-                u"$script:OpcoesLicenca = @()\n"
-                u"$script:EstacaoFinal = $false\n"
-                u"$script:VERSAO = '0.0-teste'\n"
-                u"$script:CaixasLicenca = @(\n"
-                u"  New-Object PSObject -Property @{ Checked = $true;\n"
-                u"    Tag = @{ componente='X'; versao='1'; licenca='MIT';\n"
-                u"             origem='https://exemplo' } })\n"
-                u"function T { param($s) $s }\n"
-                u"function Idioma-Atual { 'pt-BR' }\n"
-                + bloco
-                + (u"\nGravarAceites '%s'\n" % tmp.replace("\\", "\\\\")))
-            alvo = os.path.join(tmp, "t.ps1")
-            io.open(alvo, "w", encoding="utf-8-sig").write(dub)
-            out = subprocess.run(
-                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                 "-File", alvo], capture_output=True, text=True, timeout=120)
-            erro = (out.stderr or u"").strip()
-            checar(u"gravar o aceite NAO levanta (o erro de campo de 21/09)",
-                   not erro, erro.replace("\n", " ")[:150])
-            feito = os.path.join(tmp, "LICENCAS_ACEITAS.txt")
-            checar(u"  e o arquivo sai", os.path.exists(feito))
-            if os.path.exists(feito):
-                txt = io.open(feito, encoding="utf-8").read()
-                checar(u"  e sem licenca restrita ele NAO diz "
-                       u"«FINALIDADE NAO DECLARADA»",
-                       u"NAO DECLARADA" not in txt,
-                       u"recusa inventada onde nao houve pergunta")
-                checar(u"  e o aceite do componente obrigatorio esta la",
-                       u"[ACEITA]" in txt)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    emp = ler("build/configurar_ambiente.py")
-    checar(u"o modo --preparo EXIGE o aceite gravado",
-           u"Nao achei o LICENCAS_ACEITAS.txt" in emp)
-    checar(u"e o aceite entra no .zip",
-           u'("LICENCAS_ACEITAS.txt", aceite)' in emp)
-
-    checar(u"nao existe mais a opcao de pacote parcial",
-           u"--sem-vista" not in emp, u"--sem-vista deveria ter saido")
-    checar(u"o build EXIGE aceite completo",
-           u"def _exigir_aceite_completo(" in emp)
-    checar(u"e uma linha [RECUSADA] derruba o preparo",
-           u'"[RECUSADA]" in l' in emp)
-    checar(u"a trava fica no motor, nao so na interface",
-           emp.index(u"def _exigir_aceite_completo(") > 0
-           and u"_exigir_aceite_completo(aceite)" in emp)
-
-    ps2 = ler("packager/prepare.ps1")
-    checar(u"a tela exige TODAS as licencas",
-           u"Where-Object { -not $_.Checked }" in ps2)
-    checar(u"e nao manda mais variante para o motor",
-           u"--sem-vista" not in ps2)
+            validar(Path(RAIZ) / "app/data/licencas_suite.json", destino, "full", "sid-qa", "qa")
+        except ValueError:
+            recusado = True
+        else:
+            recusado = False
+        checar("uma ferramenta obrigatória sem aceite bloqueia o preparo", recusado)
+    checar("o aceite pessoal permanece na estação", '("LICENCAS_ACEITAS.txt", aceite)' not in ler("build/configurar_ambiente.py"))
 
 
 def teste_pino_cabe_no_runtime_alvo():
@@ -993,42 +945,15 @@ def teste_manifesto():
 
 
 def teste_link_de_licenca_leva_a_licenca():
-    secao(u"todo link de licenca leva a um texto de licenca")
-    ps1 = io.open(os.path.join(RAIZ, "packager", "prepare.ps1"),
-                  encoding="utf-8-sig", errors="replace").read()
-    urls = re.findall(r"url\s*=\s*'([^']+)'", ps1)
-    checar(u"a tela declara os links", len(urls) >= 8, len(urls))
-
-    raizes = [u for u in urls
-              if re.match(r"^https?://[^/]+/?$", u.strip())]
-    checar(u"nenhum aponta para a raiz de um site", not raizes, raizes)
-
-    downloads = [u for u in urls if "/downloads/" in u or "/download/" in u]
-    checar(u"nenhum e' pagina de download", not downloads, downloads)
-
-    RAMO_CERTO = {
-        "MIC-DKFZ/nnInteractive": "master",
-        "MIC-DKFZ/nnUNet": "master",
-        "wasserth/TotalSegmentator": "master",
-        "Project-MONAI/VISTA": "main",
-        "pytorch/pytorch": "main",
-    }
-    for u in urls:
-        for repo, ramo in RAMO_CERTO.items():
-            if repo in u and "/blob/" in u:
-                checar(u"  %s usa o ramo `%s`" % (repo, ramo),
-                       ("/blob/%s/" % ramo) in u,
-                       u"%s -- ramo errado devolve 404" % u)
-
-    monai = [u for u in urls if "Project-MONAI/VISTA" in u and "/blob/" in u]
-    for u in monai:
-        checar(u"  o link do MONAI aponta LICENSE.txt", u.endswith(".txt"), u)
-
-    genericos = [u for u in urls
-                 if "creativecommons.org" in u and "/blob/" not in u]
-    checar(u"nenhum e' texto generico de licenca, sem o autor",
-           not genericos,
-           u"%s -- leve ao repositorio, onde o autor a declara" % genericos)
+    from urllib.parse import urlsplit
+    secao("links de autoria, licença e documentação do catálogo comum")
+    itens = json.loads(ler("app/data/licencas_suite.json"))["itens"]
+    sem_origem = [item["id"] for item in itens if not item["fontes"] or not all(
+        fonte["rotulo"].strip() and urlsplit(fonte["url"]).scheme in ("https","http")
+        and urlsplit(fonte["url"]).hostname for fonte in item["fontes"])]
+    checar("todos os modelos e dependências oferecem links de fonte", not sem_origem, sem_origem)
+    rocards = next(item for item in itens if item["id"] == "rocards_lad")
+    checar("a DA identifica a licença dos pesos", "BY-NC" in rocards["licenca_pesos"])
 
 
 def teste_o_preparador_acha_o_bundle_que_o_motor_produz():
@@ -2643,50 +2568,11 @@ def teste_membros_ps1():
 
 
 def teste_preparador_abre():
-    import subprocess
-    import time
-    secao(u"prepare.ps1: chega a janela sem morrer")
-
-    alvo = os.path.join(RAIZ, "packager", "prepare.ps1")
-    checar(u"o preparador existe", os.path.isfile(alvo))
-    if not os.path.isfile(alvo):
-        return
-
-    ORCAMENTO = 12
-    try:
-        p = subprocess.Popen(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-             "-STA", "-File", alvo],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL)
-    except Exception as e:
-        checar(u"PULADO: sem PowerShell nesta maquina", True, u"%s" % e)
-        return
-
-    t0 = time.time()
-    try:
-        saida = p.communicate(timeout=ORCAMENTO)[0].decode("cp1252", "replace")
-        sem_tela = any(m in saida for m in (
-            "ShowDialog", "Windows Forms", "STA", "no display",
-            "System.Windows.Forms"))
-        if sem_tela and "propriedade" not in saida.lower():
-            checar(u"PULADO: esta maquina nao monta janela", True,
-                   saida.strip()[:200])
-            return
-        checar(u"chega a janela sem morrer",
-               False,
-               u"morreu em %.1fs, rc=%s: %s"
-               % (time.time() - t0, p.returncode, saida.strip()[:400]))
-        for l in saida.splitlines()[:12]:
-            if l.strip():
-                print(u"         %s" % l.rstrip()[:110])
-    except subprocess.TimeoutExpired:
-        p.kill()
-        try:
-            p.communicate(timeout=30)
-        except Exception:
-            pass
-        checar(u"chega a janela sem morrer (sobreviveu %ds)" % ORCAMENTO, True)
+    secao(u"abertura real do preparador, inclusive com a descoberta da estação pendente")
+    alvo = os.path.join(RAIZ, "tools", "test_preparer_startup.py")
+    resultado = subprocess.run([sys.executable, "-B", alvo], capture_output=True, timeout=100)
+    checar(u"Continue abre a capa antes de a descoberta terminar", resultado.returncode == 0,
+           resultado.stderr.decode("utf-8", "replace")[-900:])
 
 
 def teste_sem_rede_nao_e_artefato_quebrado():
@@ -2979,28 +2865,8 @@ def teste_autoteste_percorre_a_tela():
            and u"(T 'nao ha release publica" not in io.open(
                alvo, encoding="utf-8-sig").read(), _pt[:80])
 
-    prep_src = ler(os.path.join("packager", "prepare.ps1"))
-    n_restritos = prep_src.count(u"restritiva = $true")
-    fin = marc.get(u"FINALIDADE", [])
-    checar(u"o autoteste percorreu a tela de licencas", bool(fin),
-           u"(nao emitido)")
-    if fin:
-        seletor = fin[0][0]
-        restritas = fin[0][1]
-        botao = fin[0][2]
-        checar(u"o pacote de hoje nao tem componente de uso restrito",
-               n_restritos == 0,
-               u"%d na tabela de licencas -- se voltou um, a pergunta de "
-               u"finalidade tem de voltar junto" % n_restritos)
-        checar(u"e por isso nao ha pergunta de finalidade a responder",
-               seletor == u"seletor=ausente", seletor)
-        checar(u"a tela nao lista nenhuma licenca de dupla resposta",
-               restritas == u"restritas=0", restritas)
-        checar(u"e o botao de aceitar abre sem declaracao nenhuma",
-               botao == u"botao=True", botao)
-        checar(u"restrito sem pergunta seria reprovado",
-               not (n_restritos and seletor == u"seletor=ausente"),
-               u"restritos=%d com %s" % (n_restritos, seletor))
+    fin = marc.get(u"CONSENTIMENTO", [])
+    checar("o formulário abre sem aceite pessoal predefinido", bool(fin) and fin[0][0] == "ok")
 
     jan = marc.get(u"IDIOMAJANELA", [])
     checar(u"a janelinha de idioma abriu antes das abas", bool(jan),
@@ -3052,16 +2918,12 @@ def teste_autoteste_percorre_a_tela():
            marca.get(u"ordem") == u"ok", marca.get(u"ordem"))
 
     _ent = _entrega()
-    _v = (marc.get(u"VERSOES") or [[u"", u"", u""]])[0] + [u"", u"", u""]
-    checar(u"a aba 0 diz a versao do instalador, lida do entrega.txt "
-           u"(v%s)" % _ent.get(u"VERSAO"),
-           _v[0] == u"Instalador v%s" % _ent.get(u"VERSAO"), _v[0])
-    checar(u"  e o pacote de transferencia mais antigo que ele aceita "
-           u"(v%s)" % _ent.get(u"BUNDLE_MINIMO"),
-           _v[1] == (u"Aceita pacote de transferencia (bundle) versao %s ou "
-                     u"superior" % _ent.get(u"BUNDLE_MINIMO")), _v[1])
-    checar(u"  lido do BUNDLE_MINIMO, e nao do recuo",
-           _v[2] == u"entrega.txt", _v[2])
+    plugins = json.loads(io.open(os.path.join(RAIZ, "packager", "plugin-options.json"), encoding="utf-8").read())["plugins"]
+    expected = [("Local Suite (principal)", _ent.get("VERSAO"), _ent.get("BUNDLE_MINIMO"))]
+    for label, plugin in (("LUNG RT", "lung-rt"), ("NEURO RT", "neuro-rt")):
+        expected.append((label, plugins[plugin]["code_version"], plugins[plugin]["minimum_offline_bundle_version"]))
+    actual = [tuple(row[:3]) for row in marc.get("VERSAO_COMPONENTE", []) if len(row) == 4 and row[3]]
+    checar("a capa mostra o código e o bundle mínimo das três linhas", actual == expected, actual)
 
     fora = marc.get(u"FORA", [])
     checar(u"nenhum clicavel caiu fora da aba", not fora,
@@ -3139,9 +3001,7 @@ def teste_autoteste_percorre_a_tela():
                                     u"explicacao curta embaixo"),
                         (u"DIRETO", u"instalar nesta maquina aponta a pasta FINAL "
                                     u"(a instalacao achada ou a padrao), nunca «preparo»"),
-                        (u"TODAS", u"aceitar todas marca cada caixa NA TELA e leva ao preparo"),
-                        (u"LINHASLIC", u"cada componente tem UMA linha: nome, licenca, o que "
-                                       u"permite e o link da origem"),
+                        (u"CONSENTIMENTO", u"as ferramentas e a declaração de finalidade iniciam pendentes"),
                         (u"PACOTE", u"o pacote para levar nao nasce dentro da pasta do "
                                     u"programa"),
                         (u"MODO7", u"o modo 7 (o ramo «atualizar tudo» da cascata) fixa a "
@@ -3169,11 +3029,6 @@ def teste_autoteste_percorre_a_tela():
     checar(u"e a aba 0 NAO repete a pergunta do idioma", _combo == 0,
            idi[0][-1] if idi else u"(nao emitido)")
 
-    cl = [v for v in marc.get(u"CLIQUE", [])
-          if v and u"Aceitar todas" in v[0]]
-    checar(u"o aceite das licencas leva direto ao preparo (aba 3)",
-           bool(cl) and cl[0][1] == u"ok" and cl[0][2].endswith(u"-> 3"),
-           (u"%s" % (cl[0] if cl else u"(o autoteste nao clicou)")))
     ly = marc.get(u"LOGY", [])
     checar(u"e o log da aba 4 comeca ABAIXO do rotulo",
            bool(ly) and ly[0][0] == u"ok",
@@ -3217,20 +3072,20 @@ def teste_o_catalogo_json_nao_diverge_do_python():
            % (pa.get("pacote_gib"), pb.get("pacote_gib")))
     if pa:
         mb = (sum(t["mb"] for t in dados["tasks"])
-              + sum(m["mb"] for m in dados["modelos"] if not m["nucleo"]))
+              + sum(m["mb"] for m in dados["modelos"] if not m["nucleo"] and m["id"] != "rocards_lad"))
         conta = round(pa["base_gib"] + pa["fator_disco"] * mb / 1024.0, 1)
         checar(u"  e o pacote e' a conta das parcelas (%.1f GiB)" % conta,
                abs(pa["pacote_gib"] - conta) < 0.051,
                u"pacote %s" % pa["pacote_gib"])
         import gerar_catalogo as _G
-        checar(u"  e o disco e' o teto do dobro mais a folga (%s GiB)"
+        checar(u"  e o disco e' o teto de um ZIP mais a folga (%s GiB)"
                % pa.get("disco_gib"),
                abs(pa["disco_gib"] - _G.disco_para_preparar(pa["pacote_gib"]))
                < 0.051 and pa.get("folga_gib") == _G.FOLGA_GIB,
                u"disco %s, folga %s" % (pa["disco_gib"], pa.get("folga_gib")))
-        checar(u"  e ele pede MAIS que os 38,1 GiB medidos num preparo completo",
-               pa["disco_gib"] > 38.1,
-               u"%s GiB: o disco com exatamente isso livre enche no fim"
+        checar(u"  o catalogo reserva um ZIP e a folga para uma estacao completa",
+               pa["pacote_gib"] < pa["disco_gib"] < 2 * pa["pacote_gib"],
+               u"%s GiB: referencia para montagem por fluxo"
                % pa["disco_gib"])
         _novos = sum(float(m.get("mb") or 0)
                      for m in (dados.get("modelos") or ())
@@ -5907,19 +5762,20 @@ def teste_certificado_recusado():
 
         def _etapa(ctx):
             raise C.InspecaoHTTPS(u"detalhe fantoma")
-        _v = (sys.argv, C.ETAPAS, C._exigir_aceite_completo, C.LOG)
+        import consentimento_instalador as consentimento_qa
+        _v = (sys.argv, C.ETAPAS, consentimento_qa.exigir, C.LOG)
         ditas[:] = []
         try:
             sys.argv = ["configurar_ambiente.py", "--preparo", trab]
             C.ETAPAS = [("pesos", _etapa)]
-            C._exigir_aceite_completo = lambda p: None
+            consentimento_qa.exigir = lambda perfil: set()
             rc = C.main()
         finally:
             try:
                 C.LOG.close()
             except Exception:
                 pass
-            sys.argv, C.ETAPAS, C._exigir_aceite_completo, C.LOG = _v
+            sys.argv, C.ETAPAS, consentimento_qa.exigir, C.LOG = _v
         checar(u"o motor devolve 3 para a inspecao de HTTPS", rc == 3, rc)
         checar(u"  e o bloco diz A REDE DESTA MAQUINA INSPECIONA HTTPS (e nao "
                u"«SEM CONEXAO»)",
@@ -5933,14 +5789,14 @@ def teste_certificado_recusado():
         try:
             sys.argv = ["configurar_ambiente.py", "--preparo", trab]
             C.ETAPAS = [("pesos", _etapa_relogio)]
-            C._exigir_aceite_completo = lambda p: None
+            consentimento_qa.exigir = lambda perfil: set()
             rc4 = C.main()
         finally:
             try:
                 C.LOG.close()
             except Exception:
                 pass
-            sys.argv, C.ETAPAS, C._exigir_aceite_completo, C.LOG = _v
+            sys.argv, C.ETAPAS, consentimento_qa.exigir, C.LOG = _v
         checar(u"o motor devolve 4 para o certificado fora da validade",
                rc4 == 4, rc4)
         checar(u"  e o bloco manda conferir a DATA E A HORA, e NAO diz "
@@ -6562,6 +6418,11 @@ def _cascata_instalacao(unidade, nome, versao, impressao, porta, igual=True):
         u"PORT=%d\nROOT=C:\\nao_toque\n" % porta)
     io.open(os.path.join(inst, "python", "python.exe"), "wb").write(b"MZ\0")
     d = R.calcular(impressao)
+    if igual and d.get("resolucoes_total_v3"):
+        from pathlib import Path
+        from test_pesos_resolucao_ct import checkpoint
+        for mm in d["resolucoes_total_v3"]:
+            checkpoint(Path(inst) / "ts_weights", int(mm))
     if not igual:
         d["impressao"] = u"0" * 64
         d["versoes"] = dict(d.get("versoes") or {}, torch=u"0.0.1+isca")

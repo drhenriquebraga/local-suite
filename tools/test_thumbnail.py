@@ -162,7 +162,7 @@ var document = {body: {contains: function(){ return true; }, appendChild: functi
  getElementById: function(id){ return ELS[id] || (ELS[id] = new El(id)); },
  addEventListener: function(){}, querySelectorAll: function(){ return []; },
  createElement: function(){ return new El(''); }};
-var window = {};
+var window = {addEventListener:function(){}};
 var URL = {createObjectURL: function(b){ return 'blob:' + b; }, revokeObjectURL: function(){}};
 var PEDIDOS = [], SINAIS = [], VOANDO = 0, MAXVOO = 0;
 var STATUS = function(){ return 200; };
@@ -474,9 +474,9 @@ def teste_so_stdlib_e_o_que_o_bundle_tem():
     src = fonte("radai_thumbnail.py")
     importa = set(re.findall(r"^\s*import\s+([a-zA-Z_][\w.]*)", src, re.M))
     importa |= set(re.findall(r"^\s*from\s+([a-zA-Z_][\w.]*)", src, re.M))
-    permitidos = {"hashlib", "hmac", "os", "threading", "numpy", "pydicom",
+    permitidos = {"hashlib", "hmac", "os", "threading", "collections", "tempfile", "numpy", "pydicom",
                   "radai_dicom", "radai_recon3d", "struct", "zlib", "io", "sys",
-                  "traceback", "radai_records", "radai_archive",
+                  "traceback", "itertools", "radai_patient_view", "radai_records", "radai_archive", "radai_pixels_lote",
                   "pydicom.pixels", "pydicom.dataset", "pydicom.uid"}
     fora = sorted(importa - permitidos)
     checar(u"não importa nada fora do que o bundle tem", not fora, ", ".join(fora))
@@ -540,6 +540,10 @@ def _chromium():
     if not os.path.isdir(base):
         return None
     for nome in sorted(os.listdir(base), reverse=True):
+        if nome.startswith("chromium_headless_shell-"):
+            shell = os.path.join(base, nome, "chrome-headless-shell-win64", "chrome-headless-shell.exe")
+            if os.path.isfile(shell):
+                return shell
         if not nome.startswith("chromium-"):
             continue
         for sub in ("chrome-win64", "chrome-win"):
@@ -570,6 +574,9 @@ def _roda_no_navegador(nav, js, cenarios, trocar=None):
     abrir = {}
 
     def atender(route):
+        if not route.request.url.startswith(base + "/"):
+            route.abort()
+            return
         caminho = route.request.url.split(base, 1)[-1].split("?")[0]
         if caminho == u"/":
             route.fulfill(status=200, content_type=u"text/html; charset=utf-8",
@@ -582,7 +589,7 @@ def _roda_no_navegador(nav, js, cenarios, trocar=None):
                           body=_PNG_1PX)
     fora = []
     try:
-        ctx.route(base + u"/**", atender)
+        ctx.route(u"**/*", atender)
         pg = ctx.new_page()
         pg.goto(base + u"/", wait_until="load")
         for c in cenarios:
@@ -730,8 +737,8 @@ def teste_a_roda_vai_para_caudal():
            zs[0] > zs[-1], str(zs[:3]))
     checar(u"cabeça primeiro: o índice cresce para cranial (1)",
            dc.get("cranial") == 1, str(dc))
-    checar(u"pés primeiro: o índice cresce para caudal (-1)",
-           dp.get("cranial") == -1, str(dp))
+    checar(u"pés primeiro: a grade exibida em LPS cresce para cranial (+1)",
+           dp.get("cranial") == 1, str(dp))
     sem = {"arquivos": [{"ipp": []}, {"ipp": []}]}
     plano = {"arquivos": [{"ipp": [0, 0, 5.0]}, {"ipp": [0, 9, 5.0]}]}
     checar(u"  (isca) sem posição, ou sem andar em z: desconhecido (0)",

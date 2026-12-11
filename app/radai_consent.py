@@ -1,17 +1,31 @@
 # -*- coding: utf-8 -*-
+import hashlib
 import json
 import os
+import socket
+import tempfile
 from datetime import datetime
 
 import radai_archive
 import radai_menu
 import radai_web
+import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "2.4"
-DATA_DOCS = "2026-11-06"
+VERSAO_DOCS = "3.6"
+DATA_DOCS = "2026-12-10"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.6": "146d9720d3fc36de43bc77f9eeab975eeae855fe3e08209abc28507b5b44acc4",
+    "3.5": "6c6b35936c952e196729ee9124a7208b72aa75d4b9450341040a9d5e3bf945fc",
+    "3.4": "49c6094ba2d2b6fc7672f8e20f99c79f0ed235379419dd2a6b3b4a67bf67f69e",
+    "3.3": "6fccd7ff97461d97c717e1477dee1620247489c07f3ac839d2452236e7662a67",
+    "3.2": "bbffb592cb696e14995967c79c863a20e018dcee28ec05f410bb7d574b72f221",
+    "3.1": "9d920d66bcea8887c4e8e4020fde7cacfe98074c6807b734b2cebe2915d7aa5b",
+    "3.0": "5ead9ebea062180d1d82b0f1d3baf897bdca707b6c664e299778c1ebf3c09a65",
+    "2.9": "9ba528a58ff7253eeebc745953d6e8ec0c5a45899aa0bc3687ff302e8c05f0bf",
+    "2.8": "a2d38ab1d8ff2a63532ddb3c9762f533d7b21ccfe04f7048c2df43e9fb5fab8d",
+    "2.7": "92530490dcc12b8b942bc9ea64dcbf5ba71c6d9868989c095c0cfeb8a1b20ea9",
     "1.4": "8c43155546aca32895fd4bf306267582a2cf6cd0ab2376f6939ddff618b78108",
     "1.5": "73fece8185e4971da0902397c44d6e5a0c5510a6253439eab070ad7124f56489",
     "1.6": "c2c37d60c50a13c6e24bab5c813ce26ff40ebdc0696a82dc649e5c2fc9237b62",
@@ -23,6 +37,8 @@ IMPRESSOES_PUBLICADAS = {
     "2.2": "1e1647d8af01d4fc904b17fe3386a4ca2016eb23a47392ab0499c5c37f288ab1",
     "2.3": "e3aadaa481fdbf73d4741f2517449c665d56bd3f156a285330bc8062f5d266e9",
     "2.4": "a551a58c0157d3bcf48e15b6a68835a5fae36593d814188ad6bd64903c8e21b4",
+    "2.5": "bc423324d603e05cee99e762c070e2f2ea62678bffe41e3a1bdd293fd8914bfb",
+    "2.6": "c753d3443e001953f4b51f5f61ad90b3ee491194c7d14eb961b1aa423a92abb0",
 }
 
 # GUARDA: versao publicada nao se retoca (mudou o texto, versao nova); so a
@@ -30,9 +46,13 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
+    "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
+    "3.4": (("edb12647b399", u"revisão técnica antes do lançamento da 9.0: fontes anatômicas, caixas, ordem de entrega, editor por clique e arquivos temporários"), ("aaccc1e72b0b", u"protocolos que entregam o ventrículo esquerdo, acabamento por esforço e seleção de comparadores"), ("9282bad4fcc3", u"dois modos de execução, seis esforços de TC e identificação dos conjuntos de versões anteriores"), ("88664fbde802", u"retirada do nome de um modo descontinuado na descrição da segmentação hepática no NOTICE"), ("dc428b7be1c3", u"parótidas do Cubero no STUDY de cabeça e pescoço e retirada de headneck_muscles no Simples e no AUTO"), ("fb1a2e30b1c4", u"vesículas seminais pela CADS 556 na caixa da pelve ao escolher o protocolo Próstata"), ("db457e3c8d1e", u"esternocleidomastoideos, platismas e escalenos bilaterais no STUDY do protocolo Avançado"), ("b14a9fe67c3a", u"fontes e união da próstata, olhos e nervos ópticos, suavização das parótidas, fontes concorrentes no FULL e prévia por clique; escopo da guarda de rede e configurações da máquina")),
+    "2.9": (("3e70e4a26d5c", u"as fontes e as condições do código e dos pesos no catálogo, no aceite e nos créditos da edição de pesquisa"),),
+    "2.6": (("55cb0b988b4e", u"o fechamento de processo sem janela confirmado novamente no momento da ação do processamento dedicado"), ("7ac6e56d88b6", u"a pesquisa automática de nódulos no turno e a entrega hepática da RM nos conjuntos FULL e STUDY"), ("763066ef7611", u"a autorização de nódulos por turno do Vigia, disponível com a instalação compacta do LUNG RT"), ("4a2094608f44", u"a descrição no NOTICE da busca autorizada de nódulos por turno e do processamento hepático automático na RM")),
     "2.1": (("fedb3e1174c9",
              u"a regra clinica nova detalhada, cores, multiplas origens, Cancelar e leitura sem escrita ao abrir, escolha da serie e alteracao das origens so no proximo turno"),
             ("6c55fafa4fb4",
@@ -130,63 +150,125 @@ IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
 }
 
 
+def _maquina():
+    return os.environ.get("COMPUTERNAME") or socket.gethostname()
+
+
 def _caminho():
-    return radai_archive.raiz() / ARQUIVO_ACEITE
+
+    chave = hashlib.sha256(_maquina().casefold().encode("utf-8")).hexdigest()
+    return radai_archive.raiz() / "aceites" / chave / ARQUIVO_ACEITE
 
 
 def aceite():
+    caminho = _caminho()
+    if not caminho.is_file():
+
+        caminho = radai_archive.raiz() / ARQUIVO_ACEITE
     try:
-        with open(str(_caminho()), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+        with caminho.open(encoding="utf-8") as arquivo:
+            d = json.load(arquivo)
+        if isinstance(d, dict) and str(d.get("maquina") or "").casefold() == _maquina().casefold():
+            return d
+    except (OSError, ValueError, UnicodeError):
+        pass
+    return {}
 
 
 def aceito():
     try:
         a = aceite()
-        if a.get("versao") != VERSAO_DOCS:
+        if (a.get("versao") != VERSAO_DOCS or a.get("ensino_pesquisa") is not True
+                or set(a.get("itens") or ()) != {p[0] for p in PONTOS}
+                or set(a.get("ferramentas_opcionais") or ()) != set(catalogo_termos.grupos_opcionais())):
             return False
+        catalogo = catalogo_termos.catalogo()[0]
         feita = str(a.get("impressao") or "")
-        return bool(feita) and feita == impressao_dos_documentos()
+        atual = impressao_dos_documentos()
+        return bool(feita) and feita == atual and a.get("catalogo_sha256") == catalogo
     except Exception:
         return False
 
 
-def montar_registro(quem="", itens=None):
+def ferramenta_autorizada(grupo):
+    return (grupo in catalogo_termos.grupos_opcionais() and aceito()
+            and grupo in (aceite().get("ferramentas_opcionais") or ()))
+
+
+def montar_registro(quem="", itens=None, catalogo_sha256=None, ensino_pesquisa=False, ferramentas=()):
     return {"versao": VERSAO_DOCS, "data_documentos": DATA_DOCS,
             "impressao": impressao_dos_documentos(),
             "quando": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "quem": str(quem or "")[:80],
-            "maquina": os.environ.get("COMPUTERNAME", ""),
+            "maquina": _maquina(), "ensino_pesquisa": ensino_pesquisa is True,
+            "catalogo_sha256": catalogo_sha256,
+            "ferramentas_opcionais": sorted(set(ferramentas or ())),
             "itens": list(itens or [])}
 
 
-def registrar_aceite(quem="", itens=None):
-    d = montar_registro(quem, itens)
+def _guardar_recibo_anterior(caminho):
+    fonte = caminho if caminho.is_file() else radai_archive.raiz() / ARQUIVO_ACEITE
+    if not fonte.is_file():
+        return
+    dados = fonte.read_bytes()
+    try:
+        antigo = json.loads(dados.decode("utf-8"))
+    except (UnicodeError, ValueError):
+        return
+    if (not isinstance(antigo, dict) or str(antigo.get("maquina") or "").casefold() != _maquina().casefold()
+            or antigo.get("versao") == VERSAO_DOCS):
+        return
+    historico = caminho.parent / "historico"
+    historico.mkdir(exist_ok=True)
+    destino = historico / (hashlib.sha256(dados).hexdigest() + ".json")
+    if destino.is_file() and destino.read_bytes() == dados:
+        return
+    temporario = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=historico, delete=False) as arquivo:
+            temporario = arquivo.name
+            arquivo.write(dados)
+            arquivo.flush()
+            os.fsync(arquivo.fileno())
+        os.replace(temporario, destino)
+    finally:
+        if temporario and os.path.exists(temporario):
+            os.unlink(temporario)
+
+
+def registrar_aceite(quem="", itens=None, catalogo_sha256=None, ensino_pesquisa=False, ferramentas=()):
+    if ensino_pesquisa is not True or catalogo_sha256 != catalogo_termos.catalogo()[0]:
+        raise ValueError("Confira o catálogo vigente e confirme o uso para ensino e pesquisa.")
+    if not isinstance(itens, list) or set(itens) != {k for k, _, _ in PONTOS}:
+        raise ValueError("Falta a confirmação dos termos de uso da suíte.")
+    if not isinstance(ferramentas, (list, tuple)) or set(ferramentas) != set(catalogo_termos.grupos_opcionais()):
+        raise ValueError("Confira o catálogo vigente e confirme o uso para ensino e pesquisa.")
+    d = montar_registro(quem, itens, catalogo_sha256, ensino_pesquisa, ferramentas)
     caminho = _caminho()
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    with open(str(caminho), "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
+    _guardar_recibo_anterior(caminho)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=caminho.parent,
+                                         prefix="aceite-", suffix=".tmp", delete=False) as arquivo:
+            tmp = arquivo.name
+            json.dump(d, arquivo, ensure_ascii=False, indent=1)
+            arquivo.flush()
+            os.fsync(arquivo.fileno())
+        os.replace(tmp, caminho)
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
     return d
 
 
 PONTOS = [
     ("uso_estudo",
-     u"Este é um projeto de estudo e comparação de modelos.",
-     u"Não é software médico registrado, não tem marcação regulatória e não "
-     u"substitui nenhuma etapa do fluxo clínico do serviço."),
+     u"A Local Suite destina-se ao ensino e à pesquisa.",
+     u"Os autores de cada modelo definem as condições de uso do código e dos pesos. Consulte as licenças na ficha do componente."),
     ("unapproved",
      u"Nenhuma estrutura gerada aqui pode ser usada para tratar.",
-     u"Toda estrutura sai como sugestão não aprovada — ApprovalStatus = "
-     u"UNAPPROVED — com sufixo de procedência (_ai, _ts, _nv, _cds, _mse, "
-     u"_lnl), e cada plugin grava o seu arquivo com um sufixo próprio de "
-     u"três letras, listado no NOTICE. Com as tags próprias da estação, uma "
-     u"estrutura do entregue pode sair sem o sufixo, com o nome que a estação "
-     u"escolheu, e a descrição dela guarda o nome padrão e diz que é sugestão "
-     u"de IA não aprovada. Nenhuma tela deste aplicativo aprova "
-     u"estrutura: a proteção é por desenho, não por recomendação."),
+     u"Toda estrutura é uma sugestão de IA não aprovada (ApprovalStatus = UNAPPROVED). Os comparadores identificam o modelo no nome da ROI dentro do RTSTRUCT escolhido. Com nomes próprios da estação, a descrição conserva o nome padrão e a indicação de sugestão não aprovada. A aprovação médica ocorre no sistema de planejamento."),
     ("revisao",
      u"A revisão é ato médico, feita no sistema de planejamento.",
      u"O contorno que trata um paciente é revisado e aprovado por quem "
@@ -209,18 +291,13 @@ PONTOS = [
      u"confere também o que falta."),
     ("local",
      u"O processamento é local, e nenhuma imagem vai para servidor externo.",
-     u"Os modelos rodam nesta estação. Não há função neste programa que envie "
-     u"imagem para servidor externo, e uma verificação automatizada lê o "
-     u"código dele e reprova chamada de rede escrita fora dos poucos módulos "
-     u"autorizados. Sozinho, o programa faz duas conexões, e "
-     u"nenhuma leva imagem ou dado de paciente: a consulta de versão, no "
-     u"arranque, e o teste de internet do registro de casos. E, se faltar o "
-     u"peso de uma tarefa, a biblioteca do TotalSegmentator tenta baixá-lo da "
-     u"origem dela. A Política de Privacidade diz o destino e a frequência de "
-     u"cada conexão."),
+     u"Os modelos rodam nesta estação. Abrir a suíte dispensa consulta externa de versão. "
+     u"O registro de casos guarda a conexão como «não verificada». Verificar atualizações ou obter componentes "
+     u"aciona as origens descritas na Política. Uma tarefa solicitada pode tentar obter um peso ausente. "
+     u"Essas operações não enviam imagens, nomes ou identificadores de pacientes."),
     ("exportar",
      u"O que você exporta pode identificar o paciente.",
-     u"Nada sai da estação sem um ato seu, e cada saída diz o que leva. O "
+     u"O envio de falhas técnicas requer autorização própria em Configurações. As exportações descritas a seguir dependem da sua ação. O "
      u"DicomBridge grava a série como ela veio, com nome, registro e "
      u"nascimento do paciente, numa pasta nova dentro da que você escolher — "
      u"a Downloads do usuário, de partida — e recusa a "
@@ -236,14 +313,15 @@ PONTOS = [
      u"não basta, porque a reconstrução 3D de uma TC de crânio devolve o rosto "
      u"— e o vídeo dela também. A Política de Privacidade lista todas."),
     ("deteccao",
-     u"Detecção depende da seleção e do início explícito.",
-     'Os modelos de terceiros trazem tarefas e classes que procuram achado — nódulo pulmonar, lesão hepática, tumor. Nódulos explicitamente solicitados entram no FULL e no STUDY, além do arquivo próprio. Vigia+ inclui nódulos por padrão no formulário do turno, iniciado explicitamente. Protocolos 3D entregam RTSTRUCT e mapa de rótulos. O FAST preserva suas exclusões. O LUNG RT pode executar somente nódulos; isso não marca a anatomia como concluída. O log registra ACHADO e as tarefas executadas. Contornos permanecem UNAPPROVED e exigem revisão médica.'),
+     u"Quando a segmentação pesquisa achados.",
+     'No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido. O Vigia só pesquisa nódulos em TC de tórax com o LUNG RT instalado e a autorização do operador para aquele turno. Na RM abdominal, a identificação do fígado pode acionar segmentos e lesões hepáticas. O registro identifica as tarefas executadas. Todo achado requer revisão médica.'),
+
     ("responsavel",
      u"O serviço é o controlador dos dados.",
      u"O programa roda na infraestrutura do serviço, com dados do serviço. "
      u"Base legal, consentimento e retenção são responsabilidade dele."),
     ("licenca_pesos",
-     u"Você recebeu pesos de terceiros, e cada um tem a sua licença.",
+     u"Cada modelo e biblioteca de terceiros tem autoria e condições de uso próprias.",
      u"As licenças abaixo são DO PESO, e não do código: o NV-Segment-CT da "
      u"NVIDIA (Open Model License — uso comercial PERMITIDO, e o cartão do "
      u"modelo diz que ele é para pesquisa e não para uso clínico); o CADS na "
@@ -251,9 +329,10 @@ PONTOS = [
      u"um fine-tune seu e não o contorno que sai dele); o MOOSE (CC BY 4.0 — "
      u"comercial, sem ShareAlike, e EXIGE atribuição); e os níveis cervicais "
      u"de Weissmann et al. (CC0-1.0, domínio público); e o modelo do encéfalo "
-     u"em TC de Buti et al. (MIT). O TotalSegmentator, "
-     u"que faz o fluxo principal, é Apache-2.0. NENHUM componente deste "
-     u"pacote é de uso não comercial."),
+     u"em TC de Buti et al. (MIT). O código do TotalSegmentator tem licença "
+     u"Apache-2.0. Consulte a ficha da tarefa para os termos dos pesos. No JHU pélvico, a licença MIT "
+     u"se aplica ao código. A publicação dos pesos não especifica uma licença "
+     u"separada para os checkpoints."),
 ]
 
 PROIBE = frozenset((
@@ -286,7 +365,8 @@ def fontes_de_terceiros():
             "chave": chave,
             "nome": m.get("nome") or chave,
             "licenca": m.get("licenca") or u"",
-            "livre": (m.get("uso_permitido") or u"") != u"nao_comercial",
+            "uso_permitido": m.get("uso_permitido") or u"nao_especificado",
+            "livre": m.get("uso_permitido") == u"livre",
         })
     return fora
 
@@ -314,6 +394,7 @@ def texto_canonico():
     blocos = ((u"aceite", _visivel(PAGINA_ACEITE)),
               (u"pontos", pontos),
               (u"pesos", fontes),
+              (u"catalogo de componentes", catalogo_termos.catalogo()[0]),
               (u"termos", _visivel(TERMOS)),
               (u"politica", _visivel(POLITICA)),
               (u"creditos", _visivel(_pagina_de_creditos())))
@@ -329,7 +410,7 @@ def _chave_da_impressao():
                                       f.get("licenca") or u"")
                         for f in fontes_de_terceiros())
     return (PAGINA_ACEITE, TERMOS, POLITICA, tuple(PONTOS), PROIBE, CUIDADO,
-            fontes, texto_canonico, radai_credits.pagina,
+            fontes, catalogo_termos.catalogo()[0], texto_canonico, radai_credits.pagina,
             radai_credits.chave_do_texto())
 
 
@@ -352,59 +433,27 @@ except Exception:
             u"margin:0;padding:18px;line-height:1.65}"
             u".env{max-width:820px;margin:0 auto}")
 
-CONEXOES_AUTOMATICAS = (
-    {"nome": u"Consulta de versão",
-     "destinos": ("api.github.com", "drhenriquebraga.com.br"),
-     "texto": (u"Destino: <code>api.github.com</code>, a página de versões do "
-               u"projeto, num endereço escrito no código do programa. A "
-               u"variável de ambiente <code>RADAI_URL_VERSOES</code> o troca "
-               u"por outro (um espelho da instituição) ou, com o valor "
-               u"<code>0</code>, desliga a consulta. Quando: uma vez, no "
-               u"arranque, em segundo plano. Leva: um <code>GET</code> sem "
-               u"corpo e sem parâmetro, com o cabeçalho <code>User-Agent: "
-               u"radioterapia-ai-local-suite</code> — nada da estação, nada "
-               u"de paciente. Se o GitHub não responder corretamente, o "
-               u"programa consulta <code>drhenriquebraga.com.br</code>. Nesse "
-               u"endereço pode baixar o instalador leve e atualizar somente "
-               u"o código, com a fila livre e o ambiente compatível. Se houver "
-               u"versão nova, avisa no log e na porta da suíte, com um aviso e um "
-               u"ponto na engrenagem. O botão «Atualizar agora» também está disponível.")},
-    {"nome": u"Teste de internet do registro de casos",
-     "destinos": ("pypi.org", "github.com"),
-     "texto": (u"Destino: <code>pypi.org</code> e <code>github.com</code>. "
-               u"Quando: no máximo a cada 30 minutos, entre uma série e a "
-               u"seguinte. Leva: nada — resolve o nome, abre e fecha uma "
-               u"conexão na porta 443, sem enviar dado. Serve para o registro "
-               u"de cada caso dizer se a estação tinha internet.")},
-)
-
-
-def _lista_de_conexoes():
-    return u"\n".join(
-        u' <li data-destinos="%s"><b>%s.</b> %s</li>'
-        % (u" ".join(c["destinos"]), c["nome"], c["texto"])
-        for c in CONEXOES_AUTOMATICAS)
+CONEXOES_AUTOMATICAS = ()
 
 
 POLITICA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Política de Privacidade · Radioterapia.AI</title><style>""" + _CSS + u"""
-</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Privacidade</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<title>Política de Privacidade · Radioterapia.AI</title><style>""" + _CSS + u"""</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Privacidade</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="env">
 <div class="rc-capa">
  <span class="rc-chip"><i>§</i> Documento</span>
  <h1>Política de <span data-radai-t="1">Privacidade</span></h1>
 </div>
-<p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""",
-de """ + DATA_DOCS + u""".</p>
+<p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
+<p data-radai-frase>O diagnóstico de desempenho registra na estação as etapas, a geometria dos recortes, o dispositivo e o uso de recursos. O relatório pode ser exportado pelo usuário.</p>
+<p data-radai-frase>No editor, o recorte de TC e a máscara provisória ficam em uma pasta temporária local. O usuário revisa a prévia, aplica o contorno e decide quando salvar uma cópia do RTSTRUCT.</p>
 <p>Este documento descreve o que <b>o programa faz</b>, verificável no código
 desta versão. Não é parecer jurídico e não substitui a avaliação do encarregado
 de dados do seu serviço.</p>
 <p><b>Em resumo:</b> o programa trata imagem de paciente dentro da
 infraestrutura do serviço. Os dados, depois de segmentados, <b>ficam ali</b>. O
-que sai, sai por um ato seu, e cada saída está nomeada abaixo com o que
-leva.</p>
+que sai depende das suas escolhas. A seção 5 descreve cada saída e a autorização separada para relatar falhas automaticamente.</p>
 </div>
 
 <h2>1 · Quem é responsável pelos dados</h2>
@@ -465,18 +514,18 @@ não opera, não hospeda e não acessa os dados de nenhum serviço.</p>
 </ul>
 
 <h2>3 · Onde esses dados ficam</h2>
+<p>Ao importar um RTSTRUCT, o aplicativo lê as referências DICOM e grava uma cópia na pasta da
+série selecionada. O arquivo continua contendo os dados DICOM originais. O visor de comparação
+e o reconstrutor podem abrir essa cópia. Importá-la não registra uma segmentação automática concluída.</p>
 <p>Na estação, ou na infraestrutura do serviço que você apontar. O programa não
 tem armazenamento próprio fora dela. Os lugares, um por um:</p>
 <ul>
  <li><b>Ao lado da série.</b> Os <b>RTSTRUCT</b> (<code>RS_RadAI_*.dcm</code>)
  são gravados na pasta dos DICOMs — ou na árvore de <code>OUT_DIR</code>, se
  ela estiver preenchida (seção 5). Quais, depende do modo em que a série
- rodou (Termos, seção 1.1): no AUTO — e o vigia roda sempre o AUTO —, o
- conjunto entregue ao sistema de planejamento e o conjunto completo; no FAST,
- só o entregue do FAST; no PERSONALIZADO, o entregue, o completo e o que você
- pediu além deles — o do TotalSegmentator cru, um arquivo para cada plugin,
- para cada modelo de comparação e para os níveis cervicais. Junto fica a
- subpasta <code>_RadAI</code>, com os marcadores de coordenação entre máquinas,
+ rodou. O AUTO entrega o STUDY. No PERSONALIZADO o STUDY é sempre gravado, e o FULL, quando marcado, sai como um segundo RTSTRUCT ao lado dele.
+ As entradas usadas para margens, recortes e uniões são processadas enquanto forem necessárias.
+ Junto fica a subpasta <code>_RadAI</code>, com os marcadores de coordenação entre máquinas,
  o log da série e, quando você pede um, o mapa de
  rótulos de um estudo das Reconstruções 3D. O UID inteiro da série está no
  nome de cada marcador, e o que vai dentro depende de qual: o da série em
@@ -551,10 +600,9 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  <code>%LOCALAPPDATA%\\RadAI_Watcher\\index.json</code>, no perfil do usuário
  do Windows: por pasta de série, o PatientID, o UID da série e o do estudo, as
  datas e os primeiros 64 caracteres da descrição da série — que é texto livre,
- onde há serviço que digita nome ou iniciais. Ele existe para o vigia não
- reler o compartilhamento inteiro a cada varredura, e para reconhecer as
- fases de uma TC 4D pelo estudo e pela descrição.</li>
- <li><b>A pasta de trabalho</b>: a que tem mais espaço livre entre a pasta
+ onde há serviço que digita nome ou iniciais. O índice ajuda a reconhecer fases de TC 4D e a reaproveitar leituras. Ao iniciar o Vigia contínuo, a suíte tenta inscrever as pastas nos avisos de alteração do Windows antes da primeira varredura. Depois, ela verifica os caminhos afetados. Se perder avisos, a inscrição cair ou a origem não os oferecer, pode voltar a varrer a pasta para recuperar o que chegou. Ao pausar ou desligar o Vigia, essas leituras param. O Overnight Run conserva a descoberta própria do turno.</li>
+ <li><b>Índices locais do Vigia.</b> Na mesma pasta de <code>index.json</code>, o arquivo <code>vigia-consulta.sqlite3</code> associa o UID da série à pasta e ao identificador do paciente. O arquivo <code>vigia-turno.sqlite3</code> reúne datas, descrições e cabeçalhos de série usados pela triagem, caminhos, alterações pendentes, decisões da fila e registros de falhas. Caminhos e descrições podem conter nomes, e os índices exigem a mesma proteção que os exames. São metadados locais. Nenhum pixel DICOM é gravado nesses índices. A pasta habitual é <code>%LOCALAPPDATA%\\RadAI_Watcher</code>. Se for inadequada, a suíte tenta uma pasta local <code>RadAI_Watcher</code> na área temporária ou na pasta do programa. Os índices podem permanecer em disco após o fechamento. O índice do turno renova seus dados de trabalho quando é reconstruído.</li>
+<li><b>A pasta de trabalho</b>: a que tem mais espaço livre entre a pasta
  <code>tmp</code> da instalação (numa estação instalada no caminho padrão,
  <code>C:\\RADIOTERAPIA_AI\\tmp</code>), o <code>%TEMP%</code> do Windows e a
  pasta <code>RADIOTERAPIA_AI\\tmp</code> na raiz de cada disco local da
@@ -585,12 +633,16 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  (<code>nomes_proprios.json</code>: a chave «Padrão / Tags próprias» e, por
  estrutura, o nome e a cor RGB que a estação escolheu) e os protocolos próprios
  (<code>protocolos_proprios.json</code>: de cada um, o nome, a modalidade, as
- estruturas, as uniões e se ele procura achado) — nada de paciente. A
+ estruturas, as uniões, as estruturas vazias, as expansões e os anéis — nomes,
+ origem e medidas — e se ele procura achado) — nada de paciente. A
  atualização os preserva, e o desinstalador oferece guardá-los, como faz com
  o arquivo de configuração. No próprio arquivo de configuração vão também a
  lista de pastas do turno (<code>ROOTS</code>), a pasta principal
  (<code>ROOT</code>), a pasta favorita (<code>PASTA_FAVORITA</code>) e a marca de que o guia já
- foi visto nesta estação (<code>GUIA_VISTO</code>).</li>
+ foi visto nesta estação (<code>GUIA_VISTO</code>). A opção de oferecer o processamento
+ dedicado (<code>MODO_DEDICADO</code>) e a escolha das conexões externas
+ (<code>ENVIO_EXTERNO</code>) pertencem à estação. A permissão separada para relatos de falha (<code>RELATOS_FALHA_ESCOPO</code>) também é local. A exportação omite essas
+ preferências, e a importação preserva o valor local mesmo ao ler um arquivo antigo.</li>
  <li><b>O acervo</b> (<code>calibracao\\</code>, na pasta do programa, ou onde o
  <code>_dados.txt</code> ou a variável <code>RADAI_CALIB_DIR</code> apontarem):
  o índice das séries contornadas (<code>acervo.jsonl</code>), com o PatientID,
@@ -620,7 +672,10 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  registro dos atos de gravação de vídeo das
  Reconstruções 3D (<code>radai_recon3d_atos.log</code>: uma linha por
  gravação, com a data, a hora e o formato — sem nome, registro nem UID);
- e o registro deste aceite. Numa estação que usou uma versão anterior, o
+ e o registro deste aceite. A partir da versão 2.6 dos documentos, os recibos ficam
+ na subpasta <code>aceites</code> do acervo, separados por uma chave derivada do nome
+ da estação. Cada estação confirma a sua leitura, inclusive quando o acervo é compartilhado.
+ Numa estação que usou uma versão anterior, o
  acervo pode guardar ainda o que o ciclo de calibração gravou — as receitas,
  as versões e o <b>acervo de treino</b>, com pares de TC e máscara em NIfTI,
  que são <b>imagem de paciente</b>: esta versão não grava mais neles, e não
@@ -683,12 +738,11 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  o pseudônimo da série e o da máquina, a versão e o build do programa, o
  número do processo, por onde a série entrou (o vigia ou o «Rodar agora»), o
  modo, a última etapa e a hora — sem nome, PatientID nem UID —, e esse
- arquivo sai quando a série termina; ao abrir o programa, o caso em
- andamento de um processo que não existe mais vira um caso «interrompido»,
+ arquivo sai quando a série termina; na manutenção do primeiro processamento, o caso em andamento de um processo que não existe mais pode virar um caso «interrompido»,
  com a última etapa e a hora. Na gravação, o programa
  confere que nenhum identificador daquela série escapou para o caso ou para o
- log dele, e recusa gravar se escapou. O relatório do registro, que o botão
- de Configurações grava em <code>registro\\relatorios\\</code> (em
+ log dele, e recusa gravar se escapou. O relatório do registro, que a rotina
+ própria de relatórios grava em <code>registro\\relatorios\\</code> (em
  <code>.md</code> e <code>.html</code>) — e que o pacote exportado leva, do
  período dele —, é feito desses casos — contagens,
  tempos, remoções, falhas, versões e as estações, por pseudônimo; a versão e
@@ -704,10 +758,15 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  memória do programa, enquanto ele está aberto, e as telas de Configurações
  dizem por quê. A chave que uma versão anterior já tenha gravado ali
  continua sendo lida, e tirá-la da nuvem é ato do serviço.</li>
+ <li><b>Histórico técnico de memória do motor.</b> Durante o processamento, o
+ motor registra em <code>calibracao\\memoria-motor-v1.json</code>, na pasta
+ local da instalação, a contagem de amostras e os extremos de memória
+ observados por fase, incluindo a inferência, o pós-processamento e a
+ gravação. O histórico é agregado entre execuções. Ele mede a memória do
+ processo e do Windows e não identifica pacientes, exames ou horários de
+ atendimento.</li>
  <li><b data-radai-t="1">No perfil do usuário do Windows</b>, em
- <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI</code>: o <code>em_uso.json</code>, que o
- programa grava enquanto está aberto, renova a cada 60 segundos e apaga quando
- fecha normalmente — ele existe para o kit de otimização da estação (o
+ <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI</code>: o <code>em_uso.json</code>, que o programa atualiza quando muda sua atividade e apaga ao fechar normalmente. Durante um processamento ou uma sessão dedicada que ainda precise de proteção, pode renovar a marca a cada 60 segundos. Em repouso na instalação padrão, aguarda a próxima mudança — ele existe para o kit de otimização da estação (o
  Workstation RT, do mesmo autor) não fechar o que é deste programa, e leva a
  versão do formato, o nome do programa, a hora, os números de processo do
  programa, dos processos dele e do navegador ligado ao painel, a porta e se há
@@ -719,6 +778,27 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  <code>otimizar.json</code> que o «Otimizar» de antes deixou (só nomes de
  programas e de serviços, e a hora), e diz no log (Termos, seção
  4.3).</li>
+ <li><b>Recibo do instalador.</b> Ao aceitar os termos de componentes, o instalador
+ grava o identificador de segurança (SID) da conta Windows, o nome do computador, a data e a hora
+ UTC, o perfil de instalação, a finalidade de ensino e pesquisa e sua revisão. O recibo
+ identifica o catálogo e as condições aceitas por suas impressões SHA-256 e lista os
+ componentes opcionais omitidos. Esses dados permitem conferir se o mesmo operador
+ já aceitou as condições aplicáveis naquela estação. O arquivo fica em
+ <code>%LOCALAPPDATA%\\Radioterapia.AI\\LocalSuite\\Termos\\instalador\\&lt;perfil&gt;\\vigente\\LICENCAS_COMPONENTES.json</code>.
+ Na versão 8.30, o nome da pasta no lugar de <code>vigente</code> era a impressão do catálogo.
+ Ao migrar um recibo compatível, o instalador registra o formato de origem e conserva a data
+ original. Uma nova decisão atualiza o arquivo vigente. Esses recibos permanecem no perfil
+ do Windows até sua remoção local, sem prazo automático de expiração. A suíte não os envia
+ aos fornecedores dos modelos nem os inclui no pacote de transferência ou na exportação
+ das configurações. O recibo do aceite feito no aplicativo está descrito no item sobre o acervo.</li>
+ <li><b>Histórico do esforço e das tentativas.</b> O card de entrega no acervo mostra o esforço registrado pelo motor. Para entregas antigas sem esse dado, o esforço aparece como desconhecido. Os registros locais de retomada identificam a série pelo UID, a tarefa e a rota de execução. Um UID pode identificar um exame e requer a mesma proteção que o acervo. A liberação de memória, uma pausa ou a retomada em outro dispositivo preservam o esforço escolhido.</li>
+ <li><b>Histórico dos aceites.</b> Ao confirmar a nova edição, o recibo anterior da própria estação fica na subpasta <code>historico</code>, junto ao recibo atual. O arquivo anterior conserva data, versão, impressão e os demais campos originais.</li>
+ <li><b>Registro local do processamento dedicado.</b> Ao confirmar o modo, a Suite grava
+ <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI\\dedicado.json</code> no perfil do usuário do Windows.
+ O registro de recuperação contém os nomes e os caminhos dos executáveis envolvidos,
+ os nomes dos serviços, identificadores técnicos dos processos e da sessão, e o estado
+ das ações necessário para desfazê-las. Títulos de janelas, nomes de pacientes,
+ caminhos de exames e identificadores DICOM ficam fora desse registro. Na tela do modo, cada série é identificada pela posição na fila. Se uma devolução automática não terminar, o diário mantém a pendência. O supervisor faz tentativas curtas para falhas transitórias e encerra. Uma restrição de permissão ou de política é registrada para nova tentativa em uso posterior.</li>
  <li><b data-radai-t="1">No %TEMP% do usuário</b>, quando o programa é aberto pelo atalho: a
  saída da janela do motor, que roda sem janela
  (<code>radai_motor_&lt;porta&gt;.txt</code>) — as mesmas linhas do log da
@@ -727,9 +807,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  o lançador abre no navegador antes de o programa responder
  (<code>radai_carregando_&lt;porta&gt;.html</code>, e o
  <code>radai_carregando_&lt;porta&gt;.js</code> com o estado da abertura), sem
- nada da estação nem de paciente; o perfil próprio do navegador do
- painel (<code>radai_janela</code>), com o armazenamento e o cache de páginas
- dele (o item abaixo); e, quando você pede o «Atualizar agora» (seção 4), a
+ nada da estação nem de paciente; e, quando você pede o «Atualizar agora» (seção 4), a
  pasta <code>radai_atualizar</code>, com o instalador baixado, que sai no
  arranque seguinte, e a extração dele, que fica. O registro dessa
  atualização (<code>radai_atualizar.log</code>, na pasta do programa) guarda
@@ -763,8 +841,10 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  ou no canto das telas do
  aceite e do primeiro uso, onde ele é gravado antes mesmo do aceite, como o
  idioma; se o menu da esquerda fica expandido; se os avisos já foram
- pedidos; o filtro de data das leituras de pasta — e, para cada série que avisou o fim ou a falha, os oito últimos
- dígitos do UID e a hora do aviso, que nada apaga. O armazenamento da aba, que
+ pedidos; o filtro de data das leituras de pasta —, um contador de entregas e os
+ últimos 256 avisos da fila. Para evitar repetir o som e a notificação, cada
+ aviso registra o identificador do cartão (ou o trecho final do UID da série)
+ e o tipo de evento. O armazenamento da aba, que
  o navegador apaga quando a aba fecha, guarda a pasta varrida no «Rodar agora»
  e, quando você abre uma série do lote no «Ver segmentação», o caminho da
  pasta dela e o UID inteiro, que essa tela apaga assim que os lê; sem dado
@@ -781,45 +861,33 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  curso —, sob uma impressão SHA-256 do UID da série, de 24 caracteres, sem
  caminho e sem UID: ela é a mesma enquanto a aba estiver aberta, até depois
  de o programa reiniciar.
- Aberto pelo atalho, o navegador do painel usa um perfil próprio
- (<code>radai_janela</code>, no <code>%TEMP%</code> do usuário), e é nele
- que tudo isso fica.</li>
+ O navegador do painel guarda esses itens e o cache em seu perfil próprio, <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI\\janela</code>. Em uma atualização a suíte reconhece o perfil anterior em <code>%TEMP%\\radai_janela</code> e tenta migrá-lo quando ele está livre. Se estiver em uso ou a migração não puder terminar, a suíte pode continuar com o perfil anterior.</li>
 </ul>
-<p><b>Nada disso sai sozinho.</b> O que sai, sai por um ato seu — seção 5.</p>
+<p>Os arquivos desta lista ficam na estação. A seção 5 descreve os campos técnicos que a estação pode selecionar para um relato de falha autorizado.</p>
 
-<p>O NEURO RT é um plugin opcional, instalado apenas por pedido em
- <code>Plugins/NEURO RT</code>. Ele possui termo e política próprios, apresentados
- antes da instalação e no primeiro uso. Sua consulta e seus downloads usam o
- repositório público <code>github.com/drhenriquebraga/neuro-rt</code> e os arquivos
- da release, com verificação de integridade. Nenhuma imagem de paciente é
- incluída nessa consulta ou nesses downloads. As referências ao Nidus nesta
- Política descrevem a ferramenta do plugin quando instalada.</p>
+<p>O instalador da Local Suite inclui o código do NEURO RT e do Nidus. O uso do
+ plugin exige aceite próprio. A estação lê localmente as séries de origem e as
+ projeções compatíveis gravadas pelo aparelho. Os pesos opcionais têm instalação
+ separada. A atualização do código acompanha a release da Local Suite.</p>
 
 <h2>4 · Conexões de rede</h2>
-<p><b>Nenhuma imagem de paciente é enviada para servidor externo.</b> Não existe
-função de envio de imagem neste programa. Uma verificação automatizada lê o
-código dele e reprova chamada de rede escrita fora de uma lista curta de
-módulos autorizados — os que fazem as conexões desta seção e os que só escutam
-nesta estação —, e confere que o destino das duas conexões automáticas está
-nesta Política. Ela lê o código deste programa, e não o que faz um programa de
-terceiro que ele executa: é o caso da biblioteca do TotalSegmentator, cujas
-saídas estão descritas abaixo.</p>
+<p>Os exames são processados na infraestrutura do serviço. Consultar atualizações e baixar componentes envia aos fornecedores os pedidos técnicos descritos abaixo. Uma origem na internet pode observar a hora, o endereço IP de saída e os cabeçalhos do pedido. Esses pedidos não levam imagens, nomes, identificadores de pacientes ou caminhos dos exames.</p>
 
-<h3>As que o programa faz sozinho</h3>
-<p>São duas, e nenhuma leva imagem ou dado de paciente. Como toda conexão pela
-internet, elas mostram ao destino o endereço IP de saída e a hora.</p>
-<ul id="conexoes-automaticas">
-""" + _lista_de_conexoes() + u"""
-</ul>
+<h3>Ao abrir a suíte e ao registrar casos</h3>
+<p>A interface conversa com o motor nesta estação, pelo endereço local <code>127.0.0.1</code>. Abrir o painel e deixá-lo parado não inicia consulta de versões nem teste de internet. O registro de casos mantém a conexão como «não verificada». Ele não faz sondas DNS ou conexões TCP para preencher esse campo.</p>
+<p>Na revisão do código da suíte, uma verificação procura chamadas de rede fora de uma lista curta de módulos autorizados. Ela examina o código Python da suíte e não o que faz um programa de terceiro que ele executa.</p>
+<h3>A pergunta das conexões externas</h3>
+<p>Na primeira abertura, o programa pergunta se esta estação pode fazer conexões externas. Sem o sim — inclusive quando a pergunta é fechada —, a verificação de atualizações, o espelho de atualização, a instalação de plugins pela internet e os downloads ficam desligados. A escolha muda em Configurações › Geral, é desta máquina e não vai na exportação das configurações.</p>
+<h3>Quando você escolhe Verificar atualizações em Configurações</h3>
+<p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho oficial em <code>drhenriquebraga.com.br</code>. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a porta de entrada pode indicá-la com um aviso e um ponto na engrenagem. A instalação começa quando você pede a atualização.</p>
+<p>As informações dos plugins NEURO RT, LUNG RT e Coronárias disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
+<p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. No Overnight Run, a tela de frota lê arquivos da subpasta <code>.radai-status</code> de cada origem elegível do turno. Fora do turno, usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. A descoberta da frota não envia anúncios UDP. Os campos desse compartilhamento estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
 <p><b>A estatística de uso do TotalSegmentator fica desligada.</b> De fábrica,
 a biblioteca envia a <code>stats.totalsegmentator.com</code> um relatório de
 uso a cada predição. Este programa grava <code>send_usage_stats=false</code> no
 arquivo de configuração dela e, no processo que a executa, troca a função de
 envio por uma que não envia nada.</p>
-<p><b>E uma que só acontece se faltar peso.</b> O pacote traz os pesos de
-todas as tarefas que o programa aceita rodar. Se o peso de uma delas faltar na
-estação, a biblioteca do TotalSegmentator tenta baixá-lo da origem dela quando
-a tarefa roda; sem internet, a tarefa falha e o log diz.</p>
+<p><b>Se faltar um peso.</b> O conteúdo disponível depende do pacote e dos plugins instalados. Se uma tarefa solicitada do TotalSegmentator precisar de um peso ausente, a biblioteca pode tentar obtê-lo na origem indicada por seus autores. Se o arquivo continuar indisponível, a execução registra o motivo. Para uma estação sem rede, prepare antes o pacote com os componentes necessários.</p>
 <p><b>E o preparador, que monta o pacote.</b> Numa máquina com internet, ele
 baixa o Python, as bibliotecas fixadas e os pesos de cada modelo, da origem de
 cada um. Os pesos do TotalSegmentator, desde a v8.2, ele baixa por conta
@@ -827,8 +895,7 @@ própria — dos endereços que a própria biblioteca fixada monta, pelo
 repositório de certificados do Windows — e confere cada arquivo antes de
 extrair: o tamanho exato que a origem publica, o SHA-256 onde a origem publica
 um, e o CRC de cada membro do <code>.zip</code>. Nesse preparo nada da estação
-e nenhum dado de paciente sobe: só o pedido de cada arquivo. O preparador não
-baixa imagem nenhuma: o pacote não traz séries de exemplo.</p>
+e nenhum dado de paciente sobe: só o pedido de cada arquivo. A instalação das dependências pode obter o exemplo público de demonstração do visor de esforços. A origem e a licença da TC aparecem no visor. Essa demonstração dispensa exames do serviço.</p>
 <p><b>E o «Instalar / Atualizar app nesta máquina» do preparador.</b> O botão
 confere primeiro se o programa já está nesta máquina, pela marca na pasta e
 pelo registro de instalação. Se não está, ele instala tudo, com os pedidos do
@@ -844,11 +911,18 @@ ou que diga outra versão, e segue a atualização por ele; se a estação preci
 de um pacote novo e houver rede, ele segue para o preparo do pacote, com os
 pedidos do parágrafo acima. Quando a release não responde, ele testa a
 internet com um pedido sem dado a <code>pypi.org</code> ou a
-<code>huggingface.co</code>. Nada da estação e nenhum dado de paciente
-sobe.</p>
+<code>huggingface.co</code>. Antes de montar um pacote novo, ele faz um
+pedido HEAD, sem corpo, a <code>github.com</code>, de onde vêm o runtime e os
+modelos; se a rede desta máquina não alcança esse endereço, nada é baixado nem
+trocado, e ele aponta a instalação por um pacote trazido, que não usa a rede.
+Nada da estação e nenhum dado de paciente sobe.</p>
 
-<h3>As que só acontecem se você pedir</h3>
+<h3>Outras conexões iniciadas por você</h3>
 <ul>
+ <li><b>Coronárias (ROCardS)</b>. Ativar pela internet ou preparar o pacote
+ portátil de pesquisa pode baixar os pesos do repositório AIM-Harvard no GitHub
+ e as bibliotecas do PyPI. Esses downloads não enviam imagens. A opção
+ «Importar de um pacote» confere e instala os recursos na estação, sem rede.</li>
  <li><b>Os links</b> das telas e destes documentos (artigos, licenças, a
  página de versões, o instalador mais recente, a página do projeto e o relato
  de vulnerabilidade) abrem no seu navegador, como qualquer link.</li>
@@ -883,10 +957,31 @@ sobe.</p>
  O endereço, o usuário e a senha que você digita ali ficam com o Windows, e o
  programa não os vê; depois, ele só lê de novo a lista de unidades.</li>
 </ul>
-<p>O programa não tem tela nem rota que baixe peso de modelo: os pesos vêm no
+<p>A instalação de recursos opcionais pode baixar pesos e dependências ao ser solicitada em Configurações. Para usar esses recursos em uma estação offline, importe o
 pacote, que o preparador monta.</p>
 
-<h2>5 · O que sai da estação — só por ato seu</h2>
+<h2>5 · Exportações e relatos de falha autorizados</h2>
+<h3>Relatos técnicos de falha</h3>
+<p>A opção “Relatos técnicos de falha”, em Configurações, fica desligada até que
+ o operador a selecione nesta estação. Permitir consultas de atualização ou
+ aceitar os Termos não habilita essa opção. Falhas e entregas parciais podem
+ disparar um relato em segundo plano, inclusive quando outro modelo recupera a entrega. A estação executa o mesmo diagnóstico
+ disponível em Configurações e seleciona os campos técnicos antes do envio.</p>
+<p>O relato inclui um identificador aleatório da ocorrência, a versão da suíte,
+ a etapa de origem, a categoria da falha, nomes padronizados de tarefas e
+ estruturas afetadas, o estado da coleta, dados do sistema e do runtime,
+ versões dos bundles, família de GPU, faixas de memória e espaço em disco e
+ sinais de falha de escrita. O relatório integral, o texto do erro, os logs, os
+ caminhos, as imagens, os UIDs e os nomes de pacientes, usuários e máquinas
+ ficam fora do envio. O servidor de hospedagem pode observar o IP da conexão.</p>
+<p>O destino HTTPS é <code>drhenriquebraga.com.br</code>. Os relatos são destinados
+ ao repositório privado <code>drhenriquebraga/local-suite-feedback</code>, para
+ investigar falhas do programa. Desmarcar a opção em Configurações interrompe
+ novos envios. Se o receptor estiver indisponível, o processamento da série continua.</p>
+<p>Exportar configurações cria um JSON das categorias selecionadas: preferências da estação,
+nomes e cores, protocolos próprios e aparência. Revise nomes livres e caminhos antes de compartilhar.
+O histórico de casos, os exames, as credenciais e os aceites de licenças não fazem parte dessa exportação.
+A importação mostra uma prévia; o aplicativo mantém na estação a cópia das configurações anteriores para desfazer.</p>
 <p>Cada saída, com o que ela leva:</p>
 <ul>
  <li><b>O DicomBridge</b> é uma ferramenta de pipeline único, e grava no
@@ -966,7 +1061,8 @@ pacote, que o preparador monta.</p>
  <code>DRAFT UNAPPROVED</code>. <b>Mas a face interna do aplicador é a
  superfície da pele do paciente:</b> num aplicador de cabeça ou de face, o
  arquivo é uma biometria.</li>
- <li><b>O pacote do registro de casos</b>: o botão em Configurações sela um
+ <li><b>O pacote do registro de casos</b>: a exportação específica do
+ registro, quando solicitada separadamente, sela um
  <code>.zip</code> com os casos pseudonimizados e o relatório do período. A
  conferência por valor —
  nenhum identificador daquela série no caso nem no log — é feita na gravação
@@ -977,11 +1073,21 @@ pacote, que o preparador monta.</p>
  nome da máquina cru nas etapas, entra no pacote com o pseudônimo, e o arquivo
  da estação não muda. O segredo do pseudônimo não entra no pacote.
  Enviar o <code>.zip</code> é ato seu.</li>
+ <li><b>Diagnóstico técnico da estação.</b> Em Configurações, em Diagnósticos e Registros, o botão
+ <b data-radai-t="1">Diagnosticar</b> grava na pasta Downloads local do usuário um ZIP com
+ um único arquivo, <code>diagnostico.json</code>. Ele contém a hora da coleta,
+ as versões detectadas, dados técnicos do Windows, CPU, GPU, disco,
+ paginação e memória, e contagens de falhas conhecidas em uma amostra
+ limitada de registros. Inclui os extremos de memória por fase do motor
+ quando disponíveis. Os dados de pacientes, imagens, UIDs, caminhos, nomes da
+ estação, credenciais e textos dos logs ficam fora desse arquivo. O
+ compartilhamento do ZIP é manual, pela pessoa autorizada pelo serviço.
+ O botão realiza a coleta e a gravação local.</li>
  <li><b>O arquivo das configurações</b>: o «Exportar» de Configurações
  baixa, para a pasta de downloads do navegador, um <code>.json</code> com as
  chaves do arquivo de configuração — as pastas configuradas inclusive —,
- menos as que são desta máquina (<code>DEVICE</code>, <code>PORT</code> e
- <code>GUIA_VISTO</code>), mais os nomes próprios e os protocolos próprios.
+ menos as que são desta máquina (<code>DEVICE</code>, <code>PORT</code>, <code>MODO_DEDICADO</code>, <code>PRIORIDADE_BAIXA_CPU</code>,
+ <code>GUIA_VISTO</code>, <code>ENVIO_EXTERNO</code>, <code>RELATOS_FALHA_ESCOPO</code>), os nomes e as cores das estruturas, os protocolos próprios e as preferências de aparência selecionadas.
  Ele não leva a chave do pseudônimo, o acervo, a fila nem dado de paciente.
  Ao importar, você marca as seções; o programa mostra o que vai mudar e não
  grava o caminho que não existe nesta máquina, a pasta dos exames que não se
@@ -997,7 +1103,7 @@ pacote, que o preparador monta.</p>
  grava o RTSTRUCT em outra árvore, repetindo as pastas a partir da pasta dos
  exames — o que inclui a pasta do paciente.</li>
  <li><b><code>STATUS_DIR</code></b> (arquivo de configuração, vazio de
- fábrica): cada máquina grava ali o seu sinal de vida — nome da máquina,
+ fábrica): quando o trabalho autorizado exige sinalizar a frota, cada máquina grava ali o seu sinal de vida — nome da máquina,
  versão, tamanho da fila, quantas séries estão adiadas (as que esperam a vez
  depois de uma falta de memória), o caminho da pasta dos exames e, da série
  em curso, os oito últimos dígitos do UID, o número de cortes, a data e a
@@ -1025,13 +1131,12 @@ ferramenta dedicada, sobre uma cópia. Este programa não apaga a face.</p>
 <p>Por conta própria, o programa apaga dado de paciente só nos casos abaixo,
 todos declarados:</p>
 <ul>
+ <li>No editor, a inferência por clique grava o recorte de TC e a máscara provisória em uma pasta temporária local prefixada <code>local-suite-editor-</code>. A suíte tenta removê-la ao cancelar, encerrar a sessão ou liberar o motor inativo. Uma interrupção abrupta pode deixar arquivos na área temporária da estação. O registro de desempenho do clique guarda dispositivo, duração e memória. O operador decide aplicar a prévia e salvar a cópia do RTSTRUCT.</li>
  <li>a <b>pasta própria de cada série</b> (<code>radai_serie_</code>…) sai
  quando a série termina — deu certo ou não —, e com ela tudo o que a
  segmentação gravou ali: a cópia de trabalho, o que o TotalSegmentator, o
  NV-Segment-CT, o CADS, o MOOSE, os níveis cervicais e o modelo do encéfalo
- gravam a partir dela, e a cópia de cada RTSTRUCT. Duas dessas cópias saem
- antes: a do RadAI_STUDY, que sai logo depois de gravada, e a do
- RadAI_STUDY_Fast, que sai logo depois de gravada também. Se o programa cair no meio da série,
+ gravam a partir dela, e a cópia de cada RTSTRUCT. A cópia temporária do STUDY sai depois da gravação. Se o programa cair no meio da série,
  a pasta fica, e as faxinas abaixo a alcançam;</li>
  <li>quando o «Rodar agora» começa uma série, ele apaga das pastas de
  trabalho o que tem o nome começando com <code>radai_</code>, em que nada — na
@@ -1043,8 +1148,7 @@ todos declarados:</p>
  <b>a extração de um exame que chegou em <code>.zip</code> e os RTSTRUCT
  gravados nela</b>, depois que o lote dela terminou: para guardar esses
  RTSTRUCT, copie-os antes;</li>
- <li>no <b>arranque do programa</b> — inclusive para quem só usa o «Rodar
- agora», porque o vigia sobe junto mesmo com o <code>ROOT</code> vazio —, o
+ <li>na manutenção que acompanha o primeiro processamento, inclusive no Rodar Agora com a origem do Vigia vazia, o
  programa apaga de cada pasta de trabalho possível (a escolhida, o
  <code>%TEMP%</code> e a <code>RADIOTERAPIA_AI\\tmp</code> de cada disco)
  toda pasta cujo nome começa com <code>radai_</code> e que não é modificada
@@ -1061,11 +1165,10 @@ todos declarados:</p>
  pasta de trabalho, sai de lá quando você a descarta, quando a entrega a
  leva — ela vai para a primeira pasta de destino, seja série DICOM ou
  imagem — e quando o programa encerra;</li>
- <li>o <b>cache por tarefa</b>: no arranque e a cada varredura do vigia, sai
+ <li>o <b>cache por tarefa</b>: na limpeza associada à varredura completa do Vigia, sai
  a entrada que não é lida há 14 dias e, se o cache passar de 20 GB, as mais
  antigas até ele caber;</li>
- <li>no arranque, o <b>índice do acervo</b> tira a entrada da série cuja pasta
- não existe mais — a entrada, e nenhum arquivo;</li>
+ <li>o <b>índice do acervo</b> mantém registros locais. Abrir a suíte não percorre os caminhos dos exames para retirar entradas. Uma conferência só pode remover do índice uma entrada cuja ausência tenha sido confirmada. Um compartilhamento inacessível não confirma exclusão.</li>
  <li>o <b>«Rodar agora»</b>, ao gravar de novo uma série, substitui os
  <code>RS_RadAI_*</code> que o programa tinha gravado nela — e só depois de você
  confirmar na tela: cada conjunto que ele grava de novo entra por cima do
@@ -1075,11 +1178,7 @@ todos declarados:</p>
  termina; se a execução não entregar, ele volta. Se o programa cair nesse
  intervalo, a próxima varredura do vigia, ou o próximo «Rodar agora» da
  série, o devolve ao lugar, e o log manda conferir a pasta — ou o apaga, se
- o novo já foi gravado. <b>Refazer no FAST uma série que já
- saiu no AUTO ou no PERSONALIZADO apaga o entregue e o completo dela</b> — e
- todo arquivo de estudo que tinha saído com eles: o TotalSegmentator cru, os
- plugins, os de comparação, os níveis cervicais —, e fica só o entregue do
- FAST; se o entregue anterior já foi importado no sistema de
+ o novo já foi gravado. <b>Refazer a série pode substituir a entrega anterior</b>. Se o entregue anterior já foi importado no sistema de
  planejamento, a cópia de lá não muda. Se a execução falhar no meio,
  nada da entrega anterior é apagado: o que já foi regravado fica novo, e o
  resto continua como estava;</li>
@@ -1135,10 +1234,8 @@ próprios, o acervo (<code>calibracao\\</code>), o
 pasta, e só o apaga se você confirmar, ou se ele for chamado com
 <code>-ApagarFora</code>: o que tem o nome começando com <code>radai_</code>
 na <code>RADIOTERAPIA_AI\\tmp</code> de cada disco e no <code>%TEMP%</code> —
-o que sobrou de uma série, a área de envio, as miniaturas, o perfil do
-navegador do painel (<code>radai_janela</code>) e a saída da janela do motor
-(<code>radai_motor_&lt;porta&gt;.txt</code>) —; os
-<code>motor_&lt;porta&gt;.json</code> que ficam em
+o que sobrou de uma série, a área de envio, as miniaturas e a saída da janela do motor
+(<code>radai_motor_&lt;porta&gt;.txt</code>) —; o perfil reconhecido do navegador da suíte, atual ou anterior, se estiver fora de uso (<code>%LOCALAPPDATA%\\RADIOTERAPIA_AI\\janela</code> ou <code>%TEMP%\\radai_janela</code>); os dois índices SQLite do Vigia e arquivos auxiliares correspondentes que o desinstalador localizar na pasta local de dados ou no temporário, depois de conferir o caminho; os <code>motor_&lt;porta&gt;.json</code> que ficam em
 <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI</code>; e o cache por tarefa posto fora
 da pasta do programa junto com o acervo, pelo <code>_dados.txt</code>.
 <b>Ficam onde estão</b>, porque não moram na pasta do programa nem nessa
@@ -1174,22 +1271,30 @@ do texto aceito, e aceitar um texto não é aceitar o que o seguinte passou a
 dizer.</p>
 </div></body></html>"""
 
+
 TERMOS = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Termos de Uso · Radioterapia.AI</title><style>""" + _CSS + u"""
-</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Termos de uso</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<title>Termos de Uso · Radioterapia.AI</title><style>""" + _CSS + u"""</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Termos de uso</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="env">
 <div class="rc-capa">
  <span class="rc-chip"><i>§</i> Documento</span>
  <h1>Termos de <span>Uso</span></h1>
 </div>
-<p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""",
-de """ + DATA_DOCS + u""".</p>
+<p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
-<h3>Leia isto antes de tudo</h3>
-<p><b>Ferramenta de apoio. Não validada para uso clínico. Toda saída é rascunho
-sujeito a revisão médica.</b> Os modelos de segmentação são de terceiros —
-<a href="/creditos">autoria, licenças e versões</a>.</p>
+<h3>Uso em ensino e pesquisa</h3>
+<p data-radai-frase>Os contornos automáticos e as sugestões por clique exigem revisão médica. No STUDY, um órgão pode combinar resultados de vários modelos. O FULL inclui as estruturas das tarefas selecionadas. Consulte as fontes e licenças na bibliografia.</p>
+<p data-radai-frase>Os protocolos de cabeça e pescoço usam Cubero e CADS 558. A laringe combina as estruturas da suíte com glote, supraglote e aritenoides da CADS. A mandíbula da CADS serve de base às duas articulações temporomandibulares.</p>
+<p>Na junção entre tronco encefálico e medula espinhal, a suíte pode reconstruir
+ o trecho entre contornos estáveis e repartir o volume em um plano axial. Confira
+ o limite nas imagens da série e no RTSTRUCT exportado. A reconstrução geométrica
+ não calcula a dose. No Nidus, as projeções correspondentes gravadas pelo aparelho
+ servem de referência visual. O traço se vincula à geometria do volume de origem.</p>
+<p>A Local Suite organiza a execução, a comparação e o pós-processamento de modelos desenvolvidos por terceiros.
+O instalador usa a conexão de quem instala para obter os componentes nas fontes indicadas. Um pacote portátil
+reúne os componentes preparados localmente para instalação offline. O aceite da suíte conserva as condições
+de cada titular.
+<a href="/licencas-ferramentas">Consultar finalidade, autoria, licenças e fontes de todos os componentes.</a></p>
 
 <p>Este programa é uma <b>ferramenta de estudo e comparação de modelos de
 auto-contorno</b>. <b>Não é dispositivo médico</b>, não possui registro na
@@ -1238,50 +1343,19 @@ sobre a pele e o entrega, e um molde para ele, como arquivo de impressão 3D,
 e desenha também um aplicador de superfície para braquiterapia
 (seção 4.2).</p>
 
-<h2>1.1 · Os três modos, e o que roda em cada um</h2>
-<p>No «Rodar agora», cada série é pedida num de três modos. O vigia da noite
-roda sempre o AUTO. Uma série pedida sem modo e sem lista de tarefas — por uma
-página de versão anterior, por exemplo — roda como AUTO; a que chega sem modo
-e com uma lista de tarefas, de um roteiro, roda a lista, e nela toda tarefa é
-obrigatória (seção 1.4).</p>
-<ul>
- <li><b data-radai-t="1">FAST</b> — a base de anatomia (a do TotalSegmentator
- para TC, ou a de RM) e, com o tórax identificado pela anatomia, as três
- tarefas que o entregue exige ali: a cavidade do tronco, a glândula mamária
- e o derrame pleural e pericárdico; sem tórax, com o coração do modelo de 100 cm³ ou mais,
- só a cavidade do tronco, para o pericárdio. Na TC com crânio ou cabeça e
- pescoço identificados, roda também a tarefa das glândulas e cavidades da cabeça
- e o modelo do encéfalo em TC: entrega olhos, cristalinos e nervos ópticos
- bilaterais, tronco encefálico e quiasma. Na RM, só a base. Nenhum nível
- cervical, nenhum motor de comparação. Grava um arquivo só, o entregue do FAST (seção
- 1.2).</li>
- <li><b data-radai-t="1">AUTO</b> — a base e, depois dela, as tarefas de
- anatomia da região que a própria base desenhou (seção 4.1), e, na TC, os
- níveis cervicais quando o pescoço é detectado e o modelo do encéfalo quando
- a anatomia mostra crânio ou cabeça e pescoço. Os músculos oculomotores e os dentes não rodam no
- AUTO: são tarefas avulsas, que se pedem no PERSONALIZADO, cada uma no seu
- arquivo. Grava o conjunto completo e o entregue.</li>
- <li><b data-radai-t="1">PERSONALIZADO</b> — a base, o que os protocolos
- ligados arrastam (Crânio; Cabeça e Pescoço avançado, com os níveis
- cervicais; Tórax / Mama; SBRT Pulmão / Fígado; Abdômen; Pelve; Coluna; e, na
- RM, Coluna e Abdômen) e o que a chave de cada tarefa diz — a chave da tarefa
- vence o protocolo. Na TC, a chave da cavidade do tronco nasce ligada, mesmo
- sem protocolo nenhum: é ela que dá o pericárdio ao coração de radioterapia
- (seção 1.2), e desligá-la é um ato seu. A do derrame pleural e pericárdico
- também nasce ligada. É o único modo com comparação de modelos — o
- TotalSegmentator cru e, só em TC, o NV-Segment-CT, o CADS e o MOOSE —, o
- único em que se tira uma estrutura do entregue daquela série, e o único com
- os protocolos de estudo das Reconstruções 3D, que gravam RTSTRUCT e
- mapa de rótulos (seção 4.1). A tarefa dos músculos de cabeça e pescoço, que traz os
- constritores da faringe, só roda com o pescoço confirmado pela anatomia
- (seção 4.1), mesmo com a chave dela ligada: a trava vence, e o log
- diz. Com um protocolo próprio da estação ligado (seção 1.6), os protocolos
- RT e a seleção livre se desligam, e as tarefas que as estruturas dele pedem
- ficam ligadas e travadas.</li>
-</ul>
-<p>FAST preserva suas exclusões. Anatomia Torácica inclui nódulos, e o
-Vigia+ mostra a opção de nódulos ligada por padrão no formulário do turno.
-O processamento exige iniciar explicitamente (seção 4.1).</p>
+<h2>1.1 · Modos de execução e acabamento</h2>
+<p>O AUTO e o Vigia entregam o <code>RadAI_STUDY</code> conforme a modalidade e a anatomia identificadas.
+No PERSONALIZADO, a seleção de protocolos, tarefas e estruturas determina a entrega. Em chamadas por script sem modo, a ausência de lista seleciona AUTO; uma lista fornecida torna obrigatórias as tarefas indicadas.
+A chave «Anatomia Geral (FULL)» entrega apenas o <code>RadAI_FULL</code> das tarefas escolhidas.
+Quando o pedido inclui os dois conjuntos, a suíte grava primeiro o STUDY. O FULL reaproveita o acabamento das estruturas já entregues e processa as complementares das tarefas selecionadas. Para uma anatomia que tenha várias fontes, o FULL conserva a ROI clínica eleita para o STUDY. Se nenhuma fonte tiver sido eleita, os nomes no FULL distinguem as fontes.
+Os resultados de comparação pedidos explicitamente recebem identificação da origem.</p>
+<p><span data-radai-frase>Os seis níveis de esforço da TC são Leve, Médio, Alto, Extra, Máximo e Ultra.</span> O esforço de processamento usa a preferência da estação. No PERSONALIZADO, o operador pode alterá-lo para o caso. Em TC, o esforço pode mudar a resolução da rede e a densidade dos vértices. O gravador pode usar menos vértices quando a forma o permite. As bolsas intestinais admitem simplificação maior em alguns níveis de esforço. O acabamento pode alterar a borda do contorno. Nos esforços Extra, Máximo e Ultra, os pulmões recebem a suavização aplicada aos vasos. Os recortes, margens e uniões usam os insumos das estruturas selecionadas. Revise o acabamento na imagem de origem.</p>
+<p>O protocolo simples de cabeça e pescoço inclui a união cervical quando a anatomia permite.
+O avançado também oferece os níveis individuais. Na RM craniana T1 compatível, o SNC usa o SynthSeg
+do NEURO RT com o aceite e os recursos do plugin. As dez estruturas propostas exigem revisão.
+Um registro de atlas pode estar deslocado mesmo quando o RTSTRUCT referencia os cortes corretos.</p>
+<p>A seleção de Anatomia Torácica pode incluir nódulos. O Vigia pesquisa nódulos em TC de tórax somente
+quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
 
 <h2>1.2 · O que sai de cada série</h2>
 <ul>
@@ -1293,8 +1367,7 @@ O processamento exige iniciar explicitamente (seção 4.1).</p>
  roda, e os níveis
  cervicais quando eles rodam, com os nomes de Grégoire; a parótida do
  TotalSegmentator sai nele sempre com o sufixo <code>_ts</code> (seção 4) —
- e é onde todo o pós-processamento
- acontece: a margem de cada vaso e da traqueia — depois dela, a aorta sai
+ conforme as tarefas habilitadas. O acabamento de cada estrutura solicitada inclui, conforme o caso, a margem de cada vaso e da traqueia — depois dela, a aorta sai
  recortada dos pulmões, do esôfago e da traqueia —, e as estruturas
  construídas a partir de outras — o coração de radioterapia (<code>Heart_ai</code>), com
  o pericárdio quando a cavidade do tronco rodou e com o derrame pericárdico
@@ -1314,11 +1387,7 @@ O processamento exige iniciar explicitamente (seção 4.1).</p>
  modo a pede ali; e no PERSONALIZADO de uma TC, só quando você desliga a
  chave dela, que nasce ligada, e o log da série diz. Só a cabeça sólida da tarefa
  craniofacial fica fora dele: ela é um contorno externo.</li>
- <li><b>O conjunto entregue</b> (rótulo <code>RadAI_STUDY</code>) é uma
- <b>seleção</b> do completo: as estruturas de uma lista de permitidas,
- gravadas das máscaras finais do completo, antes dele, e iguais às do
- completo, para o sistema de planejamento
- receber só o que se usa. O composto entra no lugar das partes; o osso da
+ <li><b>O conjunto entregue</b> (<code>RadAI_STUDY</code>) reúne as estruturas selecionadas para o caso, com os mesmos recortes, margens e uniões que lhes cabem no FULL. O composto entra no lugar das partes; o osso da
  pelve (<code>Bone_Pelvic_ai</code>), que leva os dois ossos do quadril e o
  sacro, entra só com a pelve identificada pela anatomia — fora dela, fica só
  no completo; as cristas ilíacas (<code>IliacCrest_L_ai</code> e
@@ -1330,15 +1399,13 @@ O processamento exige iniciar explicitamente (seção 4.1).</p>
  que a anatomia identifica cabeça e pescoço, as estruturas de uma lista
  fechada — o hioide e as cartilagens da laringe, o ar da
  laringe, a cavidade nasal, os condutos auditivos, os palatos, a faringe, os
- seios da face, o crânio, os músculos da mastigação e os digástricos, a
- língua, os dentes, os processos estiloides e os arcos zigomáticos — ficam só
- no completo; e, sem o tórax identificado, os grandes vasos também. As
+ seios da face, o crânio, os dentes, os processos estiloides e os arcos zigomáticos — seguem os filtros do protocolo. A tarefa <code>head_muscles</code>, com onze rótulos que incluem músculos mastigatórios, língua e digástricos, é avulsa. No PERSONALIZADO, o operador escolhe quais desses rótulos levar ao STUDY; e, sem o tórax identificado, os grandes vasos também. As
  carótidas (<code>A_Carotid_ai</code>) ficam como estrutura própria só no
  completo; suas máscaras também compõem <code>GreatArteries_ai</code>, fora do
  <code>Heart_ai</code>. Ao final, o composto atual recebe a união com
  <code>Heart_Model_ai</code> menos o <code>Heart_ai</code> final, somente com
  as duas máscaras válidas na mesma grade, sem mudar o coração. A regra vale
- para o completo, o entregue e o FAST, preservando os filtros regionais de
+ para o conjunto solicitado, preservando os filtros regionais de
  entrega; não acrescenta uma exigência de tórax ao completo. Sem uma das duas
  máscaras, o composto anterior é preservado e o motivo fica no log; o coração
  ausente não é tratado como vazio para somar o modelo inteiro. As tarefas atuais
@@ -1355,10 +1422,8 @@ O processamento exige iniciar explicitamente (seção 4.1).</p>
  ficam no completo; nas outras, ela vai junto com eles. O encéfalo de uma RM
  (<code>Brain_ai</code>) fica só no completo: o entregue de uma RM não leva
  encéfalo.
- Dos níveis cervicais, vão ao entregue só a união e as parótidas do nível
- VIII (o quadro logo abaixo e a seção 4), e a parótida do entregue vem só
- daí: sem os níveis — no FAST, por exemplo — ou quando o nível VIII não
- serve, o entregue sai sem parótida, e o log diz por quê. Das duas cavidades intestinais,
+ No protocolo simples, os níveis cervicais fornecem a união. O Cubero fornece a parótida
+ de cada lado independentemente da tarefa dos níveis cervicais. Das duas cavidades intestinais,
  só a <code>Bag_Bowel_OAR_ai</code> vai ao entregue; a
  <code>Bag_Bowel_ai</code> fica no completo, para comparação. A glândula
  mamária sai por
@@ -1368,66 +1433,16 @@ O processamento exige iniciar explicitamente (seção 4.1).</p>
  <code>PleuralEff_R_ai</code>) e o pericárdico
  (<code>PericardEff_ai</code>) ficam no completo, e no entregue os pulmões
  saem sem o derrame pleural e o coração de radioterapia leva o pericárdico
- dentro (seção 4.1). O reto sai como <code>Rectum_ai</code>, e o cólon que sai é o
- cólon sem o reto (<code>Bowel_Large_ai</code>); quando a divisão falha, o
- cólon sai inteiro, e o log diz. O reto não é desenhado por um modelo: é o
- cólon do modelo dividido por marcos anatômicos — abaixo do plano axial da
- junção sacroilíaca e, além dele, abaixo e atrás do plano do platô do sacro
- (a face superior de S1); o que o plano do platô tira volta ao cólon, e, sem
- o platô medível, fica só o corte axial, e o log diz —, e a procedência gravada na
- estrutura diz isso («derivada por marco anatômico») — revisá-lo é conferir os
- planos de corte, e não só a borda. No PERSONALIZADO, o que você tirou com o «x»
- sai do entregue daquela série e fica no completo; com um protocolo
- próprio (seção 1.6), o entregue é a seleção dele. O que ficou de fora da
- seleção aparece no log. No AUTO e no PERSONALIZADO, quando nenhuma
- estrutura da seleção sai — numa RM em que só o encéfalo foi desenhado, por
- exemplo —, o entregue não é gravado: o completo é a entrega, a série conta
- como pronta, e o log diz «STUDY: saiu vazio».</li>
- <li><b data-radai-t="1">O entregue do FAST</b> (rótulo <code>RadAI_STUDY_Fast</code>, arquivo
- <code>RS_RadAI_FAST_*</code>) leva as estruturas do entregue menos a
- cavidade intestinal (<code>Bag_Bowel_OAR_ai</code>) e o ânus
- (<code>Anus_ai</code>), que é recortado da outra cavidade — nenhuma das duas
- cavidades sai nele —, a pele (<code>Skin_ai</code>), as paredes torácicas
- (<code>ChestWall_L_ai</code> e <code>ChestWall_R_ai</code>), as costelas
- individuais e unidas (<code>Ribs_L_ai</code> e <code>Ribs_R_ai</code>) e a
- cartilagem costal (<code>Cartilage_Costal_ai</code>). Não constrói pele nem
- parede torácica e dispensa o pós-processamento voltado apenas à entrega
- dessas ROIs. Os insumos ósseos compartilhados, incluindo costelas e cartilagem
- costal, permanecem internamente até o acabamento do coração de radioterapia,
- com o processamento necessário para preservar seu limite. O esterno (<code>Sternum_ai</code>) não é gravado no FAST; continua
- no STUDY do AUTO e das personalizações e no FULL, e permanece como insumo interno quando necessário. Costelas, esterno e cartilagem
- pertencem ao mesmo bloco de inferência da base de TC: retirar essas ROIs não
- elimina a inferência desse bloco. As cristas ilíacas saem, só com a pelve identificada,
- como no entregue; e ele sai sem parótida, porque ela vem dos níveis
- cervicais, que o FAST não roda. As estruturas preservadas passam pelo mesmo
- pós-processamento do completo, com as diferenças que o nome declara: os
- compostos são suavizados inteiros, e não parte a parte. FAST, STUDY e FULL
- usam o mesmo gravador de pontos, sem decimação adicional no FAST e sem
- compressão inicial dos pontos colineares da borda. Essa gravação mais densa
- preserva a máscara 3D e pode mudar a rasterização do contorno final em relação
- às versões anteriores. O esôfago final tem prioridade: Aorta e GreatArteries
- cedem a ele seus voxels de interseção, sem modificar o esôfago. Antes da versão
- 8.10 havia uma etapa adicional no FAST (Douglas–Peucker, com tolerância de 0,2 mm
- e pelo menos 3 pontos por contorno). Os números abaixo descrevem essa etapa histórica. O contorno com menos de 1 cm² de área fica
- como está, e o que mudaria de área em mais de 1% volta ao de antes. Essas
- duas guardas históricas comparam cada contorno com ele mesmo antes da redução, e não
- são o teto da diferença entre os dois entregues. Em medição de uma versão
- anterior, em duas TC de tórax de teste, de 5 mm, o entregue do FAST saiu,
- contra o do AUTO da mesma série,
- com DSC de 0,9697 ou mais por estrutura, e a maior diferença de volume foi de
- 4,09%, nas grandes veias (<code>GreatVeins_ai</code>): os compostos
- vasculares podem diferir alguns por cento do AUTO, e quem usa o arquivo para
- um histograma dose-volume conta com isso. Essa medição usou a seleção
- anterior do FAST e não comprova equivalência da seleção atual. Não há conjunto completo ao lado
- dele.</li>
- <li><b>O TotalSegmentator cru</b> (rótulo <code>RadAI_TS</code>) é a saída do
- modelo sem pós-processamento nenhum — a referência contra a qual o resto se
- compara. A única mudança nele é o índice 26, que entra no sacro (abaixo).
- Ele só sai quando pedido, no PERSONALIZADO.</li>
- <li><b>Cada plugin</b> — uma tarefa opcional que não alimenta o conjunto
- completo — grava o seu próprio arquivo (rótulo <code>RadAI_</code> e o
- código dele, como <code>RadAI_ORB</code>), com o nosso pós-processamento; e
- cada modelo de comparação grava o seu.</li>
+ dentro (seção 4.1). Nas TCs de pelve com reto JHU solicitado, <code>Rectum_ai</code> usa a segmentação Johns Hopkins e <code>Bowel_Large_ai</code> usa o intestino grosso do TotalSegmentator. Na junção, pequenas ilhas isoladas podem ser transferidas ao reto. Sobreposições maiores e lacunas precisam de revisão. O limite inferior usa o último corte isquiático bilateral quando disponível. Em rotas sem reto JHU, a descrição da ROI indica o uso de marcos anatômicos quando aplicável. No PERSONALIZADO, estruturas desmarcadas podem continuar necessárias aos recortes,
+ margens e uniões de outra estrutura. Se nenhuma ROI com geometria válida puder ser entregue, a fila informa a falha.
+ Quando existe entrega parcial, o aviso identifica as ausências.</li>
+ <li><b>Acabamento do RTSTRUCT.</b> O gravador ajusta a quantidade de pontos por contorno.
+ Em bordas pequenas, côncavas ou compartilhadas, mais vértices podem ser necessários.
+ O esôfago final mantém prioridade sobre a aorta e as grandes artérias. Arquivos <code>RadAI_STUDY_Fast</code> de versões anteriores permanecem disponíveis para leitura.</li>
+ <li><b>Fontes dos protocolos de TC.</b> Nos protocolos de cabeça e pescoço, o Cubero fornece parótidas, submandibulares, constritores, lábios, cavidade oral, nervos ópticos e tronco encefálico. Olhos e cristalinos vêm do TotalSegmentator. Na junção entre olho e nervo pode haver sobreposição de poucos voxels. No protocolo Crânio, o TotalSegmentator também fornece os nervos ópticos. A CADS 558 fornece as cócleas e a mandíbula usada também nas ATMs. Os dois protocolos incluem cócleas. O Avançado acrescenta os ouvidos internos e oferece os níveis cervicais individuais. O STUDY do Avançado inclui dez contornos musculares do TotalSegmentator. Em cada lado, são o esternocleidomastoideo, o platisma e os escalenos anterior, médio e posterior. A porção cervical do esôfago (<code>Esophagus_C_ai</code>) se separa apenas quando a série traz o pescoço identificado pela anatomia ou quando o protocolo é de pescoço, e fica acima do primeiro plano superior do esterno. O próprio plano e os voxels caudais pertencem a <code>Esophagus_ai</code>. Sem referência esternal válida, o esôfago permanece inteiro. Nos protocolos de tórax, mama e SBRT de tórax, o esôfago sai inteiro em <code>Esophagus_ai</code>. No SBRT de tórax, o STUDY inclui também o fígado.</li>
+ <li><b>Ventrículo esquerdo e vesículas seminais.</b> Em Tórax/Mama, SBRT de pulmão, SBRT combinado de pulmão e fígado e no AUTO com tórax identificado, a tarefa cardíaca do MOOSE usa um recorte orientado pelo coração para delinear o ventrículo esquerdo. Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. No AUTO de pelve, a glândula mantém a fonte <code>total_v3</code>. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
+ <li><b>Tarefas avulsas.</b> Ao selecionar Cubero ou CADS 558 no PERSONALIZADO, o usuário escolhe os rótulos que entram no STUDY com os sufixos <code>_cub</code> ou <code>_558</code>. As fontes dos protocolos usam os nomes clínicos da estação.</li>
+ <li><b>Comparações e tarefas opcionais.</b> Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT e recebem prefixos de procedência (<code>TS_</code>, <code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). O Vigia roda as fontes previstas no AUTO. Os comparadores avulsos exigem seleção no PERSONALIZADO. O TS cru preserva as máscaras do modelo, com a fusão sacral descrita abaixo. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
  <li><b>Os rótulos de antes.</b> Os conjuntos que uma versão anterior gravou,
  com os rótulos <code>STUDY_full</code>, <code>RadAI_OAR</code>,
  <code>RadAI_OAR_Fast</code> e <code>STUDY_</code> com o código, continuam
@@ -1439,14 +1454,12 @@ O processamento exige iniciar explicitamente (seção 4.1).</p>
 <div class="cx aviso">
 <p><b>Um risco declarado: uma região de drenagem no entregue.</b> Até a
 versão 8.3, nenhum nível cervical ia ao entregue. Por decisão do autor,
-vão agora dois tipos de estrutura: a <b>união dos níveis Ia a VIIb</b>
+o AUTO e o protocolo simples oferecem a <b>união dos níveis Ia a VIIb</b>
 (<code>LNL_UNION_ai</code>), uma união anatômica não aprovada que <b>não é
 OAR nem CTV</b> — a descrição dela diz isso, e o arquivo a marca como
-<code>CONTROL</code>, e não como órgão —; e as <b>parótidas</b>
-(<code>Parotid_L_ai</code> e <code>Parotid_R_ai</code>), que saem só do
-nível VIII (parotídeo) do modelo menos o esternocleidomastoideo: a parótida
-do TotalSegmentator não vai ao entregue, e, numa série em que os níveis não
-rodaram, o entregue sai sem parótida.</p>
+<code>CONTROL</code>. O protocolo avançado também permite enviar os níveis cervicais individuais.
+As parótidas do STUDY (<code>Parotid_L_ai</code> e <code>Parotid_R_ai</code>) vêm do Cubero.
+A suíte aplica a suavização de parênquima e depois retira os voxels que intersectam a mandíbula, o crânio e C1–C3 quando essas máscaras estão disponíveis.</p>
 <p>A união é um volume que se parece com alvo, e não um órgão de risco: um
 órgão de risco mal contornado subestima uma dose; um volume eletivo mal
 contornado deixa doença fora do campo. Escolher o volume eletivo é decisão
@@ -1458,11 +1471,12 @@ nível marca o estudo e manda conferir a extensão caudal antes de usar
 qualquer nível dela. Com pesos de outra versão que não a do mapa dos nomes
 (seção 4), a união sai com o nome neutro e não vai ao entregue. Antes da
 união, o nível IVb de cada lado perde a clavícula do mesmo lado. No
-acabamento final, a união perde as intersecções com a mandíbula, os escalenos
-anteriores, médios e posteriores, as clavículas e o hioide, conforme as máscaras
-anatômicas disponíveis. A união não desconta mais os esternocleidomastoideos
-nem os platismas bilaterais; as intersecções com esses músculos são mantidas.
-A regra própria das parótidas do VIII menos o esternocleidomastoideo continua.
+acabamento final, a união perde as intersecções com a mandíbula, as clavículas e
+o hioide, conforme as máscaras disponíveis. Nos protocolos de fábrica, as
+intersecções com esternocleidomastoideos, platismas e escalenos são preservadas,
+inclusive quando o Avançado entrega esses músculos no STUDY. No processamento
+avulso dos níveis, o recorte pelos escalenos anteriores, médios e posteriores
+continua disponível quando há máscaras desses músculos.
 Preservar essas intersecções pode aumentar a união em relação à versão 8.8.
 Os demais recortes continuam; a revisão médica continua obrigatória e a
 união não se torna um alvo aprovado.</p>
@@ -1476,19 +1490,12 @@ também no TotalSegmentator cru —, e nenhum arquivo grava
 <code>Vertebrae_L6</code>; a descrição do sacro diz isso. O
 sacro sozinho (<code>Sacrum_ai</code>) sai só no completo; no entregue, ele
 vai dentro do osso da pelve.</p>
-<p><b data-radai-t="1">O recorte nas laterais, e nenhum por âncora.</b> As
-tarefas de TC já rodam só dentro do corpo, pelo recorte no corpo, em qualquer
-modo e com as exceções da seção 4. Além dele, três tarefas — a cavidade do
-tronco, a glândula mamária e os músculos do tronco — rodam numa caixa
-recortada nas laterais: a caixa do que tem mais de −500 HU na série, com
-10 mm de margem, em qualquer modo, para caberem na memória da estação.
-Nenhuma tarefa roda em volta de uma estrutura que a série já desenhou — o
-recorte por âncora —, em nenhum modo. A base nunca é recortada.</p>
+<p><b>Recortes guiados pela anatomia em TC.</b> Depois da segmentação de base, a suíte calcula caixas para as tarefas seguintes a partir dos órgãos no campo e das estruturas solicitadas. O modelo pode precisar de estruturas vizinhas para manter o contexto. A rota pode ampliar o campo ou usar a entrada inteira quando falta uma referência. Um FULL solicitado pode precisar de um campo maior para representar todos os rótulos da tarefa.</p>
 <p><b>A mama de restrição saiu.</b> As mamas de restrição
 (<code>Breast_OAR_L</code> e <code>Breast_OAR_R</code>) da versão anterior não
 saem mais, em nenhum conjunto: a glândula mamária sai como o TotalSegmentator
 a desenha, com 3 mm a mais de suavização, e a tarefa dos músculos do tronco,
-que servia para limitá-la, saiu do FAST, do AUTO e do protocolo Tórax / Mama
+que servia para limitá-la, saiu do AUTO e do protocolo Tórax / Mama
 — ela roda pelo protocolo Abdômen, pelos protocolos de estudo das
 Reconstruções 3D ou pela chave dela, no PERSONALIZADO.</p>
 <p>A cavidade intestinal do entregue (<code>Bag_Bowel_OAR_ai</code>) parte da
@@ -1515,17 +1522,21 @@ sacro e menos a porção do corte mais cranial do fêmur do mesmo lado,
 inclusive, para baixo; sem o fêmur no campo, ela só sai quando a série termina
 acima da cabeça femoral. O ânus é a <code>Bag_Bowel_ai</code> do último corte
 do osso pélvico — o mais caudal dos dois lados —, inclusive, para baixo, e não
-sai quando o osso pélvico encosta na borda caudal da série.</p>
+sai quando o osso pélvico encosta na borda caudal da série. Nos cortes em que
+o ânus foi segmentado, o reto e o cólon do mesmo corte passam a fazer parte de
+<code>Anus_ai</code>.</p>
 <p>A parede torácica (<code>ChestWall_L</code> e <code>ChestWall_R</code>)
 parte da cavidade torácica de cada lado — o pulmão e o derrame, se houver —,
-com as costelas e a metade da cartilagem do lado, expandida em 15 mm; a
-cavidade inteira sai de dentro dela, e por isso a parede não engole derrame.
-É recortada pelas vísceras e cavidades vizinhas, sem recorte por vasos,
-suavizada em 8 mm, e sai com um contorno por corte em cada lado onde há
-pulmão — abaixo da base dele, até dois ramos com costela; o que ficou de fora
-vai ao log, em cm³. Em todo corte com costela e pulmão do lado, ela cobre ao
-menos 90% das costelas: onde a suavização a tirou de cima delas — numa
-paciente magra —, volta o pedaço sem suavizar. Ela só sai com o tórax
+com as costelas do lado inteiras, inclusive os arcos posteriores, e a metade
+da cartilagem do lado, expandida em 14 mm; a cavidade inteira sai de dentro
+dela, e por isso a parede não engole derrame. É recortada pelas vísceras e
+cavidades vizinhas, sem recorte por vasos; o canal medular sai com 2 mm de
+margem, e a clavícula não entra nos recortes. É suavizada em 10 mm — em 12 mm
+nos esforços Extra, Máximo e Ultra —, e sai com um contorno por corte em cada
+lado onde há pulmão — abaixo da base dele, até dois ramos com costela; o que
+ficou de fora vai ao log, em cm³. Em todo corte com costela e pulmão do lado,
+ela cobre ao menos 90% das costelas: onde a suavização a tirou de cima delas
+— numa paciente magra —, volta o pedaço sem suavizar. Ela só sai com o tórax
 identificado pela anatomia, ou pedida pelo protocolo Tórax / Mama. A pele
 (<code>Skin</code>) é uma casca de 5 mm de um corpo que leva todas as
 estruturas já segmentadas e, na metade anterior, junto das alças e da
@@ -1542,23 +1553,14 @@ a do parênquima mais 3 mm fixos — 5,5 mm com o padrão. O
 <code>Heart_Model_ai</code> das tarefas atuais é uma máscara única: não
 contém rótulos separados de câmaras e vasos. Ela é preservada no FULL; o
 programa não inventa essas partes nem aciona o MOOSE para desmembrá-la.
-O MOOSE continua como comparação opcional, fora do FAST e do AUTO.</p>
+O MOOSE continua como comparação opcional, no PERSONALIZADO.</p>
 <p><b>As estruturas finas saem como o modelo as entregou.</b> Os nervos
 ópticos, o quiasma, os constritores da faringe e a tireoide saem sem
-suavização da máscara e, no FAST, sem redução de pontos do contorno; o corte
+suavização adicional da máscara. A redução dos vértices respeita os detalhes da borda. O corte
 em que eles têm um pixel de largura sai pelo contorno dos pixels.</p>
-<p><b>A mandíbula sai cheia.</b> A <code>Bone_Mandible_ai</code> é a
-mandíbula da tarefa craniofacial com os dentes inferiores por cima, quando a
-série os tem, e com o furo de cada corte preenchido nos três planos; a
-suavização dela nunca tira área: o que sai é a união da suavizada com a
-cheia.</p>
-<p><b>A laringe, as articulações temporomandibulares e a soma dos
-pulmões</b> são recorte do completo, sem modelo novo. A laringe
-(<code>Larynx_ai</code>) soma e liga a cricoide, a cartilagem tireoide, o ar
-da laringe e a hipofaringe — com um fechamento de 3 mm e o furo de cada corte
-preenchido —, do corte logo abaixo da borda inferior do hioide ao último
-corte com a cricoide; sem o hioide ou sem a cricoide na série, ela não sai.
-Cada articulação temporomandibular (<code>TMJ_L_ai</code> e
+<p><b>Mandíbula e laringe.</b> Nos protocolos de cabeça e pescoço, a CADS 558 fornece a mandíbula usada na construção das duas ATMs. A tarefa craniofacial continua disponível para estruturas solicitadas no PERSONALIZADO. Quando a receita da mandíbula incorpora dentes inferiores disponíveis, o preenchimento e a suavização preservam sua extensão.</p>
+<p><b>A laringe híbrida</b> (<code>Larynx_ai</code>) cobre do primeiro corte abaixo do hioide ao último corte da cricoide. Nessa faixa, a construção da suíte usa as cartilagens, o ar laríngeo e a hipofaringe disponível. Incorpora as aritenoides, a glote e a supraglote da CADS 558 para completar a região posterior. A superfície externa da cartilagem tireoide limita os acréscimos anteriores e anterolaterais onde a cartilagem é identificada. O contorno passa pelo fechamento e pelo acabamento da suíte. A descrição identifica a construção utilizada. Sem os marcos necessários, a laringe não é criada.</p>
+<p>Cada articulação temporomandibular (<code>TMJ_L_ai</code> e
 <code>TMJ_R_ai</code>) é o côndilo da mandíbula do lado, do corte em que o
 ramo se divide em dois contornos — o processo coronoide à frente, o côndilo
 atrás — ao topo do côndilo, com margem total de 3 mm no plano axial e para
@@ -1575,7 +1577,7 @@ saíram, sem o derrame pleural.</p>
 <code>SpinalCord_ai</code> fica cranial ao primeiro corte de L2 encontrado
 a partir da extremidade cranial. Desse corte
 para caudal, incluindo o próprio corte de L2, a porção existente é entregue
-como <code>CaudaEquina_ai</code>, no completo, no entregue e no FAST. A divisão
+como <code>CaudaEquina_ai</code>, no conjunto solicitado. A divisão
 usa a medula já finalizada, não acrescenta voxels nem chama outro modelo, e
 sua procedência diz que é derivada por marco anatômico. O limite é reaplicado
 no acabamento para não misturar as duas porções. Sem L2 válida na mesma grade,
@@ -1593,7 +1595,7 @@ fora dele sai, e o log diz.</p>
 parecia errado era marcado no log e entregue, porque omitir é o erro menos
 visível. Por decisão do autor, isso mudou, com escopo: <b>quatro regras tiram
 estrutura do conjunto completo antes do pós-processamento</b> — e por isso
-também do entregue e do entregue do FAST, que saem dele. O TotalSegmentator
+também da seleção do STUDY. O TotalSegmentator
 cru não passa por elas.</p>
 <ul>
  <li><b data-radai-t="1">A borda do campo</b> — um órgão grande (o pulmão de cada lado,
@@ -1642,10 +1644,7 @@ desenhou.</p>
 <h2>1.4 · Onde roda, e quando uma tarefa trava</h2>
 <p><b>Onde roda.</b> Na placa NVIDIA da estação quando o modelo cabe nela, e
 na CPU quando não — a decisão é pela memória livre da placa (ou pela chave
-<code>DEVICE</code> do arquivo de configuração), e o motivo vai ao log. No arranque,
-o programa lê as placas da estação e confere as que pode usar com um fantoma
-sintético (o <i>canário</i>): nenhuma imagem de paciente entra nessa
-conferência. As bibliotecas que usariam a placa Intel (XPU e OpenVINO) existem
+<code>DEVICE</code> do arquivo de configuração), e o motivo vai ao log. O simples ato de abrir o painel não executa um modelo para testar a placa. Quando uma checagem de capacidade é solicitada e o teste de dispositivo se aplica, o programa pode usar um fantoma sintético (o <i>canário</i>) e reaproveitar uma verificação local válida. Nenhuma imagem de paciente entra nessa checagem. As bibliotecas que usariam a placa Intel (XPU e OpenVINO) existem
 no código, em pesquisa, e não vêm no pacote.</p>
 <p><b data-radai-t="1">Quando uma tarefa trava.</b> Uma tarefa do TotalSegmentator é dada como
 travada depois de 15
@@ -1674,9 +1673,7 @@ toda falta de memória: o vigia a adia. A cada 5 minutos, com a estação ociosa
 tentativa tem mais de 1 hora volta sozinha à fila quando a tarefa que faltou
 passa a caber na memória livre, com a mesma escolha; o complemento grava os
 arquivos RadAI da série de novo, no lugar dos da entrega parcial, e o cartão
-diz a hora. E o entregue é gravado antes do completo: se o completo não puder
-ser gravado, o entregue fica, e a série conta como parcial, com o
-motivo.</p>
+diz a hora. Quando parte das estruturas puder ser entregue, o único conjunto da série segue com aviso das ausências.</p>
 <p><b>Pronta ou parcial, só com o arquivo no disco.</b> O marcador de
 conclusão de uma série — pronta ou parcial — só é escrito depois que ao menos
 um RTSTRUCT do programa daquela série está gravado e conferido no disco: o
@@ -1770,7 +1767,7 @@ RTSTRUCT:</p>
 </ul>
 <p><b>Fechar o navegador encerra o programa — depois da série em curso.</b>
 Aberto pelo atalho, o programa se encerra quando a última aba dele se fecha e
-nenhuma outra responde em 15 segundos — ou, se o navegador fechar sem avisar,
+nenhuma outra responde em 10 segundos — ou, se o navegador fechar sem avisar,
 depois de três minutos sem sinal de nenhuma tela. Isso não interrompe a série
 em curso: o programa não começa outra série, nem do vigia nem do «Rodar
 agora», termina a que roda e só então se encerra; com o turno da noite
@@ -1778,8 +1775,7 @@ aberto, segue o turno até o fim. Com o turno da noite agendado na fila e o
 lote do «Rodar agora» andando até ele, o fechar pelo X não segura a fila: o
 lote segue, o turno abre, e o programa se encerra no fim do turno; lote
 pausado ou parado não segura, porque o turno não abriria sozinho. Sem nada
-rodando, ele se encerra naqueles 15
-segundos; e, se uma tela volta a responder antes, o encerramento é cancelado,
+rodando, ele inicia o encerramento ao fim da tolerância de 10 segundos. No ensaio, o processo terminou em até 15 segundos ao todo. Se uma tela volta a responder antes do encerramento, ele é cancelado,
 e o lote que parou entre séries por causa do fechar volta a andar sozinho.
 O «Fechar tudo» do botão é o que encerra na hora: a série em curso é
 interrompida, e nenhum contorno pela metade é gravado. Na próxima abertura, a
@@ -1799,7 +1795,7 @@ o «Fechar tudo» e, se ele não sair, o encerram à força; se nem assim,
 perguntam se tentam de novo, e nada é copiado por cima do programa
 aberto. O «Instalar / Atualizar app nesta máquina», ao abrir numa estação
 com o programa instalado, fecha as janelas do navegador do programa — só as
-do perfil próprio dele (<code>radai_janela</code>); o navegador da pessoa
+do perfil próprio da suíte, atual ou anterior; o navegador da pessoa
 nunca é tocado — e o encerra; se o programa estiver processando — uma série,
 ou o turno da noite aberto ou agendado —, ele pergunta antes, e a série
 interrompida volta para a fila, sem contar como falha.</p>
@@ -1807,7 +1803,7 @@ interrompida volta para a fila, sem contar como falha.</p>
 <h2>1.6 · As tags próprias e os protocolos próprios</h2>
 <p>Em Configurações, na seção Estruturas e Protocolos, a estação pode dar
 nome próprio às estruturas do entregue e montar protocolos próprios. Os dois
-valem só para o entregue — o do AUTO e do PERSONALIZADO e o do FAST —: o
+valem só para o entregue — o do AUTO e do PERSONALIZADO —: o
 completo sai sempre com os nomes padrão, e os outros apps da suíte leem o
 completo ou o nome padrão.</p>
 <ul>
@@ -1840,11 +1836,22 @@ completo ou o nome padrão.</p>
  dele pedem ficam ligadas e travadas; e o entregue daquela série é a seleção
  dele, com a regra de região de sempre (o osso da pelve, por exemplo, só com
  a pelve identificada). O vigia não usa protocolo próprio — roda sempre o
- AUTO —, e o FAST também não. <b>Um protocolo próprio pode incluir
+ AUTO. <b>Um protocolo próprio pode incluir
  achado</b> (seção 4.1): então a declaração é pedida a cada envio à fila, o
- log anuncia com a palavra <b data-radai-t="1">ACHADO</b>, e o resultado sai no arquivo próprio
- do achado (nódulos explicitamente pedidos também vão ao FULL); sem a declaração, a tarefa de achado não
+ log anuncia com a palavra <b data-radai-t="1">ACHADO</b>, e o resultado segue para a entrega escolhida; sem a declaração, a tarefa de achado não
  roda.</li>
+ <li><b>As estruturas vazias, as expansões e os anéis.</b> O protocolo
+ próprio pode ter estruturas vazias — nomes que vão ao RTSTRUCT sem contorno,
+ com o algoritmo de geração <code>MANUAL</code>, para serem desenhados no
+ sistema de planejamento. A estrutura vazia aceita nome de alvo (GTV, CTV, ITV
+ ou PTV), porque o alvo é desenhado no sistema de planejamento, e recusa o
+ nome do contorno externo. O protocolo também pode ter expansões e anéis de
+ uma estrutura ou união dele, de −50 a +50 mm, em passos de 0,5 mm, o anel
+ com pelo menos 1 mm de espessura, limitados ao contorno do paciente e sem
+ nome de alvo; a descrição de cada um diz a origem e a medida. A expansão e o
+ anel são construídos pela suíte a partir de uma sugestão não aprovada e
+ continuam sugestão não aprovada; a estrutura vazia não tem contorno da
+ suíte. Nenhuma delas é aprovada automaticamente.</li>
 </ul>
 <p>Os nomes próprios e os protocolos moram ao lado do arquivo de
 configuração (a Política de Privacidade, seção 3, diz onde) e viajam no
@@ -1861,9 +1868,7 @@ exportar das configurações (seção 4.3).</p>
  grava pares de imagem e máscara para treino (a Política de Privacidade diz o
  que uma versão anterior pode ter deixado na estação), e treinar modelo é
  trabalho fora deste programa.</li>
- <li>Não procura achado <b>por conta própria</b>: de fábrica, nenhuma tarefa de
- achado roda. Isto descreve o que vem <b>ligado</b>, e não um limite do que o
- programa sabe fazer — a diferença está em 4.1.</li>
+ <li>A pesquisa de nódulos pulmonares depende da escolha do operador. Na RM abdominal, identificar fígado aciona a pesquisa de lesões hepáticas. A seção 4.1 descreve as tarefas por modalidade e a declaração do operador.</li>
 </ul>
 
 <p><b>O que ele é, então.</b> Um <b>pós-processamento geométrico</b> da saída de
@@ -1901,12 +1906,7 @@ pode conferi-las abrindo os arquivos:</p>
  onde.</li>
  <li><b>Nenhuma estrutura sai aprovada.</b> <code>UNAPPROVED</code> no arquivo e,
  em cada nome, o sufixo de procedência — ou, com as tags próprias, o nome
- padrão e «sugestao IA nao aprovada» na descrição da estrutura. Os dois
- conjuntos entregues — o do AUTO e do PERSONALIZADO e o do FAST — se chamam,
- no próprio arquivo, <i>sugestão não aprovada</i>; os outros levam o rótulo
- <code>RadAI_</code> com o nome ou o código deles (<code>RadAI_FULL</code>,
- <code>RadAI_TS</code>, <code>RadAI_NV</code>…) e dizem que não são o
- entregue. Não existe caminho no
+ padrão e «sugestao IA nao aprovada» na descrição da estrutura. O rótulo do conjunto identifica a entrega (<code>RadAI_STUDY</code> ou <code>RadAI_FULL</code>). Os prefixos das ROIs de comparação identificam os modelos selecionados. Não existe caminho no
  programa que produza estrutura aprovada.</li>
 </ul>
 <p>A quarta é de outra natureza e vale dizer junto: <b>as métricas medem
@@ -1937,29 +1937,17 @@ você é responsável por respeitar. <b>Quem reconhece o órgão é o modelo de
 terceiro</b> — o que construímos é a camada que o torna utilizável numa
 estação de radioterapia.</p>
 <ul>
- <li><b>TotalSegmentator</b> — Apache-2.0 no código, e os pesos do
- TotalSegmentator sob a mesma licença. É ele que faz o auto-contorno do fluxo
- principal. Licença permissiva: não restringe o uso. Ele roda com o
- <b>recorte no corpo</b> (a opção <code>body_seg</code> da biblioteca): um
- modelo grosseiro, a 6 mm, localiza o corpo, e a tarefa roda só dentro dele,
- na resolução dela — o ar em volta do paciente não é processado. Ele vem
- ligado de fábrica, pela chave <code>RECORTE_NO_CORPO</code> do arquivo de
- configuração. Nas tarefas de RM, e nas que já recortam por conta própria, a
- biblioteca não usa esse recorte. A partir da versão 8.7, nos pacotes
- montados e também na instalação direta numa estação, o preparador tira dos
- checkpoints dos pesos dele o estado do otimizador,
- que só serve ao treino, depois de conferir o download: os pesos da rede
- ficam idênticos byte a byte, cada arquivo leva dentro um aviso de
- modificação, e o <code>NOTICE</code> declara a modificação, como a licença
- pede; o peso que já estava na estação não é reescrito.</li>
- <li><b>NV-Segment-CT (NVIDIA)</b> — código Apache-2.0, <b>pesos sob a NVIDIA
- Open Model License</b>, que <b>permite uso comercial</b>. O cartão do modelo
- diz que ele é para pesquisa e não para uso clínico, e essa frase é do autor
- do modelo, não da licença.</li>
+ <li><b>Buti et al.</b> — estruturas do encéfalo em TC (tronco
+ encefálico, quiasma, cerebelo, ventrículos e linha média) — pesos sob
+ <b>MIT</b>: uso comercial permitido.</li>
  <li><b>CADS</b>, na variante <code>open</code> — código Apache-2.0, pesos sob
  <b>CC BY-SA 4.0</b>: uso comercial permitido, com <i>ShareAlike</i>. O
  ShareAlike alcança um <i>fine-tune</i> que você faça sobre esses pesos; não
  alcança o contorno que sai deles.</li>
+ <li><b>Cubero e colaboradores</b> — pesos de segmentação de órgãos de risco de cabeça e pescoço publicados sob CC BY 4.0. A <a href="/creditos">bibliografia</a> reúne as referências dos modelos. Os autores da CADS descrevem rótulos de cabeça e pescoço provenientes de modelos treinados com HaN-Seg. O conjunto de dados <a href="https://doi.org/10.5281/zenodo.7442913">HaN-Seg</a> é publicado sob CC BY-NC-ND 4.0. A CADS identifica a variante open dos pesos como CC BY-SA 4.0. A distribuição dos pesos não autoriza distribuir as imagens de treino.</li>
+ <li><b>JHU-MICA</b> — a licença MIT acompanha o código. O release dos pesos
+ pélvicos não declara uma licença separada para os checkpoints. A ficha
+ no catálogo aponta para o repositório e a publicação dos autores.</li>
  <li><b>MOOSE</b> — código Apache-2.0, pesos sob <b>CC BY 4.0</b>: uso
  comercial permitido, sem ShareAlike, e <b>exige atribuição</b> — ela está no
  <code>NOTICE</code> que viaja no pacote.</li>
@@ -1977,9 +1965,31 @@ estação de radioterapia.</p>
  Sai também a união dos níveis Ia a VIIb (<code>LNL_UNION</code>, sem o
  nível VIII). Um nível que cai do lado errado da linha média fica só na
  união, sem nome de lado.</li>
- <li><b>Buti et al.</b> — estruturas do encéfalo em TC (tronco
- encefálico, quiasma, cerebelo, ventrículos e linha média) — pesos sob
- <b>MIT</b>: uso comercial permitido.</li>
+ <li><b>NV-Segment-CT (NVIDIA)</b> — código Apache-2.0, <b>pesos sob a NVIDIA
+ Open Model License</b>, que <b>permite uso comercial</b>. O cartão do modelo
+ diz que ele é para pesquisa e não para uso clínico, e essa frase é do autor
+ do modelo, não da licença.</li>
+ <li><b>ROCardS</b> — os autores destinam o código e os pesos à pesquisa
+ não comercial sob CC BY-NC 4.0. A tarefa começa desativada. O aceite do instalador
+ e o aceite geral da suíte não a ativam. Em Configurações → Plugins → Coronárias,
+ o operador pode aceitar os termos específicos e destinar esta estação ao ensino
+ vinculado à pesquisa e à pesquisa não comercial. <a href="https://github.com/AIM-Harvard/ROCardS#license"
+ target="_blank" rel="noopener noreferrer">Projeto e termos dos autores</a>.</li>
+ <li><b>TotalSegmentator</b> — o código tem licença Apache-2.0. A ficha
+ de cada tarefa no <a href="/licencas-ferramentas">catálogo de ferramentas</a>
+ identifica as condições dos respectivos pesos e a fonte dos autores. Ele roda com o
+ <b>recorte no corpo</b> (a opção <code>body_seg</code> da biblioteca): um
+ modelo grosseiro, a 6 mm, localiza o corpo, e a tarefa roda só dentro dele,
+ na resolução dela — o ar em volta do paciente não é processado. Ele vem
+ ligado de fábrica, pela chave <code>RECORTE_NO_CORPO</code> do arquivo de
+ configuração. Nas tarefas de RM, e nas que já recortam por conta própria, a
+ biblioteca não usa esse recorte. A partir da versão 8.7, nos pacotes
+ montados e também na instalação direta numa estação, o preparador tira dos
+ checkpoints dos pesos dele o estado do otimizador,
+ que só serve ao treino, depois de conferir o download: os pesos da rede
+ ficam idênticos byte a byte, cada arquivo leva dentro um aviso de
+ modificação, e o <code>NOTICE</code> declara a modificação, como a licença
+ pede; o peso que já estava na estação não é reescrito.</li>
 </ul>
 <p>Nos pacotes montados a partir da versão 8.7 — e não na instalação direta
 numa estação —, o preparador tira o estado do otimizador também dos
@@ -1990,13 +2000,9 @@ que não bate fica como veio da origem; os pesos da rede ficam idênticos byte
 a byte, cada arquivo leva dentro o aviso da modificação, e o
 <code>NOTICE</code> a declara, como pedem a CC BY e a CC BY-SA. A estação
 aceita, de cada um, o arquivo da origem ou o enxuto.</p>
-<p>O modelo do encéfalo em TC entra no conjunto completo e roda só em TC: no
-AUTO quando o encéfalo está no campo, e no PERSONALIZADO pelos protocolos
-Crânio e Cabeça e Pescoço avançado ou pela chave dele. O tronco encefálico e o
-quiasma vão também ao entregue.</p>
-<p>Os três motores de comparação — NV-Segment-CT, CADS e MOOSE — gravam cada
-um o seu arquivo, e <b>só quando pedidos</b>: na comparação de modelos do
-PERSONALIZADO do «Rodar agora», e só em TC. O vigia não os roda. Os níveis
+<p>Com encéfalo no campo, o Buti fornece o quiasma nos protocolos de cabeça e pescoço. No protocolo Crânio, fornece também o tronco encefálico. Na TC restrita ao pescoço, essa tarefa é dispensada.</p>
+<p><b>Editor de contornos com NV-Segment-CT.</b> Na TC, o operador pode indicar uma estrutura anatômica por pontos e pedir uma prévia. A identificação pode usar um rótulo local em cache. Em uma CPU lenta, a prévia pode levar vários minutos por clique. A tela permite cancelar a prévia. Aplicar a prévia altera o rascunho. Salvar cria uma cópia marcada <code>UNAPPROVED</code>, com procedência semiautomática. A finalidade de ensino e pesquisa e a revisão médica se aplicam também à segmentação interativa. A suavização do editor arredonda a superfície da estrutura em até 10 mm e pode ser desfeita. A sugestão aceita entra como estrutura nova, sem substituir uma existente; um nome repetido recebe um número entre parênteses.</p>
+<p>As comparações de NV-Segment-CT, CADS e MOOSE podem ser solicitadas no PERSONALIZADO. De forma independente, os protocolos usam as tarefas anatômicas identificadas na seção 1.2. Os níveis
 cervicais rodam no AUTO — no vigia e no «Rodar agora» — quando o pescoço é
 detectado (as vértebras cervicais C2, C3 e C4, com 5 cm³ cada, na base, e a
 mandíbula no campo, com 80 cm³ ou mais, medida pelo crânio da base, que a
@@ -2004,29 +2010,20 @@ contém, só na faixa do topo do C1 (sem ele, do topo do C2) ao fim do C4 — ou
 no lugar da mandíbula, o crânio acima do topo dessa faixa, com 50 cm³ ou
 mais: a cabeça no campo; a TC de tórax que só sobe ao C1 não tem crânio
 acima dele e fica fora, e o log da anatomia diz qual caminho confirmou), e
-no PERSONALIZADO pelo protocolo Cabeça e Pescoço avançado ou pela chave
-deles; o FAST não os roda. Além disso, só rodam em série de TC em que a
-cabeça aparece. Quando rodam, entram no conjunto completo — e, deles, só a
-união e as parótidas do nível VIII vão ao entregue (o quadro da seção 1.2)
-—; o arquivo próprio deles só sai no PERSONALIZADO. A parótida do entregue
-vem só do nível VIII — o nível VIII menos o esternocleidomastoideo —, e só
-quando o lado dele se confirma e quando ela é plausível como a glândula
-inteira: 0,5 cm³ ou mais, pelo menos metade do volume da do TotalSegmentator
-e pelo menos 30% de sobreposição com ela. Quando não é — e sempre que os
-níveis não rodam, inclusive no FAST —, o entregue sai sem parótida, e o log
-diz por quê. A parótida do TotalSegmentator nunca vai ao entregue: fica só
-no conjunto completo, sempre com o sufixo
-<code>_ts</code> (<code>Parotid_L_ts</code> e <code>Parotid_R_ts</code>),
-para comparação — com o pós-processamento do completo, e não a crua.</p>
+no PERSONALIZADO pelos protocolos Cabeça e Pescoço Simples e Avançado ou pela chave deles. Além disso, só rodam em série de TC em que a
+cabeça aparece. A união pode entrar no STUDY. O Avançado oferece também os níveis individuais.
+O arquivo próprio dos níveis pode ser pedido no PERSONALIZADO. O nível VIII identifica o compartimento
+linfonodal parotídeo. Cada parótida do STUDY vem do Cubero. Em C&P, o FULL conserva as parótidas clínicas escolhidas para o STUDY.
+Os nomes de comparação do TotalSegmentator são <code>Parotid_L_ts</code> e <code>Parotid_R_ts</code>.
+No PERSONALIZADO, selecionar essas glândulas na tarefa avulsa <code>head_glands_cavities</code>
+permite incluí-las no STUDY com os mesmos nomes de comparação.</p>
 
 <div class="cx destaque">
-<p><b>Nenhum componente deste pacote é de uso não comercial.</b> Isso é
-verificável e não é uma afirmação deste documento: o registro de modelos do
-programa guarda, em cada entrada, o campo que diz o que a licença do peso
-permite — é ele que a tela do aceite lê para montar a lista de pesos —, e
-uma verificação automatizada <b>reprova</b> o registro em que um modelo tenha
-nele valor diferente de «livre». Nenhuma rota nem tela do programa elege
-modelo.</p>
+<p>O registro guarda o campo que diz o que a licença do peso permite
+— é ele que a tela do aceite lê para montar a lista de pesos.
+Nenhuma rota nem tela do programa elege modelo. No modelo
+pélvico da JHU, a licença MIT cobre o código. Os checkpoints são publicados
+pelos autores sem licença específica declarada para os pesos.</p>
 </div>
 
 <p>O programa não concede nem amplia direitos sobre esses modelos. O nome e o
@@ -2038,11 +2035,9 @@ instalado; o texto íntegro da licença do NV-Segment-CT viaja também na pasta
 do modelo.</p>
 
 <div class="cx">
-<p><b>O critério de distribuição.</b> No pacote entra apenas licença
-permissiva ou de uso comercial permitido, para que quem baixe o código e
-instale em outro serviço não herde restrição sem saber. Componente novo com
-licença restrita entraria por esta mesma porta, e é aqui que ele teria de
-aparecer antes de alguém instalar.</p>
+<p>O preparador registra a origem e a identificação dos pesos. Quando os
+termos de um peso não estão especificados, essa condição aparece na lista
+de modelos.</p>
 </div>
 
 <h2 id="ato">4.1 · O que exige um ato de quem opera</h2>
@@ -2062,14 +2057,13 @@ escritas por nós:</p>
  tela ou do arquivo de configuração as acrescenta.</li>
 </ul>
 
-<p><b>Nada disso vem ligado.</b> O pacote traz as tarefas de achado e sai de
-fábrica sem nenhuma delas ligada, e isso não é uma afirmação de documento: são
+<p><b>As listas iniciais de anatomia vêm sem tarefas de achado.</b> O pacote traz as tarefas de achado. São
 <b>três lugares que têm de concordar</b> — a lista padrão de tarefas do
 programa, a base que o vigia põe na frente de toda série (o arquivo de
 configuração não escolhe tarefa), e a tabela por região que o vigia consulta,
 quando ainda não há região nenhuma. Se os três divergirem, ou se a tabela, em
 qualquer região, o que um protocolo RT do PERSONALIZADO arrasta, cada chave
-que nasce ligada nele, ou a lista do FAST trouxer uma
+que nasce ligada nele trouxer uma
 tarefa de achado, a verificação do projeto reprova — e a função que monta cada
 uma dessas listas recusa montá-la.</p>
 
@@ -2084,35 +2078,23 @@ crânio; e há o tórax (pulmão, clavícula e escápula), o abdome e a pelve. N
 TC, ele acrescenta as tarefas de anatomia de cada região — as que completam o
 conjunto completo e o entregue —, a cavidade do tronco quando o coração do
 modelo tem 100 cm³ ou mais sem o tórax identificado, e <b>nenhuma de
-achado</b>. No tórax, uma dessas tarefas é a do derrame pleural e
+achado</b> nessa tabela. Para pesquisar nódulos durante um turno, escolha Sim no formulário do Vigia antes de iniciar. A opção vem em Não e fica bloqueada sem o módulo LUNG RT instalado. O Vigia só inclui a tarefa em TC com tórax identificado, durante o turno autorizado. Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a segmentação dos segmentos e lesões hepáticas quando a base identifica fígado. No tórax, uma das tarefas de anatomia é a do derrame pleural e
 pericárdico, que é anatomia (abaixo). O texto do exame não acrescenta tarefa, e
-o arquivo de configuração também não: o vigia roda sempre o AUTO, e a única
-escolha que ele soma à da anatomia é a sua, na fila — as tarefas de cabeça e
-pescoço, quando você marca essa região para a série; delas, a dos músculos de
-cabeça e pescoço, com os constritores da faringe, só roda com o pescoço
-confirmado pela anatomia, e o log diz quando ela fica de fora. Tarefa avulsa, achado e
+o arquivo de configuração também não: o vigia roda sempre o AUTO, e a fila também permite pedir as tarefas de cabeça e
+pescoço, quando você marca essa região para a série. A tarefa muscular do Avançado requer anatomia de pescoço no campo. O Cubero fornece as parótidas e os três
+constritores da faringe. O AUTO e o protocolo Simples dispensam <code>headneck_muscles</code>.
+Tarefa avulsa e
 comparação de modelos se pedem série a série, no PERSONALIZADO do «Rodar
 agora».</p>
 
-<p><b>Ligar exige pedido explícito.</b> No PERSONALIZADO do «Rodar agora», o primeiro é ligar a chave da tarefa no PERSONALIZADO — ela nasce
+<p><b>Pedidos explícitos no «Rodar agora».</b> No PERSONALIZADO do «Rodar agora», o primeiro é ligar a chave da tarefa no PERSONALIZADO — ela nasce
 desligada, com o selo ACHADO; o protocolo Anatomia Torácica também a solicita. Ligada assim, o
-log anuncia com a palavra <b data-radai-t="1">ACHADO</b>, o que ela devolve sai num arquivo próprio
-(rótulo <code>RadAI_</code> e o código dela) e, cru, também no conjunto do
-TotalSegmentator (<code>RadAI_TS</code>) quando ele é pedido, como toda saída
-do modelo. Nódulos explicitamente pedidos entram no FULL e no STUDY, além
-do arquivo próprio; o FAST preserva suas exclusões. Os demais achados nunca no conjunto completo nem
-no entregue. O registro do caso guarda quais rodaram, para que a resposta a "o que estava ligado naquela
+log anuncia a tarefa com a palavra <b data-radai-t="1">ACHADO</b>. Os resultados seguem a seleção da série, e a descrição da ROI identifica a origem. O registro do caso guarda quais rodaram, para que a resposta a "o que estava ligado naquela
 série?" não dependa da memória de ninguém. O segundo é escolher um
 protocolo próprio da estação que inclua achado (seção 1.6): a declaração é
 pedida a cada envio à fila, e o que a tarefa devolve segue a regra da chave.
-O terceiro é pedir um protocolo de
-estudo das Reconstruções 3D: o Anatomia Geral roda todas as tarefas do
-catálogo da modalidade, as de achado inclusive, e, na TC, pede também os
-níveis cervicais; o Anatomia Torácica roda as do tórax, os nódulos pulmonares
-inclusive. O log anuncia com a mesma palavra,
-e o marcador de conclusão da série guarda os protocolos pedidos. Esses estudos
-gravam RTSTRUCT e mapa de rótulos na subpasta <code>_RadAI</code> da série.
-Vigia+ inclui nódulos por padrão no formulário do turno, iniciado explicitamente.
+O protocolo Anatomia Torácica solicita as tarefas torácicas, inclusive nódulos. A chave Anatomia Geral (FULL) entrega apenas o conjunto completo das tarefas selecionadas.
+ A revisão antes de iniciar o turno apresenta a escolha feita para a pesquisa de nódulos. O pedido vale somente para esse turno.
 Rodar somente nódulos no LUNG RT não marca a anatomia como concluída.</p>
 
 <p>No LUNG RT, o usuário declara o pedido ao iniciar um caso, o rastreio de uma
@@ -2133,14 +2115,12 @@ contra massa sólida é pergunta diagnóstica, e a resposta não está aqui.</p>
 <p><b>O derrame pleural e o pericárdico também são da anatomia.</b> Por
 decisão do autor, a tarefa do derrame do TotalSegmentator
 (<code>pleural_pericard_effusion</code>) é anatomia do tórax, e não achado:
-ela roda no FAST e no AUTO quando a anatomia identifica o tórax, nasce ligada
-no PERSONALIZADO da TC, e o derrame que ela desenha sai só no conjunto
-completo. O derrame pleural sai partido por lado — cada
+ela roda no AUTO quando a anatomia identifica o tórax, nasce ligada
+no PERSONALIZADO da TC, e o derrame pode ser entregue separadamente no FULL ou quando a ROI é pedida no PERSONALIZADO. O derrame pleural sai partido por lado — cada
 voxel com o pulmão mais próximo naquele corte — e é descontado dos pulmões,
 para o pulmão não contar o líquido como parênquima; o pericárdico entra no
 coração de radioterapia (<code>Heart_ai</code>), e a descrição dele diz
-quanto. No entregue e no entregue do FAST, então, o derrame não sai como
-estrutura própria: os pulmões saem sem o pleural, e o coração leva o
+quanto. No STUDY do AUTO, os pulmões saem sem o pleural, e o coração leva o
 pericárdico dentro. O arquivo próprio que ela gravava,
 como tarefa de achado, saiu. Também aqui, desenhar não é afirmar: o contorno
 diz onde o modelo viu líquido, e não diz o que ele é.</p>
@@ -2292,12 +2272,18 @@ posto e o plano novo feito sobre ela.</p>
 </ul>
 
 <h2 id="estacao">4.3 · O que o programa faz na estação</h2>
-<p>Além de segmentar, o programa age sobre a estação em que roda, e diz no
-log o que fez. <b>Ele não fecha programa nenhum e não para nem religa
-serviço do Windows</b>, nem mostra alerta para otimizar a estação: as
-medidas de memória e de disco continuam em
-Configurações, em Diagnósticos e Registros, e otimizar a estação é trabalho
-do kit dela. Numa estação que usou uma versão anterior, ele apaga no arranque
+<p>O processamento dedicado depende de sua confirmação no diálogo de INICIAR.
+Confira a lista de aplicativos e serviços antes de autorizar. Salve o trabalho aberto.
+A Suite solicita o fechamento das janelas selecionadas. Uma janela que continuar aberta
+permanece na estação. Um processo incluído sem janela pode ser encerrado se continuar
+sem janela no momento da ação.
+Navegadores exigem seleção própria. O navegador da Suite, os sistemas clínicos,
+o acesso remoto, a segurança do Windows e as conexões de rede ficam protegidos.</p>
+<p>Ao confirmar o <b>processamento dedicado</b>, você autoriza as ações exibidas na prévia. A segmentação pode usar prioridade acima do normal. Com permissão de administrador, o programa pode parar temporariamente serviços selecionados e previamente ativos, entre eles Windows Search (<code>WSearch</code>), <code>SysMain</code> e os serviços de atualização ou transferência <code>wuauserv</code>, <code>UsoSvc</code>, <code>DoSvc</code> e <code>BITS</code>, quando a situação do serviço permite. Transferências em andamento do BITS e do DoSvc e atualizações do sistema em andamento são preservadas. Pode reduzir a prioridade de aplicativos elegíveis e fechar aplicativos autorizados. O Windows continua gerenciando a memória dos demais programas. A rede da estação permanece disponível para acessar os exames e gravar as entregas. O diário registra as ações que precisam ser revertidas.</p>
+<p>Os recursos disponíveis determinam quando e em qual dispositivo uma tarefa pode prosseguir. O esforço de processamento escolhido para a série continua valendo nas retomadas. A suíte registra o esforço da entrega para consulta no acervo local.</p>
+<p>Quando a fila termina, ou fica pausada sem trabalho em curso, a sessão dedicada termina automaticamente. O turno Overnight e o rastreio contínuo acionados pelo operador permanecem ativos até seu encerramento. Ao encerrar a sessão dedicada, a suíte tenta restaurar as prioridades, iniciar os serviços que parou e reabrir os sincronizadores que fechou. Os demais aplicativos fechados podem ser reabertos pelo resumo. Se o motor cair, o supervisor tenta a restauração. Um erro transitório permite até duas novas tentativas após esperas de 3 e 10 segundos. O diário local guarda o que ficou pendente, inclusive de versões anteriores. O auxiliar encerra e a suíte pode retomar a devolução em uma próxima abertura.</p>
+<p>O botão Diagnosticar fica em Configurações, em Diagnósticos e Registros, e grava as medidas de memória e de disco
+em Downloads. Numa estação que usou uma versão anterior, ele apaga no arranque
 o arquivo em que o otimizador de antes anotava o que tinha fechado (a
 Política de Privacidade, seção 3) e o registro de um turno da noite que
 pausava serviços (<code>_overnight_servicos.json</code>, na pasta do
@@ -2332,7 +2318,7 @@ Windows.</p>
  fechado e nenhum serviço de terceiros é pausado.</li>
  <li><b>A janela do programa.</b> Aberto pelo atalho, o programa abre o
  navegador em modo de aplicativo, maximizado com as barras do Windows
- visíveis, num perfil próprio (<code>radai_janela</code>). O botão
+ visíveis, no perfil próprio <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI\\janela</code> ou no perfil anterior reconhecido. O botão
  «Maximizar» da porta pede explicitamente a tela cheia pelo F11 e passa a
  «Restaurar»; o F11 também permite sair dela. Para controlar a janela, o
  motor a acha pelo título que termina na ficha da tela; se isso não basta,
@@ -2462,9 +2448,7 @@ uma vulnerabilidade, pelo relato privado do repositório do projeto no GitHub
 aba Security), nunca numa issue pública e nunca com dado de paciente.</p>
 </div><p><b>NEURO RT opcional.</b> O plugin é instalado separadamente, por pedido
  explícito, com seus avisos e licenças próprios no instalador e no primeiro uso.
- Nesta entrega apenas Nidus RT está habilitado; Glioma, Metastasis, Meningioma e
- Anatomia ficam em construção e não iniciam novas execuções. Instalar ou abrir
- o plugin não autoriza inferência automática. Resultados continuam como sugestões
+ O protocolo de SNC em RM exige série compatível, recursos instalados e o aceite próprio do NEURO RT. O Vigia pode acioná-lo no AUTO. Resultados continuam como sugestões
  não aprovadas e a aprovação pertence ao operador no TPS.</p>
 <p>Nas configurações, Verificar atualizações consulta a versão publicada sob
  demanda, sem iniciar a instalação. Se o decisor de atualização falhar, é
@@ -2488,6 +2472,11 @@ def montar(app):
     def _aceite():
         return pagina_aceite()
 
+    @app.get("/licencas-ferramentas", response_class=HTMLResponse)
+    def _licencas():
+        import radai_bibliography
+        return radai_bibliography.pagina_com_menu("termos")
+
     @app.get("/api/aceite")
     def _estado():
         try:
@@ -2495,7 +2484,9 @@ def montar(app):
         except Exception:
             impressao = u""
         return {"aceito": aceito(), "versao": VERSAO_DOCS, "data": DATA_DOCS,
-                "impressao": impressao,
+                "impressao": impressao, "catalogo_sha256": catalogo_termos.catalogo()[0],
+                "opcionais": catalogo_termos.grupos_opcionais(),
+                "nomes_opcionais": catalogo_termos.NOMES_OPCIONAIS,
                 "pontos": [{"chave": c, "titulo": t, "detalhe": d,
                             "sinal": sinal_do_ponto(c)}
                            for (c, t, d) in PONTOS],
@@ -2506,18 +2497,17 @@ def montar(app):
     async def _registrar(request: Request):
         try:
             c = await request.json() or {}
-            faltando = [p[0] for p in PONTOS
-                        if p[0] not in (c.get("itens") or [])]
-            if faltando:
-                return {"erro": "faltam confirmar: %s" % ", ".join(faltando)}
+            if c.get("impressao") != impressao_dos_documentos():
+                return {"erro": "Os documentos mudaram. Recarregue a página."}
             return await radai_web.no_threadpool(
-                registrar_aceite, c.get("quem", ""), c.get("itens"))
+                registrar_aceite, c.get("quem", ""), c.get("itens"),
+                c.get("catalogo_sha256"), c.get("ensino_pesquisa"), c.get("ferramentas_opcionais", []))
         except Exception as e:
             return {"erro": "%s: %s" % (type(e).__name__, e)}
 
 
 LIVRES = ("/aceite", "/termos", "/politica-privacidade", "/creditos",
-          "/favicon.ico", "/radai-idiomas.js")
+          "/licencas-ferramentas", "/favicon.ico", "/radai-idiomas.js")
 
 CSS_ACEITE = u"""
 *{box-sizing:border-box}
@@ -2565,6 +2555,11 @@ body{margin:0;background:var(--bg-0,#060d1a);color:var(--text,#e6edf7);
  color:var(--text,#e6edf7)}
 .ac .pt span{display:block;font-size:12px;line-height:1.55;margin-top:3px;
  color:var(--text-muted,#a3b1c6)}
+.ac #ac_opcionais h2{font-size:1.02rem;margin:20px 0 6px}
+.ac #ac_opcionais p{color:var(--text-muted,#a3b1c6);font-size:.87rem}
+.ac .ac-ferramenta{padding:.35rem 0;align-items:baseline}
+.ac .ac-ferramenta a{margin-inline-start:auto;color:var(--accent,#4da3ff);font-size:.83rem}
+.ac #ac_todos{color:var(--accent,#4da3ff);background:none;border:0;padding:.4rem 0;cursor:pointer;text-decoration:underline}
 .ac .aceitar{display:flex;gap:11px;align-items:flex-start;margin:26px 0 0;
  padding:15px 17px;border-radius:var(--r-lg,8px);background:var(--panel,#0c1322);
  border:1px solid var(--line-strong,#2a3a55);cursor:pointer}
@@ -2613,28 +2608,21 @@ PAGINA_ACEITE = u"""<!doctype html><html><head><meta charset="utf-8">
 <div class="rot" data-radai-frase>Bem-vindo</div>
 <h1>Radioterapia.<b>AI</b> Local Suite</h1>
 
-<p class="pp">Um <b>prot&oacute;tipo de estudo e
-compara&ccedil;&atilde;o de modelos de contorno</b>, que roda inteiro na
-sua esta&ccedil;&atilde;o. N&atilde;o &eacute; software m&eacute;dico
-registrado, e nada que ele produz pode ser usado para tratar sem
-revis&atilde;o e aprova&ccedil;&atilde;o m&eacute;dica no sistema de
-planejamento.</p>
-
-<div class="fontes" id="ac_fontes" style="display:none">
- <div class="fo-tit" data-radai-frase>Quem reconhece o
- &oacute;rg&atilde;o &mdash; e sob que licen&ccedil;a</div>
- <div id="ac_fo_linhas"></div>
-</div>
+<p class="pp">A Local Suite integra modelos de terceiros para ensino e pesquisa. Os componentes são baixados das fontes dos autores e executados localmente. Os contornos gerados são sugestões experimentais.</p>
+<p class="pp">Quando os autores publicam um peso sem indicar licença própria, essa condição aparece
+na ficha. Para usos que dependem de autorização adicional, consulte o titular nos links da ficha.</p>
+<details id="ac_catalogo" data-impressao="@CATALOGO_SHA@" data-documentos="@DOC_SHA@"><summary>Consultar todos os modelos, ferramentas e licenças</summary>
+<button type="button" id="ac_todos" hidden>Mostrar todos os componentes</button>
+@CATALOGO@</details>
+<section id="ac_opcionais"><h2>Termos de ferramentas opcionais</h2>
+<p>O aceite abrange as ferramentas abaixo. A instalação de cada ferramenta é uma escolha separada.</p><div id="ac_ferramentas"></div></section>
 <div class="mudou" id="ac_mudou" style="display:none"></div>
 
 <div class="pontos" id="ac_pontos"></div>
 
-<label class="aceitar">
- <input type="checkbox" id="ac_ok">
- <span data-radai-frase>Li e aceito os documentos abaixo &mdash; inclusive
- que recebi os pesos de terceiros listados acima, cada um com a sua
- licen&ccedil;a.</span>
-</label>
+<p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
+<p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.6 e aceito as condições de uso para ensino e pesquisa. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2642,10 +2630,11 @@ planejamento.</p>
  de privacidade</a>
  <a href="/creditos" target="_blank" rel="noopener">Cr&eacute;ditos e
  licen&ccedil;as</a>
+ <a href="/licencas-ferramentas" target="_blank" rel="noopener">Catálogo de ferramentas e licenças</a>
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Entrar</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.6</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data
@@ -2656,10 +2645,15 @@ sil&ecirc;ncio.</p>
 
 </div><script>
 var AC_PONTOS = [];
+var AC_CATALOGO = document.getElementById('ac_catalogo').dataset.impressao;
+var AC_DOCUMENTOS = document.getElementById('ac_catalogo').dataset.documentos;
+var AC_FERRAMENTAS = [];
+var AC_PRONTO = false;
 function acEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;')
  .replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
 fetch('/api/aceite').then(function(r){return r.json()}).then(function(d){
+ if(!AC_DOCUMENTOS || AC_DOCUMENTOS!==d.impressao || !AC_CATALOGO || AC_CATALOGO!==d.catalogo_sha256){throw new Error('Catálogo alterado');}
  AC_PONTOS = (d.pontos || []).map(function(p){ return p.chave });
  document.getElementById('ac_pontos').innerHTML =
   (d.pontos || []).map(function(p){
@@ -2671,15 +2665,30 @@ fetch('/api/aceite').then(function(r){return r.json()}).then(function(d){
     + '<span class="v">' + g[1] + '</span><div>'
     + '<b>' + acEsc(p.titulo) + '</b>'
     + '<span>' + acEsc(p.detalhe) + '</span></div></div>' }).join('');
- var fx = document.getElementById('ac_fontes');
- var fl = document.getElementById('ac_fo_linhas');
- if(fx && fl && (d.fontes || []).length){
-  fl.innerHTML = (d.fontes || []).map(function(f){
-     return '<div class="fo"><b>' + acEsc(f.nome) + '</b>'
-      + '<span>' + acEsc(f.licenca) + '</span></div>' }).join('');
-  fx.style.display = '';
- }
  var r = d.registro || {};
+ const op=document.getElementById('ac_ferramentas');
+ const alvo=new URLSearchParams(location.search).get('ferramenta');
+ const fichas=Array.from(document.querySelectorAll('.lic-item')), todos=document.getElementById('ac_todos');
+ todos.onclick=function(){fichas.forEach(x=>x.hidden=false);todos.hidden=true;};
+ AC_FERRAMENTAS=d.opcionais;
+ AC_FERRAMENTAS.forEach(function(f){
+  const ficha=fichas.find(x=>x.dataset.ferramenta===f);
+  if(!ficha) throw new Error('Catálogo alterado');
+  const linha=document.createElement('div'), visto=document.createElement('span'), nome=document.createElement('b');
+  linha.className='pt ac-ferramenta';visto.className='v';visto.textContent='✓';visto.setAttribute('aria-hidden','true');
+  nome.textContent=d.nomes_opcionais[f] || f;
+  const link=document.createElement('a');link.href='#'+ficha.id;link.textContent='Consultar termos';
+  link.addEventListener('click',function(){document.getElementById('ac_catalogo').open=true;
+   fichas.forEach(x=>x.hidden=x.dataset.ferramenta!==f);todos.hidden=false;ficha.open=true;});
+  linha.append(visto,nome,link);op.append(linha);
+  if(f===alvo){
+   document.getElementById('ac_catalogo').open=true;
+   fichas.forEach(x=>x.hidden=x.dataset.ferramenta!==f); todos.hidden=false; ficha.open=true;
+   link.focus();
+  }
+ });
+ AC_PRONTO=AC_PONTOS.length>0;
+ document.getElementById('ac_bt').disabled=!AC_PRONTO;
  var mudouTexto = !!(d.impressao && r.versao === d.versao
                      && r.impressao !== d.impressao);
  if(r.versao && (r.versao !== d.versao || mudouTexto)){
@@ -2705,20 +2714,22 @@ function acMsg(t){
  acTraduzir();
 }
 
-document.getElementById('ac_ok').addEventListener('change', function(){
- document.getElementById('ac_bt').disabled = !this.checked;
-});
-
 function acEntrar(){
+ if(!AC_PRONTO || document.getElementById('ac_bt').disabled){return;}
  var bt = document.getElementById('ac_bt'), msg = document.getElementById('ac_msg');
  bt.disabled = true; msg.style.color = 'var(--text-dim,#72829b)';
  acMsg('registrando…');
  fetch('/api/aceite', {method:'POST', headers:{'Content-Type':'application/json'},
   body: JSON.stringify({quem: '',
-                        itens: AC_PONTOS})})
+                        itens: AC_PONTOS, ensino_pesquisa:true, catalogo_sha256:AC_CATALOGO,
+                        impressao:AC_DOCUMENTOS, ferramentas_opcionais:AC_FERRAMENTAS})})
  .then(function(r){return r.json()}).then(function(d){
   if(d.erro){ acFalhou(d.erro); return }
-  var p = new URLSearchParams(location.search).get('de') || '';
+  var busca=new URLSearchParams(location.search);
+  if(busca.get('contexto')==='processamento'){
+   acMsg('Aceite registrado.'); window.close(); return;
+  }
+  var p = busca.get('de') || '';
   var n = '';
   for (var k = 0; k < p.length; k++) {
    var cc = p.charCodeAt(k);
@@ -2745,7 +2756,7 @@ function acFalhou(erro){
   if(window.uiHTML) window.uiHTML(msg, h); else msg.innerHTML = h;
   acTraduzir();
  }
- if(bt) bt.disabled = false;
+ if(bt) bt.disabled = !AC_PRONTO;
 }
 </script></body></html>"""
 
@@ -2757,7 +2768,9 @@ def pagina_aceite():
         css = radai_ui.TOKENS + CSS_ACEITE
     except Exception:
         pass
-    pagina = PAGINA_ACEITE.replace("@CSS@", css)
+    pagina = (PAGINA_ACEITE.replace("@CSS@", css + catalogo_termos.CSS)
+              .replace("@CATALOGO_SHA@", catalogo_termos.catalogo()[0])
+              .replace("@DOC_SHA@", impressao_dos_documentos()))
     try:
         import radai_primeiro_uso as _pu
         pagina = _pu.com_canto(pagina)
@@ -2773,11 +2786,11 @@ def pagina_aceite():
         pagina = _idi.so_traduzir(pagina)
     except Exception:
         pass
-    return pagina
+    return pagina.replace("@CATALOGO@", catalogo_termos.bloco(compacto=True))
 
 
 def montar_portao(app):
-    from starlette.responses import RedirectResponse
+    from starlette.responses import JSONResponse, RedirectResponse
 
     try:
         impressao_dos_documentos()
@@ -2788,8 +2801,24 @@ def montar_portao(app):
     async def _portao(request, call_next):
         try:
             caminho = request.url.path or "/"
-            # GUARDA: a API passa sempre; o lote da noite não para por
-            # documento novo.
+            if request.method == "POST" and caminho in (
+                    "/api/plugins/lung-rt/install", "/api/plugins/neuro-rt/install",
+                    "/api/plugins/neuro-rt/update"):
+                grupo = caminho.split("/")[3]
+                if not ferramenta_autorizada(grupo):
+                    return JSONResponse({"erro":"Consulte e aceite os termos deste plugin antes de instalar.",
+                                         "detail":{"code":"TERMS_REQUIRED",
+                                                   "message":"Aceite os termos do plugin em Ferramentas e licenças."},
+                                         "aceite":"/aceite?ferramenta="+grupo+"&de=/config"}, status_code=409)
+
+
+            if request.method == "POST" and caminho in (
+                    "/api/plugins/coronarias/ativar", "/api/plugins/coronarias/importar",
+                    "/api/vigia/ligar", "/api/overnight/iniciar", "/api/pipeline/iniciar",
+                    "/api/lote/enfileirar", "/api/lote/refazer_pos", "/api/lote/iniciar"):
+                if not aceito():
+                    return JSONResponse({"erro":"Aceite os termos de ensino e pesquisa antes de iniciar.",
+                                         "aceite":"/aceite"}, status_code=409)
             if caminho.startswith("/api/") or caminho in LIVRES:
                 return await call_next(request)
             if "." in caminho.rsplit("/", 1)[-1]:
@@ -2803,7 +2832,6 @@ def montar_portao(app):
                 return RedirectResponse("/aceite?de=" + caminho,
                                         status_code=303)
         except Exception:
-            # GUARDA: falha do próprio portão deixa passar; derrubar o
-            # servidor trancaria a estação inteira.
-            pass
+            return JSONResponse({"erro":"Não foi possível conferir o aceite nesta estação.",
+                                 "aceite":"/aceite"}, status_code=503)
         return await call_next(request)

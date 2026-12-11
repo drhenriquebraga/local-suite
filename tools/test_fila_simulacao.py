@@ -179,6 +179,12 @@ def teste_o_contrato_c1_em_python():
     secao(u"C1: enfileirar e estado, em Python")
     _zerar()
     p1, p2 = _pasta("bridge1"), _pasta("bridge2")
+    for entrada, esperado in (("auto", "auto"), ("fast", "auto"), ("personalizado", "perso")):
+        item, erro = F._item_do_contrato({"pasta": p1, "uid": "1.2.3", "modo": entrada,
+                                          "esforco": "leve", "modalidade": "CT"}, Q.RODAR_AGORA)
+        checar(u"modo recebido e esforço individual: " + entrada,
+               not erro and item[1]["modo"] == esperado and
+               item[1].get("esforco") == ("leve" if esperado == "perso" else None))
     dest = _sub("destino_bridge")
     r = F.enfileirar({"itens": [
         {"pasta": p1, "uid": u"1.2.3.4.5.6.7.1", "modo": u"personalizado",

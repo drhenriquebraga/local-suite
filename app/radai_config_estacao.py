@@ -28,21 +28,29 @@ GERAL = u"""
    <p class="msg est-msg" id="an_msg" aria-live="polite"></p>
   </div>
 
+  <div class="est-bloco">
+   <div class="est-rot" id="en_rot"><span data-radai-frase>Conexões externas</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Com as conexões permitidas, a suíte consulta versões no GitHub e no espelho dos desenvolvedores, baixa atualizações e instala plugins. Cada conexão envia o endereço IP, a versão do programa e a identificação da suíte.</p><p>Imagens, nomes e identificadores de pacientes nunca saem da estação.</p></span></span></div>
+   <div class="an-ops" role="radiogroup" aria-labelledby="en_rot">
+    <button class="en-op" type="button" role="radio" data-envio="1" aria-checked="false" tabindex="0"><b data-radai-frase>Permitir conexões</b><span data-radai-frase>Versões, atualizações e plugins pela internet</span></button>
+    <button class="en-op" type="button" role="radio" data-envio="0" aria-checked="false" tabindex="-1"><b data-radai-frase>Não enviar dados adicionais</b><span data-radai-frase>Nada sai desta estação; atualizações e plugins por arquivo .zip</span></button>
+   </div>
+   <p class="msg est-msg" id="en_msg" aria-live="polite"></p>
+  </div>
+
+  <div class="est-bloco" id="diag_relato_bloco">
+   <div class="est-rot" data-radai-frase>Relatos técnicos de falha</div>
+   <p id="diag_relato_termo" class="est-frase" data-radai-frase>Se um processamento falhar ou terminar parcialmente, a suíte poderá enviar ao suporte privado o tipo de falha, tarefas e estruturas do catálogo afetadas, versões de software e bundles, família de GPU, faixas de memória e espaço livre e sinais de erro de escrita. O domínio oficial recebe o IP da conexão. Exames, nomes, caminhos, identificadores e registros completos ficam na estação.</p>
+   <label><input type="checkbox" id="diag_relato" disabled aria-describedby="diag_relato_termo"> <span data-radai-frase>Permitir o envio automático desses relatos</span></label>
+   <p class="msg est-msg" id="diag_relato_msg" aria-live="polite"></p>
+  </div>
+
   <div class="est-bloco" id="gu_bloco" hidden>
    <div class="est-rot" data-radai-frase>Guia inicial</div>
    <div class="linha"><button class="ui-bt op" type="button" id="gu_ver" data-radai-frase>Ver o guia de novo</button></div>
+   <label class="linha" hidden id="suiteTipsPref"><input type="checkbox" id="suiteTipsEnabled"><span id="suiteTipsCaption"></span></label>
+   <span role="status" id="suiteTipsStatus"></span>
   </div>
 
-  <div class="est-bloco">
-   <div class="est-rot"><span data-radai-frase>Levar estas configurações para outra máquina</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>Viajam</b> a configuração desta estação, os nomes próprios das estruturas e os protocolos próprios, num arquivo .json.</p><p><b>Não viajam</b> a placa de vídeo, o dispositivo e a porta, que são desta máquina, nem a chave do pseudônimo, o acervo e a fila.</p><p>Ao importar, você marca as seções; caminho que não existe na outra máquina é avisado e não é gravado.</p></span></span></div>
-   <div class="linha">
-    <button class="ui-bt op" type="button" id="exi_exportar" data-radai-frase>Exportar configurações</button>
-    <button class="ui-bt op" type="button" id="exi_importar" data-radai-frase>Importar configurações…</button>
-    <input type="file" id="exi_arquivo" accept=".json,application/json" hidden>
-   </div>
-   <div class="exi-previa" id="exi_previa" hidden></div>
-   <p class="msg est-msg" id="exi_msg" aria-live="polite"></p>
-  </div>
 """
 
 SECAO = u"""
@@ -73,14 +81,18 @@ SECAO = u"""
    </table>
   </div>
   <div class="linha est-acoes">
-   <button class="bt pri" type="button" id="est_salvar" data-radai-frase>Salvar os nomes</button>
    <span class="msg est-msg" id="est_msg" aria-live="polite"></span>
   </div>
 
   <h4 class="cfg-sub" data-radai-frase>Protocolos próprios</h4>
-  <p class="est-frase" data-radai-frase>Cada protocolo é uma seleção do STUDY, com uniões, para uma modalidade.</p>
+  <p class="est-frase" data-radai-frase>Cada protocolo é uma seleção do STUDY para uma modalidade, com uniões, expansões, anéis e estruturas vazias.</p>
   <div class="prot-lista" id="prot_lista"></div>
   <div class="linha"><button class="bt" type="button" id="prot_novo" data-radai-frase>Novo protocolo</button><span class="msg est-msg" id="prot_lista_msg" aria-live="polite"></span></div>
+  <details class="prot-padrao" id="prot_padrao" hidden>
+   <summary data-radai-frase>Duplicar um protocolo padrão</summary>
+   <p class="est-frase" data-radai-frase>A cópia abre no editor com as estruturas do protocolo padrão. Ajuste e salve como protocolo próprio; o padrão não muda.</p>
+   <div class="prot-padrao-lista" id="prot_padrao_lista"></div>
+  </details>
   <div class="prot-editor" id="prot_editor" hidden>
    <div class="prot-campos">
     <div class="prot-campo">
@@ -96,6 +108,13 @@ SECAO = u"""
      </select>
      <div class="est-erro" id="prot_e_modalidade"></div>
     </div>
+   </div>
+   <div class="est-rot" data-radai-frase>Estruturas selecionadas</div>
+   <div class="est-tabela-cx" style="max-height:220px;overflow:auto">
+    <table class="est-tabela" aria-label="Estruturas selecionadas">
+     <thead><tr><th scope="col" data-radai-frase>No STUDY</th><th scope="col" class="prot-col-unir" hidden data-radai-frase>Na união</th><th scope="col" data-radai-frase>Nome anatômico</th><th scope="col" data-radai-frase>Nome no STUDY</th><th scope="col" data-radai-frase>Task</th></tr></thead>
+     <tbody id="prot_selecionadas"></tbody>
+    </table>
    </div>
    <input type="search" id="prot_filtro" class="est-filtro" spellcheck="false" autocomplete="off" placeholder="filtrar por nome ou task" aria-label="filtrar por nome ou task">
    <div class="est-tabela-cx">
@@ -114,9 +133,17 @@ SECAO = u"""
     <button class="bt sec" type="button" id="prot_uniao_cancelar" data-radai-frase>Cancelar</button>
     <div class="est-erro" id="prot_e_uniao"></div>
    </div>
+   <div class="est-rot prot-rot-unioes" data-radai-frase>Expansões e anéis</div>
+   <p class="prot-dica" data-radai-frase>Margem a partir de uma estrutura ou união deste protocolo: positiva expande, negativa contrai. O anel vai de uma distância a outra, medidas a partir da superfície.</p>
+   <div class="prot-unioes" id="prot_derivadas"></div>
+   <div class="linha"><button class="bt sec" type="button" id="prot_derivar" data-radai-frase>Nova expansão ou anel</button></div>
+   <div class="est-rot prot-rot-unioes" data-radai-frase>Estruturas vazias</div>
+   <p class="prot-dica" data-radai-frase>Vão ao TPS com nome e cor, sem contorno, para você desenhar lá.</p>
+   <div class="prot-unioes" id="prot_vazias"></div>
+   <div class="linha"><button class="bt sec" type="button" id="prot_vazia_nova" data-radai-frase>Nova estrutura vazia</button></div>
    <p class="prot-achado" id="prot_achado" hidden><span data-radai-frase>Este protocolo procura achado: no «Rodar agora», a confirmação aparece a cada execução.</span></p>
-   <div class="linha">
-    <button class="bt pri" type="button" id="prot_salvar" data-radai-frase>Salvar o protocolo</button>
+   <div class="linha prot-fim">
+    <button class="prot-salvar" type="button" id="prot_salvar"><span class="prot-salvar-brilho" aria-hidden="true"></span><span class="prot-salvar-txt" data-radai-frase>Salvar protocolo</span></button>
     <button class="bt" type="button" id="prot_cancelar" data-radai-frase>Cancelar</button>
     <span class="msg est-msg" id="prot_msg" aria-live="polite"></span>
    </div>
@@ -140,14 +167,14 @@ CSS = u"""
 .est-msg.ok{color:var(--success)}
 .est-msg.ruim{color:var(--perigo)}
 .an-ops{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;max-width:760px}
-.an-op{flex:1 1 220px;text-align:start;padding:11px 13px;border-radius:var(--r-md);
+.an-op,.en-op{flex:1 1 220px;text-align:start;padding:11px 13px;border-radius:var(--r-md);
  border:1px solid var(--line-strong);background:var(--panel-2);color:var(--text);
  font:inherit;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease}
-.an-op b{display:block;font-size:13.5px}
-.an-op span{display:block;font-size:11.5px;line-height:1.45;color:var(--text-muted);margin-top:2px}
-.an-op:hover{border-color:var(--accent-line)}
-.an-op[aria-checked="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.an-op:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.an-op b,.en-op b{display:block;font-size:13.5px}
+.an-op span,.en-op span{display:block;font-size:11.5px;line-height:1.45;color:var(--text-muted);margin-top:2px}
+.an-op:hover,.en-op:hover{border-color:var(--accent-line)}
+.an-op[aria-checked="true"],.en-op[aria-checked="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.an-op:focus-visible,.en-op:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .est-barra{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:4px 0 10px}
 .est-barra .ui-seg{flex:0 0 auto}
 #ps_estruturas input.est-filtro{flex:1 1 220px;width:auto;min-width:0;max-width:340px;
@@ -185,12 +212,61 @@ label.est-todas input{width:16px;height:16px;margin:0;flex:0 0 auto}
 .est-vazio-p{margin:0 0 8px;font-size:12.5px;color:var(--text-dim)}
 .est-acoes{margin-top:10px;align-items:center}
 .prot-lista{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px;max-width:820px}
-.prot-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;
- border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel)}
+.prot-item{border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel);
+ transition:border-color 200ms ease,box-shadow 200ms ease}
+.prot-item[open]{border-color:var(--line-strong)}
+.prot-item-cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;
+ list-style:none;cursor:pointer;border-radius:inherit}
+.prot-item-cab::-webkit-details-marker{display:none}
+.prot-item-cab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.prot-item-seta{flex:0 0 auto;color:var(--text-dim);font-size:11px;transition:transform 200ms cubic-bezier(.22,1,.36,1)}
+.prot-item[open] .prot-item-seta{transform:rotate(90deg)}
+.prot-item-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-inline-start:auto}
+.prot-item-corpo{padding:0 14px 12px 32px;font-size:12px;color:var(--text-muted)}
+.prot-item-corpo dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 12px}
+.prot-item-corpo dt{color:var(--text-dim);font-weight:600}
+.prot-item-corpo dd{margin:0;font-family:var(--font-mono);overflow-wrap:anywhere;color:var(--text)}
+.prot-item.prot-novo{animation:prot-entra 640ms cubic-bezier(.22,1,.36,1)}
+@keyframes prot-entra{0%{opacity:0;transform:translateY(-6px) scale(.985);box-shadow:0 0 0 0 rgba(47,208,130,0)}
+ 45%{opacity:1;box-shadow:0 0 0 3px rgba(47,208,130,.45)}100%{transform:none;box-shadow:0 0 0 0 rgba(47,208,130,0)}}
 .prot-item-txt{flex:1 1 260px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+.prot-dica{margin:0 0 8px;font-size:12px;color:var(--text-dim);max-width:760px}
+.prot-deriv select{flex:0 1 200px;width:auto;margin:0;padding:6px 8px;font-size:12.5px}
+.prot-forma{display:inline-flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden}
+.prot-forma button{margin:0;padding:5px 12px;border:0;border-radius:0;background:transparent;color:var(--text-muted);
+ font-size:12px;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}
+.prot-forma button[aria-checked=true]{background:var(--accent);color:#06121f}
+.prot-mm{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text-muted)}
+.prot-mm input{width:76px;margin:0;padding:5px 6px;font-size:12.5px;text-align:end}
+.prot-fim{align-items:center;gap:10px}
+.prot-salvar{position:relative;overflow:hidden;isolation:isolate;display:inline-flex;align-items:center;gap:8px;
+ min-height:40px;margin:0;padding:0 24px;border:1px solid rgba(124,240,180,.55);border-radius:999px;
+ background:linear-gradient(135deg,#1f9d5f 0%,#2fd082 52%,#1b8f56 100%);color:#03170c;
+ font:650 14px/1 var(--font-display);letter-spacing:.01em;cursor:pointer;
+ box-shadow:0 8px 22px -10px rgba(47,208,130,.85),inset 0 1px 0 rgba(255,255,255,.4);
+ transition:transform 160ms cubic-bezier(.22,1,.36,1),box-shadow 220ms ease,filter 220ms ease}
+.prot-salvar:hover{filter:saturate(1.12) brightness(1.04);
+ box-shadow:0 12px 28px -10px rgba(47,208,130,.95),inset 0 1px 0 rgba(255,255,255,.5)}
+.prot-salvar:active{transform:scale(.97)}
+.prot-salvar:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.prot-salvar:disabled{cursor:progress;filter:saturate(.6)}
+.prot-salvar-txt{position:relative;z-index:1}
+.prot-salvar-brilho{position:absolute;inset:-2px;z-index:0;pointer-events:none;
+ background:linear-gradient(110deg,transparent 32%,rgba(255,255,255,.6) 48%,transparent 64%);
+ transform:translateX(-130%);animation:prot-brilho 2800ms cubic-bezier(.4,0,.2,1) infinite}
+@keyframes prot-brilho{0%,58%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+.prot-salvar[data-ok=true]{animation:prot-pulso 640ms cubic-bezier(.22,1,.36,1)}
+@keyframes prot-pulso{0%{box-shadow:0 0 0 0 rgba(47,208,130,.65)}100%{box-shadow:0 0 0 16px rgba(47,208,130,0)}}
+@media (prefers-reduced-motion:reduce){.prot-salvar-brilho{display:none;animation:none}
+ .prot-salvar,.prot-salvar[data-ok=true],.prot-item.prot-novo,.prot-item-seta{animation:none;transition:none}}
 .prot-item-txt>b{font-size:13.5px;color:var(--text);overflow-wrap:anywhere}
 .prot-item-n{flex:1 1 100%;font-size:11.5px;color:var(--text-muted)}
 .prot-item .bt.sec{margin-top:0}
+.prot-padrao{margin:6px 0 12px;border:1px dashed var(--line);border-radius:var(--r-md);padding:8px 12px}
+.prot-padrao>summary{cursor:pointer;font-weight:600;color:var(--text)}
+.prot-padrao-lista{display:grid;gap:6px;margin-top:6px}
+.prot-padrao-item{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:6px 8px;border-radius:var(--r-md);background:var(--panel)}
+.prot-padrao-item .bt.sec{margin:0 0 0 auto}
 .prot-item .bt.perigo{background:var(--fundo-perigo);color:var(--perigo)}
 .prot-editor{margin:12px 0 0;padding:14px;border:1px solid var(--line-strong);
  border-radius:var(--r-lg);background:var(--panel)}
@@ -216,6 +292,12 @@ label.est-todas input{width:16px;height:16px;margin:0;flex:0 0 auto}
  border:1px solid var(--borda-aviso);background:var(--fundo-aviso);font-size:12.5px;color:var(--text)}
 .exi-previa{margin:10px 0 0;padding:12px 14px;border:1px solid var(--line-strong);
  border-radius:var(--r-lg);background:var(--panel);max-width:900px}
+.pers-escolha{display:flex;flex-wrap:wrap;gap:6px 18px;border:0;padding:0;margin:12px 0}
+.pers-escolha legend{font-weight:600;margin-block-end:4px}
+.pers-escolha label{display:inline-flex;align-items:center;gap:6px;color:var(--text);font-weight:400}
+.pers-escolha input[type=radio]{width:16px;height:16px;margin:0}
+#pers_listas ul{margin:4px 0 8px;padding-inline-start:20px;overflow-wrap:anywhere;max-height:12em;overflow:auto}
+#pers_previa .cfg-sub{margin-block:0 8px}
 .exi-secao{padding:8px 0 10px;border-bottom:1px solid var(--line)}
 .exi-secao:last-of-type{border-bottom:0}
 label.exi-marca{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;
@@ -291,7 +373,7 @@ JS = r"""
   return '';
  }
 
- var ANEL = '';
+ var ANEL = '', anelEditado=false;
  function anelPintar(v){
   ANEL = v;
   Array.prototype.forEach.call(document.querySelectorAll('.an-op'), function(b){
@@ -301,13 +383,7 @@ JS = r"""
   });
  }
  function anelEscolher(v){
-  if(!v || v === ANEL) return;
-  var antes = ANEL;
-  anelPintar(v);
-  pedir('/api/config/tps', {tps: v}).then(function(d){
-   if(d && d.ok){ anelPintar(d.tps); texto($('an_msg'), 'Gravado: vale para o próximo RTSTRUCT.', 'ok'); return }
-   anelPintar(antes); texto($('an_msg'), (d && d.erro) || 'Não consegui gravar.', 'ruim');
-  }).catch(function(){ anelPintar(antes); texto($('an_msg'), 'Não consegui gravar.', 'ruim') });
+  if(v && v!==ANEL){anelPintar(v); anelEditado=true}
  }
  Array.prototype.forEach.call(document.querySelectorAll('.an-op'), function(b){
   b.addEventListener('click', function(){ anelEscolher(b.getAttribute('data-tps')) });
@@ -321,9 +397,59 @@ JS = r"""
   });
  });
 
+ function pintarRelatos(externo, marcado){
+  var campo = $('diag_relato');
+  if(!campo) return;
+  campo.disabled = !externo;
+  campo.checked = externo && marcado;
+ }
+ var relatoCampo = $('diag_relato');
+ if(relatoCampo) relatoCampo.addEventListener('change', async function(){
+  var escolhido = relatoCampo.checked, aviso = $('diag_relato_msg');
+  relatoCampo.disabled = true;
+  try {
+   var r = await fetch('/api/config/relatos-falha', {method:'POST', headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({scope:'1', permitir:escolhido})});
+   var d = await r.json();
+   if(!r.ok || d.ok !== true) throw Error();
+   pintarRelatos(d.envio === true, d.relatos === true);
+   aviso.textContent = frase(d.relatos ? 'Envio de relatos ativado.' : 'Envio de relatos desativado.');
+  } catch(e) { aviso.textContent = frase('Não consegui gravar.'); estacao(); }
+ });
+ function envioPintar(v){
+  Array.prototype.forEach.call(document.querySelectorAll('.en-op'), function(b){
+   var on = b.getAttribute('data-envio') === v;
+   b.setAttribute('aria-checked', on ? 'true' : 'false');
+   b.tabIndex = on ? 0 : -1;
+  });
+ }
+ function envioGravar(v){
+  envioPintar(v);
+  fetch('/api/config/envio', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                              body: JSON.stringify({envio: v === '1'})})
+   .then(function(r){ return r.json() }).then(function(d){
+    var m = $('en_msg'); if(!m) return;
+    m.className = 'msg est-msg ' + (d && d.ok ? 'ok' : 'ruim');
+    m.textContent = frase(d && d.ok ? (d.envio ? 'Conexões externas permitidas.' : 'Conexões externas desligadas.')
+                                    : 'Não consegui gravar.');
+    if(d && d.ok){ envioPintar(d.envio ? '1' : '0'); estacao(); }
+    retraduzir();
+   }).catch(function(){});
+ }
+ Array.prototype.forEach.call(document.querySelectorAll('.en-op'), function(b){
+  b.addEventListener('click', function(){ envioGravar(b.getAttribute('data-envio')) });
+  b.addEventListener('keydown', function(e){
+   if(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].indexOf(e.key) < 0) return;
+   e.preventDefault();
+   var ops = Array.prototype.slice.call(document.querySelectorAll('.en-op'));
+   var k = (ops.indexOf(b) + 1) % ops.length;
+   ops[k].focus(); envioGravar(ops[k].getAttribute('data-envio'));
+  });
+ });
+
  var EST = {mod: 'CT', cache: {}, modo: 'padrao', salvo: {modo: 'padrao', nomes: {}, cores: {}},
             nomes: {}, cores: {}, erros: {}, todas: false, carregado: false};
- var PROT = {lista: [], ed: null, unindo: false, marcadas: {}, armado: ''};
+ var PROT = {lista: [], ed: null, unindo: false, marcadas: {}, armado: '', aberto: {}, novo: '', salvando: false};
 
  function resumo(){
   var modo = EST.salvo.modo, n = PROT.lista.length;
@@ -337,6 +463,8 @@ JS = r"""
  function estacao(){
   pedir('/api/config/estacao').then(function(d){
    anelPintar(d.tps_em_vigor || 'eclipse');
+   envioPintar(d.envio === true ? '1' : '0');
+   pintarRelatos(d.envio === true, d.relatos === true);
    var fav = d.favorita || '';
    if($('fav_atual')) $('fav_atual').hidden = !fav;
    if($('fav_caminho')) $('fav_caminho').textContent = fav;
@@ -411,12 +539,10 @@ JS = r"""
   $('est_cx').setAttribute('aria-busy', 'false');
   if(!ls.length){
    corpo.innerHTML = '<tr><td colspan="5" class="est-vazio">' + frase(d.erro || 'Nenhuma estrutura nesta modalidade.') + '</td></tr>';
-   $('est_salvar').disabled = true;
    texto($('est_nota'), '');
    retraduzir();
    return;
   }
-  $('est_salvar').disabled = false;
   var filtro = $('est_filtro').value, h = '', n = 0;
   ls.forEach(function(l, i){
    if(!visivel(l, filtro, EST.todas)) return;
@@ -470,68 +596,109 @@ JS = r"""
   tConf = setTimeout(estConferir, 140);
  });
  $('est_modo').addEventListener('change', function(){
-  var v = this.value;
-  pedir('/api/config/nomes', {modo: v, nomes: EST.salvo.nomes, cores: EST.salvo.cores}).then(function(d){
-   if(d && d.ok){
-    EST.modo = d.modo; EST.salvo.modo = d.modo;
-    estPintar(); resumo();
-    texto($('est_msg'), d.modo === 'proprios' ? 'Gravado: o STUDY sai com as tags próprias.'
-                                             : 'Gravado: o STUDY sai com os nomes padrão.', 'ok');
-    return;
-   }
-   segDefinir($('est_modo'), EST.modo);
-   texto($('est_msg'), (d && (d.erro || (d.erros && d.erros['']))) || 'Nada foi gravado: confira as linhas marcadas.', 'ruim');
-  }).catch(function(){ segDefinir($('est_modo'), EST.modo); texto($('est_msg'), 'Não consegui gravar.', 'ruim') });
+  EST.modo = this.value; estPintar(); resumo();
  });
- $('est_salvar').addEventListener('click', function(){
-  var b = this, erros = estConferir();
-  if(Object.keys(erros).length){ texto($('est_msg'), 'Nada foi gravado: confira as linhas marcadas.', 'ruim'); return }
-  b.disabled = true;
-  pedir('/api/config/nomes', {modo: EST.modo, nomes: EST.nomes, cores: EST.cores}).then(function(d){
-   b.disabled = false;
-   if(d && d.ok){
-    EST.salvo = {modo: d.modo, nomes: copia(d.nomes), cores: copia(d.cores)}; EST.erros = {};
-    estPintar(); resumo();
-    texto($('est_msg'), 'Gravado: vale para a próxima série.', 'ok');
-    return;
-   }
-   EST.erros = (d && d.erros) || {};
-   if(EST.erros['']){ texto($('est_msg'), EST.erros[''], 'ruim'); return }
-   estPintar();
-   texto($('est_msg'), (d && d.erro) || 'Nada foi gravado: confira as linhas marcadas.', 'ruim');
-  }).catch(function(){ b.disabled = false; texto($('est_msg'), 'Não consegui gravar.', 'ruim') });
- });
-
  function protCarregar(){
   pedir('/api/config/protocolos').then(function(d){
    PROT.lista = (d && d.protocolos) || [];
    protListar(); resumo();
   }).catch(function(){});
  }
+ function protResumoDerivada(d){
+  if(d.forma === 'anel') return d.origem + ', ' + (d.de_mm > 0 ? '+' : '') + d.de_mm + ' \u2192 ' + (d.ate_mm > 0 ? '+' : '') + d.ate_mm + ' mm';
+  return d.origem + ', ' + (d.mm > 0 ? '+' : '') + d.mm + ' mm';
+ }
+ function protDetalhes(p){
+  var linhas = [['Estruturas', (p.estruturas || []).join(', ')],
+                ['Uniões', (p.merges || []).map(function(m){ return m.nome + ' = ' + m.de.join(' + ') }).join('; ')],
+                ['Expansões e anéis', (p.derivadas || []).map(function(d){ return d.nome + ' = ' + protResumoDerivada(d) }).join('; ')],
+                ['Estruturas vazias', (p.vazias || []).join(', ')]];
+  return '<dl>' + linhas.filter(function(l){ return l[1] }).map(function(l){
+   return '<dt data-radai-frase>' + esc(l[0]) + '</dt><dd data-radai-t="1" translate="no">' + esc(l[1]) + '</dd>' }).join('') + '</dl>';
+ }
  function protListar(){
   var h = '';
   PROT.lista.forEach(function(p){
-   h += '<div class="prot-item" data-id="' + esc(p.id) + '"><div class="prot-item-txt">'
+   var armado = PROT.armado === p.id;
+   h += '<details class="prot-item' + (PROT.novo === p.id ? ' prot-novo' : '') + '" data-id="' + esc(p.id) + '"'
+     + (PROT.aberto[p.id] ? ' open' : '') + '><summary class="prot-item-cab">'
+     + '<span class="prot-item-seta" aria-hidden="true">&#9656;</span><span class="prot-item-txt">'
      + '<b data-radai-t="1">' + esc(p.nome) + '</b>'
      + '<span class="est-chip" data-radai-frase>' + (p.modalidade === 'MR' ? 'RM' : 'TC') + '</span>'
      + (p.tem_achado ? '<span class="est-chip achado" data-radai-frase>ACHADO</span>' : '')
      + '<span class="prot-item-n"><b>' + (p.estruturas || []).length + '</b> ' + frase('estrutura(s)')
-     + ' &middot; <b>' + (p.merges || []).length + '</b> ' + frase('união(ões)') + '</span></div>'
+     + ' &middot; <b>' + (p.merges || []).length + '</b> ' + frase('união(ões)')
+     + ((p.derivadas || []).length ? ' &middot; <b>' + p.derivadas.length + '</b> ' + frase('expansão(ões) ou anel(éis)') : '')
+     + ((p.vazias || []).length ? ' &middot; <b>' + p.vazias.length + '</b> ' + frase('estrutura(s) vazia(s)') : '')
+     + '</span></span><span class="prot-item-acoes">'
      + '<button class="bt sec" type="button" data-acao="editar" data-radai-frase>Editar</button>'
-     + '<button class="bt sec' + (PROT.armado === p.id ? ' perigo' : '') + '" type="button" data-acao="apagar" data-radai-frase>'
-     + (PROT.armado === p.id ? 'Confirmar: apagar' : 'Apagar') + '</button></div>';
+     + '<button class="bt sec" type="button" data-acao="duplicar" data-radai-frase>Duplicar</button>'
+     + '<button class="bt sec' + (armado ? ' perigo' : '') + '" type="button" data-acao="apagar" data-radai-frase>'
+     + (armado ? 'Confirmar: apagar' : 'Apagar') + '</button></span></summary>'
+     + '<div class="prot-item-corpo">' + protDetalhes(p) + '</div></details>';
   });
   if(!h) h = '<p class="est-vazio-p">' + frase('Nenhum protocolo próprio. Sem protocolo, nada muda no «Rodar agora».') + '</p>';
   html($('prot_lista'), h);
+  if(PROT.novo){ var n = PROT.novo; PROT.novo = ''; setTimeout(function(){
+   var c = document.querySelector('.prot-item[data-id="' + n + '"]');
+   if(c){ c.classList.remove('prot-novo'); } }, 700); }
   retraduzir();
  }
+ function protNomeLivre(p){
+  var usados = {};
+  PROT.lista.forEach(function(x){ if(x.modalidade === p.modalidade) usados[String(x.nome).toLowerCase()] = 1 });
+  var base = String(p.nome).replace(/ \(\d+\)$/, ''), n = 2, nome = '';
+  do { var suf = ' (' + n + ')'; nome = base.slice(0, 60 - suf.length) + suf; n++ } while(usados[nome.toLowerCase()]);
+  return nome;
+ }
+ function protPadraoCarregar(){
+  pedir('/api/config/protocolos/padrao').then(function(d){
+   PROT.padrao = (d && d.protocolos) || []; protPadraoListar();
+  }).catch(function(){});
+ }
+ function protPadraoListar(){
+  var h = '';
+  (PROT.padrao || []).forEach(function(p, i){
+   h += '<div class="prot-padrao-item"><span class="prot-item-txt"><b data-radai-frase>' + esc(p.nome) + '</b>'
+     + '<span class="est-chip" data-radai-frase>' + (p.modalidade === 'MR' ? 'RM' : 'TC') + '</span>'
+     + '<span class="prot-item-n"><b>' + p.estruturas.length + '</b> ' + frase('estrutura(s)') + '</span></span>'
+     + '<button class="bt sec" type="button" data-padrao="' + i + '" data-radai-frase>Duplicar</button></div>';
+  });
+  html($('prot_padrao_lista'), h);
+  $('prot_padrao').hidden = !h;
+  retraduzir();
+ }
+ $('prot_padrao_lista').addEventListener('click', function(ev){
+  var b = ev.target.closest ? ev.target.closest('[data-padrao]') : null;
+  if(!b) return;
+  var p = (PROT.padrao || [])[+b.getAttribute('data-padrao')];
+  if(!p) return;
+  PROT.armado = '';
+  protAbrir({id: '', nome: protNomeLivre({nome: p.nome, modalidade: p.modalidade}), modalidade: p.modalidade,
+             estruturas: p.estruturas.slice(), merges: [], derivadas: [], vazias: []});
+  texto($('prot_msg'), 'Cópia do protocolo padrão. Ajuste o que quiser e salve.', 'ok');
+ });
+ function protDuplicar(p){
+  var c = JSON.parse(JSON.stringify(p));
+  c.id = ''; c.nome = protNomeLivre(p);
+  pedir('/api/config/protocolos', {protocolo: c}).then(function(d){
+   if(d && d.ok){ PROT.novo = (d.protocolo || {}).id || ''; texto($('prot_lista_msg'), 'Protocolo duplicado.', 'ok'); protCarregar(); return }
+   texto($('prot_lista_msg'), (d && d.erro) || 'Não consegui duplicar.', 'ruim');
+  }).catch(function(){ texto($('prot_lista_msg'), 'Não consegui duplicar.', 'ruim') });
+ }
+ $('prot_lista').addEventListener('toggle', function(ev){
+  var d = ev.target;
+  if(d && d.classList && d.classList.contains('prot-item')) PROT.aberto[d.getAttribute('data-id')] = d.open;
+ }, true);
  $('prot_lista').addEventListener('click', function(ev){
   var b = ev.target.closest ? ev.target.closest('[data-acao]') : null;
   if(!b) return;
+  ev.preventDefault();
   var item = b.closest('.prot-item'), id = item ? item.getAttribute('data-id') : '';
   var p = PROT.lista.filter(function(x){ return x.id === id })[0];
   if(!p) return;
   if(b.getAttribute('data-acao') === 'editar'){ PROT.armado = ''; protAbrir(p); return }
+  if(b.getAttribute('data-acao') === 'duplicar'){ PROT.armado = ''; protDuplicar(p); return }
   if(PROT.armado !== id){ PROT.armado = id; protListar(); return }
   PROT.armado = '';
   pedir('/api/config/protocolos/apagar', {id: id}).then(function(d){
@@ -545,6 +712,10 @@ JS = r"""
    html($('prot_e_' + k), erros[k] ? frase(erros[k]) : '') });
   (PROT.ed ? PROT.ed.merges : []).forEach(function(m, i){
    html($('prot_e_uniao_' + i), erros['uniao:' + i] ? frase(erros['uniao:' + i]) : '') });
+  (PROT.ed ? PROT.ed.derivadas || [] : []).forEach(function(m, i){
+   html($('prot_e_derivada_' + i), erros['derivada:' + i] ? frase(erros['derivada:' + i]) : '') });
+  (PROT.ed ? PROT.ed.vazias || [] : []).forEach(function(m, i){
+   html($('prot_e_vazia_' + i), erros['vazia:' + i] ? frase(erros['vazia:' + i]) : '') });
   retraduzir();
  }
  function protAchado(){
@@ -566,16 +737,66 @@ JS = r"""
   if(!h) h = '<p class="est-vazio-p">' + frase('Nenhuma união.') + '</p>';
   html($('prot_unioes'), h);
  }
+ function protOrigens(){
+  var tags = (EST.salvo.modo === 'proprios') ? EST.salvo.nomes : {}, saida = [];
+  PROT.ed.merges.forEach(function(m){ if(m.nome) saida.push({v: m.nome, rot: m.nome + ' (' + m.de.length + ')', uniao: true}) });
+  PROT.ed.estruturas.forEach(function(n){ saida.push({v: n, rot: tags[n] || n}) });
+  return saida;
+ }
+ function protNumero(v){ return (v === null || v === undefined || v === '') ? '' : String(v) }
+ function protDerivadas(){
+  var origens = protOrigens(), h = '';
+  (PROT.ed.derivadas || []).forEach(function(d, i){
+   var anel = d.forma === 'anel', achou = false, ops = '';
+   origens.forEach(function(o){
+    var sel = o.v.toLowerCase() === String(d.origem || '').toLowerCase();
+    achou = achou || sel;
+    ops += '<option value="' + esc(o.v) + '"' + (sel ? ' selected' : '') + ' data-radai-t="1">' + esc(o.rot) + '</option>';
+   });
+   if(d.origem && !achou) ops = '<option value="' + esc(d.origem) + '" selected data-radai-t="1">' + esc(d.origem) + ' &#8212; fora do protocolo</option>' + ops;
+   if(!d.origem) ops = '<option value="" selected></option>' + ops;
+   h += '<div class="prot-uniao prot-deriv">'
+     + '<input type="text" maxlength="16" spellcheck="false" autocomplete="off" data-dnome="' + i + '" value="' + esc(d.nome) + '"'
+     + ' placeholder="nome da estrutura, até 16 caracteres" aria-label="nome da estrutura, até 16 caracteres">'
+     + '<select data-dorigem="' + i + '" aria-label="Origem">' + ops + '</select>'
+     + '<span class="prot-forma" role="radiogroup" aria-label="Forma">'
+     + '<button type="button" role="radio" aria-checked="' + (!anel) + '" data-dforma="' + i + '" data-v="solida" data-radai-frase>Sólida</button>'
+     + '<button type="button" role="radio" aria-checked="' + anel + '" data-dforma="' + i + '" data-v="anel" data-radai-frase>Anel</button></span>'
+     + (anel
+        ? '<label class="prot-mm"><span data-radai-frase>De (mm)</span><input type="number" step="0.5" min="-50" max="50" data-dmed="de_mm" data-i="' + i + '" value="' + esc(protNumero(d.de_mm)) + '"></label>'
+          + '<label class="prot-mm"><span data-radai-frase>Até (mm)</span><input type="number" step="0.5" min="-50" max="50" data-dmed="ate_mm" data-i="' + i + '" value="' + esc(protNumero(d.ate_mm)) + '"></label>'
+        : '<label class="prot-mm"><span data-radai-frase>Margem (mm)</span><input type="number" step="0.5" min="-50" max="50" data-dmed="mm" data-i="' + i + '" value="' + esc(protNumero(d.mm)) + '"></label>')
+     + '<button class="bt sec" type="button" data-dremover="' + i + '" data-radai-frase>Remover</button>'
+     + '<div class="est-erro" id="prot_e_derivada_' + i + '"></div></div>';
+  });
+  if(!h) h = '<p class="est-vazio-p">' + frase('Nenhuma expansão ou anel.') + '</p>';
+  html($('prot_derivadas'), h);
+ }
+ function protVazias(){
+  var h = '';
+  (PROT.ed.vazias || []).forEach(function(v, i){
+   h += '<div class="prot-uniao"><input type="text" maxlength="16" spellcheck="false" autocomplete="off" data-vazia="' + i + '" value="' + esc(v) + '"'
+     + ' placeholder="nome da estrutura, até 16 caracteres" aria-label="nome da estrutura, até 16 caracteres">'
+     + '<button class="bt sec" type="button" data-vremover="' + i + '" data-radai-frase>Remover</button>'
+     + '<div class="est-erro" id="prot_e_vazia_' + i + '"></div></div>';
+  });
+  if(!h) h = '<p class="est-vazio-p">' + frase('Nenhuma estrutura vazia.') + '</p>';
+  html($('prot_vazias'), h);
+ }
  function protPintar(){
   if(!PROT.ed) return;
   var mod = PROT.ed.modalidade, d = EST.cache[mod] || {linhas: []}, ls = linhas(mod);
   var tags = (EST.salvo.modo === 'proprios') ? EST.salvo.nomes : {};
-  var f = $('prot_filtro').value, unindo = PROT.unindo, h = '';
+  var f = $('prot_filtro').value, unindo = PROT.unindo, h = '', escolhidas = '';
+  var incluiCoracao = mod === 'CT' && ls.some(function(l){
+   return l.chave_anatomica === 'heart' && PROT.ed.estruturas.includes(l.nome_padrao);
+  });
   Array.prototype.forEach.call(document.querySelectorAll('.prot-col-unir'), function(th){ th.hidden = !unindo });
   ls.forEach(function(l, i){
-   if(l.protocolo === false || !visivel(l, f, true)) return;
    var sel = PROT.ed.estruturas.indexOf(l.nome_padrao) >= 0, tag = tags[l.nome_padrao] || '';
-   h += '<tr><td><input type="checkbox" data-sel="' + esc(l.nome_padrao) + '"' + (sel ? ' checked' : '')
+   if(l.chave_anatomica === 'rocards_lad') sel = PROT.ed.da_com_coracao !== false && (sel || incluiCoracao);
+   if(l.protocolo === false || (!sel && !visivel(l, f, true))) return;
+   var linha = '<tr><td><input type="checkbox" data-sel="' + esc(l.nome_padrao) + '"' + (sel ? ' checked' : '')
      + ' aria-labelledby="prot_n_' + i + '"></td>'
      + (unindo ? '<td><input type="checkbox" data-unir="' + esc(l.nome_padrao) + '"'
         + (PROT.marcadas[l.nome_padrao] ? ' checked' : '') + ' aria-labelledby="prot_n_' + i + '"></td>' : '')
@@ -585,14 +806,18 @@ JS = r"""
      + (tag ? '<span class="est-sub" data-radai-t="1" translate="no">' + esc(l.nome_padrao) + '</span>' : '')
      + (l.no_study ? '' : '<span class="est-chip" data-radai-frase>só no FULL</span>') + '</td>'
      + '<td class="est-mono" data-radai-t="1" translate="no">' + esc(l.task) + '</td></tr>';
+   if(sel) escolhidas += linha; else h += linha;
   });
   if(!h) h = '<tr><td colspan="5" class="est-vazio">' + frase(d.erro || 'Nenhuma estrutura com este filtro.') + '</td></tr>';
   $('prot_corpo').innerHTML = h;
-  protUnioes(); protAchado(); retraduzir();
+  $('prot_selecionadas').innerHTML = escolhidas;
+  protUnioes(); protDerivadas(); protVazias(); protAchado(); retraduzir();
  }
  function protAbrir(p){
   PROT.ed = p ? JSON.parse(JSON.stringify(p))
               : {id: '', nome: '', modalidade: EST.mod || 'CT', estruturas: [], merges: []};
+  PROT.ed.derivadas = PROT.ed.derivadas || [];
+  PROT.ed.vazias = PROT.ed.vazias || [];
   PROT.unindo = false; PROT.marcadas = {};
   $('prot_nome').value = PROT.ed.nome;
   $('prot_filtro').value = '';
@@ -616,6 +841,8 @@ JS = r"""
    linhas(PROT.ed.modalidade).forEach(function(l){ ok[l.nome_padrao] = 1 });
    PROT.ed.estruturas = PROT.ed.estruturas.filter(function(n){ return ok[n] });
    PROT.ed.merges = PROT.ed.merges.filter(function(m){ return m.de.every(function(n){ return ok[n] }) });
+   PROT.ed.merges.forEach(function(m){ ok[String(m.nome).toLowerCase()] = 1 });
+   PROT.ed.derivadas = (PROT.ed.derivadas || []).filter(function(d){ return ok[d.origem] || ok[String(d.origem).toLowerCase()] });
    protPintar();
   });
  });
@@ -624,23 +851,33 @@ JS = r"""
   if(tProt) clearTimeout(tProt);
   tProt = setTimeout(protPintar, 160);
  });
- $('prot_corpo').addEventListener('change', function(ev){
+ function mudarEstrutura(ev){
   var c = ev.target;
   if(!c || !PROT.ed) return;
   var n = c.getAttribute('data-sel');
   if(n){
    var i = PROT.ed.estruturas.indexOf(n);
+   if(linhas(PROT.ed.modalidade).some(function(l){return l.chave_anatomica === 'rocards_lad' && l.nome_padrao === n})){
+    if(c.checked) delete PROT.ed.da_com_coracao; else PROT.ed.da_com_coracao = false;
+   }
    if(c.checked && i < 0) PROT.ed.estruturas.push(n);
    if(!c.checked && i >= 0) PROT.ed.estruturas.splice(i, 1);
-   protAchado();
+   protPintar();
+   var linha = Array.from(document.querySelectorAll('#prot_editor input[data-sel]')).find(function(e){return e.getAttribute('data-sel') === n;});
+   if(linha) linha.focus({preventScroll:true});
    return;
   }
   var u = c.getAttribute('data-unir');
   if(u){ if(c.checked) PROT.marcadas[u] = 1; else delete PROT.marcadas[u] }
- });
+ }
+ $('prot_corpo').addEventListener('change', mudarEstrutura);
+ $('prot_selecionadas').addEventListener('change', mudarEstrutura);
  $('prot_unioes').addEventListener('input', function(ev){
   var i = ev.target.getAttribute ? ev.target.getAttribute('data-uniao') : null;
   if(i === null || !PROT.ed) return;
+  var antes = String(PROT.ed.merges[+i].nome || '').toLowerCase();
+  (PROT.ed.derivadas || []).forEach(function(d){
+   if(antes && String(d.origem || '').toLowerCase() === antes) d.origem = ev.target.value });
   PROT.ed.merges[+i].nome = ev.target.value;
   var m = motivoDoNome(ev.target.value);
   html($('prot_e_uniao_' + i), m ? frase(m) : '');
@@ -673,130 +910,103 @@ JS = r"""
   PROT.ed.merges.push({nome: nome, de: de});
   protUniaoFechar();
  });
- $('prot_salvar').addEventListener('click', function(){
+ $('prot_derivar').addEventListener('click', function(){
   if(!PROT.ed) return;
-  var b = this;
-  PROT.ed.nome = $('prot_nome').value;
-  PROT.ed.modalidade = $('prot_modal').value;
-  b.disabled = true;
-  pedir('/api/config/protocolos', {protocolo: PROT.ed}).then(function(d){
-   b.disabled = false;
+  var o = protOrigens()[0];
+  PROT.ed.derivadas.push({nome: '', origem: o ? o.v : '', forma: 'solida', mm: 5});
+  protDerivadas(); retraduzir();
+  var c = document.querySelector('[data-dnome="' + (PROT.ed.derivadas.length - 1) + '"]');
+  if(c) c.focus();
+ });
+ $('prot_derivadas').addEventListener('input', function(ev){
+  var t = ev.target, d;
+  if(!PROT.ed || !t.getAttribute) return;
+  if(t.hasAttribute('data-dnome')){
+   d = PROT.ed.derivadas[+t.getAttribute('data-dnome')]; if(!d) return;
+   d.nome = t.value;
+   var m = motivoDoNome(t.value);
+   html($('prot_e_derivada_' + t.getAttribute('data-dnome')), m ? frase(m) : ''); retraduzir();
+   return;
+  }
+  if(t.hasAttribute('data-dmed')){
+   d = PROT.ed.derivadas[+t.getAttribute('data-i')]; if(!d) return;
+   d[t.getAttribute('data-dmed')] = t.value === '' ? null : Number(t.value);
+  }
+ });
+ $('prot_derivadas').addEventListener('change', function(ev){
+  var t = ev.target;
+  if(!PROT.ed || !t.hasAttribute || !t.hasAttribute('data-dorigem')) return;
+  var d = PROT.ed.derivadas[+t.getAttribute('data-dorigem')];
+  if(d) d.origem = t.value;
+ });
+ $('prot_derivadas').addEventListener('click', function(ev){
+  var b = ev.target.closest ? ev.target.closest('[data-dforma],[data-dremover]') : null;
+  if(!b || !PROT.ed) return;
+  if(b.hasAttribute('data-dremover')){
+   PROT.ed.derivadas.splice(+b.getAttribute('data-dremover'), 1);
+   protDerivadas(); retraduzir(); return;
+  }
+  var i = +b.getAttribute('data-dforma'), d = PROT.ed.derivadas[i], v = b.getAttribute('data-v');
+  if(!d || d.forma === v) return;
+  d.forma = v;
+  if(v === 'anel'){ if(d.de_mm == null) d.de_mm = 0; if(d.ate_mm == null) d.ate_mm = Math.max(5, Math.abs(d.mm || 10)); }
+  else if(d.mm == null) d.mm = d.ate_mm || 5;
+  protDerivadas(); retraduzir();
+  var f = document.querySelector('[data-dforma="' + i + '"][data-v="' + v + '"]');
+  if(f) f.focus();
+ });
+ $('prot_vazia_nova').addEventListener('click', function(){
+  if(!PROT.ed) return;
+  PROT.ed.vazias.push('');
+  protVazias(); retraduzir();
+  var c = document.querySelector('[data-vazia="' + (PROT.ed.vazias.length - 1) + '"]');
+  if(c) c.focus();
+ });
+ $('prot_vazias').addEventListener('input', function(ev){
+  var t = ev.target;
+  if(!PROT.ed || !t.hasAttribute || !t.hasAttribute('data-vazia')) return;
+  PROT.ed.vazias[+t.getAttribute('data-vazia')] = t.value;
+ });
+ $('prot_vazias').addEventListener('click', function(ev){
+  var b = ev.target.closest ? ev.target.closest('[data-vremover]') : null;
+  if(!b || !PROT.ed) return;
+  PROT.ed.vazias.splice(+b.getAttribute('data-vremover'), 1);
+  protVazias(); retraduzir();
+ });
+ function protSalvar(){
+  if(!PROT.ed || PROT.salvando) return;
+  var b = $('prot_salvar');
+  PROT.salvando = true; b.disabled = true; b.setAttribute('aria-busy', 'true');
+  var corpo = Object.assign({}, PROT.ed, {nome: $('prot_nome').value, modalidade: $('prot_modal').value});
+  var parado = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function soltar(){ PROT.salvando = false; b.disabled = false; b.removeAttribute('aria-busy') }
+  pedir('/api/config/protocolos', {protocolo: corpo}).then(function(d){
    if(d && d.ok){
-    protFechar();
-    texto($('prot_lista_msg'), d.protocolo && d.protocolo.tem_achado
-     ? 'Protocolo gravado. Ele procura achado: a confirmação aparece a cada execução.'
-     : 'Protocolo gravado.', 'ok');
-    protCarregar();
+    b.setAttribute('data-ok', 'true');
+    setTimeout(function(){
+     b.removeAttribute('data-ok'); soltar();
+     PROT.novo = (d.protocolo || {}).id || '';
+     protFechar(); protCarregar();
+     texto($('prot_lista_msg'), 'Protocolo salvo.', 'ok');
+    }, parado ? 0 : 520);
     return;
    }
-   if(d && d.protocolo && d.protocolo.id) PROT.ed.id = d.protocolo.id;
+   soltar();
    protErros((d && d.erros) || {});
    texto($('prot_msg'), (d && d.erro) || 'Nada foi gravado: confira os campos marcados.', 'ruim');
-  }).catch(function(){ b.disabled = false; texto($('prot_msg'), 'Não consegui gravar.', 'ruim') });
- });
-
- var EXI = {dados: null};
- function rotuloDaSecao(s){
-  return {configuracao: 'Configuração da estação', nomes: 'Nomes no STUDY',
-          protocolos: 'Protocolos próprios'}[s] || s;
+  }).catch(function(){ soltar(); texto($('prot_msg'), 'Não consegui gravar.', 'ruim') });
  }
- function exiPrevia(d){
-  if(!d || !d.ok){ texto($('exi_msg'), (d && d.erro) || 'Não consegui ler o arquivo.', 'ruim'); return }
-  var h = '', c = d.configuracao || {itens: []}, n = d.nomes || {}, p = d.protocolos || {};
-  var muda = (c.itens || []).filter(function(i){ return i.muda });
-  h += '<div class="exi-secao"><label class="exi-marca"><input type="checkbox" data-secao="configuracao" checked>'
-    + frase(rotuloDaSecao('configuracao')) + '</label>';
-  if(muda.length){
-   h += '<table class="exi-tabela"><thead><tr><th data-radai-frase>Chave</th><th data-radai-frase>Nesta estação</th>'
-     + '<th data-radai-frase>No arquivo</th></tr></thead><tbody>';
-   muda.forEach(function(i){
-    h += '<tr><td data-radai-t="1" translate="no">' + esc(i.chave) + '</td><td data-radai-t="1" translate="no">'
-      + esc(i.atual || '—') + '</td><td data-radai-t="1" translate="no">' + esc(i.novo || '—') + '</td></tr>';
-    if(i.aviso) h += '<tr><td></td><td colspan="2" class="exi-aviso">' + frase(i.aviso) + '</td></tr>';
-   });
-   h += '</tbody></table>';
-  } else h += '<p class="exi-linha">' + frase('Nenhuma chave muda.') + '</p>';
-  h += '</div><div class="exi-secao"><label class="exi-marca"><input type="checkbox" data-secao="nomes" checked>'
-    + frase(rotuloDaSecao('nomes')) + '</label><p class="exi-linha">'
-    + frase(n.modo === 'proprios' ? 'Tags próprias' : 'Padrão') + ' &middot; <b>'
-    + Object.keys(n.validos || {}).length + '</b> ' + frase('nome(s) próprio(s)') + '</p>';
-  Object.keys(n.recusados || {}).forEach(function(k){
-   h += '<p class="exi-linha ruim"><code data-radai-t="1" translate="no">' + esc(k || '—') + '</code> ' + frase(n.recusados[k]) + '</p>';
-  });
-  h += '</div><div class="exi-secao"><label class="exi-marca"><input type="checkbox" data-secao="protocolos" checked>'
-    + frase(rotuloDaSecao('protocolos')) + '</label><p class="exi-linha"><b>' + (p.validos || []).length + '</b> '
-    + frase('protocolo(s) próprio(s)') + '</p>';
-  (p.recusados || []).forEach(function(r){
-   Object.keys(r.erros || {}).forEach(function(k){
-    h += '<p class="exi-linha ruim"><code data-radai-t="1">' + esc(r.nome || '—') + '</code> ' + frase(r.erros[k]) + '</p>';
-   });
-  });
-  h += '</div><div class="linha"><button class="bt pri" type="button" id="exi_aplicar" data-radai-frase>Importar o que está marcado</button>'
-    + '<button class="bt" type="button" id="exi_cancelar" data-radai-frase>Cancelar</button></div>';
-  var alvo = $('exi_previa');
-  html(alvo, h);
-  alvo.hidden = false;
-  texto($('exi_msg'), '');
-  retraduzir();
+ $('prot_salvar').addEventListener('click', protSalvar);
+ function baixarConfiguracoes(dados, prefixo){
+  var dt = new Date(), z = function(x){ return ('0' + x).slice(-2) };
+  var url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 1)], {type:'application/json'}));
+  var a = document.createElement('a');
+  a.href = url; a.download = prefixo + dt.getFullYear() + z(dt.getMonth()+1) + z(dt.getDate()) + '.json'; a.hidden = true;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url) }, 5000);
  }
- $('exi_exportar').addEventListener('click', function(){
-  var b = this;
-  b.disabled = true;
-  pedir('/api/config/exportar', {}).then(function(d){
-   b.disabled = false;
-   if(!d || d.formato !== 'radai-configuracao'){ texto($('exi_msg'), (d && d.erro) || 'Não consegui exportar.', 'ruim'); return }
-   var dt = new Date(), z = function(x){ return (x < 10 ? '0' : '') + x };
-   var nome = 'radai_configuracao_' + dt.getFullYear() + z(dt.getMonth() + 1) + z(dt.getDate()) + '.json';
-   var url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], {type: 'application/json'}));
-   var a = document.createElement('a');
-   a.href = url; a.download = nome; a.hidden = true;
-   document.body.appendChild(a); a.click(); a.parentNode.removeChild(a);
-   setTimeout(function(){ URL.revokeObjectURL(url) }, 5000);
-   texto($('exi_msg'), 'O arquivo foi para a pasta de downloads do navegador.', 'ok');
-  }).catch(function(){ b.disabled = false; texto($('exi_msg'), 'Não consegui exportar.', 'ruim') });
- });
- $('exi_importar').addEventListener('click', function(){ $('exi_arquivo').click() });
- $('exi_arquivo').addEventListener('change', function(){
-  var f = this.files && this.files[0];
-  this.value = '';
-  if(!f) return;
-  if(f.size > 2 * 1024 * 1024){ texto($('exi_msg'), 'este arquivo não é uma exportação das configurações', 'ruim'); return }
-  var r = new FileReader();
-  r.onload = function(){
-   var dados = null;
-   try{ dados = JSON.parse(String(r.result || '')) }catch(e){ dados = null }
-   if(!dados){ texto($('exi_msg'), 'este arquivo não é uma exportação das configurações', 'ruim'); return }
-   EXI.dados = dados;
-   pedir('/api/config/importar/previa', {dados: dados}).then(exiPrevia)
-    .catch(function(){ texto($('exi_msg'), 'Não consegui ler o arquivo.', 'ruim') });
-  };
-  r.onerror = function(){ texto($('exi_msg'), 'Não consegui ler o arquivo.', 'ruim') };
-  r.readAsText(f);
- });
- $('exi_previa').addEventListener('click', function(ev){
-  var b = ev.target.closest ? ev.target.closest('button') : null;
-  if(!b) return;
-  if(b.id === 'exi_cancelar'){ $('exi_previa').hidden = true; EXI.dados = null; return }
-  if(b.id !== 'exi_aplicar' || !EXI.dados) return;
-  var secoes = Array.prototype.map.call($('exi_previa').querySelectorAll('input[data-secao]:checked'),
-                                        function(x){ return x.getAttribute('data-secao') });
-  if(!secoes.length){ texto($('exi_msg'), 'Marque pelo menos uma seção.', 'ruim'); return }
-  b.disabled = true;
-  pedir('/api/config/importar', {dados: EXI.dados, secoes: secoes}).then(function(d){
-   b.disabled = false;
-   if(!d || !d.ok){ texto($('exi_msg'), (d && d.erro) || 'Não consegui importar.', 'ruim'); return }
-   $('exi_previa').hidden = true; EXI.dados = null;
-   EST.cache = {}; EST.carregado = false;
-   estacao(); protCarregar();
-   if(!$('ps_estruturas').hidden) estCarregar(EST.mod, estPintar);
-   var rei = $('btrei_cfg');
-   if(secoes.indexOf('configuracao') >= 0 && rei){
-    rei.style.display = '';
-    texto($('exi_msg'), 'Importado. Clique em Reiniciar agora para o vigia reler o arquivo.', 'ok');
-   } else texto($('exi_msg'), 'Importado.', 'ok');
-  }).catch(function(){ b.disabled = false; texto($('exi_msg'), 'Não consegui importar.', 'ruim') });
- });
 
+@JS_TRANSFER_UNIFICADA@
  function guiaVer(){
   var b = $('gu_bloco');
   if(b) b.hidden = (typeof window.radaiGuiaAbrir !== 'function');
@@ -837,7 +1047,7 @@ JS = r"""
   new MutationObserver(talvezCarregar).observe(sec, {attributes: true, attributeFilter: ['hidden', 'class']});
  }
  estacao();
- protCarregar();
+ protCarregar(); protPadraoCarregar();
  talvezCarregar();
  window.estFavoritaProcurar();
 })();
@@ -846,13 +1056,15 @@ JS = r"""
 
 
 def aplicar(pagina):
+    import radai_config_painel as painel
+    pagina = pagina.replace("@DIALOG_TRANSFER@", painel.HTML)
     for marca, valor in ((MARCA_GERAL, GERAL), (MARCA_SECAO, SECAO),
-                         (MARCA_CSS, CSS), (MARCA_JS, JS)):
+                         (MARCA_CSS, CSS + painel.CSS), (MARCA_JS, JS.replace("@JS_TRANSFER_UNIFICADA@", painel.JS))):
         pagina = pagina.replace(marca, valor)
     return pagina
 
 
-def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None):
+def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None, padroes=None, editaveis=None):
     from fastapi import Request
     from fastapi.responses import JSONResponse
 
@@ -868,11 +1080,13 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None):
 
     async def _corpo(request):
         try:
-            bruto = await request.body()
+            bruto = bytearray()
+            async for parte in request.stream():
+                if len(parte) > TETO_DO_CORPO - len(bruto):
+                    return None
+                bruto.extend(parte)
         except Exception:
             return {}
-        if len(bruto or b"") > TETO_DO_CORPO:
-            return None
         try:
             c = json.loads((bruto or b"{}").decode("utf-8") or u"{}")
         except Exception:
@@ -898,7 +1112,41 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None):
         return {"tps": tps, "tps_em_vigor": tps or radai_config.TPS_VALIDOS[0],
                 "rotulos": radai_config.TPS_ROTULOS, "favorita": fav,
                 "modo": n["modo"], "nomes": len(n["nomes"]),
-                "protocolos": len(radai_config.ler_protocolos(caminho))}
+                "protocolos": len(radai_config.ler_protocolos(caminho)),
+                "envio": radai_config.envio_externo(caminho), "relatos": bool(radai_config.escopo_relatos(caminho))}
+
+    @app.post("/api/config/envio")
+    async def _envio(request: Request):
+        c = await _corpo(request)
+        if c is None:
+            return _grande()
+        permitir = c.get("envio") is True
+        ok, erro = radai_config.gravar_envio_externo(caminho, permitir, modelo=modelo)
+        if not ok:
+            return JSONResponse({"ok": False, "erro": erro}, status_code=400)
+        _log(u"conexoes externas %s pela tela de configuracoes"
+             % (u"permitidas" if permitir else u"desligadas"))
+        return {"ok": True, "envio": permitir}
+
+    @app.post("/api/config/relatos-falha")
+    async def _relatos(request: Request):
+        peer = request.client.host if request.client else ""
+        hosts = ("localhost", "127.0.0.1", "::1") + (("testserver",) if peer == "testclient" else ())
+        if (peer not in ("localhost", "127.0.0.1", "::1", "testclient") or request.url.hostname not in hosts
+                or request.headers.get("origin") not in (None, str(request.base_url).rstrip("/"))
+                or request.headers.get("sec-fetch-site") == "cross-site"
+                or request.headers.get("content-type", "").split(";")[0].strip() != "application/json"):
+            return JSONResponse({"ok": False}, status_code=403)
+        c = await _corpo(request)
+        if c is None:
+            return _grande()
+        if set(c) != {"scope", "permitir"} or c["scope"] != radai_config.ESCOPO_RELATO_FALHA or type(c["permitir"]) is not bool:
+            return JSONResponse({"ok": False}, status_code=400)
+        ok, erro = radai_config.gravar_relatos(caminho, c["permitir"], modelo=modelo)
+        if not ok:
+            return JSONResponse({"ok": False, "erro": erro}, status_code=400)
+        return {"ok": True, "envio": radai_config.envio_externo(caminho),
+                "relatos": bool(radai_config.escopo_relatos(caminho))}
 
     @app.post("/api/config/tps")
     async def _tps(request: Request):
@@ -946,6 +1194,10 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None):
     def _protocolos():
         return {"protocolos": radai_config.ler_protocolos(caminho)}
 
+    @app.get("/api/config/protocolos/padrao")
+    def _protocolos_padrao():
+        return {"protocolos": radai_config.protocolos_padrao_como_proprios()}
+
     @app.post("/api/config/protocolos")
     async def _gravar_protocolo(request: Request):
         c = await _corpo(request)
@@ -975,34 +1227,100 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None):
             _log(u"protocolo proprio apagado pela tela de configuracoes")
         return {"ok": ok, "erro": erro}
 
+    async def _personalizadas(request, operacao):
+        from urllib.parse import urlsplit
+        from fastapi.concurrency import run_in_threadpool
+        origem = request.headers.get("origin")
+        if origem and origem != str(request.base_url).rstrip("/"):
+            try:
+                url = urlsplit(origem)
+                mesma = (url.scheme, url.netloc) == (request.url.scheme, request.url.netloc)
+            except ValueError:
+                mesma = False
+            if not mesma:
+                return JSONResponse({"ok": False, "erro": "Origem do pedido inválida."}, status_code=403)
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"ok": False, "erro": "Origem do pedido inválida."}, status_code=403)
+        c = await _corpo(request)
+        if c is None:
+            return _grande()
+        def executar():
+            if operacao == "exportar":
+                return radai_config.exportar_personalizadas(caminho, _versao())
+            return radai_config.transferir_personalizadas(c, caminho, radai_config.estruturas_por_modalidade(),
+                                                         aplicar=operacao == "importar")
+        try:
+            resposta = await run_in_threadpool(executar)
+        except radai_config.ErroPersonalizacao as e:
+            return JSONResponse({"ok": False, "erro": str(e), "detalhes": e.detalhes}, status_code=e.status)
+        except (OSError, ValueError, KeyError, RecursionError):
+            return JSONResponse({"ok": False, "erro": "Não foi possível ler ou gravar as personalizações."},
+                                status_code=500)
+        if operacao == "importar":
+            _log("Importação de personalizações: %d protocolo(s) adicionado(s), %d substituído(s)."
+                 % (resposta["adicionados"], resposta["substituidos"]))
+        return resposta
+
+    @app.post("/api/config/personalizadas/exportar")
+    async def _exportar_personalizadas(request: Request):
+        return await _personalizadas(request, "exportar")
+
+    @app.post("/api/config/personalizadas/previa")
+    async def _previa_personalizadas(request: Request):
+        return await _personalizadas(request, "previa")
+
+    @app.post("/api/config/personalizadas/importar")
+    async def _importar_personalizadas(request: Request):
+        return await _personalizadas(request, "importar")
+
+    async def transferencia(request, operacao):
+        import radai_config_transferencia as trans
+        from fastapi.concurrency import run_in_threadpool
+        if (request.headers.get("sec-fetch-site") == "cross-site"
+                or request.headers.get("origin", str(request.base_url).rstrip("/")).rstrip("/")
+                != str(request.base_url).rstrip("/")):
+            return JSONResponse({"ok": False, "erro": "Origem do pedido inválida."}, status_code=403)
+        c = await _corpo(request)
+        if c is None:
+            return _grande()
+        def executar():
+            if operacao == "exportar":
+                return trans.exportar(caminho, todas, _versao(),
+                                      c.get("secoes", list(trans.SECOES)), c.get("aparencia", {}))
+            if operacao == "desfazer":
+                return trans.desfazer(caminho)
+            precisa_catalogo = (operacao != "salvar" or "nomes" in c or "protocolo" in c)
+            estruturas = radai_config.estruturas_por_modalidade() if precisa_catalogo else {}
+            if operacao == "salvar":
+                return trans.salvar(c, caminho, todas if editaveis is None else list(editaveis) + ["TPS_DESTINO"],
+                                    padroes or {}, estruturas, modelo)
+            return trans.transferir(c, caminho, todas, estruturas, modelo, aplicar=operacao == "importar")
+        try:
+            return await run_in_threadpool(executar)
+        except radai_config.ErroPersonalizacao as exc:
+            return JSONResponse({"ok": False, "erro": str(exc), "detalhes": list(exc.detalhes)},
+                                status_code=exc.status)
+        except (ValueError, OSError) as exc:
+            return JSONResponse({"ok": False, "erro": str(exc)}, status_code=400)
+
     @app.post("/api/config/exportar")
-    def _exportar():
-        return radai_config.exportar(caminho, todas, versao=_versao())
+    async def _exportar(request: Request):
+        return await transferencia(request, "exportar")
 
     @app.post("/api/config/importar/previa")
     async def _previa(request: Request):
-        c = await _corpo(request)
-        if c is None:
-            return _grande()
-        return radai_config.previa_da_importacao(
-            c.get("dados"), caminho, todas,
-            radai_config.estruturas_por_modalidade())
+        return await transferencia(request, "previa")
 
     @app.post("/api/config/importar")
     async def _importar(request: Request):
-        c = await _corpo(request)
-        if c is None:
-            return _grande()
-        secoes = c.get("secoes") if isinstance(c.get("secoes"), list) else []
-        r = radai_config.importar(c.get("dados"), secoes, caminho, todas,
-                                  radai_config.estruturas_por_modalidade(),
-                                  modelo=modelo)
-        if r.get("ok"):
-            g = r.get("gravado") or {}
-            _log(u"configuracoes importadas pela tela: %s" % u", ".join(
-                u"%s=%s" % (k, (len(v) if isinstance(v, list) else v))
-                for k, v in sorted(g.items())))
-        r.pop("previa", None)
-        return r
+        return await transferencia(request, "importar")
+
+    @app.post("/api/config/estacao/salvar")
+    async def _salvar_estacao(request: Request):
+        return await transferencia(request, "salvar")
+
+    @app.post("/api/config/importar/desfazer")
+    async def _desfazer(request: Request):
+        return await transferencia(request, "desfazer")
 
     return app

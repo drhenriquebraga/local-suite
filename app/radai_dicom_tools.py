@@ -41,6 +41,9 @@ LABELS = {
 }
 
 CSS = r'''
+.rdt-viewer-tools .rdt-editor-entry{display:inline-flex;align-items:center;gap:8px;
+ padding:10px 14px;color:var(--text);background:var(--panel);border-color:var(--line)}
+.rdt-viewer-tools .rdt-editor-entry svg{width:18px;height:18px;flex:none}
 .rdt-toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;
  border:1px solid var(--line,#233147);border-radius:9px;background:var(--panel,#0d1525);color:var(--text,#dbe6f4)}
 .rdt-toolbar button{display:inline-grid;place-items:center;width:34px;height:34px;padding:6px;

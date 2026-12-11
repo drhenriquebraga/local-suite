@@ -125,12 +125,15 @@ class TestLung(unittest.TestCase):
             for nome in ("a","b"):
                 make_test_series.escreve_serie(str(raiz/nome),"FANTOMA-4D",datetime(2026,11,6),12)
             primeiro=pydicom.dcmread(str(raiz/"a"/"CT_0001.dcm"),stop_before_pixels=True)
-            for f in (raiz/"b").glob("*.dcm"):
-                ds=pydicom.dcmread(str(f))
-                ds.StudyInstanceUID=primeiro.StudyInstanceUID
-                ds.FrameOfReferenceUID=primeiro.FrameOfReferenceUID
-                ds.ImagePositionPatient[0]=float(ds.ImagePositionPatient[0])+2.0
-                ds.save_as(str(f),enforce_file_format=True)
+            for fase, nome in ((0, "a"), (50, "b")):
+                for f in (raiz/nome).glob("*.dcm"):
+                    ds=pydicom.dcmread(str(f))
+                    ds.StudyInstanceUID=primeiro.StudyInstanceUID
+                    ds.FrameOfReferenceUID=primeiro.FrameOfReferenceUID
+                    ds.SeriesDescription = "Respiratory %d%%" % fase
+                    if fase == 50:
+                        ds.ImagePositionPatient[0]=float(ds.ImagePositionPatient[0])+2.0
+                    ds.save_as(str(f),enforce_file_format=True)
             cfg={"min_cortes":5,"maquina":"FANTOMA","device":"cpu","marcadores":{
                 "claim": lambda *_: True, "unclaim":lambda *_:None,
                 "renovar":lambda *_:True,"lock_e_meu":lambda *_:True}}

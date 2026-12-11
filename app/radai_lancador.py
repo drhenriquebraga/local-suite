@@ -39,7 +39,6 @@ NOME_DO_MOTOR = "radai_watcher.py"
 NOME_DO_LANCADOR = "radai_lancador.py"
 NOME_DO_LOG = "radai_lancador.log"
 TETO_DO_LOG = 512 * 1024
-PASTA_DO_PERFIL = "radai_janela"
 ROTA_REABRIR = "/api/reabrir"
 NOMES_DO_PYTHON = ("python.exe", "pythonw.exe")
 RC_ABRIR_PELO_LOTE = 90
@@ -158,6 +157,8 @@ def _kernel32():
         wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
         ctypes.POINTER(wintypes.DWORD)]
     k.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    k.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
     k.CreateMutexW.restype = wintypes.HANDLE
     k.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL,
                                wintypes.LPCWSTR]
@@ -231,9 +232,21 @@ def _norm(caminho):
         return os.path.normcase(str(caminho or u""))
 
 
+def _pode_recuperar_filho(pid):
+    # Um lançador (e todo o ramo que ele iniciou) pertence à sessão seguinte.
+    import radai_janela
+    try:
+        api = radai_janela.plataforma()
+        args = radai_janela.argumentos_windows(api.linha_de_comando(pid)) if api else ()
+    except OSError:
+        return False
+    protegidos = (NOME_DO_LANCADOR, NOME_DO_MOTOR, "radai_lancador", "radai_watcher")
+    return bool(args) and not any(os.path.basename(a).lower() in protegidos for a in args[1:])
+
+
 def instancia_registrada(porta, base=None, exe=None, vivo=processo_vivo,
                          imagem=imagem_do_processo, criado=_criado,
-                         processos=_lista_de_processos):
+                         processos=_lista_de_processos, pode_recuperar=_pode_recuperar_filho):
     d = ler_registro(porta, base)
     if not d:
         return None
@@ -246,53 +259,94 @@ def instancia_registrada(porta, base=None, exe=None, vivo=processo_vivo,
         return None
     nosso = _norm(exe or python_deste_processo())
 
-    def do_programa(p):
-        img = imagem(p)
-        return bool(img) and _norm(img) == nosso
-
     principal = None
-    if vivo(pid) and criado(pid) == marca and do_programa(pid):
+    identidades = {}
+    if vivo(pid):
+        img = imagem(pid)
+        if criado(pid) != marca or not img or _norm(img) != nosso:
+            return None
         principal = pid
+        identidades[pid] = (marca, nosso)
+    filhos = {}
+    for p, pai, nome in processos():
+        filhos.setdefault(pai, []).append((p, nome))
     orfaos = []
-    for (p, pai, nome) in processos():
-        if pai != pid or p == pid or str(nome).lower() not in NOMES_DO_PYTHON:
-            continue
-        # GUARDA: o filho tem de ter nascido depois do motor registrado; um
-        # PID reaproveitado não herda os filhos de ninguém.
-        c = criado(p)
-        if c is None or c < marca:
-            continue
-        if do_programa(p):
+    pendentes = [(pid, marca)]
+    vistos = {pid, os.getpid()}
+    while pendentes:
+        pai, nascimento = pendentes.pop()
+        for p, nome in filhos.get(pai, ()):
+            if p in vistos:
+                continue
+            vistos.add(p)
+            # O motor cria workers Python. Um worker pode abrir outro worker ou
+            # um executável do runtime. Não atravesse lançadores nem outros programas.
+            python = str(nome).lower() in NOMES_DO_PYTHON
+            if pai == pid and not python:
+                continue
+            c = criado(p)
+            if c is None or c < nascimento:
+                continue
+            img = imagem(p)
+            if not img:
+                continue
+            caminho = os.path.normcase(os.path.abspath(img))
+            if python:
+                if caminho != nosso or not pode_recuperar(p):
+                    continue
+            elif not caminho.startswith(os.path.dirname(nosso) + os.sep):
+                continue
+            identidades[p] = (c, caminho)
             orfaos.append(p)
+            pendentes.append((p, c))
     if principal is None and not orfaos:
         return None
-    return {"pid": principal, "orfaos": orfaos,
+    return {"pid": principal, "orfaos": orfaos, "identidades": identidades,
             "estado": d.get("estado"), "hora": d.get("hora")}
 
 
-def _taskkill(pid):
-    raiz = os.environ.get("SystemRoot")
-    tk = os.path.join(raiz, "System32", "taskkill.exe") if raiz else ""
-    kw = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
-    try:
-        subprocess.run([tk if tk and os.path.isfile(tk) else "taskkill",
-                        "/PID", str(int(pid)), "/T", "/F"],
-                       capture_output=True, timeout=30, **kw)
-        return True
-    except Exception:
+def _encerrar_identidade(pid, identidade):
+    if os.name != "nt" or pid == os.getpid() or not identidade:
         return False
+    import ctypes
+    from ctypes import wintypes
+    k = _kernel32()
+    h = k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | 0x0001, False, pid)
+    if not h:
+        return False
+    try:
+        # A conferência e o encerramento usam o MESMO handle. Um PID
+        # reciclado depois do snapshot nunca recebe o encerramento.
+        tempos = [wintypes.FILETIME() for _ in range(4)]
+        if not k.GetProcessTimes(h, *(ctypes.byref(t) for t in tempos)):
+            return False
+        c = (tempos[0].dwHighDateTime << 32) | tempos[0].dwLowDateTime
+        buf = ctypes.create_unicode_buffer(32768)
+        n = wintypes.DWORD(len(buf))
+        if c != identidade[0] or not k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return False
+        return _norm(buf.value) == identidade[1] and bool(k.TerminateProcess(h, 1))
+    finally:
+        k.CloseHandle(h)
 
 
-def derrubar(reg, matar=_taskkill):
+def derrubar(reg, matar=None):
     alvos = []
     if reg and reg.get("pid"):
         alvos.append(int(reg["pid"]))
     for p in (reg or {}).get("orfaos") or []:
         if int(p) not in alvos:
             alvos.append(int(p))
+    encerrados = []
     for p in alvos:
-        matar(p)
-    return alvos
+        if p <= 0 or p == os.getpid():
+            continue
+        if matar is not None:
+            matar(p)
+        elif not _encerrar_identidade(p, reg.get("identidades", {}).get(p)):
+            continue
+        encerrados.append(p)
+    return encerrados
 
 
 def porta_responde(porta, teto_s=1.0):
@@ -390,7 +444,7 @@ def esperar_a_porta_livrar(porta, teto_s, responde=porta_responde,
 
 def encerrar_instancia(porta, estado, reg, escrever, pedir=pedir_para_encerrar,
                        derrubar_=derrubar, livre=esperar_a_porta_livrar,
-                       sair=esperar_sair, teto_s=TETO_DO_ENCERRAMENTO_S):
+                       sair=esperar_sair, teto_s=TETO_DO_ENCERRAMENTO_S, reservar=None):
     pid = (reg or {}).get("pid")
     if estado in (PARADA, PROCESSANDO):
         pedir(porta)
@@ -406,7 +460,15 @@ def encerrar_instancia(porta, estado, reg, escrever, pedir=pedir_para_encerrar,
                      u"stopping it." % int(teto_s))
     if not reg:
         return not porta_responde(porta)
-    alvos = derrubar_(reg)
+    if reservar is None:
+        from radai_dedicado import reservar_para_encerrar
+        reservar = reservar_para_encerrar
+    with reservar() as permitido:
+        if not permitido:
+            escrever(u" The previous session may still be restoring the workstation. "
+                     u"Wait for it to finish and try again.")
+            return False
+        alvos = derrubar_(reg)
     escrever(u" Stopped process(es): %s." % u", ".join(str(a) for a in alvos))
     ok = livre(porta, TETO_DA_DERRUBADA_S)
     if pid:
@@ -459,10 +521,8 @@ def candidatos_de_navegador(ambiente=None):
 
 
 def perfil_da_janela(ambiente=None):
-    amb = os.environ if ambiente is None else ambiente
-    base = (amb.get(VARIAVEL_TEMP_DO_USUARIO) or amb.get("TEMP")
-            or amb.get("TMP") or tempfile.gettempdir())
-    return os.path.join(base, PASTA_DO_PERFIL)
+    from radai_perfil_janela import perfil_da_janela as resolver
+    return resolver(ambiente)
 
 
 def _abrir_no_padrao(alvo):
@@ -474,17 +534,23 @@ def _abrir_no_padrao(alvo):
 
 
 def abrir_navegador(alvo, arquivo=None, ambiente=None, popen=None,
-                    existe=os.path.isfile, padrao=_abrir_no_padrao):
+                    existe=os.path.isfile, padrao=_abrir_no_padrao, preparar=None):
     amb = os.environ if ambiente is None else ambiente
     if str(amb.get(VARIAVEL_NAVEGADOR, "")).strip() == "0":
         return u""
     popen = popen or subprocess.Popen
+    if preparar is None:
+        from radai_perfil_janela import preparar
+    perfil = None
     for exe in candidatos_de_navegador(amb):
         if not existe(exe):
             continue
-        cmd = [exe, "--app=" + alvo, "--start-maximized",
-               "--user-data-dir=" + perfil_da_janela(amb),
-               "--no-first-run", "--no-default-browser-check"]
+        if perfil is None:
+            perfil = preparar(amb)
+        if not perfil:
+            break
+        from radai_perfil_janela import argumentos_navegador
+        cmd = argumentos_navegador(exe, alvo, perfil)
         kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL, close_fds=True)
         try:
@@ -603,7 +669,9 @@ def comando_do_motor(python=None, pasta=None, motor=None):
 
 
 def ambiente_do_motor(base=None, console=None):
+    from radai_devices import limitar_openblas
     amb = dict(os.environ if base is None else base)
+    limitar_openblas(amb)
     amb[VARIAVEL_OCULTO] = "1"
     if console:
         amb[VARIAVEL_CONSOLE] = str(console)
@@ -670,6 +738,9 @@ def subir_sucessor(porta, pid=None, python=None, lancador=None, motor=None,
         p = popen(cmd, creationflags=base | (
             CREATE_BREAKAWAY_FROM_JOB if os.name == "nt" else 0), **kw)
     except OSError:
+        import radai_job
+        if radai_job.flags_de_saida():
+            raise
         p = popen(cmd, creationflags=base, **kw)
     try:
         import radai_pulso
@@ -763,7 +834,7 @@ def lancar(url, python=None, pasta=None, teto_s=TETO_DA_ESPERA_S,
            abrir=abrir_navegador, carregando=pagina_de_carregamento,
            informar=informar_a_pagina, travar=trava_do_lancador,
            sucessor=None, motor=None, aguardar=aguardar_a_saida_do_antigo,
-           tentar=None, abrir_sucessor=False):
+           tentar=None, abrir_sucessor=False, perfil=None):
     escrever = escrever or _escrever_no_console
     porta = porta_da_url(url)
 
@@ -772,7 +843,11 @@ def lancar(url, python=None, pasta=None, teto_s=TETO_DA_ESPERA_S,
         if not pagina:
             return False
         escrever(u" Opening the loading page in the browser.")
-        return bool(abrir(_uri(pagina), arquivo=pagina))
+        aberto = bool(abrir(_uri(pagina), arquivo=pagina))
+        if aberto and perfil:
+            from radai_station_report import use_event
+            use_event('janela_aberta', perfil)
+        return aberto
 
     if not travar(porta):
         escrever(u" Another launch is already starting the program; showing "
@@ -820,8 +895,10 @@ def lancar(url, python=None, pasta=None, teto_s=TETO_DA_ESPERA_S,
             escrever(u"   " + linha)
     aberto = abrir_a_pagina() if (not sucessor or abrir_sucessor) else False
     while True:
-        proc = subir(comando_do_motor(python, pasta, motor), console,
-                     ambiente_do_motor(ambiente, console))
+        motor_env = ambiente_do_motor(ambiente, console)
+        if perfil:
+            motor_env.update(perfil)
+        proc = subir(comando_do_motor(python, pasta, motor), console, motor_env)
         escrever(u" Starting the engine in the background (no window)...")
         estado_m, rc = esperar(proc, porta, teto_s)
         if estado_m != SAIU:
@@ -883,6 +960,7 @@ def _valor(args, chave):
 
 
 def main(argv=None):
+    clique = time.monotonic_ns()
     args = list(sys.argv[1:] if argv is None else argv)
     url = _valor(args, "--url") or "http://127.0.0.1:%d/" % PORTA_PADRAO
     try:
@@ -897,7 +975,10 @@ def main(argv=None):
                         console=not sucessor)
     if "--encerrar" in args:
         return encerrar_para_atualizar(url, escrever)
-    estado, rc = lancar(url, escrever=escrever, sucessor=sucessor,
+    from radai_station_report import start_profile, use_event
+    perfil = start_profile(clique)
+    use_event('clique', perfil)
+    estado, rc = lancar(url, escrever=escrever, sucessor=sucessor, perfil=perfil,
                         motor=_valor(args, "--motor"),
                         tentar=esperar_nova_tentativa,
                         abrir_sucessor="--abrir-janela" in args)

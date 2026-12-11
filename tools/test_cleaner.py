@@ -810,13 +810,117 @@ def _restos_do_otimizar(fontes):
     return sorted(set(fora))
 
 
+# A montagem do controlador pelo lote registra rotas. Só o POST confirmado alcança o preparo.
+def _limites_do_dedicado(fontes):
+    controlador = "radai_dedicado"
+    adaptador = "radai_dedicado_windows"
+    supervisor = "radai_dedicado_vigia"
+    acessos = {"radai_batch": {"montar"}, "radai_watcher": {"fechar", "sinalizacao", "supervisor_em_pausa"},
+               "radai_lancador": {"reservar_para_encerrar"},
+               "radai_panel": {"diagnostico_do_restauro"},
+               supervisor: {"recuperar", "pasta_local", "pendentes", "_automatico", "gravar", "ler_registro"}}
+    internos = {"aplicar": {"_rodar"}, "restaurar": {"devolver_registro"},
+                "_rodar": {"entrar"}, "entrar": {"entrar"}}
+    efeitos = {"fechar_app": {"aplicar"}, "compactar": {"aplicar"},
+               "ajustar_prioridade": {"aplicar", "restaurar"},
+               "alterar_servico": {"aplicar", "restaurar"}, "reabrir": {"restaurar"},
+               "terminar": {"fechar_app"}, "trim": {"compactar"},
+               "mudar_prio": {"ajustar_prioridade"}, "control": {"alterar_servico"},
+               "start": {"alterar_servico"}}
+    fora = []
+    for arquivo, fonte in fontes.items():
+        modulo = os.path.splitext(os.path.basename(arquivo))[0]
+        if not any(s in fonte for s in ("radai_dedicado", "_rodar", "devolver_registro")) and modulo not in (adaptador, controlador, supervisor):
+            continue
+        arvore = ast.parse(fonte)
+        pais = {filho: p for p in ast.walk(arvore) for filho in ast.iter_child_nodes(p)}
+        aliases = {}
+        for no in ast.walk(arvore):
+            if isinstance(no, ast.Import):
+                for a in no.names:
+                    if a.name not in (controlador, adaptador):
+                        continue
+                    aliases[a.asname or a.name] = a.name
+                    permitido = (modulo in acessos if a.name == controlador
+                                 else modulo in (controlador, supervisor) or
+                                 (modulo == "radai_consulta_isolada" and
+                                  isinstance(pais.get(no), ast.If) and
+                                  ast.unparse(pais[no].test) == "operacao == 'dedicado_prever'"))
+                    if not permitido:
+                        fora.append((modulo, no.lineno, "import " + a.name))
+            elif isinstance(no, ast.ImportFrom) and no.module in (controlador, adaptador):
+                for a in no.names:
+                    permitido = no.module == controlador and a.name in acessos.get(modulo, ())
+                    if not permitido:
+                        fora.append((modulo, no.lineno, "from " + str(no.module) + " import " + a.name))
+        for no in ast.walk(arvore):
+            if not isinstance(no, (ast.Attribute, ast.Name)) or not isinstance(no.ctx, ast.Load):
+                continue
+            nomes = []
+            ante = pais.get(no)
+            while ante:
+                if isinstance(ante, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    nomes.append(ante)
+                ante = pais.get(ante)
+            escopo = nomes[0].name if nomes else ""
+            if isinstance(no, ast.Attribute):
+                attr = no.attr
+                importado = aliases.get(no.value.id) if isinstance(no.value, ast.Name) else None
+                if modulo == "radai_consulta_isolada" and importado == adaptador and (
+                        attr != "prever_com_resumo" or escopo != "_consultar"):
+                    fora.append((modulo, no.lineno, attr))
+                if importado == controlador and attr not in acessos.get(modulo, ()):
+                    fora.append((modulo, no.lineno, attr))
+                if importado == adaptador and attr in (set(efeitos) | {"aplicar", "restaurar", "Plataforma"}):
+                    fora.append((modulo, no.lineno, attr))
+                if modulo == controlador and attr in internos:
+                    if escopo not in internos[attr]:
+                        fora.append((modulo, no.lineno, attr))
+                    if attr == "entrar":
+                        rotas = [d for d in nomes[0].decorator_list if isinstance(d, ast.Call)] if nomes else []
+                        if not any(isinstance(d.func, ast.Attribute) and d.func.attr == "post"
+                                   and len(d.args) == 1 and isinstance(d.args[0], ast.Constant)
+                                   and d.args[0].value == "/api/estacao/dedicado/entrar" for d in rotas):
+                            fora.append((modulo,no.lineno,"entrada fora do POST dedicado"))
+                if modulo in (controlador, supervisor) and attr in efeitos and attr != "start":
+                    fora.append((modulo, no.lineno, attr))
+                if modulo == adaptador and attr in efeitos and escopo not in efeitos[attr]:
+                    fora.append((modulo,no.lineno,attr))
+            elif modulo == controlador and no.id == "devolver_registro" and escopo not in ("recuperar", "_rodar", "sair"):
+                fora.append((modulo,no.lineno,no.id))
+    return sorted(set(fora))
+
+
+def teste_o_modo_dedicado_so_e_alcancado_pelo_ato_declarado():
+    secao("Os efeitos da estação exigem a entrada dedicada confirmada")
+    fontes = {p: io.open(p, encoding="utf-8").read() for p in _componentes.arquivos("app")}
+    for nome in ("radai_dedicado", "radai_dedicado_windows", "radai_dedicado_vigia"):
+        checar("módulo " + nome + " presente", any(os.path.basename(p) == nome + ".py" for p in fontes))
+    fora = _limites_do_dedicado(fontes)
+    checar("a prévia e a recuperação não entram no caminho de preparação", not fora, fora[:7])
+    iscas = (
+        ("radai_consulta_isolada.py", "def _consultar(operacao):\n if operacao == 'dedicado_prever':\n  import radai_dedicado_windows as d\n  return d.aplicar({})"),
+        ("radai_consulta_isolada.py", "def _consultar(operacao):\n import radai_dedicado_windows as d\n return d.prever_com_resumo()"),
+        ("radai_batch.py", "from radai_dedicado import iniciar as executar\ndef f(): return executar()"),
+        ("radai_dedicado.py", "def recuperar(p): return p.fechar_app({})"),
+        ("radai_dedicado.py", "def estado(self): return self.plataforma.aplicar"),
+        ("radai_dedicado.py", "def entrar(c): return c.entrar"),
+        ("radai_dedicado_windows.py", "def prever(p): return p.compactar"),
+        ("radai_dedicado_windows.py", "def prever(p): return p.terminar"),
+        ("radai_watcher.py", "import radai_dedicado as d\nrun=d.Coordenador"),
+    )
+    for arquivo, fonte in iscas:
+        checar("ISCA de entrada indevida em " + arquivo, bool(_limites_do_dedicado({arquivo: fonte})))
+
+
 def teste_o_otimizar_e_a_pausa_de_servicos_sairam():
     secao(u"o Otimizar e a pausa de servicos sairam; as medidas e o "
           u"em_uso ficam")
     fontes = {}
     for caminho in _componentes.arquivos("app"):
         if os.path.basename(caminho) in ("radai_consent.py",
-                                         "radai_phrases.py"):
+                                         "radai_phrases.py", "radai_dedicado.py",
+                                         "radai_dedicado_windows.py", "radai_dedicado_vigia.py"):
             continue
         fontes[caminho] = io.open(caminho, encoding="utf-8").read()
     checar(u"li o app das sete pastas (o limpador, o vigia, o lote, o "
@@ -913,6 +1017,7 @@ def _fonte():
 def main():
     print(u"test_cleaner | as medidas da estacao, o em_uso, e o que nunca se toca")
     for t in (teste_o_otimizar_e_a_pausa_de_servicos_sairam,
+              teste_o_modo_dedicado_so_e_alcancado_pelo_ato_declarado,
               teste_o_registro_antigo_sai_no_arranque,
               teste_o_trabalho_clinico_nunca_e_tocado,
               teste_a_arvore_do_app,

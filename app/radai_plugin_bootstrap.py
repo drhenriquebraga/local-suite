@@ -29,6 +29,16 @@ def _seed(plugin_id):
     return SEEDS[plugin_id]
 
 
+def bundled_release(plugin_id, installed=None):
+    if plugin_id not in _IDS:
+        raise ValueError('Plugin desconhecido.')
+    version = _seed(plugin_id)['version']
+    latest = tuple(map(int, version.split('.')))
+    current = tuple(map(int, installed.split('.'))) if installed else ()
+    return {'state': 'available' if latest > current else 'current',
+            'version': version, 'origin': 'suite', 'package_kind': 'setup', 'reason': ''}
+
+
 @contextmanager
 def seed_source(plugin_id):
     record = _seed(plugin_id)
@@ -116,6 +126,8 @@ def _assets(archive, prefix, code, plugin_id):
     recipe = read('catalog/resource_recipe.json')
     result = {}
     if plugin_id == 'lung-rt':
+        from radai_lung_install import HAI_DEF_NOTICES
+        result.update(HAI_DEF_NOTICES)
         result.update(('resources/' + row['path'], row) for row in recipe.get('files', []))
         if 'code/catalog/xray_resources.json' in code:
             xray = read('catalog/xray_resources.json')
@@ -235,8 +247,21 @@ def install_selection(root, selection, progress=None):
         plugin_id = row['id']
         emit = lambda event: progress(dict(event, plugin_id=plugin_id)) if progress else None
         try:
+            if selection.get('terms_mode') == 'installer-v2':
+
+
+                from maintenance import consentimento_instalador as terms
+                profile = 'plugin-neuro' if plugin_id == 'neuro-rt' else 'plugin-lung'
+                catalog = Path(__file__).resolve().parent / 'data/licencas_suite.json'
+                conditions = terms.carregar(catalog.with_name('termos_instalador.json'))['condicoes']
+                if any(i['id'] in conditions and profile in i['perfis'] for i in terms.carregar(catalog)['itens']):
+                    try:
+                        terms.exigir(profile, catalog)
+                    except SystemExit as exc:
+                        raise ValueError(str(exc)) from exc
             ensure_base(root,plugin_id,progress=emit,installed_only=False)
-            _accept(root, row)
+            if selection.get('terms_mode') != 'installer-v2':
+                _accept(root, row)
             context = seed_source(plugin_id) if row['source'] == 'online' else local_source(row['source'], plugin_id)
             with context as source:
                 if plugin_id == 'neuro-rt':

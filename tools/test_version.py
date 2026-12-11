@@ -473,7 +473,13 @@ def teste_constante_e_porta():
     api = V._api_de(V.URL_VERSOES)
     checar(u"  e deriva a API em api.github.com",
            api.startswith("https://api.github.com/repos/"), api)
-    checar(u"sem argumento vale a constante", V._url(None) == V.URL_VERSOES)
+    from unittest import mock as _mock
+    with _mock.patch.object(V, "envio_externo_permitido", return_value=True):
+        checar(u"sem argumento e com o aceite das conexões externas vale a constante",
+               V._url(None) == V.URL_VERSOES)
+    with _mock.patch.object(V, "envio_externo_permitido", return_value=False):
+        checar(u"  sem o aceite das conexões externas a consulta fica sem endereço",
+               V._url(None) == u"")
     checar(u"  e string vazia continua desligando", V._url(u"") == u"")
     checar(u"o link do instalador sai da constante sem argumento",
            V.link_do_instalador() == V.link_do_instalador(V.URL_VERSOES)

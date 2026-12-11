@@ -63,6 +63,10 @@ LINHAS = {
          "no_study": True},
         {"task": "total", "nome_padrao": "Lung_R_ai", "chave_anatomica": "lung_right",
          "no_study": True},
+        {"task": "total", "nome_padrao": "Heart_ai", "chave_anatomica": "heart",
+         "no_study": True},
+        {"task": "rocards_lad", "nome_padrao": "DA_ai", "chave_anatomica": "rocards_lad",
+         "no_study": True},
         {"task": "total", "nome_padrao": "Rib01_L_ai", "chave_anatomica": "rib_left_1",
          "no_study": False},
         {"task": "lung_nodules", "nome_padrao": "LungNodules_nod",
@@ -362,10 +366,13 @@ def teste_o_dicionario_anatomico():
     sem = []
     for mod in C.MODALIDADES:
         for l in RS.estruturas_para_tabela(mod) or []:
-            if l.get("chave_anatomica") and l["chave_anatomica"] not in nomes:
+            if l.get("chave_anatomica") and not C.nome_anatomico(l["chave_anatomica"]):
                 sem.append(l["chave_anatomica"])
     checar(u"toda chave_anatomica de radai_sets.estruturas_para_tabela tem nome",
            not sem, repr(sorted(set(sem))[:8]))
+    checar(u"  a variante de comparação usa o nome da estrutura base",
+           C.nome_anatomico(u"parotid_gland_left@558", u"en") == u"Left parotid gland"
+           and C.nome_anatomico(u"orgao_inventado@558") == u"" and C.nome_anatomico(None) == u"")
     checar(u"o nome sai no idioma pedido, e o portugues responde por idioma desconhecido",
            C.nome_anatomico(u"liver", u"en") == u"Liver"
            and C.nome_anatomico(u"liver", u"xx") == u"Fígado"
@@ -474,7 +481,11 @@ def teste_as_rotas():
         checar(u"/api/config/importar/previa lista o que muda",
                any(i["chave"] == "SCAN_EVERY_MIN" and i["muda"] for i in
                    pv["configuracao"]["itens"]), repr(pv)[:200])
-        r = c.post(u"/api/config/importar", json={"dados": ex, "secoes": ["configuracao"]}).json()
+        pedido = {"dados": ex, "secoes": ["configuracao"]}
+        recusada = c.post(u"/api/config/importar", json=pedido)
+        checar(u"a importação exige a revisão exibida na prévia", recusada.status_code == 409
+               and C.ler_arquivo(cfg)[1].get("SCAN_EVERY_MIN") != "7")
+        r = c.post(u"/api/config/importar", json=dict(pedido, revisao=pv["revisao"])).json()
         checar(u"/api/config/importar grava a secao marcada",
                r.get("ok") and C.ler_arquivo(cfg)[1].get("SCAN_EVERY_MIN") == u"7", repr(r))
         r = c.post(u"/api/config/nomes", content=b"x" * (C_TETO + 1),
@@ -497,9 +508,17 @@ def teste_a_tela():
            0 < i5 < i7 and u"Estruturas e Protocolos" in p[i5:p.find(u"</a>", i5)]
            and u"Diagnósticos e Registros" in p[i7:p.find(u"</a>", i7)])
     g = p[p.find(u'id="ps_geral"'):p.find(u'id="ps_processamento"')]
-    checar(u"a Geral tem o anel (dois botoes), a favorita, o exportar e o importar",
-           g.count(u'class="an-op"') == 2 and u"Configurar pasta favorita" in g
-           and u'id="exi_exportar"' in g and u'id="exi_importar"' in g, g[:200])
+    checar(u"a Geral tem o anel de dois botões e a pasta favorita",
+           g.count(u'class="an-op"') == 2 and u"Configurar pasta favorita" in g, g[:200])
+    import radai_config_painel as CP
+    i10 = p.find(u'id="ps_transferencia"')
+    checar(u"o painel de transferência oferece as cinco seções",
+           all((u"%s:'" % s) in CP.JS for s in SECOES_DA_TELA))
+    checar(u"o Salvar fica no cabeçalho e o item 10 reúne exportar e importar",
+           p.count(u'id="btsalvar"') == 1 and p.index(u'id="btsalvar"') < i5
+           and p.count(u'id="cfg_transfer"') == 1 and i10 > 0
+           and all(p.count(u'id="%s"' % k) == 1 and i10 < p.index(u'id="%s"' % k) < p.find(u"</section>", i10)
+                   for k in ("exi_exportar", "exi_importar")))
     checar(u"  e o «Ver o guia de novo» so aparece quando o guia existe na tela",
            u'id="gu_bloco" hidden' in g and u"typeof window.radaiGuiaAbrir !== 'function'" in CE.JS)
     checar(u"o TPS continua fora da caixa de texto da tela", u"TPS_DESTINO" in radai_panel.FORA_DA_TELA)
@@ -574,14 +593,18 @@ _JS_TABELA = u"""async () => {
   const invalido = b.getAttribute('aria-invalid');
   b.value = 'Baco2'; b.dispatchEvent(new Event('input', {bubbles: true}));
   await espera(400);
-  document.getElementById('est_salvar').click();
+  document.getElementById('btsalvar').click();
   await espera(900);
-  const msg = document.getElementById('est_msg').textContent.trim();
+  const msg = document.getElementById('msg').textContent.trim();
   document.getElementById('prot_novo').click();
   for (let k = 0; k < 30 && !document.querySelector('#prot_corpo input[data-sel]'); k++) await espera(100);
   document.getElementById('prot_nome').value = 'Torax';
   const marca = (n) => { const x = document.querySelector('#prot_corpo input[data-sel="' + n + '"]');
                          x.checked = true; x.dispatchEvent(new Event('change', {bubbles: true})); };
+  marca('Heart_ai');
+  const daAutomatica = !!document.querySelector('#prot_selecionadas input[data-sel="DA_ai"]:checked');
+  document.querySelector('input[data-sel="DA_ai"]').click();
+  const daDesligada = !!document.querySelector('#prot_corpo input[data-sel="DA_ai"]:not(:checked)');
   marca('Liver_ai'); marca('LungNodules_nod');
   await espera(200);
   const achado = !document.getElementById('prot_achado').hidden;
@@ -594,16 +617,97 @@ _JS_TABELA = u"""async () => {
   document.getElementById('prot_uniao_criar').click();
   await espera(300);
   const unioes = document.querySelectorAll('#prot_unioes .prot-uniao').length;
-  document.getElementById('prot_salvar').click();
+  document.getElementById('btsalvar').click();
   await espera(900);
   const lista = document.querySelectorAll('#prot_lista .prot-item').length;
   const fav = document.getElementById('fav_procurar');
   const favAoLado = !!fav && fav.previousElementSibling === document.getElementById('f_PASTA_FAVORITA');
-  return {corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
+  return {daAutomatica, daDesligada,corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
           invalido: invalido, msg: msg, achado: achado, unioes: unioes, lista: lista,
           editor_fechou: document.getElementById('prot_editor').hidden,
           erros_js: window.__erros || []};
 }"""
+
+
+_JS_PROTOCOLOS_NOVOS = u"""async () => {
+  const espera = (ms) => new Promise(function(r){ setTimeout(r, ms) });
+  const ev = (x, t) => x.dispatchEvent(new Event(t, {bubbles: true}));
+  window.cfgMostrar('ps_estruturas');
+  for (let k = 0; k < 40 && !document.querySelector('#est_corpo input[data-n]'); k++) await espera(100);
+  document.getElementById('prot_novo').click();
+  for (let k = 0; k < 30 && !document.querySelector('#prot_corpo input[data-sel]'); k++) await espera(100);
+  document.getElementById('prot_nome').value = 'SBRT pulmao';
+  const marca = (n) => { const x = document.querySelector('#prot_editor input[data-sel="' + n + '"]');
+                         x.checked = true; ev(x, 'change'); };
+  marca('Heart_ai'); marca('Lung_L_ai'); marca('Lung_R_ai');
+  document.getElementById('prot_unir').click();
+  await espera(200);
+  const u = (n) => { const x = document.querySelector('#prot_editor input[data-unir="' + n + '"]');
+                     x.checked = true; ev(x, 'change'); };
+  u('Lung_L_ai'); u('Lung_R_ai');
+  document.getElementById('prot_uniao_nome').value = 'Pulmoes';
+  document.getElementById('prot_uniao_criar').click();
+  await espera(200);
+  const vazioAntes = document.querySelector('#prot_derivadas .est-vazio-p') !== null;
+  document.getElementById('prot_derivar').click();
+  await espera(100);
+  const focoNoNome = document.activeElement === document.querySelector('[data-dnome="0"]');
+  const opcoes = Array.from(document.querySelectorAll('[data-dorigem="0"] option')).map(o => o.value);
+  let x = document.querySelector('[data-dnome="0"]'); x.value = 'Heart_5'; ev(x, 'input');
+  x = document.querySelector('[data-dorigem="0"]'); x.value = 'Heart_ai'; ev(x, 'change');
+  document.getElementById('prot_derivar').click();
+  await espera(100);
+  x = document.querySelector('[data-dnome="1"]'); x.value = 'PTV_ruim'; ev(x, 'input');
+  const motivoNaLinha = document.getElementById('prot_e_derivada_1').textContent.trim();
+  x.value = 'Anel_P'; ev(x, 'input');
+  const limpou = document.getElementById('prot_e_derivada_1').textContent.trim();
+  document.querySelector('[data-dforma="1"][data-v="anel"]').click();
+  await espera(100);
+  const anelMarcado = document.querySelector('[data-dforma="1"][data-v="anel"]').getAttribute('aria-checked');
+  const temDeAte = !!document.querySelector('[data-dmed="de_mm"][data-i="1"]')
+                   && !document.querySelector('[data-dmed="mm"][data-i="1"]');
+  x = document.querySelector('[data-dmed="de_mm"][data-i="1"]'); x.value = '0'; ev(x, 'input');
+  x = document.querySelector('[data-dmed="ate_mm"][data-i="1"]'); x.value = '10'; ev(x, 'input');
+  document.getElementById('prot_vazia_nova').click();
+  await espera(100);
+  const focoNaVazia = document.activeElement === document.querySelector('[data-vazia="0"]');
+  x = document.querySelector('[data-vazia="0"]'); x.value = 'PTV_boost'; ev(x, 'input');
+  const b = document.getElementById('prot_salvar');
+  const estilo = getComputedStyle(b), brilho = getComputedStyle(b.querySelector('.prot-salvar-brilho'));
+  const verde = estilo.backgroundImage.indexOf('gradient') >= 0 && brilho.animationName === 'prot-brilho';
+  const salvarNoFim = !!b.closest('.prot-fim')
+    && b.compareDocumentPosition(document.getElementById('prot_vazias')) === Node.DOCUMENT_POSITION_PRECEDING;
+  b.click();
+  for (let k = 0; k < 40 && !document.getElementById('prot_editor').hidden; k++) await espera(100);
+  await espera(400);
+  const cards = () => Array.from(document.querySelectorAll('#prot_lista details.prot-item'));
+  const c0 = cards()[0];
+  const recolhido = !!c0 && !c0.open;
+  const botoes = c0 ? Array.from(c0.querySelectorAll('summary [data-acao]')).map(b => b.getAttribute('data-acao')) : [];
+  const resumo = c0 ? c0.querySelector('.prot-item-n').textContent : '';
+  const salvoMsg = document.getElementById('prot_lista_msg').textContent.trim();
+  c0.querySelector('[data-acao="duplicar"]').click();
+  for (let k = 0; k < 40 && cards().length < 2; k++) await espera(100);
+  await espera(300);
+  const cartoes = cards().map(c => c.querySelector('.prot-item-txt b').textContent);
+  const fechouAoDuplicar = cards().every(c => !c.open);
+  cards()[0].querySelector('summary').click();
+  await espera(150);
+  const abriu = cards()[0].open;
+  const detalhe = cards()[0].querySelector('.prot-item-corpo').textContent;
+  cards()[1].querySelector('[data-acao="apagar"]').click();
+  await espera(150);
+  const armou = cards().length === 2 && /Confirmar/.test(cards()[1].querySelector('[data-acao="apagar"]').textContent);
+  const verificarNoSeis = !!document.querySelector('#ps_atualizar #verDetalhesAmbiente');
+  const verificarNoRodape = !!document.querySelector('.rodape button, .rodape #verDetalhesAmbiente');
+  return {vazioAntes, focoNoNome, opcoes, motivoNaLinha, limpou, anelMarcado, temDeAte, focoNaVazia, verde,
+          salvarNoFim, recolhido, botoes, resumo, salvoMsg, cartoes, fechouAoDuplicar, abriu, detalhe, armou,
+          verificarNoSeis, verificarNoRodape,
+          lista_msg: document.getElementById('prot_lista_msg').textContent.trim()};
+}"""
+
+
+SECOES_DA_TELA = ("configuracao", "nomes", "protocolos", "protocolos_neuro", "aparencia")
 
 
 def medir_a_tela(js=None):
@@ -633,12 +737,18 @@ def medir_a_tela(js=None):
                     pg.evaluate(u"window.cfgMostrar('ps_geral')")
                     pg.wait_for_timeout(300)
                     pg.click(u'.an-op[data-tps="monaco"]')
-                    pg.wait_for_timeout(600)
-                    m["anel_msg"] = pg.locator(u"#an_msg").inner_text().strip()
+                    with pg.expect_response(lambda r: r.url.endswith("/api/config/estacao/salvar") and r.ok):
+                        pg.click("#btsalvar")
+                    pg.wait_for_function("document.querySelector('#msg').textContent.includes('Gravado')")
+                    m["anel_msg"] = pg.locator("#msg").inner_text().strip()
                     m["anel_marcado"] = pg.get_attribute(u'.an-op[data-tps="monaco"]',
                                                          u"aria-checked")
+                    pg.evaluate(u"window.cfgMostrar('ps_transferencia')")
+                    pg.wait_for_timeout(300)
+                    pg.click("#exi_exportar")
+                    m["exportar_secoes"] = pg.locator("#cfg_transfer[open] [data-secao]:checked").count()
                     with pg.expect_download() as baixado:
-                        pg.click(u"#exi_exportar")
+                        pg.click("#cfg_confirmar")
                     ex = json.load(io.open(baixado.value.path(), encoding="utf-8"))
                     m["exportou"] = ex.get("formato")
                     m["nome_baixado"] = baixado.value.suggested_filename
@@ -646,12 +756,16 @@ def medir_a_tela(js=None):
                     ex["secoes"]["configuracao"]["OUT_DIR"] = u"Z:\\nao\\existe\\aqui"
                     arq = os.path.join(novo_temp(), u"importar.json")
                     io.open(arq, "w", encoding="utf-8").write(json.dumps(ex))
-                    pg.set_input_files(u"#exi_arquivo", arq)
-                    pg.wait_for_selector(u"#exi_aplicar", timeout=6000)
-                    m["previa_aviso"] = pg.locator(u"#exi_previa .exi-aviso").count()
-                    pg.click(u"#exi_aplicar")
-                    pg.wait_for_timeout(900)
-                    m["importou_msg"] = pg.locator(u"#exi_msg").inner_text().strip()
+                    pg.click("#exi_importar")
+                    pg.set_input_files("#exi_arquivo", arq)
+                    pg.wait_for_selector("#cfg_transfer[open] #cfg_confirmar:enabled", timeout=6000)
+                    m["importar_secoes"] = pg.locator("#exi_previa [data-secao]:checked").count()
+                    m["previa_aviso"] = C.MOTIVO_CAMINHO in pg.locator("#exi_previa").inner_text()
+                    with pg.expect_navigation(wait_until="domcontentloaded"):
+                        pg.click("#cfg_confirmar")
+                    pg.evaluate(u"window.cfgMostrar('ps_transferencia')")
+                    pg.wait_for_selector("#cfg_desfazer:visible")
+                    m["importou_msg"] = pg.locator("#msg").inner_text().strip()
                     m["erros_pagina"] = erros
                 finally:
                     nav.close()
@@ -667,6 +781,48 @@ def medir_a_tela(js=None):
     return m
 
 
+def teste_os_protocolos_novos_no_navegador():
+    secao(u"a tela no navegador: vazias, expansões e anéis, Salvar protocolo e os cards")
+    m = medir_a_tela(_JS_PROTOCOLOS_NOVOS)
+    if m is None:
+        print(u"    PULADO o navegador: sem Playwright ou sem Chromium")
+        return
+    checar(u"a pagina abre sem erro de JS", not m.get("erros_pagina") and not m.get("excecao"),
+           repr([m.get("erros_pagina"), m.get("excecao")]))
+    checar(u"a expansão nasce com o foco no nome e oferece a união e as estruturas marcadas",
+           m.get("vazioAntes") is True and m.get("focoNoNome") is True
+           and m.get("opcoes") == [u"Pulmoes", u"Heart_ai", u"Lung_L_ai", u"Lung_R_ai"], repr(m.get("opcoes")))
+    checar(u"o nome de alvo numa expansão acusa na linha, e o nome bom limpa o aviso",
+           m.get("motivoNaLinha") == C.MOTIVO_RESERVADO and m.get("limpou") == u"",
+           repr([m.get("motivoNaLinha"), m.get("limpou")]))
+    checar(u"o anel troca a margem por de/até", m.get("anelMarcado") == u"true" and m.get("temDeAte") is True)
+    checar(u"a estrutura vazia nasce com o foco no nome", m.get("focoNaVazia") is True)
+    checar(u"o Salvar protocolo é o botão verde com o brilho animado, depois das vazias",
+           m.get("verde") is True and m.get("salvarNoFim") is True)
+    gravado = [p for p in (m.get("protocolos") or []) if p.get("nome") == u"SBRT pulmao"]
+    checar(u"o protocolo se grava com a expansão, o anel e a vazia, e atravessa exportar e importar",
+           bool(gravado) and gravado[0].get("derivadas") == [
+               {"nome": u"Heart_5", "origem": u"Heart_ai", "forma": u"solida", "mm": 5.0},
+               {"nome": u"Anel_P", "origem": u"Pulmoes", "forma": u"anel", "de_mm": 0.0, "ate_mm": 10.0}]
+           and gravado[0].get("vazias") == [u"PTV_boost"], repr(gravado))
+    checar(u"o card nasce recolhido, com Editar, Duplicar e Apagar",
+           m.get("recolhido") is True and m.get("botoes") == [u"editar", u"duplicar", u"apagar"]
+           and m.get("salvoMsg") == u"Protocolo salvo.", repr([m.get("botoes"), m.get("salvoMsg")]))
+    resumo = m.get("resumo") or u""
+    checar(u"  e conta as expansões e as vazias no cabeçalho",
+           u"2 expansão(ões) ou anel(éis)" in resumo and u"1 estrutura(s) vazia(s)" in resumo, resumo)
+    checar(u"Duplicar grava a cópia com nome livre, sem abrir nenhum card",
+           m.get("cartoes") == [u"SBRT pulmao", u"SBRT pulmao (2)"] and m.get("fechouAoDuplicar") is True
+           and m.get("lista_msg") == u"Protocolo duplicado.",
+           repr([m.get("cartoes"), m.get("lista_msg")]))
+    checar(u"o card aberto mostra a expansão e a vazia",
+           m.get("abriu") is True and u"Heart_5" in (m.get("detalhe") or u"")
+           and u"PTV_boost" in (m.get("detalhe") or u""), m.get("detalhe"))
+    checar(u"Apagar pede a confirmação antes de apagar", m.get("armou") is True)
+    checar(u"o Verificar saiu do rodapé e mora no item 6, Atualizar o programa",
+           m.get("verificarNoSeis") is True and m.get("verificarNoRodape") is False)
+
+
 def teste_a_tela_no_navegador():
     secao(u"a tela no navegador: a tabela de tags e o editor de protocolo")
     m = medir_a_tela()
@@ -678,7 +834,7 @@ def teste_a_tela_no_navegador():
     checar(u"em Pastas e porta, a PASTA_FAVORITA ganha o Procurar (o explorador da casca)",
            m.get("fav") is True, repr(m))
     checar(u"a tabela mostra as linhas do STUDY (as so do FULL ficam escondidas)",
-           m.get("linhas") == 4, repr(m))
+           m.get("linhas") == sum(l["no_study"] for l in LINHAS["CT"]), repr(m))
     checar(u"  com o nome anatomico na lingua da tela", m.get("anat") == u"Fígado", repr(m))
     checar(u"em Padrao a coluna propria fica apagada; em Tags proprias, liga",
            m.get("desligado") is True and m.get("ligado") is True, repr(m))
@@ -695,21 +851,26 @@ def teste_a_tela_no_navegador():
            (m.get("nomes") or {}).get("cores", {}).get("Liver_ai") == [18,52,86], repr(m))
     checar(u"o editor avisa que o protocolo procura achado ao marcar o achado",
            m.get("achado") is True, repr(m))
+    checar(u"o coração marca a DA e desligá-la preserva a escolha no protocolo salvo",
+           m.get("daAutomatica") and m.get("daDesligada")
+           and (m.get("protocolos") or [{}])[0].get("da_com_coracao") is False, repr(m))
     checar(u"a uniao entra no editor e o protocolo se grava com ela",
            m.get("unioes") == 1 and m.get("lista") == 1 and m.get("editor_fechou") is True
            and (m.get("protocolos") or [{}])[0].get("merges") == [
                {"nome": u"Pulmoes", "de": [u"Lung_L_ai", u"Lung_R_ai"]}]
            and (m.get("protocolos") or [{}])[0].get("tem_achado") is True, repr(m))
-    checar(u"o anel grava no clique e diz quando vale",
+    checar(u"o botão Salvar aplica o anel escolhido ao arquivo da estação",
            m.get("anel_marcado") == u"true"
-           and m.get("anel_msg") == u"Gravado: vale para o próximo RTSTRUCT."
+           and m.get("anel_msg") == u"Gravado: vale para a próxima série."
            and (m.get("config") or {}).get("TPS_DESTINO") == u"monaco", repr(m))
     checar(u"exportar baixa o .json da exportacao",
            m.get("exportou") == C.FORMATO_DA_EXPORTACAO
-           and (m.get("nome_baixado") or u"").startswith(u"radai_configuracao_")
+           and m.get("exportar_secoes") == len(SECOES_DA_TELA)
+           and (m.get("nome_baixado") or u"").startswith(u"local_suite_")
            and (m.get("nome_baixado") or u"").endswith(u".json"), repr(m))
     checar(u"importar mostra a previa com o caminho inexistente avisado, e grava o resto",
-           m.get("previa_aviso") == 1 and (m.get("config") or {}).get("SCAN_EVERY_MIN") == u"9"
+           m.get("previa_aviso") is True and m.get("importar_secoes") == len(SECOES_DA_TELA)
+           and (m.get("config") or {}).get("SCAN_EVERY_MIN") == u"9"
            and "OUT_DIR" not in (m.get("config") or {})
            and m.get("importou_msg", u"").startswith(u"Importado."), repr(m))
 
@@ -720,7 +881,8 @@ def main():
               teste_a_conferencia_da_tabela, teste_o_protocolo_proprio,
               teste_exportar_e_importar, teste_o_dicionario_anatomico,
               teste_a_chave_da_favorita_e_o_anel, teste_as_listas_de_preservados,
-              teste_as_rotas, teste_a_tela, teste_a_tela_no_navegador]
+              teste_as_rotas, teste_a_tela, teste_a_tela_no_navegador,
+              teste_os_protocolos_novos_no_navegador]
     for t in testes:
         try:
             t()

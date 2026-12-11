@@ -28,7 +28,7 @@ CSS = u"""<style id="radai-soltar-css">
 
 JS = u"""<script id="radai-soltar-js">
 (function(){
- var ALVOS = {pasta: 'varrer', vr_pasta: 'vrVarrer'};
+ var ALVOS = {pasta: 'varrer'};
  var SO_O_NOME = @SO_O_NOME@, TITULO = @TITULO@, DICA = @DICA@, RECEBIDO = @RECEBIDO@;
 
  var BS = String.fromCharCode(92);

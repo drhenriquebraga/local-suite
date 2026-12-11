@@ -1,4 +1,6 @@
-﻿$ErrorActionPreference = "Stop"
+﻿param([switch]$AbrirAoFinal)
+
+$ErrorActionPreference = "Stop"
 
 $PRESERVAR = @(
     "radai_watcher.config",
@@ -8,7 +10,11 @@ $PRESERVAR = @(
     "registro",
     "radai_status.json",
     "nomes_proprios.json",
-    "protocolos_proprios.json",
+    "protocolos_proprios.json", "protocolos_neuro.json",
+    ".personalizacoes-pendentes.json",
+    ".suite-config-pendente.json",
+    ".suite-config-anterior.json",
+    "local-suite-dicas-vistas.json",
     "suite-profile.json",
     "Plugins"
 )
@@ -16,6 +22,10 @@ $PRESERVAR_PADRAO = @("*.log")
 
 $ESSENCIAIS = @(
     "python\python.exe",
+    "radai_validar_pesos_instalacao.py",
+    "data\licencas_suite.json",
+    "data\ajuda-tasks\fontes.json",
+    "maintenance\TERMOS_SUITE.ps1",
     "radai_watcher.py",
     "engine.py",
     "radai_geom.py",
@@ -42,6 +52,46 @@ function Pare($txt) {
     Diga "============================================================"
     Anote ("ERRO: " + $txt)
     exit 1
+}
+
+function GravarOrigemDoBundle([string]$Pasta, [string]$Fonte, [string]$Versao = '') {
+    $destinoRecibo = Join-Path $Pasta 'bundle-origem.json'
+    $dadosOrigem = [ordered]@{schema='local-suite/installed-bundle/1'; product='principal'; source=$Fonte}
+    switch ($Fonte) {
+        'offline' {
+            if ($Versao -notmatch '^[0-9]+(?:\.[0-9]+){1,3}\z') { throw 'Invalid offline bundle version.' }
+            $dadosOrigem.version = $Versao
+        }
+        'pending' { $dadosOrigem.method = 'offline' }
+        'online' { }
+        default { throw 'Invalid dependency source.' }
+    }
+    $tempRecibo = Join-Path $Pasta ('.bundle-origem-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllText($tempRecibo, ($dadosOrigem | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+        if ([IO.File]::Exists($destinoRecibo)) {
+            [IO.File]::Replace($tempRecibo,$destinoRecibo,[NullString]::Value)
+        } else {
+            [IO.File]::Move($tempRecibo,$destinoRecibo)
+        }
+    } finally {
+        if ([IO.File]::Exists($tempRecibo)) { [IO.File]::Delete($tempRecibo) }
+    }
+}
+
+function ConcluirOrigemDoBundle([string]$Pasta, [bool]$NoLugar, [string]$Versao) {
+    if (-not $NoLugar) {
+        GravarOrigemDoBundle $Pasta 'offline' $Versao
+        return
+    }
+    $destinoRecibo = Join-Path $Pasta 'bundle-origem.json'
+    if ([IO.File]::Exists($destinoRecibo)) {
+        $reciboAnterior = [IO.File]::ReadAllText($destinoRecibo,[Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($reciboAnterior.schema -ceq 'local-suite/installed-bundle/1' -and $reciboAnterior.product -ceq 'principal' -and
+            $reciboAnterior.source -ceq 'pending' -and $reciboAnterior.method -ceq 'online') {
+            GravarOrigemDoBundle $Pasta 'online'
+        }
+    }
 }
 
 function PortaDaInstalacao($pasta) {
@@ -349,6 +399,11 @@ $PROJETO = $campos["PROJETO"]
 $VERSAO  = $campos["VERSAO"]
 if (-not $PROJETO) { Pare "O entrega.txt nao tem a linha PROJETO=." }
 if (-not $VERSAO)  { Pare "O entrega.txt nao tem a linha VERSAO=." }
+$versaoBundleOrigem = $VERSAO
+if (-not $NO_LUGAR -and $env:RADAI_PASTA_PACOTE -and $env:RADAI_BUNDLE_ORIGEM) {
+    $versaoBundleOrigem = $env:RADAI_BUNDLE_ORIGEM
+}
+if (-not $NO_LUGAR -and $versaoBundleOrigem -notmatch '^[0-9]+(?:\.[0-9]+){1,3}\z') { Pare 'Invalid offline bundle version.' }
 Diga ("   projeto: " + $PROJETO + "   versao: " + $VERSAO)
 Anote ("projeto=" + $PROJETO + " versao=" + $VERSAO)
 
@@ -371,65 +426,30 @@ if ($faltando.Count -gt 0) {
 $n = (Get-ChildItem -LiteralPath $CARGA -Recurse -File -ErrorAction SilentlyContinue).Count
 Diga ("   " + $n + " arquivos, tudo que e essencial esta presente")
 
-Passo "Licencas aceitas na preparacao"
-$ARQ_LICENCAS = Join-Path $AQUI 'LICENCAS_ACEITAS.txt'
-if ($NO_LUGAR) { $ARQ_LICENCAS = Join-Path $NO_LUGAR 'LICENCAS_ACEITAS.txt' }
-if (Test-Path -LiteralPath $ARQ_LICENCAS) {
-    $txtLic = [System.IO.File]::ReadAllText($ARQ_LICENCAS, [System.Text.Encoding]::UTF8)
-
-    Write-Host ''
-    Write-Host '   ============================================================'
-    Write-Host '    LICENCAS DOS COMPONENTES DESTE PACOTE'
-    Write-Host '   ============================================================'
-    foreach ($l in ($txtLic -split "`r`n")) {
-        if ($l.Trim()) { Write-Host ('   ' + $l) } else { Write-Host '' }
-    }
-    Write-Host '   ============================================================'
-    Write-Host ''
-
-    if ($txtLic -match 'RESTRICAO DE USO') {
-        Write-Host '   ATENCAO: este pacote leva um componente de USO NAO COMERCIAL.'
-        Write-Host '   NVIDIA License 3.3: pesquisa ou avaliacao, apenas. Isso e mais'
-        Write-Host '   estreito que "sem fins lucrativos" -- servico publico em'
-        Write-Host '   atendimento de rotina NAO esta coberto por ser publico.'
-        Write-Host ''
-    }
-
-    $r = $null
-    $viaAmbiente = $false
-    if ($env:RADAI_LICENCAS_ACEITAS) {
-        $r = $env:RADAI_LICENCAS_ACEITAS
-        $viaAmbiente = $true
-        Diga '   aceite declarado por RADAI_LICENCAS_ACEITAS (instalacao automatizada)'
-    } else {
-        try {
-            $r = Read-Host '   Voce leu as licencas acima e concorda em usar este pacote nesta estacao? (S/N)'
-        } catch {
-            Pare ("Nao ha console para confirmar as licencas, e este pacote exige" + [char]10 +
-                  "confirmacao de quem instala." + [char]10 + [char]10 +
-                  "Se voce esta automatizando a instalacao, declare o aceite antes:" + [char]10 +
-                  "   set RADAI_LICENCAS_ACEITAS=S" + [char]10 + [char]10 +
-                  "Isso fica registrado no log como aceite AUTOMATIZADO, e nao como" + [char]10 +
-                  "alguem tendo lido as licencas nesta estacao.")
-        }
-    }
-    if ($r -notmatch '^[SsYy]') {
-        Pare ("Instalacao cancelada: as licencas nao foram aceitas nesta estacao." + [char]10 + [char]10 +
-              "Nada foi copiado. Se o componente nao comercial for o impedimento," + [char]10 +
-              "prepare um pacote novo SEM ele -- o preparador tem essa opcao, e o" + [char]10 +
-              "TotalSegmentator faz o fluxo principal sozinho.")
-    }
-    Anote ('licencas_reexibidas=' + $(if ($viaAmbiente) { 'automatizado' } else { 'confirmado_no_console' }))
-    Diga '   licencas aceitas nesta estacao'
-} else {
-    Diga '   este pacote nao traz LICENCAS_ACEITAS.txt.'
-    Diga '   Ou foi montado direto pelo empacotador (sem passar pelo preparador),'
-    Diga '   ou e anterior a 19/08/2026. As licencas estao no NOTICE, ao lado.'
-    Anote 'licencas_reexibidas=arquivo_ausente'
+Passo "Termos de ensino e pesquisa"
+$catalogoArquivo = Join-Path $CARGA 'data/licencas_suite.json'
+$helperTermos = Join-Path (Split-Path -Parent $PSScriptRoot) 'packager/TERMOS_SUITE.ps1'
+if ((Split-Path -Leaf $PSScriptRoot) -ne 'installer' -or -not (Test-Path -LiteralPath $helperTermos -PathType Leaf)) {
+    $helperTermos = Join-Path $CARGA 'maintenance/TERMOS_SUITE.ps1'
 }
+. $helperTermos
+$perfilPacote = 'full'
+$perfilArquivo = Join-Path $CARGA 'suite-profile.json'
+if (Test-Path -LiteralPath $perfilArquivo) { $perfilPacote = (Get-Content -LiteralPath $perfilArquivo -Raw -Encoding UTF8 | ConvertFrom-Json).profile }
+$ausentes = @('cads_open','moose','nv_segment_ct' | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Join-Path $CARGA 'modelos') $_)) })
+if (-not $NO_LUGAR) { $ausentes += 'rocards_lad' }
+$reciboEstacao = Solicitar-TermosSuite $catalogoArquivo $perfilPacote -Omitidos $ausentes
+if (-not $reciboEstacao) { Diga 'Instalação cancelada pelo operador.'; exit 2 }
+$decisao = [IO.File]::ReadAllText($reciboEstacao,[Text.Encoding]::UTF8) | ConvertFrom-Json
+$script:OmitirModelos = @(@($ausentes) + @($decisao.omitidos) | Sort-Object -Unique)
 
+$validadorBase = Join-Path (Split-Path -Parent $PSScriptRoot) 'app/radai_validar_pesos_instalacao.py'
+if ((Split-Path -Leaf $PSScriptRoot) -ne 'installer' -or -not (Test-Path -LiteralPath $validadorBase -PathType Leaf)) {
+    $validadorBase = Join-Path $CARGA 'radai_validar_pesos_instalacao.py'
+}
+& (Join-Path $CARGA "python\python.exe") -B $validadorBase $CARGA
+if ($LASTEXITCODE -ne 0) { Pare "Falha na verificacao dos modelos obrigatorios. Confira o erro acima e a integridade do pacote." }
 
-Passo "Escolhendo o destino"
 $PADRAO_RAIZ = "C:\RADIOTERAPIA_AI"
 
 $PRECISA = 0
@@ -520,21 +540,24 @@ if (-not $NO_LUGAR) {
     [System.IO.File]::WriteAllText($teste, "x")
     Remove-Item -LiteralPath $teste -Force
   } catch {
-    $RAIZ = Join-Path $env:LOCALAPPDATA "RADIOTERAPIA_AI"
     Diga ("   AVISO: sem permissao de escrita em " + $RAIZ + ".")
+    $RAIZ = Join-Path $env:LOCALAPPDATA "RADIOTERAPIA_AI"
     Diga ("   Usando a pasta do usuario: " + $RAIZ)
     Anote "fallback para LOCALAPPDATA"
     if (-not (Test-Path -LiteralPath $RAIZ)) { New-Item -ItemType Directory -Path $RAIZ -Force | Out-Null }
   }
 }
 $folha = Split-Path -Leaf $RAIZ
+$instalacaoDetectada = $env:RADAI_RAIZ_INSTALACAO -and
+    (Test-Path -LiteralPath (Join-Path $RAIZ 'radai_watcher.py') -PathType Leaf) -and
+    ((Test-Path -LiteralPath (Join-Path $RAIZ 'entrega.txt') -PathType Leaf) -or
+     (Test-Path -LiteralPath (Join-Path $RAIZ 'python\python.exe') -PathType Leaf))
 if ($NO_LUGAR) {
     $DESTINO = $NO_LUGAR
     Anote ("destino=no lugar")
-} elseif ($folha -and ($folha -eq $PROJETO)) {
+} elseif ($instalacaoDetectada -or ($folha -and ($folha -eq $PROJETO))) {
     $DESTINO = $RAIZ
-    Diga ("   a raiz ja termina em '" + $PROJETO + "' -- instalando nela mesma")
-    Anote ("destino=raiz (a folha ja e o projeto)")
+    Anote ('destino=raiz')
 } else {
     $DESTINO = Join-Path $RAIZ $PROJETO
 }
@@ -644,8 +667,21 @@ if ($NO_LUGAR) {
 } else {
 Diga "   sao varios GB. Pode demorar. NAO feche esta janela."
 if (-not (Test-Path -LiteralPath $DESTINO)) { New-Item -ItemType Directory -Path $DESTINO -Force | Out-Null }
+GravarOrigemDoBundle $DESTINO 'pending'
 $rcLog = Join-Path $AQUI "INSTALAR_COPIA_LOG.txt"
-$rcArgs = @($CARGA, $DESTINO, "/E", "/R:2", "/W:2", "/NFL", "/NDL", "/NP", "/XD", (Join-Path $CARGA "Plugins"), (Join-Path $DESTINO "Plugins"))
+function ArgumentosCopiaDoPacote([string]$origem, [string]$destino) {
+    @($origem, $destino, "/E", "/R:2", "/W:2", "/NFL", "/NDL", "/NP",
+      "/XD", (Join-Path $origem "Plugins"), (Join-Path $destino "Plugins"), (Join-Path $origem "registro"), (Join-Path $origem "modelos/rocards"),
+      "/XF", "bundle-origem.json", "pacote.json", "LICENCAS_COMPONENTES.json", "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
+                    ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
+                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json")
+}
+$argsDaCopia = @(ArgumentosCopiaDoPacote $CARGA $DESTINO)
+if ($script:OmitirModelos.Count) {
+    $argsDaCopia += '/XD'
+    foreach ($modelo in $script:OmitirModelos) { $argsDaCopia += (Join-Path (Join-Path $CARGA 'modelos') $modelo) }
+}
+$rcArgs = @($argsDaCopia | ForEach-Object { '"' + $_ + '"' })
 $proc = Start-Process -FilePath "robocopy.exe" -ArgumentList $rcArgs `
         -RedirectStandardOutput $rcLog -NoNewWindow -PassThru
 try { $null = $proc.Handle } catch { }
@@ -683,6 +719,11 @@ Anote ("robocopy=" + $rc)
 }
 
 $raizCachesBase = [IO.Path]::GetFullPath($DESTINO).TrimEnd('\') + '\'
+$ajudaPublica = Join-Path $DESTINO 'data\ajuda-tasks'
+foreach ($nomeRetirado in @('costelas-modelos.png','costelas-complemento.png','da-rocards.png','pulmoes.png')) {
+    $obsoleto = Join-Path $ajudaPublica $nomeRetirado
+    if ([IO.File]::Exists($obsoleto)) { [IO.File]::Delete($obsoleto) }
+}
 $raizPluginsPreservados = [IO.Path]::GetFullPath((Join-Path $DESTINO 'Plugins')).TrimEnd('\') + '\'
 foreach ($pc in (Get-ChildItem -LiteralPath $DESTINO -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue)) {
     $cacheBaseAtual = [IO.Path]::GetFullPath($pc.FullName)
@@ -873,6 +914,32 @@ if ($ok -and (Test-Path -LiteralPath $regDentro -PathType Leaf)) {
 
 Diga ""
 Diga "============================================================"
+$raizPyc = $DESTINO
+$pythonPyc = Join-Path $DESTINO "python\python.exe"
+$tempoPyc = [Diagnostics.Stopwatch]::StartNew()
+Diga "  Preparando o cache do codigo Python para a primeira abertura..."
+try {
+    if (-not (Test-Path -LiteralPath $pythonPyc -PathType Leaf)) { throw 'python' }
+    & $pythonPyc -I -m compileall -q -r 0 -j 1 $raizPyc
+    if ($LASTEXITCODE -ne 0) { throw 'compileall' }
+    Diga ("  Cache do codigo pronto ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+} catch {
+    Diga ("  A primeira abertura vai preparar o cache ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+}
+if (-not $NO_LUGAR -and [IO.File]::Exists((Join-Path $CARGA 'pacote.json'))) {
+    $origemRecibo = Join-Path $CARGA 'pacote.json'
+    $receita = [IO.File]::ReadAllText($origemRecibo) | ConvertFrom-Json
+    if ($receita.schema -cne 'local-suite/resource-package/1' -or $receita.version -cne $versaoBundleOrigem) { Pare 'Invalid package identity.' }
+    $alvoRecibo = Join-Path $DESTINO 'pacote.json'
+    $temporario = Join-Path $DESTINO ('.pacote-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::Copy($origemRecibo,$temporario)
+        if ([IO.File]::Exists($alvoRecibo)) { [IO.File]::Replace($temporario,$alvoRecibo,[NullString]::Value) }
+        else { [IO.File]::Move($temporario,$alvoRecibo) }
+    } finally { if ([IO.File]::Exists($temporario)) { [IO.File]::Delete($temporario) } }
+}
+ConcluirOrigemDoBundle $DESTINO ([bool]$NO_LUGAR) $versaoBundleOrigem
+Anote ("cache Python: {0:F2} s" -f $tempoPyc.Elapsed.TotalSeconds)
 Diga ("  PRONTO. " + $PROJETO + " " + $VERSAO + " instalado em:")
 Diga ("  " + $DESTINO)
 Diga ""
@@ -891,4 +958,16 @@ Diga "  As estruturas entram no TPS como SUGESTAO NAO APROVADA"
 Diga "  (sufixo _ai). Revisar e aprovar continua sendo ato medico."
 Diga "============================================================"
 Anote "OK"
+if ($AbrirAoFinal -and -not $NO_LUGAR -and -not $env:RADAI_ATALHOS_NA_RAIZ -and
+    -not $env:RADAI_PREPARADOR_AUTOTESTE -and -not $env:RADAI_DESTINO_AUTO -and
+    [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and
+    -not [Console]::IsOutputRedirected) {
+    try {
+        $lancador = Join-Path $DESTINO 'RADIOTERAPIA_AI_LOCAL_SUITE.cmd'
+        Start-Process -FilePath $lancador -WorkingDirectory $DESTINO -WindowStyle Hidden -ErrorAction Stop
+    } catch {
+        Diga ("   " + $_.Exception.Message)
+        Anote ("Falha ao abrir a suite: " + $_.Exception.Message)
+    }
+}
 exit 0

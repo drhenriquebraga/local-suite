@@ -108,7 +108,7 @@ def discover_plugin(suite_root, plugin_id=PLUGIN_ID, host_info=None, *, cancelle
         recover_base = (plugin_id == PLUGIN_ID and result['state'] == 'failed'
                         and bool(state.get('active_version')))
         if recover_base:
-            result['state'] = 'ready'  # Verify CODE below before exposing any route.
+            result['state'] = 'ready'
         if result['state'] == 'installed_pending_restart' and state.get('active_version'):
             result['pending_version'] = state.get('pending_version')
             result['state'] = 'ready'
@@ -344,19 +344,25 @@ def montar(app, cfg=None):
         base = base.parent
     suite_root = Path(cfg.get('suite_root') or base).resolve()
     info = _host_info(suite_root, cfg)
-    try:
-        import radai_plugin_bootstrap
-        radai_plugin_bootstrap.ensure_base(suite_root, 'neuro-rt')
-    except Exception:
+    def preparar_codigo_integrado():
         import logging
-        logging.getLogger(__name__).exception('NEURO RT: preparo do código integrado indisponível')
-    installation = _installation_hint(suite_root)
+        import radai_plugin_bootstrap
+        inicio = time.monotonic()
+        try:
+            radai_plugin_bootstrap.ensure_base(suite_root, 'neuro-rt')
+        except Exception:
+            logging.getLogger(__name__).exception('NEURO RT: preparo do código integrado indisponível')
+        finally:
+            logging.getLogger(__name__).info('NEURO RT: preparo do código integrado em %.3f s', time.monotonic() - inicio)
+
+    installation = {'plugin_id': PLUGIN_ID, 'state': 'checking', 'active_version': None,
+                    'reason': 'Verificando a instalação do NEURO RT em segundo plano.'}
     entry = {'installation': installation, 'receipt': None,
              'token': secrets.token_urlsafe(32), 'host_services': None}
     entry.update(load_lock=threading.RLock(), load_complete=threading.Event(),
-                 closed=threading.Event(), load_thread=None, release_thread=None,
-                 load_started=False, verification={}, release_checked_at=0.0,
-                 release_check={'state': 'checking', 'reason': 'Consultando a versão disponível.'},
+                 closed=threading.Event(), load_thread=None,
+                 load_started=False, verification={},
+                 release_check={'state': 'idle', 'reason': ''},
                  local_sources={}, external_installer=None)
     app.state.neuro_plugin_entry = entry
     import radai_neuro_install
@@ -383,6 +389,9 @@ def montar(app, cfg=None):
 
     def load_installation():
         try:
+            if entry['closed'].is_set():
+                return
+            preparar_codigo_integrado()
             if entry['closed'].is_set():
                 return
             entry['installation'] = dict(entry['installation'], reason='Verificando a instalação do NEURO RT.')
@@ -418,15 +427,6 @@ def montar(app, cfg=None):
         finally:
             entry['load_complete'].set()
 
-    def check_release():
-        try:
-            result = provider.check_plugin_release(PLUGIN_ID, entry['installation'].get('active_version'))
-        except Exception:
-            result = {'state': 'unavailable', 'reason': 'Não foi possível consultar a versão disponível.'}
-        if not entry['closed'].is_set():
-            entry['release_check'] = result
-            entry['release_checked_at'] = time.monotonic()
-
     def ensure_background_work():
         with entry['load_lock']:
             if entry['closed'].is_set():
@@ -435,17 +435,12 @@ def montar(app, cfg=None):
                 entry['load_started'] = True
                 entry['load_thread'] = threading.Thread(target=load_installation, name='neuro-verify-mount', daemon=True)
                 entry['load_thread'].start()
-            release_thread = entry['release_thread']
-            if ((release_thread is None or not release_thread.is_alive()) and
-                    (not entry['release_checked_at'] or time.monotonic() - entry['release_checked_at'] >= 60)):
-                entry['release_thread'] = threading.Thread(target=check_release, name='neuro-release-check', daemon=True)
-                entry['release_thread'].start()
 
     async def close_background_work():
         entry['closed'].set()
-        for worker in (entry['load_thread'], entry['release_thread']):
-            if worker is not None and worker.is_alive():
-                await run_in_threadpool(worker.join, .5)
+        worker = entry['load_thread']
+        if worker is not None and worker.is_alive():
+            await run_in_threadpool(worker.join, .5)
 
     app.router.add_event_handler('shutdown', close_background_work)
 
@@ -576,7 +571,7 @@ def montar(app, cfg=None):
         result = await run_in_threadpool(callback, PLUGIN_ID, entry['installation'].get('active_version'))
         if not isinstance(result, dict):
             raise HTTPException(502, 'Não foi possível consultar a versão disponível.')
-        entry.update(release_check=result, release_checked_at=time.monotonic())
+        entry['release_check'] = result
         return JSONResponse(result, headers={'Cache-Control': 'no-store'})
 
     def remember_source(folder, description, source_format, operation='weights'):
@@ -591,10 +586,13 @@ def montar(app, cfg=None):
 
     @app.post('/api/plugins/neuro-rt/connectivity')
     async def connectivity(request: Request):
-        from radai_plugin_sources import connectivity as probe
+        from radai_plugin_sources import connectivity as probe, suite_release_origin
 
         authorize(request)
-        return await probe(radai_neuro_install.lookup_origin)
+        if await read_payload(request):
+            raise HTTPException(400, 'Pedido inválido.')
+
+        return await probe(suite_release_origin)
 
     @app.post('/api/plugins/neuro-rt/local/upload')
     async def upload_setup(request: Request):
@@ -607,7 +605,7 @@ def montar(app, cfg=None):
             raise HTTPException(400,'Operação de instalação inválida.')
         purpose = weights_operation(purpose)
         try:
-            inspector = lambda path: radai_neuro_install.inspect_local_zip(path,resources_only=purpose=='weights')
+            inspector = lambda path: radai_neuro_install.inspect_local_zip(path, resources_only=purpose=='weights', suite_root=suite_root)
             description = await receive_setup(request,suite_root,PLUGIN_ID,inspector,
                 16*1024**3 if purpose=='weights' else radai_neuro_install._load_private_installer().MAX_SETUP_SIZE)
             _version(description.get('version'))
@@ -718,12 +716,47 @@ def montar(app, cfg=None):
             raise HTTPException(400, 'Ação de atualização inválida.')
         return JSONResponse(result, status_code=202, headers={'Cache-Control': 'no-store'})
 
+    @app.get('/api/plugins/neuro-rt/startup')
+    def startup_state(request: Request):
+        local(request)
+        return JSONResponse({'mounted': bool((entry['receipt'] or {}).get('mounted')),
+                             'finished': entry['load_complete'].is_set()},
+                            headers={'Cache-Control': 'no-store'})
+
+    def pending_page():
+        import radai_menu
+        import radai_modules
+        import radai_ui
+
+        script = """<script>
+(function(){
+ async function poll(){
+  try {
+   const r = await fetch('/api/plugins/neuro-rt/startup', {cache:'no-store'});
+   if(!r.ok) return;
+   const s = await r.json();
+   if(s.mounted || s.finished){ location.reload(); return; }
+  } catch(e) {}
+  setTimeout(poll, 700);
+ }
+ setTimeout(poll, 350);
+})();
+</script>"""
+        page = radai_modules.pagina_completa('neuro')
+        page = page.replace('<div class="md-grade"', '<p role="status" data-radai-frase>Preparando o NEURO RT…</p><div class="md-grade"', 1)
+        page = page.replace('</body>', script + '</body>', 1)
+        return HTMLResponse(radai_ui.com_portao(radai_menu.aplicar(page, 'neuro')),
+                            headers={'Cache-Control': 'no-store'})
+
+    def while_mounting():
+        return entry['load_started'] and not entry['load_complete'].is_set()
+
     @app.get('/neuro')
-    async def neuro(request: Request):
+    def neuro(request: Request):
         local(request)
         ensure_background_work()
-        if entry['load_started'] and not entry['load_complete'].is_set():
-            await run_in_threadpool(entry['load_complete'].wait, 3.0)
+        if while_mounting():
+            return pending_page()
         if (entry['receipt'] or {}).get('mounted'):
             return RedirectResponse('/neuro/', status_code=307)
         return HTMLResponse(landing(), headers={'Cache-Control': 'no-store'})
@@ -731,13 +764,22 @@ def montar(app, cfg=None):
     @app.get('/neuro/nidus')
     def nidus(request: Request):
         local(request)
+        if while_mounting():
+            return pending_page()
         if not (entry['receipt'] or {}).get('mounted'):
             return RedirectResponse('/neuro', status_code=307)
         return RedirectResponse('/nidus/projecao', status_code=307)
 
+    @app.get('/recon3d/neuroanatomia')
+    def neuro_results(request: Request):
+        local(request)
+        return RedirectResponse('/recon3d/anatomia?modo=neuro', status_code=307)
+
     def study_route(category):
         def study(request: Request):
             local(request)
+            if while_mounting():
+                return pending_page()
             if not (entry['receipt'] or {}).get('mounted'):
                 return RedirectResponse('/neuro', status_code=307)
             return RedirectResponse('/neuro/?category=' + category, status_code=307)
@@ -746,4 +788,7 @@ def montar(app, cfg=None):
     for category in ('glioma', 'metastasis', 'meningioma', 'anatomia'):
         app.get('/neuro/' + category)(study_route(category))
 
+
+
+    ensure_background_work()
     return entry

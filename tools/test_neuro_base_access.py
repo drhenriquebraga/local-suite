@@ -5,12 +5,13 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'app'), r'C:\AI_PROJETOS\CONTOURLAB\app']
+sys.path[:0] = [str(ROOT / 'app')]
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import radai_plugins as P
@@ -81,9 +82,32 @@ class NeuroBaseAccess(unittest.TestCase):
         self.stack.enter_context(patch.object(QUEUE, 'quem_tem_a_vez', return_value={'dono': 'lote'}))
         self.stack.enter_context(patch.object(QUEUE, 'fechando_ao_fim', return_value=True))
         app = FastAPI()
-        P.montar(app, {'suite_root': self.root, 'neuro_host_version': '8.20',
-                      'neuro_host_services': service, 'arranque': {'PORT': '8777'}})
+        started, finish = threading.Event(), threading.Event()
+        discover = P.discover_plugin
+
+        def delayed(*args, **kwargs):
+            started.set()
+            if not finish.wait(15):
+                raise TimeoutError("test verification never released")
+            return discover(*args, **kwargs)
+
+        self.stack.enter_context(patch.object(P, 'discover_plugin', side_effect=delayed))
+        entry = P.montar(app, {'suite_root': self.root, 'neuro_host_version': '8.20',
+                            'neuro_host_services': service, 'arranque': {'PORT': '8777'}})
         with TestClient(app, base_url='http://localhost') as client:
+            try:
+                self.assertTrue(started.wait(2))
+                for path in ('/neuro', '/neuro/nidus', '/neuro/glioma'):
+                    response = client.get(path, follow_redirects=False)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn('href="/neuro/nidus"', response.text)
+                    self.assertIn('href="/neuro/glioma"', response.text)
+                    self.assertIn('role="status"', response.text)
+                    self.assertNotIn('class="plugin-install-page"', response.text)
+                self.assertFalse(client.get('/api/plugins/neuro-rt/startup').json()['mounted'])
+            finally:
+                finish.set()
+            self.assertTrue(entry['load_complete'].wait(6))
             response = client.get('/neuro', follow_redirects=False)
             self.assertEqual(response.status_code, 307, response.text[:200])
             self.assertEqual(response.headers['location'], '/neuro/')

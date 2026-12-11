@@ -675,7 +675,7 @@ def _subir(base_tmp):
                   datetime.now() - timedelta(days=2), 30)
     cfg = os.path.join(base_tmp, "t.config")
     io.open(cfg, "w", encoding="utf-8").write(
-        u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\n"
+        u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\n"
         u"PORT=%d\nLOG_DIR=%s\n" % (root, PORTA, os.path.join(base_tmp, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="BATERIA_NEB",
                RADAI_CALIB_DIR=os.path.join(base_tmp, "calib"),
@@ -797,9 +797,8 @@ def _bolus(pg, checar, larg, idioma, tema, root):
     checar(u"[Bólus %s] o popup da série abre ao chegar, na aba «Aponte uma pasta»" % rot,
            pg.is_visible("#bo_escolha #bo-pasta"))
     pg.fill("#bo-pasta", root)
-    pg.click("#bo-listar")
-    pg.wait_for_function("document.getElementById('bo-serie').options.length > 0", timeout=20000)
-    pg.click("#bo-abrir")
+    pg.press("#bo-pasta", "Enter")
+    pg.locator("#bo-serie [data-ui-pasta-abrir]:enabled").first.click(timeout=20000)
     pg.wait_for_function("getComputedStyle(document.getElementById('bo-corpo')).display !== 'none'",
                          timeout=30000)
     pg.wait_for_timeout(2500)

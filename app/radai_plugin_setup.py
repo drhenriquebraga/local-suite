@@ -123,9 +123,16 @@ def _powershell():
     return str(path) if path.is_file() else 'powershell.exe'
 
 
+def close_suite_windows():
+    import radai_janela
+    result = radai_janela.fechar_para_atualizar()
+    if not result.get('ok'):
+        raise SetupError('BROWSER_STILL_OPEN', 'Feche a janela da Local Suite e tente novamente.')
+
+
 class ExternalInstaller:
     def __init__(self, suite_root, port, shutdown, *, popen=None, protect=None,
-                 schedule=None, wait_s=20, plugin_id='neuro-rt'):
+                 schedule=None, close_windows=None, wait_s=20, plugin_id='neuro-rt'):
         if type(port) is not int or not 0 < port < 65536 or not callable(shutdown):
             raise ValueError('Reabertura controlada indisponível.')
         if plugin_id not in PLUGINS:
@@ -135,6 +142,7 @@ class ExternalInstaller:
         self.port, self.shutdown = port, shutdown
         self.popen, self.protect = popen or subprocess.Popen, protect or _protect
         self.schedule, self.wait_s = schedule or _schedule, wait_s
+        self.close_windows = close_windows or close_suite_windows
         self.lock, self.request = threading.Lock(), None
 
     def launch(self, payload):
@@ -143,6 +151,10 @@ class ExternalInstaller:
         with self.lock:
             if self.request:
                 return dict(self.request)
+            import radai_atualizar as atualizar
+            ocupado = atualizar.o_que_segura(atualizar._status())
+            if ocupado:
+                raise SetupError('QUEUE_ACTIVE', ocupado)
             transaction = uuid.uuid4().hex
             work = _plain(_external_root(self.root, self.plugin_id) / transaction)
             work.mkdir(parents=True, exist_ok=False)
@@ -174,10 +186,14 @@ class ExternalInstaller:
                 try:
                     process = self.popen(command, creationflags=flags | (0x01000000 if os.name == 'nt' else 0), **options)
                 except OSError:
+                    import radai_job
+                    if radai_job.flags_de_saida():
+                        raise
                     process = self.popen(command, creationflags=flags, **options)
                 self.protect(process.pid)
                 worker_pid = self._ready(process, work, nonce)
                 self.protect(worker_pid)
+                self.close_windows()
                 self.schedule(self.shutdown)
             except Exception as error:
                 try:
@@ -189,6 +205,10 @@ class ExternalInstaller:
                         process.terminate()
                     except OSError:
                         pass
+                if isinstance(error, SetupError):
+                    _message(work, str(error))
+                    _finish(work, _diagnostic(work, self.plugin_id, error.error_code, 'handoff'))
+                    raise
                 code = ('INSTALLER_INVALID_READY' if isinstance(error, InvalidReadiness) else
                         'INSTALLER_NOT_READY' if process is not None else 'INSTALLER_LAUNCH_FAILED')
                 message = 'O instalador externo não confirmou prontidão. A suíte continua aberta.'
@@ -375,9 +395,10 @@ def run_worker(plan_path, expected_sha, supervisor_pid, *, runner=None, wait_old
         reason = getattr(error, 'error_reason', None)
         allowed = {'TIMEOUT', 'TLS_ERROR', 'DNS_ERROR', 'DISK_FULL', 'CONNECTION_FAILED', 'IO_ERROR',
                    'HASH_MISMATCH', 'SIZE_MISMATCH', 'UNSAFE_REDIRECT', 'RESOURCE_INVALID',
-                   'VALIDATION_FAILED', 'PACKAGE_INVALID', 'INVALID_PLAN', 'FILE_NOT_FOUND', 'DOWNLOAD_FAILED', 'HTTP_ERROR'}
+                   'VALIDATION_FAILED', 'PACKAGE_INVALID', 'INVALID_PLAN', 'FILE_NOT_FOUND', 'DOWNLOAD_FAILED', 'HTTP_ERROR', 'EXTERNAL_DISABLED'}
         if not isinstance(reason, str) or (reason not in allowed and not re.fullmatch(r'HTTP_[1-5][0-9]{2}', reason)):
-            reason = ('FILE_NOT_FOUND' if isinstance(error, FileNotFoundError) else
+            reason = ('EXTERNAL_DISABLED' if type(error).__name__ == 'EnvioExternoDesligado' else
+                      'FILE_NOT_FOUND' if isinstance(error, FileNotFoundError) else
                       'IO_ERROR' if isinstance(error, OSError) else
                       'VALIDATION_FAILED' if isinstance(error, ValueError) else 'INSTALL_FAILED')
         result['error_reason'] = reason

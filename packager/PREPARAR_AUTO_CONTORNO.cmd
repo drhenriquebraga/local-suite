@@ -1,9 +1,10 @@
 @echo off
 setlocal
+set "PSModulePath="
 cd /d "%~dp0"
 
 echo.
-echo   Radioterapia.ai Local Suite - Preparer
+echo   Local Suite
 echo   --------------------------------------
 echo.
 echo   Opening the preparer window...

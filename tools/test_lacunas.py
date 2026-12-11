@@ -19,6 +19,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 APP = os.path.join(RAIZ, "app")
 sys.path.insert(0, AQUI)
+from _consentimento_teste import confirmacoes
 sys.path.insert(0, APP)
 
 import _cleanup
@@ -360,7 +361,7 @@ def _subir(base, porta, nome):
     os.makedirs(root, exist_ok=True)
     cfg = os.path.join(base, "t.config")
     io.open(cfg, "w", encoding="utf-8").write(
-        u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\n"
+        u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\n"
         u"PORT=%d\nLOG_DIR=%s\nPASTA_FAVORITA=%s\n"
         % (root, porta, os.path.join(base, "log"), root))
     calib = os.path.join(base, "calib")
@@ -374,7 +375,7 @@ def _subir(base, porta, nome):
     os.environ["RADAI_CALIB_DIR"] = calib
     try:
         import radai_consent
-        radai_consent.registrar_aceite(u"bateria das lacunas")
+        radai_consent.registrar_aceite(u"bateria das lacunas", **confirmacoes(radai_consent))
     finally:
         os.environ["RADAI_CALIB_DIR"] = velho
     saida = io.open(os.path.join(base, "vigia.log"), "wb")

@@ -115,7 +115,7 @@ if not exist "%PS1%" (
 )
 
 set "RADAI_PASTA_PACOTE=%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -LiteralPath '%PS1%' -Raw -Encoding UTF8 | Invoke-Expression"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -AbrirAoFinal
 set "RC=%ERRORLEVEL%"
 
 echo.

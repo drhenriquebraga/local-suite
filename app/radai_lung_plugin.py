@@ -11,6 +11,96 @@ def preparing():
     return bool(_ENTRY and _ENTRY.get('preparing'))
 
 
+class LeiturasDoRastreio:
+    """Pausa a descoberta do plugin pela interface de serviços do host."""
+    def __init__(self, core):
+        self.core = core
+        self.cond = threading.Condition()
+        self.local = threading.local()
+        self.leitura = None
+        self.encerrado = False
+        self.etapa = "idle"
+
+    def __getattr__(self, nome):
+        return getattr(self.core, nome)
+
+    def pausa(self, ligada):
+        with self.cond:
+            if ligada and self.leitura:
+                self.leitura.parar()
+            self.cond.notify_all()
+
+    def estado(self, etapa, *_):
+        with self.cond:
+            if etapa in ("stopped", "cancelling"):
+                self.encerrado = True
+                if self.leitura:
+                    self.leitura.parar()
+            elif etapa == "watching" and self.etapa in ("idle", "stopped"):
+                self.encerrado = False
+            elif etapa == "waiting":
+
+
+                self.leitura = None
+                self.local.leitura = None
+            self.etapa = etapa
+            self.cond.notify_all()
+
+    def _abrir_leitura(self):
+        import radai_queue_state as fila
+        from radai_leitura_ativa import Leitura
+        with self.cond:
+            self.cond.wait_for(lambda: self.encerrado or not fila.rastreio_pausado())
+            if self.encerrado:
+                return None
+            self.leitura = self.local.leitura = Leitura()
+            return self.leitura
+
+    def _fechar_leitura(self, leitura):
+        with self.cond:
+            if self.leitura is leitura:
+                self.leitura = None
+            self.local.leitura = None
+
+    def varrer(self, pasta, cfg):
+        leitura = self._abrir_leitura()
+        if leitura is None:
+            return ()
+        try:
+            with leitura.participante():
+                linhas = self.core.varrer(pasta, cfg, parar=leitura.evento.is_set)
+            return () if leitura.evento.is_set() else self._series(linhas)
+        except OSError:
+            if leitura.evento.is_set():
+                return ()
+            raise
+        finally:
+            self._fechar_leitura(leitura)
+
+    def _series(self, linhas):
+        for serie in linhas:
+            leitura = self._abrir_leitura()
+            if leitura is None:
+                return
+            try:
+                with leitura.participante():
+                    yield serie
+                if leitura.evento.is_set():
+                    return
+            except InterruptedError:
+                if not leitura.evento.is_set():
+                    raise
+                return
+            finally:
+                self._fechar_leitura(leitura)
+
+    def _inspecionar(self, serie):
+        leitura = getattr(self.local, "leitura", None)
+        if leitura is None:
+            return self.core._inspecionar(serie)
+        return self.core._inspecionar(serie, parar=leitura.evento.is_set)
+
+
 def host_services(root, cfg):
     import radai_languages
     import radai_menu
@@ -26,13 +116,26 @@ def host_services(root, cfg):
             resource_root = sdk._inside(plugin,stamp['resources_path'])
     except (OSError,ValueError):
         pass
+    import radai_lung
+    import radai_queue_state as fila
+    extras = dict(cfg.get('lung_host_services') or {})
+    if "core" not in extras:
+        leituras = LeiturasDoRastreio(radai_lung)
+        fila.ligar_ganchos(pausa_rastreio=leituras.pausa)
+        observar = extras.get("screening_status") or fila.rastreio_status
+
+        def rastreio(etapa, feitas, positivas):
+            leituras.estado(etapa)
+            observar(etapa, feitas, positivas)
+
+        extras.update(core=leituras, screening_status=rastreio)
     return {'suite_root':Path(root), 'installation_root':plugin, 'data_dir':plugin/'data',
             'resources_dir':resource_root/'runtimes/nvreason', 'model_root':resource_root/'models/nv-reason-ct-int4',
             'consent_path':plugin/'config/consent.json', 'lung_cfg':core_cfg, 'config':core_cfg,
             'resolve_series':radai_series_source.resolve_selection,
             'language':lambda request=None: radai_languages.idioma_do_config(),
             'ui_apply':lambda page, active='lung':radai_ui.com_portao(radai_menu.aplicar(page,active)),
-            **dict(cfg.get('lung_host_services') or {})}
+            **extras}
 
 
 def _policy():
@@ -53,11 +156,23 @@ def _accepted(root):
         return False
 
 
+def install_queue_status():
+    import radai_atualizar as updater
+    import radai_queue_state as queue
+
+    summary = queue.resumo()
+    owner = queue.quem_tem_a_vez()
+    active = owner.get('dono') or summary.get('rodando') or updater.o_que_segura(updater._status())
+    pending = max(summary.get('esperando', 0), summary.get('vigia_na_fila', 0), int(bool(owner.get('lote_quer'))))
+    return {'active': bool(active), 'pending': pending}
+
+
 def montar(app,cfg=None):
     global _ENTRY
-    from fastapi import Request,HTTPException
+    from fastapi import FastAPI,Request,HTTPException
     from fastapi.responses import HTMLResponse,JSONResponse
     from starlette.concurrency import run_in_threadpool
+    from starlette.routing import Match,Mount
     import radai_plugins
     import radai_lung_install as sdk
     import radai_install_profile
@@ -66,25 +181,12 @@ def montar(app,cfg=None):
         return app.state.lung_plugin_entry
     root = Path(cfg.get('suite_root') or radai_install_profile.raiz()).resolve()
     info = radai_plugins._host_info(root,cfg)
-    try:
-        import radai_plugin_bootstrap
-        radai_plugin_bootstrap.ensure_base(root, 'lung-rt')
-    except Exception:
-        import logging
-        logging.getLogger(__name__).exception('LUNG RT: preparo do código integrado indisponível')
-    install = radai_plugins.discover_plugin(root,'lung-rt',host_info=info)
+    install = {'state':'checking','active_version':None,'reason':''}
     entry = {'installation':install,'token':secrets.token_urlsafe(32),'sources':{},
-             'release':{'state':'checking'},'lock':threading.RLock(),'preparing':False,'closed':False}
+             'release':{'state':'idle'},'lock':threading.RLock(),'preparing':False,'closed':False}
+    entry.update(load_complete=threading.Event(),active_routes=frozenset())
     _ENTRY = entry
     app.state.lung_plugin_entry = entry
-    if install['state'] == 'ready':
-        try:
-            entry['receipt'] = radai_plugins.mount_plugin(app,install,host_services(root,cfg))
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception('LUNG RT: falha na montagem')
-            entry['installation'] = dict(install,state='failed',reason='Não foi possível conectar o LUNG RT. Repare a instalação.')
-
     def local(request, mutation=False):
         host = request.client.host if request.client else ''
         allowed = ('localhost','127.0.0.1','::1')
@@ -114,7 +216,10 @@ def montar(app,cfg=None):
             entry['release']=result
         return result
 
-    threading.Thread(target=refresh,name='lung-release-check',daemon=True).start()
+    @app.get('/api/plugins/lung-rt/startup')
+    def startup(request:Request):
+        local(request)
+        return JSONResponse({'finished':entry['load_complete'].is_set()},headers={'Cache-Control':'no-store'})
 
     @app.get('/api/plugins/lung-rt')
     def status(request:Request):
@@ -130,7 +235,7 @@ def montar(app,cfg=None):
                 'reason':entry['installation'].get('reason',''),'token':entry['token'],
                 'release':entry['release'],'preparing':entry['preparing'],
                 'last_result':last_result(root, 'lung-rt'),
-                'policy':policy,'accepted':_accepted(root)},headers={'Cache-Control':'no-store'})
+                'policy':policy,'accepted':_accepted(root),'queue':install_queue_status()},headers={'Cache-Control':'no-store'})
 
     @app.post('/api/plugins/lung-rt/refresh')
     async def refresh_route(request:Request):
@@ -149,10 +254,10 @@ def montar(app,cfg=None):
 
     @app.post('/api/plugins/lung-rt/connectivity')
     async def connectivity(request:Request):
-        from radai_plugin_sources import connectivity as probe, read_metadata
+        from radai_plugin_sources import connectivity as probe, suite_release_origin
 
         local(request, True)
-        return await probe(lambda origin: sdk.lookup_origin(origin, read_metadata))
+        return await probe(suite_release_origin)
 
     @app.post('/api/plugins/lung-rt/local/upload')
     async def upload_setup(request:Request):
@@ -220,10 +325,15 @@ def montar(app,cfg=None):
         import radai_atualizar
         import radai_plugin_setup
         with entry['lock']:
+            if not entry['load_complete'].is_set():
+                raise HTTPException(409,'Aguarde a conferência do código do LUNG RT.')
             if entry['preparing']:
                 raise HTTPException(409,'A instalação já foi iniciada.')
-            if queue.quem_tem_a_vez().get('dono') or queue.fechando_ao_fim() or radai_atualizar.etapa() in radai_atualizar.EM_ANDAMENTO:
+            queue_state = install_queue_status()
+            if queue_state['active'] or queue.fechando_ao_fim() or radai_atualizar.etapa() in radai_atualizar.EM_ANDAMENTO:
                 raise HTTPException(409,'Encerre os processamentos e o rastreio antes de instalar.')
+            if queue_state['pending'] and payload.get('confirm_pending') is not True:
+                raise HTTPException(409, 'Há itens aguardando na fila. Confirme antes de instalar.')
             shutdown=getattr(app.state,'radai_reabertura',{})
             if not callable(shutdown.get('encerrar')):
                 raise HTTPException(409,'Reabra a suíte pelo atalho para instalar o plugin.')
@@ -236,7 +346,9 @@ def montar(app,cfg=None):
                     'schema':'lung-rt/consent-receipt/1','accepted':True,'version':policy['version'],
                     'digest':policy['digest'],'accepted_at':time.time()})
             entry['preparing']=True
-            queue.pedir_fechar_ao_fim(True)
+            if not queue.reservar_manutencao_ociosa():
+                entry['preparing']=False
+                raise HTTPException(409,'Encerre os processamentos e o rastreio antes de instalar.')
         handed_off=False
         try:
             folder = None
@@ -276,18 +388,110 @@ def montar(app,cfg=None):
 
     def landing(request:Request):
         local(request)
+        if not entry['load_complete'].is_set():
+            import radai_modules, radai_menu, radai_ui
+            page = radai_ui.com_portao(radai_menu.aplicar(radai_modules.pagina_completa('lung'),'lung'))
+            return HTMLResponse(page,headers={'Cache-Control':'no-store','Refresh':'1'})
         import radai_breadcrumb
         import radai_plugin_setup_ui
         active = 'lung_laudo_rx' if request.url.path == xray_path else 'lung'
         page = radai_plugin_setup_ui.landing('lung', active, radai_breadcrumb.rotulo(active), scripts())
         return HTMLResponse(page, headers={'Cache-Control':'no-store'})
 
-    if not (entry.get('receipt') or {}).get('mounted'):
-        app.add_api_route('/lung/rastreio',landing,methods=['GET'])
-        app.add_api_route('/lung/laudo',landing,methods=['GET'])
-    if not any(getattr(route,'path',None)==xray_path and 'GET' in (getattr(route,'methods',None) or ())
-               for route in app.routes):
-        app.add_api_route(xray_path,landing,methods=['GET'])
+    def preparar():
+        import logging
+        import radai_plugin_bootstrap
+        inicio = time.monotonic()
+        try:
+            try:
+                radai_plugin_bootstrap.ensure_base(root, 'lung-rt')
+            except Exception:
+                logging.getLogger(__name__).exception('LUNG RT: preparo do código integrado indisponível')
+            finally:
+                logging.getLogger(__name__).info('LUNG RT: preparo do código integrado em %.3f s',time.monotonic()-inicio)
+            if entry['closed']:
+                return
+            install = radai_plugins.discover_plugin(root,'lung-rt',host_info=info)
+            if install['state'] == 'ready' and not entry['closed']:
+                receipt = radai_plugins.mount_plugin(plugin_app,install,host_services(root,cfg))
+                if entry['closed']:
+                    close_service(receipt)
+                    return
+                app.state.lung_plugin_mount = receipt
+                app.state.lung_plugin = receipt.get('service')
+                entry['receipt'] = receipt
+                entry['active_routes'] = {route.path for route in plugin_app.routes
+                                          if getattr(route,'path',None) in fallback_paths and
+                                          'GET' in (getattr(route,'methods',None) or ())}
+                app.openapi_schema = None
+            entry['installation'] = install
+        except Exception:
+            logging.getLogger(__name__).exception('LUNG RT: falha na montagem')
+            entry['installation'] = dict(entry['installation'],state='failed',reason='Não foi possível conectar o LUNG RT. Repare a instalação.')
+        finally:
+            entry['load_complete'].set()
+
+    class PluginRoutes(Mount):
+
+
+        def matches(self, scope):
+            if (not entry['load_complete'].is_set() or not entry.get('receipt')
+                    or scope['type'] != 'http' or not scope['path'].startswith(
+                        ('/api/lung-plugin/','/lung-assets/','/lung/rastreio','/lung/laudo'))
+                    or not any(route.matches(scope)[0] != Match.NONE for route in plugin_app.routes)):
+                return Match.NONE, {}
+            return super().matches(scope)
+
+    def close_service(receipt):
+        stop = getattr((receipt or {}).get('service'),'close',None)
+        if callable(stop):
+            stop()
+
+    worker = None
+    from concurrent.futures import Future
+    prepared = Future()
+
+    def prepare_once():
+        try:
+            preparar()
+        finally:
+            prepared.set_result(None)
+
+    class LoadOnUse:
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            nonlocal worker
+            path = scope.get('path', '')
+            requested = path.startswith(('/api/plugins/lung-rt', '/api/lung-plugin/', '/lung-assets/',
+                                         '/lung/rastreio', '/lung/laudo'))
+            if scope['type'] == 'http' and requested and not prepared.done():
+                import asyncio
+                with entry['lock']:
+                    if worker is None and not entry['closed']:
+                        worker = threading.Thread(target=prepare_once, name='lung-verify-mount', daemon=True)
+                        worker.start()
+                    started = worker is not None
+                if started:
+                    await asyncio.shield(asyncio.wrap_future(prepared))
+            await self.app(scope, receive, send)
+
+    async def close():
+        with entry['lock']:
+            entry['closed'] = True
+            active_worker = worker
+        if active_worker is not None:
+            await run_in_threadpool(active_worker.join, .5)
+        await run_in_threadpool(close_service,entry.get('receipt'))
+
+    plugin_app = FastAPI(openapi_url=None,docs_url=None,redoc_url=None)
+    fallback_paths = ('/lung/rastreio','/lung/laudo',xray_path)
+    app.router.routes.append(PluginRoutes('',app=plugin_app))
+    for path in fallback_paths:
+        app.add_api_route(path,landing,methods=['GET'],include_in_schema=False)
+    app.add_middleware(LoadOnUse)
+    app.router.add_event_handler('shutdown',close)
     return entry
 
 
@@ -301,7 +505,10 @@ def minipage_script():
   'use strict';
   const cards = Array.from(document.querySelectorAll('[data-lung-capability]'));
   if (!cards.length) return;
-  fetch('/api/lung-plugin/status', {cache: 'no-store'})
+  async function carregar(){
+    const response=await fetch('/api/plugins/lung-rt/startup',{cache:'no-store'});
+    if(!response.ok || !(await response.json()).finished)return;
+    return fetch('/api/lung-plugin/status', {cache: 'no-store'})
     .then(response => response.ok ? response.json() : null)
     .then(status => {
       for (const card of cards) {
@@ -318,7 +525,9 @@ def minipage_script():
         if (arrow) link.querySelector('.md-pe')?.append(arrow);
         card.replaceWith(link);
       }
-    }).catch(() => {});
+    });
+  }
+  carregar().catch(()=>{});
 })();</script>'''
 
 
@@ -367,9 +576,14 @@ def scripts():
   e('lp-install').addEventListener('click',() => action(async () => {
     if(setup.local() && !source) return;
     state=await api('');setup.versions(state);
+    if(state.queue?.active) throw {detail:'Encerre os processamentos e o rastreio antes de instalar.'};
+    const pending = Boolean(state.queue?.pending);
+    if(pending && !await new Promise(resolve => window.uiConfirmar({
+      titulo:t('Instalar ou atualizar os pesos'), corpo:t('Há itens aguardando na fila. Confirme antes de instalar.'),
+      aoSim:() => resolve(true), aoNao:() => resolve(false)}))) return;
     if(!await window.RadaiPluginSetup.confirmInstallation(state,'LUNG RT')) return;
     await api('/install',{
-      source_id:setup.local() ? source : undefined,operation:setup.operation(),
+      source_id:setup.local() ? source : undefined,operation:setup.operation(),confirm_pending:pending,
       consent:{accepted:true,version:state.policy.version,digest:state.policy.digest}
     });
     handedOff=true;say('Instalação externa iniciada. Acompanhe o PowerShell.');

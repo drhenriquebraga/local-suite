@@ -175,12 +175,22 @@ class OficinaIncompleta(Exception):
     pass
 
 
+def _oficina_do_pacote_leve(pasta):
+    # O instalador 8.26 transporta a checagem do bólus, mas não a oficina completa.
+    raiz = os.path.dirname(os.path.dirname(pasta))
+    if not all(os.path.isfile(os.path.join(raiz, nome)) for nome in ("PACKAGE_SIZE.txt", "VERSION.txt")):
+        return False
+    return {nome for nome in os.listdir(pasta) if nome.endswith(".py")} == {"bolus.py"}
+
+
 def oficina(nome, de):
     pasta = os.path.join(os.path.dirname(os.path.abspath(de)), PASTA_DA_OFICINA)
     if not os.path.isdir(pasta):
         return None
     caminho = os.path.join(pasta, nome + ".py")
     if not os.path.isfile(caminho):
+        if _oficina_do_pacote_leve(pasta):
+            return None
         raise OficinaIncompleta(
             u"a arvore e de engenharia (a pasta %s existe), e o modulo %s nao: "
             u"a checagem que ele faria nao pode pular calada" % (pasta, nome))
@@ -193,8 +203,8 @@ def oficina(nome, de):
 
 
 def arvore_de_engenharia(de):
-    return os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(de)),
-                                      PASTA_DA_OFICINA))
+    pasta = os.path.join(os.path.dirname(os.path.abspath(de)), PASTA_DA_OFICINA)
+    return os.path.isdir(pasta) and not _oficina_do_pacote_leve(pasta)
 
 
 def pulado(o_que):
