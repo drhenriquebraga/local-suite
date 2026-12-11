@@ -179,7 +179,7 @@ def _dividir(m, ref, meio):
             yield lado, MascaraCompacta(m.shape, cx, compacto._sub)
 
 
-def _prever(task, rec, caixa, forma, python_exe, device, log, cancelado, raiz_modelos, espelho, tabela, timeout_s, dados=None, campo_amplo=False):
+def _prever(task, rec, caixa, forma, python_exe, device, log, cancelado, raiz_modelos, espelho, tabela, timeout_s, dados=None, campo_amplo=False, reservas=None):
     import SimpleITK as sitk
     import radai_cads_engine as motor
     from radai_rotulos import mascaras_compactas
@@ -187,7 +187,8 @@ def _prever(task, rec, caixa, forma, python_exe, device, log, cancelado, raiz_mo
         dados = {}
 
 
-    classes_cache = CADS556 if task == "cads_556_prostate" else tabela
+    extrair = {**(reservas or {}), **tabela}
+    classes_cache = CADS556 if task == "cads_556_prostate" else extrair
     def executar():
         dados["dispositivo_real"] = device
         entrada = reorientar(rec, "LPS" if task == "cubero_hn" else "RAS")
@@ -238,11 +239,11 @@ def _prever(task, rec, caixa, forma, python_exe, device, log, cancelado, raiz_mo
         rotulos = obter(classes_cache)
     except cache.ReprocessamentoSemMapa:
 
-        if task != "cads_556_prostate" or set(tabela) != {8}:
+        if not reservas and (task != "cads_556_prostate" or set(tabela) != {8}):
             raise
         rotulos = obter(tabela)
     cache.registrar_fonte_v9(identificador)
-    return mascaras_compactas(rotulos,tabela,forma,tuple(lo for lo,hi in caixa))
+    return mascaras_compactas(rotulos,extrair,forma,tuple(lo for lo,hi in caixa))
 
 
 
@@ -273,7 +274,8 @@ def face_artificial(resultado, caixa, forma, espacamento_xyz):
 
 
 def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None, cancelado=None,
-              raiz_modelos=None, avulsa=False, destinos=None, timeout_s=None, heart_ai=None, ao_medir=None, ao_recusar=None):
+              raiz_modelos=None, avulsa=False, destinos=None, timeout_s=None, heart_ai=None, ao_medir=None, ao_recusar=None,
+              reservas=()):
     from radai_output import cruas_da_base
     from engine import _uniao_compacta
     from radai_cache_tasks import ReprocessamentoSemMapa
@@ -284,6 +286,16 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
     if not ok:
         raise PesoIncompleto(msg + " Refaça o preparo do pacote na estação.")
     alvos = set(estruturas(task) if destinos is None else destinos)
+    reservas = set(reservas) - alvos
+    tabela_reserva = {i:n for i,n in (CUBERO if task == "cubero_hn" else CADS558).items()
+                      if n in reservas or (task == "cubero_hn" and n in BILATERAIS
+                      and any(n+s in reservas for s in ("_left","_right")))}
+    if task == "cads_558":
+
+        tabela_reserva.pop(25, None)
+        if "eye_right" in reservas:
+            tabela_reserva.update({i: CADS558[i] for i in (13, 15)})
+    opcionais = {}
     cx = _caixa(task,ref,base,cruas,avulsa,heart_ai)
     if task == "cubero_hn" and {"optic_nerve_left", "optic_nerve_right"} & alvos and cx is not None:
         orbita = campos.caixa_de_grupo(ref, base, "orbitas")
@@ -311,6 +323,12 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
 
         return None
 
+    def guardar_reserva(nome, mascara, c):
+        destino = "eye_right" if nome in ("eye_anterior_right","eye_posterior_right") else nome
+        if destino in reservas and nome not in opcionais:
+            if face_artificial({nome:mascara},c,forma,ref.GetSpacing())[1] is None:
+                opcionais[nome] = mascara
+
     def uma_previsao(c, tabela, espelho=False, campo_amplo=False, margem_grupo=None):
         rec = ref[tuple(slice(a,b) for a,b in reversed(c))]
         t0 = time.monotonic()
@@ -318,7 +336,20 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
             log("%s: caixa zyx %s, %.1f%% da TC%s" % (task, c,100 * math.prod(b-a for a,b in c)/math.prod(forma),
                 ", espelhada" if espelho else ""))
         dados = {}
-        masks = _prever(task,rec,c,forma,python_exe,dispositivo,log,cancelado,raiz_modelos,espelho,tabela,timeout_s,dados,campo_amplo)
+
+        adicionais = {i:n for i,n in tabela_reserva.items() if i not in tabela and not espelho}
+        op = {"reservas": adicionais} if adicionais else {}
+        masks = _prever(task,rec,c,forma,python_exe,dispositivo,log,cancelado,raiz_modelos,espelho,tabela,timeout_s,dados,campo_amplo,**op)
+        for n in adicionais.values():
+            m = masks.pop(n, None)
+            if m is None:
+                continue
+            if task == "cubero_hn" and n in BILATERAIS:
+                if meio is not None:
+                    for lado, parte in _dividir(m, ref, meio):
+                        guardar_reserva(n+"_"+lado, parte, c)
+            else:
+                guardar_reserva(n, m, c)
         duracao = time.monotonic() - t0
         import radai_records
         nome_face, eixo = face_artificial(masks,c,forma,ref.GetSpacing())
@@ -339,7 +370,7 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
     def prever(c, tabela, espelho=False, margem_grupo=None, separar=None):
         resultado = uma_previsao(c,tabela,espelho,margem_grupo=margem_grupo)
         if separar:
-            resultado = separar(resultado)
+            resultado = separar(resultado, c)
         alvos_campo = (alvos if separar and meio is not None else
                        set(tabela.values()) if margem_grupo is not None and espelho else set())
         faltantes = set(alvos_campo).difference(resultado)
@@ -376,7 +407,7 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
                     log("%s: campo amplo indisponível no cache; preservadas as ROIs do primeiro campo." % task)
                 return resultado
             if separar:
-                repetido = separar(repetido)
+                repetido = separar(repetido, habitual)
             if separar or faltantes:
 
                 estaveis = {n:m for n,m in resultado.items() if n not in bordas}
@@ -395,7 +426,7 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
     if task == "cubero_hn":
         tab = {i:n for i,n in CUBERO.items() if n in alvos or any(n+s in alvos for s in ("_left","_right"))}
         recusadas = set()
-        def separar_cubero(resultado):
+        def separar_cubero(resultado, campo):
             separados = {}
             for nome, m in resultado.items():
                 if nome not in BILATERAIS:
@@ -407,8 +438,11 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
                         chave = nome+"_"+lado
                         if chave in alvos:
                             separados[chave] = p
+                        elif chave in reservas:
+                            guardar_reserva(chave, p, campo)
             return separados
         out = prever(cx, tab, separar=separar_cubero)
+        out.update(opcionais)
         for nome in sorted(recusadas):
             recusar(nome)
     elif task == "cads_558":
@@ -440,21 +474,25 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
 
 
         out.update(espelhados)
-        conferir = set(espelhados) | {"cochlea_right","cochlea_left"}
+        out.update(opcionais)
+        conferir = set(espelhados) | {"cochlea_right","cochlea_left","eye_anterior_right",
+                                     "eye_posterior_right","optic_nerve_right"}
         recusadas = set()
         for nome in sorted(conferir & out.keys()):
             if meio is None or ((_ponto_x(ref,out[nome]) > meio) != nome.endswith("left")):
-                destino = "eye_left" if nome in ("eye_anterior_left","eye_posterior_left") else nome
+                destino = "eye_" + nome.rsplit("_",1)[1] if nome.startswith(("eye_anterior_","eye_posterior_")) else nome
                 recusadas.add(destino)
                 out.pop(nome)
         for nome in sorted(recusadas):
-            if nome == "eye_left":
-                out.pop("eye_anterior_left", None)
-                out.pop("eye_posterior_left", None)
-            recusar(nome)
+            if nome in ("eye_left", "eye_right"):
+                lado = nome.rsplit("_",1)[1]
+                out.pop("eye_anterior_"+lado, None)
+                out.pop("eye_posterior_"+lado, None)
+            if nome in alvos:
+                recusar(nome)
         for lado in ("left","right"):
             partes = [out.pop(s+"_"+lado) for s in ("eye_anterior","eye_posterior") if s+"_"+lado in out]
-            if partes:
+            if len(partes) == 2:
                 out["eye_"+lado] = _uniao_compacta(partes,forma)
     elif task == "moose_lv":
         out = prever(cx,{4:"heart_ventricle_left",5:"heart_ventricle_right"})
@@ -469,7 +507,7 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
     ausentes = sorted(alvos.difference(out))
     if ausentes and log:
         log("%s: sem contorno nos campos processados para %s." % (task,", ".join(ausentes)))
-    return {n:m for n,m in out.items() if n in alvos}
+    return {n:m for n,m in out.items() if n in alvos or n in reservas}
 
 def pedidos(escolha, regioes):
     if escolha.get("modalidade","CT") != "CT":
@@ -648,6 +686,11 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
                 continue
         opcoes = dict(python_exe=python_exe,dispositivo=device,log=log,cancelado=cancelado,
                       avulsa=avulsa or bool(escolha.get("anatomia_geral_full")),destinos=alvos)
+        if t in SUFIXOS and (cp or destinos_salvos is not None):
+            from radai_fontes_v9 import ORDEM_CP, ORDEM_CRANIO
+            ordem = ORDEM_CP if cp or "cabeca_pescoco" in regioes else ORDEM_CRANIO
+            opcoes["reservas"] = {k for k, fontes in ordem.items() if t in fontes and k not in fora
+                                  and (destinos_salvos is None or k in destinos_salvos)} - alvos
         if t == "moose_lv":
             from radai_output import cruas_da_base
             cruas[t] = VentriculoPendente(ref,cruas_da_base(cruas),opcoes,progresso,avisar)

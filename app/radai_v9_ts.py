@@ -148,6 +148,10 @@ def rodar_grupos(rodar,ref,task,device,jid,kw,caixas):
     falhas = []
     validados = set()
     for c in caixas:
+        if task == "head_glands_cavities":
+            opcionais = {"olhos_cristalinos": (5, 6), "hipofaringe": (7, 8, 9, 10)}
+            if c.get("ancora") in opcionais:
+                c = dict(c, rotulos_reserva=opcionais[c["ancora"]])
         locais={}
         try:
             rodar(ref,task,device,jid,**dict(kw,caixa=c,cruas=locais,suavizar=False))
@@ -159,7 +163,14 @@ def rodar_grupos(rodar,ref,task,device,jid,kw,caixas):
         orig=locais[task]._arr
         sub=tuple(slice(a,b) for a,b in c["zyx"])
         rec=orig[sub]
-        use=np.isin(rec,c["rotulos_vigiados"])
+        manter = list(c["rotulos_vigiados"])
+        for i in c.get("rotulos_reserva", ()):
+            try:
+                radai_recortes_ct.conferir_saida(rec, ref, dict(c, rotulos_obrigatorios=(i,), rotulos_vigiados=(i,)))
+            except radai_recortes_ct.CampoCompletoNecessario:
+                continue
+            manter.append(i)
+        use=np.isin(rec,manter)
         validados.update(int(i) for i in np.unique(rec[use]))
         combinado[sub][use]=rec[use]
 
@@ -167,7 +178,7 @@ def rodar_grupos(rodar,ref,task,device,jid,kw,caixas):
             ctx=engine._CACHE_ENTREGA.get(jid,{}).get("pendentes",{}).pop(task,None)
         if ctx:
             keep=np.zeros(256,dtype=np.uint8)
-            for i in c["rotulos_vigiados"]:
+            for i in manter:
                 keep[i]=i
             engine._gravar_no_cache(ctx[0],keep[orig],task,jid,ctx[1],ctx[2])
     if falhas:

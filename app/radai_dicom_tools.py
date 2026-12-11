@@ -120,7 +120,34 @@ _JS = r'''
   T.destroy=function(){T.destroyed=true;handlers.forEach(function(h){h[0].removeEventListener(h[1],h[2],h[3]);});observer.disconnect();if(active===T)active=null;bar.remove();};
   T.refresh();return T;
  }
- window.RadaiDicomToolbar={mount:mount,icon:svg,label:txt};
+ function radial(host, bounds, x, y, label, choices){
+  const menu=document.createElement('div'), hub=document.createElement('span'), size=172, radius=64;
+  menu.className='rce-radial';menu.setAttribute('role','group');menu.setAttribute('aria-label',label);
+  menu.style.setProperty('--s',size+'px');hub.className='rce-radial-hub';menu.append(hub);
+  choices.forEach((item,i)=>{
+   const b=document.createElement('button'),angle=-Math.PI/2+i*2*Math.PI/choices.length;
+   b.type='button';b.title=item.label;b.setAttribute('aria-label',item.label);b.innerHTML=item.icon;b.disabled=item.disabled;
+   if(item.pressed!==undefined)b.setAttribute('aria-pressed',String(item.pressed));
+   b.style.setProperty('--x',(Math.cos(angle)*radius).toFixed(1)+'px');b.style.setProperty('--y',(Math.sin(angle)*radius).toFixed(1)+'px');
+   b.style.setProperty('--i',i);b.style.setProperty('--r',choices.length-1-i);b.onclick=item.select;menu.append(b);
+  });
+  host.append(menu);
+  function position(center,low,high,viewport){
+   const start=Math.max(4,low+4),end=Math.min(viewport-4,high-4)-size;
+   if(start<=end)return Math.max(start,Math.min(center-size/2,end));
+   return Math.max(4,Math.min(center-size/2,viewport-size-4));
+  }
+  menu.style.left=position(x,bounds.left,bounds.right,innerWidth)+'px';
+  menu.style.top=position(y,bounds.top,bounds.bottom,innerHeight)+'px';
+  menu.getBoundingClientRect();menu.dataset.open='true';menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+  menu.addEventListener('keydown',e=>{
+   if(!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(e.key))return;
+   e.preventDefault();const buttons=[...menu.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(document.activeElement);
+   buttons[(index+buttons.length+(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1))%buttons.length]?.focus();
+  });
+  return menu;
+ }
+ window.RadaiDicomToolbar={mount:mount,icon:svg,label:txt,radial:radial};
 })();
 '''
 JS = _JS.replace('__LABELS__', json.dumps(LABELS, ensure_ascii=False))

@@ -4502,7 +4502,9 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 estruturas_da_task=engine.estruturas_da_task,
                 saidas_da_construcao=engine.saidas_da_construcao,
                 motores_falharam=_rmf_f.falhas_dos_extras(extras_da_vez),
-                estruturas_do_motor=_rmf_f.estruturas_do_motor)
+                estruturas_do_motor=_rmf_f.estruturas_do_motor,
+                recuperadas_por_fonte=entrega.get("recuperadas_por_fonte", ()),
+                tarefas_recuperadas=entrega.get("tarefas_recuperadas", ()))
             if _faltou and log:
                 log(_rg_f.linha_do_parcial(rotulo, _faltou))
         except Exception as _e_f:

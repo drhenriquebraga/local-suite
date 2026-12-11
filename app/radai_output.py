@@ -254,27 +254,30 @@ def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
 
 
 def vocabulario_do_full(cruas, ts_map=None, log=None, figado_sbrt=False,
-                        tasks_marcadas=(), avulsas=None, cp=False, full=False):
+                        tasks_marcadas=(), avulsas=None, cp=False, full=False, cranio=False, extras=None,
+                        destinos_proprios=()):
     import radai_sets
     import radai_names
     from radai_fontes_v9 import FONTES, incluir_fontes
     try:
         import radai_tasks as _rt
         _fam = _rt.familia_da_task
+        bases_ct = _rt.BASES_CT
     except Exception:
         _fam = lambda t: t
+        bases_ct = ()
     marcadas = set(tasks_marcadas or ())
     ordem_full = list(radai_sets.TASKS_DO_FULL)
 
     def _prioridade(task):
         f = _fam(task)
         if f in ("total", "total_mr"):
-            return (0, task)
+            return (0, bases_ct.index(task) if task in bases_ct else -1, task)
         if f in ordem_full:
             return (1 + ordem_full.index(f), task)
         return (99, task)
 
-    pares, repetidos = {}, []
+    grupos = {}
     for task in sorted((cruas or {}), key=_prioridade):
         if task in FONTES:
             continue
@@ -294,23 +297,38 @@ def vocabulario_do_full(cruas, ts_map=None, log=None, figado_sbrt=False,
             if base and chave == "heart":
                 chave = radai_names.CHAVE_DO_CORACAO_DO_MODELO
             dono = (ts_map or {}).get(chave)
-            if dono and task not in marcadas and fam not in dono and task not in dono:
-                repetidos.append((chave, task))
-                continue
-            if chave in pares:
-                repetidos.append((chave, task))
-                continue
-            pares[chave] = (mapa, rotulo)
-    if log and repetidos:
-        try:
-            log(u"Planejamento: %d rotulo(s) repetido(s) entre tasks ficaram com a "
-                u"fonte declarada (%s)" % (
-                    len(repetidos), u", ".join(
-                        u"%s de %s" % (c, t) for c, t in repetidos[:6])))
-        except Exception:
-            pass
-    incluir_fontes(pares, cruas or {}, marcadas if avulsas is None else avulsas, cp)
-    return _VistaDeRotulos(pares)
+            declarada = not dono or fam in dono or task in dono
+            grupos.setdefault(chave, []).append((declarada, task, (mapa, rotulo)))
+    from radai_fontes_v9 import _tem_volume
+    pares, reservas_ts = {}, {}
+    for chave, candidatas in grupos.items():
+        declaradas = [c for c in candidatas if c[0]]
+        if len(candidatas) == 1 and declaradas:
+            pares[chave] = candidatas[0][2]
+            continue
+
+
+        dono = (ts_map or {}).get(chave) or {}
+        nomes = {n for rotulos in dono.values() for n in rotulos}
+        reservas = [c for c in candidatas if not c[0] and (c[2][1] in nomes or c[1] in marcadas)]
+        preferida = declaradas[0][1] if declaradas else next(iter(dono), None)
+        for _, task, par in declaradas + reservas:
+            if _tem_volume(par):
+                pares[chave] = par
+                if task != preferida:
+                    reservas_ts[chave] = (preferida, task)
+                break
+    eleicoes = incluir_fontes(pares, cruas or {}, marcadas if avulsas is None else avulsas,
+                             cp, cranio=cranio, extras=extras, destinos_proprios=destinos_proprios)
+    vista = _VistaDeRotulos(pares)
+    from radai_fontes_v9 import TS
+    for chave, fontes_ts in reservas_ts.items():
+        if chave not in eleicoes or eleicoes[chave] == (TS, TS):
+            eleicoes[chave] = fontes_ts
+    vista.eleicoes = eleicoes
+    from radai_fontes_v9 import ORDEM_CP, ORDEM_CRANIO
+    vista.destinos_com_reserva = set(ORDEM_CP if cp else ORDEM_CRANIO if cranio else ())
+    return vista
 
 
 def insumos_fora_do_full(cruas):
@@ -839,16 +857,19 @@ class Saida(object):
                              if escopo is not None and t in cruas and
                              escopo.intersection(rotulos_da_task_marcada(t))}
             explicitas = set(marcadas if tasks_explicitas is None else tasks_explicitas)
+            destino_proprio = set()
             if protocolo:
                 from radai_fontes_v9 import SUFIXOS
                 destino_proprio = set(permitidos) | {k for u in _unioes_proprias for k in u.get("de", ())}
                 explicitas.update(t for t,sufixo in SUFIXOS.items() if any(k.endswith("@"+sufixo) for k in destino_proprio))
             vocab = vocabulario_do_full(cruas, getattr(engine, "TS_MAP", {}),
                                         log=self._log, figado_sbrt=figado_sbrt,
-                                        full=full, avulsas=explicitas,
-                                        cp=((modo == MODO_AUTO and {"cads_558", "cubero_hn"}.intersection(cruas)) or
-                                            (protocolo and {"cubero_hn", "cads_558"}.intersection(cruas)) or
-                                            bool(set(protocolos or ()) & {"cabeca_pescoco", "cabeca_pescoco_simples"})),
+                                        full=full, avulsas=explicitas, destinos_proprios=destino_proprio,
+                                        extras=extras, cranio=("cranio" in (regioes or ()) or "cranio" in (protocolos or ())),
+                                        cp=(bool(set(protocolos or ()) & {"cabeca_pescoco", "cabeca_pescoco_simples"}) or
+                                            ((modo == MODO_AUTO or protocolo) and
+                                             ("cabeca_pescoco" in (regioes or ()) or
+                                              (not regioes and not protocolos and {"cads_558", "cubero_hn"}.intersection(cruas))))),
                                         tasks_marcadas=(set(cruas) if full else marcadas | fontes_preset))
             if full:
                 excluir_fontes, notas_fontes, sufixos_fontes, copiar = _organizar_fontes_full(
@@ -871,6 +892,26 @@ class Saida(object):
                         origem[chave] = task
                         if chave in getattr(masks, "_novo", {}):
                             masks[chave] = vocab[chave]
+            from radai_fontes_v9 import BUTI, TS
+            reservas_usadas = {}
+            fontes_substituidas = {}
+            nomes_fontes = dict(FONTES, cranio_ct="Buti")
+            for chave, (preferida, usada) in vocab.eleicoes.items():
+                if usada == BUTI:
+                    origem[chave] = BUTI
+                if usada != preferida:
+                    if (usada not in FONTES and usada != BUTI and
+                            origem.get(chave) not in (None, engine.FONTE_PADRAO)):
+
+                        continue
+                    if chave in getattr(masks, "_novo", {}):
+                        masks[chave] = vocab[chave]
+                    origem[chave] = usada if usada in FONTES or usada == BUTI else engine.FONTE_PADRAO
+                    nota = "Fonte: %s. Reserva por ausência de volume de %s." % (
+                        nomes_fontes.get(usada, usada), nomes_fontes.get(preferida, preferida))
+                    reservas_usadas[chave] = nota
+                    fontes_substituidas[chave] = preferida
+                    self.log("%s: %s" % (chave, nota))
             masks, origem = _juntar_orgaos_dos_motores(masks, origem, extras,
                                                        self.log)
             if not da_habilitada and CORONARIA in masks:
@@ -898,11 +939,6 @@ class Saida(object):
                     _unioes_proprias = [u for u in _unioes_proprias
                         if engine.PREFIXO_DA_UNIAO + u["nome"] not in study_pronto[1]]
                     membros = {k for u in _unioes_proprias for k in u.get("de", ())}
-            descricao_prostata = None
-            if (personalizado and self.modalidade == "CT" and "prostata" in (protocolos or ())
-                    and "cads_556_prostate" not in (tasks_desligadas or ())
-                    and ("prostate" in permitidos or "prostate" in membros)):
-                descricao_prostata = _unir_prostata_do_protocolo(engine, cruas, masks, origem, self.log)
             alvos_parotidas = None if full else set(permitidos) | membros
             vetos_parotidas = (engine.vetos_das_parotidas(vocab, origem, grade, alvos_parotidas)
                                if "cubero_hn" in cruas else {})
@@ -917,8 +953,22 @@ class Saida(object):
             enriquecimento = radai_study_modelos.aplicar(
                 self, masks, origem, set(permitidos) | membros, regioes, grade,
                 dispositivo_modelos, python_modelos, usar_arcos=arcos_costais_moose,
-                usar_reto=reto_jhu, full=full, base_ts=cruas_da_base(cruas),
+                usar_reto=reto_jhu and "jhu_rectum" not in (tasks_desligadas or ()),
+                full=full, base_ts=cruas_da_base(cruas),
                 marcadas=marcadas)
+            vesiculas_jhu = enriquecimento.get("vesiculas_jhu")
+            descricao_prostata = None
+            if (personalizado and self.modalidade == "CT" and "prostata" in (protocolos or ())
+                    and "cads_556_prostate" not in (tasks_desligadas or ())
+                    and ("prostate" in permitidos or "prostate" in membros or vesiculas_jhu is not None)):
+                descricao_prostata = _unir_prostata_do_protocolo(engine, cruas, masks, origem, self.log, vocab)
+                if descricao_prostata and origem.get("prostate") == "cads_556_prostate":
+                    fontes_substituidas["prostate"] = TS
+                elif (descricao_prostata and origem.get("prostate") == engine.FONTE_PADRAO and
+                      ("cads_556_prostate" in self.tasks or "cads_556_prostate" in cruas or "cads_556_prostate" in marcadas)):
+                    fontes_substituidas["prostate"] = "cads_556_prostate"
+            if vesiculas_jhu is not None:
+                extra_pre["para"].add("prostate")
             if enriquecimento["pelve_jhu"]:
                 extra_pre["reto_pelvico_jhu"] = True
             if enriquecimento.get("vetos_costais"):
@@ -960,7 +1010,7 @@ class Saida(object):
             if descricao_prostata:
                 observacoes["prostate"] = " ".join(filter(None, (observacoes.get("prostate"), descricao_prostata)))
             for k in origem:
-                if origem[k] == "cubero_hn":
+                if origem[k] == "cubero_hn" and k not in reservas_usadas:
                     observacoes[k] = (str(observacoes.get(k) or "") + " Fonte: Cubero.").strip()
                 elif origem[k] == "cads_556_prostate":
                     observacoes[k] = (str(observacoes.get(k) or "") + " Fonte: CADS 556.").strip()
@@ -1086,16 +1136,23 @@ class Saida(object):
             _juntar_alvos_dos_motores(masks, origem, construcoes,
                                       observacoes, extras, permitidos,
                                       self.log)
+            for chave, nota in reservas_usadas.items():
+                observacoes[chave] = " ".join(filter(None, (observacoes.get(chave), nota)))
+            usar_vesiculas_jhu = vesiculas_jhu is not None and "seminal_vesicles" in (set(permitidos) | membros)
             if fora_regiao and not full:
 
 
                 opcoes_plano = {"reto_pelvico_jhu": True} if enriquecimento["pelve_jhu"] else {}
                 uteis = engine.plano_de_rotulos(set(permitidos) | membros | suporte_da,
                                                 set(masks), **opcoes_plano)
+                if usar_vesiculas_jhu:
+                    uteis.add("prostate")
                 masks = {k: masks[k] for k in uteis if k in masks}
                 construcoes = {k: v for k, v in construcoes.items() if k in masks}
             reg = radai_sets.POR_COD["full"]
             extra = {"vetos_parotidas": vetos_parotidas} if vetos_parotidas else {}
+            if usar_vesiculas_jhu and _aceita(engine.build_rtstruct, "vesiculas_jhu"):
+                extra["vesiculas_jhu"] = vesiculas_jhu
             if enriquecimento["limites"]:
                 extra["limites_intestinais"] = enriquecimento["limites"]
                 if "sobreposicao_reto_jhu" in enriquecimento:
@@ -1242,6 +1299,8 @@ class Saida(object):
             retiradas = {k for k, n in meta.get("descartadas", ())}
             esperadas = ((set(nomes_full) | (adicionais & set(vocab)) | retiradas |
                           pedidos_do_protocolo) & set(permitidos)) - chaves_de_comparacao
+            if not full and escopo is not None:
+                esperadas.update(vocab.destinos_com_reserva & set(permitidos) & set(escopo))
             faltantes = sorted(esperadas - set(gravadas) - set(self.ausentes_no_rt))
             if protocolo:
                 faltantes += [str(u["nome"]) for u in _unioes_proprias
@@ -1263,6 +1322,15 @@ class Saida(object):
                 falhas.append("O gravador não incluiu as ROIs declaradas: " + ", ".join(self.ausentes_no_rt))
             if falhas:
                 parcial = {"conjunto": cod, "motivo": " ".join(falhas)}
+            fontes_recuperadas = set()
+            selecionadas = set(permitidos) if protocolo else set(escopo or ()) & set(permitidos)
+            if selecionadas and selecionadas.issubset(gravadas) and not parcial and not faltantes:
+                for chave in fontes_substituidas.keys() & gravadas.keys():
+                    preferida = fontes_substituidas[chave]
+                    if preferida == TS:
+                        fontes_recuperadas.update(getattr(engine, "TS_MAP", {}).get(chave, {}))
+                    else:
+                        fontes_recuperadas.add(preferida)
             self.log("%s: %d ROI(s), %.1f s" % (rotulo, len(gravadas), segundos))
             return {"oar": None if full else destino, "full": destino if full else None,
                     "estruturas": sorted(gravadas.values()),
@@ -1272,6 +1340,8 @@ class Saida(object):
                     "oar_fora": list(_tiradas), "oar_fora_por_regiao": dict(fora_regiao, **fora_substituidas),
                     "oar_fora_por_substituicao": dict(fora_substituidas), "parcial": parcial,
                     "rois_sem_contorno": sorted(set(faltantes)),
+                    "recuperadas_por_fonte": sorted(fontes_substituidas.keys() & gravadas.keys()),
+                    "tarefas_recuperadas": sorted(fontes_recuperadas),
                     "comparadores": dict(self.comparadores_gravados)}
         except Exception as exc:
             self.log("Falha ao entregar RTSTRUCT: " + motivo_do_erro(exc)[:200])
@@ -1552,9 +1622,12 @@ def _juntar_orgaos_dos_motores(masks, origem, extras, log=None):
     origem = dict(origem or {})
     de = dict((extras or {}).get("origem") or {})
     ja = []
+    from radai_fontes_v9 import _tem_volume
     for k, m in orgaos.items():
-        if k in masks:
+        if k in masks and _tem_volume((masks,k)):
             ja.append(k)
+            continue
+        if not _tem_volume((orgaos,k)):
             continue
         masks[k] = m
         origem[k] = de.get(k, u"motor")
@@ -1825,7 +1898,7 @@ def cruas_da_base(cruas):
     return None
 
 
-def _unir_prostata_do_protocolo(engine, cruas, masks, origem, log):
+def _unir_prostata_do_protocolo(engine, cruas, masks, origem, log, vocab=None):
     """Compõe a glândula na grade da TC antes do acabamento comum do STUDY."""
     def glandula(mapa):
         if mapa is None or "prostate" not in mapa:
@@ -1833,7 +1906,8 @@ def _unir_prostata_do_protocolo(engine, cruas, masks, origem, log):
         mask = mapa.compacta("prostate") if hasattr(mapa, "compacta") else mapa["prostate"]
         return engine.MascaraCompacta.de(mask) if mask is not None and mask.any() else None
 
-    ts = glandula(cruas_da_base(cruas))
+
+    ts = glandula(vocab if vocab is not None else cruas_da_base(cruas))
     adicional = glandula(cruas.get("cads_556_prostate"))
     if ts is None and adicional is None:
         return None

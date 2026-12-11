@@ -3798,7 +3798,9 @@ def process_series(s):
                         saidas_da_construcao=getattr(
                             engine, "saidas_da_construcao", None),
                         motores_falharam=_falhas_dos_motores(_extras_da_vez),
-                        estruturas_do_motor=_estruturas_do_motor)
+                        estruturas_do_motor=_estruturas_do_motor,
+                        recuperadas_por_fonte=(entrega or {}).get("recuperadas_por_fonte", ()),
+                        tarefas_recuperadas=(entrega or {}).get("tarefas_recuperadas", ()))
                     if info["faltou"]:
                         wlog(_rg_f.linha_do_parcial("..." + curto,
                                                     info["faltou"]))

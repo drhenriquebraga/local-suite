@@ -26,28 +26,47 @@ class Motores(unittest.TestCase):
         self.ref.SetDirection((0., -1., 0., 1., 0., 0., 0., 0., 1.))
 
     def test_cads_e_moose_reutilizam_a_mesma_tc(self):
-        def saida(entrada, destino, **kw):
+        mascara_original = sitk.GetArrayFromImage(self.ref) > 0
+        orientacao_original = sitk.DICOMOrientImageFilter_GetOrientationFromDirectionCosines(
+            self.ref.GetDirection())
+
+        def pontos_fisicos(img):
+            indices = np.argwhere(sitk.GetArrayFromImage(img) > 0)
+            pontos = [img.TransformIndexToPhysicalPoint((int(x), int(y), int(z)))
+                      for z, y, x in indices]
+            return sorted(tuple(np.round(ponto, 4)) for ponto in pontos)
+
+        esperados = pontos_fisicos(self.ref)
+
+        def saida(entrada, destino, orientacao):
             lida = sitk.ReadImage(entrada)
-            self.assertTrue(engine._mesma_grade_para_rotulos(lida, self.ref))
-            arr = sitk.GetArrayFromImage(lida)
-            np.testing.assert_array_equal(arr, sitk.GetArrayFromImage(self.ref))
-            seg = lida > 0
-            sitk.WriteImage(seg, destino)
+            esperada = sitk.DICOMOrient(self.ref, orientacao)
+            self.assertTrue(engine._mesma_grade_para_rotulos(lida, esperada))
+            np.testing.assert_array_equal(sitk.GetArrayFromImage(lida),
+                                          sitk.GetArrayFromImage(esperada))
+            np.testing.assert_allclose(pontos_fisicos(lida), esperados, atol=1e-4, rtol=0)
+            sitk.WriteImage(lida > 0, destino)
             return True, ""
+
+        def saida_moose(modelo, entrada, destino, **kw):
+            orientacao = "RAS" if modelo == "cardiac" else orientacao_original
+            return saida(entrada, destino, orientacao)
+
         with patch.object(engine, "load_sitk", side_effect=AssertionError("releitura DICOM")):
             with (patch.object(cads, "disponivel", return_value=(True, "")),
-                  patch.object(cads, "rodar", side_effect=saida),
+                  patch.object(cads, "rodar", side_effect=lambda a, b, **kw: saida(a, b, "RAS")),
                   patch.object(cads, "rotulos", return_value={1: "liver"}),
                   patch.object(cads, "conferir_rotulos")):
                 res = cads.contornar("pasta-inexistente", ref=self.ref)
-                self.assertEqual(np.asarray(res["liver"]).sum(), 60)
+                np.testing.assert_array_equal(np.asarray(res["liver"]), mascara_original)
             with (patch.object(moose, "modelos_disponiveis", return_value={"cardiac": (True, ""), "body_composition": (True, "")}),
-                  patch.object(moose, "rodar", side_effect=lambda k, a, b, **kw: saida(a, b)),
+                  patch.object(moose, "rodar", side_effect=saida_moose),
                   patch.object(moose, "rotulos", side_effect=lambda k, p: {1: k}),
                   patch.object(moose, "conferir_rotulos")):
                 res = moose.contornar("pasta-inexistente", ref=self.ref)
                 self.assertEqual(set(res), {"cardiac", "body_composition"})
-                self.assertEqual(np.asarray(res["cardiac"]).sum(), 60)
+                for mascara in res.values():
+                    np.testing.assert_array_equal(np.asarray(mascara), mascara_original)
 
     def test_matriz_igual_mas_origem_errada_rejeitada(self):
         errada = sitk.Image(self.ref)

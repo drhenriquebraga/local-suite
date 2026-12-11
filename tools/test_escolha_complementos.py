@@ -54,7 +54,7 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{roc
 
     @patch("radai_plugin_coronarias.ativado", new=lambda: True)
     def test_rascunho_de_protocolo_antigo_e_sbrt(self):
-        # Usa a configuração real em pasta temporária, sem tocar a instalação.
+
         with tempfile.TemporaryDirectory() as pasta, patch.dict(os.environ, {"RADAI_CONFIG": str(Path(pasta) / "config.txt")}):
             antigo = {"id": "meu-protocolo-v1", "nome": "Minha pelve", "modalidade": "CT",
                       "estruturas": ["urinary_bladder", "rectum"], "merges": []}
@@ -82,6 +82,7 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{roc
                                text=True, encoding="utf8", capture_output=True, timeout=20)
             self.assertEqual(r.returncode, 0, r.stderr)
             resultados = json.loads(r.stdout)
+            self.assertEqual(lote.escolha_da_serie(resultados["pelve_sem_jhu"])["tasks"]["jhu_rectum"], 0)
             for nome in ("sbrt_pulmao", "sbrt_figado"):
                 estado = resultados[nome]
                 self.assertTrue(estado["padrao"])
@@ -140,11 +141,11 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{roc
 
     @staticmethod
     def _escolher(ct):
-        # Funções executadas sem DOM pelo Node são as mesmas embutidas na página.
+
         nomes = ("_ppsDaSerie", "_ppDaSerie", "_travadasPeloPp", "_porTask", "_arrastavel",
                  "complementoLigado", "tasksLigadas", "_soAsDele", "ligarProtocolo",
                  "ligarProtocoloProprio", "ligarSelecaoLivre", "chaveDaTask", "tasksDeFabrica",
-                 "protocolosLigados", "protocolos3dLigados", "chavesFinais", "_compBloqueada",
+                 "protocolosLigados", "protocolos3dLigados", "chavesDeFabrica", "chavesFinais", "_compBloqueada",
                  "comparacaoDe", "mudarComparador", "reiniciarProtocolo", "payloadDaSerie", "_tirarDoOar")
         fontes = []
         for nome in nomes:
@@ -164,6 +165,8 @@ for(const cod of ['sbrt_pulmao','sbrt_figado']){
   chaveDaTask(s,e,'moose_ribs',false);
   resultado[cod]={antes,padrao,depois:payloadDaSerie(s)};
 }
+e=inicio(); ligarProtocolo(s,e,'prostata',true);
+chaveDaTask(s,e,'jhu_rectum',false); resultado.pelve_sem_jhu=payloadDaSerie(s);
 e=inicio(); ligarProtocoloProprio(s,e,true,'meu-protocolo-v1');
 chaveDaTask(s,e,'moose_ribs',true);
 resultado.proprio=payloadDaSerie(s);

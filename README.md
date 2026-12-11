@@ -1,4 +1,4 @@
-# Local Suite 9.2
+# Local Suite 9.3
 
 Local Suite runs radiotherapy research tools on a Windows workstation. The CT segmentation engine, ContourLab, DICOM Bridge, Recon 3D, Elastic RT, 3D Printed Bolus, Lung RT and Neuro RT with Nidus share the same processing queue. This repository contains their code. The installer includes the Lung and Neuro applications. Their optional model weights are distributed separately.
 
