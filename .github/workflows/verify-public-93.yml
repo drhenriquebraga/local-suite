@@ -36,3 +36,33 @@ jobs:
             sleep 10
           done
           exit 1
+
+      - name: Verify the permanent mirror alias and diagnostic kit
+        run: |
+          set -eu
+          curl --fail --silent --show-error --retry 4 --retry-all-errors "$BASE/$ALIAS?proof=$RANDOM" -o current.zip
+          echo "$DIGEST  current.zip" | sha256sum --check
+          curl --fail --location --silent --show-error --retry 3 https://github.com/drhenriquebraga/local-suite/releases/latest/download/Diagnostico-Local-Suite-Windows-x64.zip -o diagnostics.zip
+          echo "d9a4a3f7b66a39fd061aac393367e118e76f9323ba8e4ca0276c43074d8b6d76  diagnostics.zip" | sha256sum --check
+      - name: Verify discovery by the previous 9.2 updater
+        run: |
+          set -eu
+          curl --fail --location --silent --show-error --retry 3 https://github.com/drhenriquebraga/local-suite/releases/download/v9.2/RADIOTERAPIA_AI_LOCAL_SUITE_SETUP_v9.2.zip -o previous.zip
+          echo "7a6183778204c2e634cdf816f2ed12d3ecfbf9af97de89d774d107223b4f44bd  previous.zip" | sha256sum --check
+          unzip -q previous.zip -d previous
+          python3 - <<'PY'
+          import os,sys,tempfile
+          from pathlib import Path
+          sys.path.insert(0,str(Path("previous/programa/app").resolve()))
+          import radai_config as config, radai_version as client
+          with tempfile.TemporaryDirectory() as temp:
+              cfg=str(Path(temp)/"station.config")
+              os.environ["RADAI_CONFIG"]=cfg
+              config.gravar_envio_externo(cfg,True)
+              assert client._entrega_txt()=="9.2"
+              for source in ("github","mirror"):
+                  info=client._consultar_primario("https://github.com/drhenriquebraga/local-suite/releases",timeout=30,forcar=True) if source=="github" else client.consultar_espelho(timeout=30,forcar=True)
+                  file=info.get("instalador") or {}
+                  print(source,info["estado"],info["versao"],file.get("tamanho"),file.get("sha256"))
+                  assert (info["estado"],info["versao"],file.get("tamanho"),file.get("sha256"))==("nova","9.3",15824797,os.environ["DIGEST"]),info.get("erro")
+          PY
