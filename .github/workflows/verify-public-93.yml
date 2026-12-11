@@ -1,0 +1,38 @@
+name: Verify Local Suite 9.3 downloads
+on:
+  push:
+    branches: [codex/verify-public-9-3]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE: https://drhenriquebraga.com.br/_distribuicao/radioterapia-ai/local-suite/atualizacoes
+      ALIAS: RADIOTERAPIA_AI_LOCAL_SUITE_SETUP_LATEST.zip
+      DIGEST: f94847edec2f607a629f3ce32eecd02270453d71abecb00a00378b6fbefc73da
+    steps:
+      - name: Verify the versioned installer
+        run: |
+          set -eu
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --connect-timeout 10 --max-time 120 "$BASE/v9.3/$ALIAS" -o suite.zip
+          echo "$DIGEST  suite.zip" | sha256sum --check
+          test "$(stat -c %s suite.zip)" = 15824797
+      - name: Verify both GitHub installer names
+        run: |
+          set -eu
+          release=https://github.com/drhenriquebraga/local-suite/releases
+          for url in "$release/latest/download/$ALIAS" "$release/download/v9.3/RADIOTERAPIA_AI_LOCAL_SUITE_SETUP_v9.3.zip"; do
+            curl --fail --location --silent --show-error --retry 3 "$url" -o github.zip
+            echo "$DIGEST  github.zip" | sha256sum --check
+          done
+      - name: Verify the public update manifest
+        run: |
+          set -eu
+          for i in $(seq 1 80); do
+            if curl --fail --silent --show-error --connect-timeout 8 --max-time 15 --dump-header headers "$BASE/latest.json?verify=$RANDOM" -o latest.json &&
+               jq -e --arg sha "$DIGEST" '.schema=="local-suite-update/1" and .version=="9.3" and .size==15824797 and .sha256==$sha' latest.json &&
+               grep -qi '^Cache-Control:.*no-store' headers && grep -qi '^X-Robots-Tag:.*noindex' headers; then exit 0; fi
+            sleep 10
+          done
+          exit 1
