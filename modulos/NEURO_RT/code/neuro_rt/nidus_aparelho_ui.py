@@ -3,6 +3,39 @@ NIDUS_APARELHO_JS = r"""
 var NidusAparelho=(function(){
  'use strict';
  var vistas=[], requisicao=null, oculto=false, exibida=null;
+ let largura=1, fator=1, origem=[0,0], mover=false, arrasto=null;
+ function enquadrar(){
+  const tela=ndEl('nd_aparelho_tela'),w=largura/fator,h=1/fator;
+  origem=[Math.max(0,Math.min(largura-w,origem[0])),Math.max(0,Math.min(1-h,origem[1]))];
+  tela.setAttribute('viewBox',[...origem,w,h].join(' '));
+  tela.style.cursor=mover?(arrasto?'grabbing':'grab'):'default';
+ }
+ function ferramenta(key,x,y){
+  const tela=ndEl('nd_aparelho_tela');
+  if(!exibida)return;
+  if(key==='pan'||key==='pointer'){mover=key==='pan';enquadrar();return}
+  if(key==='fit'){fator=1;origem=[0,0];enquadrar();return}
+  const matriz=tela.getScreenCTM();if(!matriz)return;
+  const centro=new DOMPoint(x,y).matrixTransform(matriz.inverse()),anterior=fator;
+  fator=Math.max(1,Math.min(8,fator*(key==='zoomIn'?1.25:.8)));
+  origem=[centro.x-(centro.x-origem[0])*anterior/fator,centro.y-(centro.y-origem[1])*anterior/fator];enquadrar();
+ }
+ window.addEventListener('DOMContentLoaded',()=>{
+  const tela=ndEl('nd_aparelho_tela');if(!tela)return;
+  tela.style.touchAction='none';
+  tela.addEventListener('wheel',e=>{if(!e.ctrlKey||!exibida)return;e.preventDefault();ferramenta(e.deltaY<0?'zoomIn':'zoomOut',e.clientX,e.clientY)},{passive:false});
+  tela.addEventListener('pointerdown',e=>{
+   if(!exibida||!(e.button===1||e.button===0&&(mover||e.shiftKey)))return;
+   const m=tela.getScreenCTM();if(!m)return;e.preventDefault();
+   arrasto={id:e.pointerId,x:e.clientX,y:e.clientY,origem:origem.slice(),inversa:m.inverse()};tela.setPointerCapture(e.pointerId);enquadrar();
+  });
+  tela.addEventListener('pointermove',e=>{
+   if(!arrasto||e.pointerId!==arrasto.id)return;
+   const delta=new DOMPoint(e.clientX-arrasto.x,e.clientY-arrasto.y,0,0).matrixTransform(arrasto.inversa);
+   origem=[arrasto.origem[0]-delta.x,arrasto.origem[1]-delta.y];enquadrar();
+  });
+  tela.addEventListener('lostpointercapture',()=>{arrasto=null;enquadrar()});
+ });
  function esconder(){
   var painel=ndEl('nd_aparelho');
   if(!painel)return;
@@ -24,7 +57,7 @@ var NidusAparelho=(function(){
   if(exibida===vista)return;
   exibida=vista;
   var svg=ndEl('nd_aparelho_tela'),img=ndEl('nd_aparelho_img');
-  svg.setAttribute('viewBox','0 0 '+vista.proporcao+' 1');
+  largura=vista.proporcao;fator=1;origem=[0,0];arrasto=null;mover=false;enquadrar();
   img.setAttribute('width',String(vista.proporcao));
   img.setAttribute('height','1');
   img.setAttribute('href','data:image/png;base64,'+vista.png);
@@ -50,7 +83,7 @@ var NidusAparelho=(function(){
    vistas=Array.isArray(d.vistas)?d.vistas:[];atualizar();
   }catch(e){/* A referência opcional pode faltar. A reconstrução usa o volume aberto. */}
  }
- return {limpar:limpar,descobrir:descobrir,atualizar:atualizar,alternar:function(visivel){
+ return {ferramenta:ferramenta,cursor:()=>mover?'pan':'pointer',disponivel:()=>!!exibida,limpar:limpar,descobrir:descobrir,atualizar:atualizar,alternar:function(visivel){
   oculto=!visivel;atualizar();
  },ampliar:function(){
   var p=ndEl('nd_aparelho');

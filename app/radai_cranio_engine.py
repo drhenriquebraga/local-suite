@@ -24,11 +24,7 @@ PARA_O_FULL = {
     "Midline": "brain_midline",
 }
 NO_OAR = frozenset(["brain_brainstem", "optic_chiasm"])
-DESCARTADOS = {
-    "Brain": u"o encefalo do pacote e o do TotalSegmentator",
-    "OpticNerve_L": u"os nervos opticos do pacote sao os do TotalSegmentator",
-    "OpticNerve_R": u"os nervos opticos do pacote sao os do TotalSegmentator",
-}
+RESERVAS = {"Brain": "brain", "OpticNerve_L": "optic_nerve_left", "OpticNerve_R": "optic_nerve_right"}
 
 _NOMES_PT = {
     "brain_brainstem": u"Tronco encefalico", "optic_chiasm": u"Quiasma optico",
@@ -241,16 +237,23 @@ def rodar(nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu",
         shutil.rmtree(trab, ignore_errors=True)
 
 
-def masks_do_mapa(rot, tabela, forma=None, inicio=(0, 0, 0)):
+def masks_do_mapa(rot, tabela, forma=None, inicio=(0, 0, 0), reservas=None):
     from radai_rotulos import mascaras_compactas
     conferir_rotulos(tabela)
     nomes = {int(idx): PARA_O_FULL[nome] for idx, nome in tabela.items()
              if nome in PARA_O_FULL}
-    return mascaras_compactas(rot, nomes, forma, inicio)
+    if reservas is None:
+        return mascaras_compactas(rot, nomes, forma, inicio)
+    alternativas = {int(idx): RESERVAS[nome] for idx, nome in tabela.items() if nome in RESERVAS}
+    todas = mascaras_compactas(rot, {**nomes, **alternativas}, forma, inicio)
+    for chave in alternativas.values():
+        if chave in todas:
+            reservas[chave] = todas.pop(chave)
+    return todas
 
 
 def segmentar_serie(ref, cruas_base, grade, python_exe=None, dispositivo="cpu",
-              log=None, base=None, tempos=None):
+              log=None, base=None, tempos=None, reservas=None):
     import numpy as np
     import SimpleITK as sitk
 
@@ -281,7 +284,7 @@ def segmentar_serie(ref, cruas_base, grade, python_exe=None, dispositivo="cpu",
     import radai_cache_tasks as cache
     from pathlib import Path
     forma_recorte = (z1 - z0, y1 - y0, x1 - x0)
-    imagens_vivas = []  # A vista NumPy devolvida pelo SITK depende da imagem.
+    imagens_vivas = []
     def inferir():
         import shutil
         trab = tempfile.mkdtemp(prefix="radai_cranio_in_")
@@ -312,6 +315,12 @@ def segmentar_serie(ref, cruas_base, grade, python_exe=None, dispositivo="cpu",
     rot = cache.rotulos_de_motor("cranio_ct", (z0,z1,y0,y1,x0,x1), forma_recorte,
                                  dispositivo, (IDENT, TREINADOR), pesos, inferir)
     t2 = time.time()
-    fora = masks_do_mapa(rot, rotulos(base), forma, (z0, y0, x0))
+    fora = masks_do_mapa(rot, rotulos(base), forma, (z0, y0, x0), reservas=reservas)
+    if reservas:
+        from radai_v9_motores import face_artificial
+        limites_recorte = ((z0,z1),(y0,y1),(x0,x1))
+        for k, m in list(reservas.items()):
+            if face_artificial({k:m}, limites_recorte, forma, ref.GetSpacing())[1] is not None:
+                del reservas[k]
     _marca(u"leitura e volta a grade", t2)
     return fora

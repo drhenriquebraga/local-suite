@@ -5502,7 +5502,7 @@ def _anotar_no_job(jid, task, plano=None, recorte=None, partes=None,
                     dict(travamento, task=task))
             if clip is False:
                 j.setdefault("recortes", {}).pop(task, None)
-            elif clip is not None:
+            elif isinstance(clip, dict):
                 j.setdefault("recortes", {})[task] = dict(clip)
             if ausente is not None:
                 j.setdefault("ausentes", {})[task] = u"%s" % ausente
@@ -6971,7 +6971,7 @@ def finalizar_cache_entrega(jid, cruas, saida):
     return chaves
 
 
-def _contexto_do_cache(ref, task, body_seg, caixa, jid, dataset_base=None, body_ultra=False):
+def _contexto_do_cache(ref, task, body_seg, caixa, jid, dataset_base=None, body_ultra=False, so_cache=False):
     try:
         import radai_cache_tasks as _ct
         if not _ct.armado():
@@ -6991,9 +6991,18 @@ def _contexto_do_cache(ref, task, body_seg, caixa, jid, dataset_base=None, body_
             estado = _CACHE_ENTREGA.get(jid)
             if estado is not None:
                 rec["entrega_seletiva_828"] = estado["assinatura"]
-        ch = _ct.chave(_ct.impressao_do_volume(ref), task, rec)
-        return {"chave": ch, "receita": rec, "pasta": p,
-                "lido": _ct.ler(ch, p)}
+        volume = _ct.impressao_do_volume(ref)
+        ch = _ct.chave(volume, task, rec)
+        lido = _ct.ler(ch, p)
+        if so_cache and lido is None and "rotulos_reserva" in rec:
+
+            legado = dict(rec)
+            legado.pop("rotulos_reserva")
+            chave_legada = _ct.chave(volume, task, legado)
+            lido = _ct.ler(chave_legada, p)
+            if lido is not None:
+                ch, rec = chave_legada, legado
+        return {"chave": ch, "receita": rec, "pasta": p, "lido": lido}
     except Exception as e:
         _log(jid, u"cache por task: nao consegui montar a chave (%s: %s) — "
                   u"a task roda" % (type(e).__name__, str(e)[:120]))
@@ -7389,7 +7398,7 @@ def run_ts_task(ref, task, device, jid, timeout_s=None, log_path=None,
                 cmd.append("--radai-body-ultra")
         _anotar_no_job(jid, task, recorte=_recorte)
         _cache_ctx = _contexto_do_cache(ref, task, _recorte["flag"], caixa,
-                                        jid, dataset_base, body_ultra=body_ultra)
+                                        jid, dataset_base, body_ultra=body_ultra, so_cache=so_cache)
         _estado_rota = _rota_em_uso.get()
         _mapa = None
         if _estado_rota is not None and not so_cache and not (_cache_ctx and _cache_ctx.get("lido")):
@@ -8445,7 +8454,7 @@ def rodar_tasks(ref, tasks, device, jid, timeout_s=None, trava=None,
                     extra["caixa"] = habitual
                     recortes[t] = {k: v for k, v in habitual.items() if k != "zyx"}
                 _log(jid, u"TS %s: %s; repetindo no campo %s" % (t, exc, "corporal habitual" if habitual else "completo"))
-                _anotar_no_job(jid, t, clip=bool(habitual))
+                _anotar_no_job(jid, t, clip=habitual or False)
                 r = rodar(ref, t, device, jid, **extra)
                 if getattr(exc, "campos_validados", None) and t in cruas:
 
@@ -9529,7 +9538,8 @@ def _referencias_dos_recortes_terminais(ctx, mapa, internos, numeros, unioes, co
     if "prioridade_esofago" in ctx:
         prioridade = ctx["prioridade_esofago"]
         chaves.update((prioridade["chave"], prioridade.get("aorta_chave")))
-    nomes = set(internos.values())
+
+    nomes = {nome for tipo, nome in internos.items() if tipo != "prostata"}
     nomes.update(mapa[k] for k in chaves.intersection(mapa))
     return {numeros[nome] for nome in nomes if nome in numeros}
 
@@ -12325,6 +12335,11 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     osso = mapa.get(mandibula.get("chave")) or internos.get("mandibula")
     parotidas = {k: mapa[k] for k in mandibula.get("parotidas", {}) if k in mapa}
     nomes = set(n for n in (ga, hm, heart, cord, cauda, l2, esofago, aorta) if n)
+    doadora = ctx.get("vesiculas_jhu")
+    nome_sv = mapa.get("seminal_vesicles")
+    nome_pr = mapa.get("prostate") or internos.get("prostata")
+    if doadora is not None and nome_sv and nome_pr:
+        nomes.update((nome_pr, nome_sv))
     nomes.update(partes_ga.values())
     if osso and parotidas:
         nomes.update([osso, *parotidas.values()])
@@ -12382,6 +12397,15 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     if chave_da in mapa and chave_da in ctx:
         desejadas[chave_da] = ctx[chave_da]
     medidas = {}
+    prostata_fixa = None
+    if doadora is not None and nome_pr in r and nome_sv in r and r[nome_pr].any() and r[nome_sv].any():
+        from radai_vesiculas import complementar, eixos_ras
+        prostata_fixa = r[nome_pr]
+        final, novos, cedidos = complementar(
+            prostata_fixa, r[nome_sv], doadora, eixos_ras(cabecalhos, grade.spacing))
+        medidas["vesiculas_jhu"] = {"adicionados_vox": novos, "cedidos_prostata_vox": cedidos}
+        if novos or cedidos:
+            desejadas["seminal_vesicles"] = final
     for k, veto in vetos_costais.items():
         final = r.get(mapa[k])
         if final is None:
@@ -12505,7 +12529,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
         if nome is None:
             continue
         fatias = None
-        if (k in ("great_arteries", prioridade.get("aorta_chave")) or k in parotidas or k in glandulas_cubero or k in vetos_costais or k in intestinais) and nome in r:
+        if (k in ("great_arteries", prioridade.get("aorta_chave")) or k in parotidas or k in glandulas_cubero or k in vetos_costais or k in intestinais or k == "seminal_vesicles") and nome in r:
             fatias = {z for z in range(m.shape[0])
                       if np.any(r[nome].fatia_z(z) != m.fatia_z(z))}
             if not fatias and not (k == "great_arteries" and (hm in r or partes_ga)):
@@ -12519,7 +12543,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
             descricao = DESCRICAO_CAUDA_EQUINA
         vascular = (medidas.setdefault("bordas_vasculares", {}).setdefault(k, {})
                     if k in ("great_arteries", prioridade.get("aorta_chave")) else None)
-        if k in vetos_costais or k in intestinais or k in glandulas_cubero:
+        if k in vetos_costais or k in intestinais or k in glandulas_cubero or k == "seminal_vesicles":
 
 
             vascular = {}
@@ -12565,12 +12589,15 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     nomes_intestinais = {mapa[k] for k in intestinais if k in mapa}
     nomes_costais = {mapa[k] for k in vetos_costais if k in mapa}
     nomes_glandulares = {mapa[k] for k in glandulas_cubero if k in mapa}
+
+    if prostata_fixa is not None:
+        checar[nome_pr] = prostata_fixa
     nomes_medulares = {cord, cauda} if aneis_medula is not None else set()
     nomes_atms = {mapa[k] for k in ctx.get("atms", {}) if k in mapa}
     for n, m in checar.items():
         relida = _raster_do_dataset(ds, cabecalhos, grade, forma, (n,), plano).get(n)
         if (n in vasculares or n in nomes_intestinais or n in nomes_costais or n in nomes_glandulares
-                or n in nomes_medulares or n in nomes_atms) and relida is not None:
+                or n in nomes_medulares or n in nomes_atms or n == nome_sv) and relida is not None:
             ruins = {z for z in range(forma[0])
                      if not np.array_equal(m.fatia_z(z), relida.fatia_z(z))}
             if n in vasculares:
@@ -12604,6 +12631,11 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     if isinstance(meta, dict):
         meta.setdefault("acabamento_terminal", {}).update(medidas)
     if log:
+        if "vesiculas_jhu" in medidas:
+            dados_sv = medidas["vesiculas_jhu"]
+            log("Vesículas seminais: %d voxels do JHU acrescentados na interface, "
+                "%d voxels de interseção cedidos à próstata, conferida no DICOM."
+                % (dados_sv["adicionados_vox"], dados_sv["cedidos_prostata_vox"]))
         for nome, v in vasculares.items():
             log(u"%s: %d aneis com borda subpixel, %d do modelo cardiaco, "
                 u"%d da borda original, %d da aorta, %d das demais arterias, %d com borda nativa, "
@@ -13144,7 +13176,8 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                    cores_por_roi=None, cabecalhos_rt=None, perfil_contornos=None,
                    nomes_por_roi=None, comparadores=None, limites_intestinais=None, vetos_costais=None,
                    coronaria_apos_heart=None, fast_nivel=2, detalhe_ultra=False, esforco_vertices=None,
-                   sobreposicao_reto_jhu=None, pelve_terminal=None, vetos_parotidas=None, ossos_juncao=None):
+                   sobreposicao_reto_jhu=None, pelve_terminal=None, vetos_parotidas=None, ossos_juncao=None,
+                   vesiculas_jhu=None):
     from radai_fast_config import nivel as _nivel
     fast_nivel = _nivel({"FAST_NIVEL": fast_nivel})
     if perfil_contornos == "fast":
@@ -13486,6 +13519,12 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         observacoes = dict(observacoes or {})
         _terminais = acabamentos_terminais(
             masks, grade, construcoes, origem, observacoes, log)
+        if (vesiculas_jhu is not None and "prostate" in masks and "seminal_vesicles" in masks
+                and origem.get("seminal_vesicles") in ("cads", "cads_556_prostate")
+                and str(modalidade).upper() == "CT"):
+            doadora = _compacta_booleana(vesiculas_jhu, masks["seminal_vesicles"].shape)
+            if doadora is not None and doadora.any():
+                _terminais["vesiculas_jhu"] = doadora
         if vetos_parotidas:
             _terminais["parotidas_cubero"] = {}
             for k, (veto, ossos) in vetos_parotidas.items():
@@ -13795,10 +13834,13 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                 ("mandibula", _terminais.get("prioridade_mandibula"),
                  (_terminais.get("prioridade_mandibula") or {}).get("chave"),
                  (_terminais.get("prioridade_mandibula") or {}).get("mascara")),
+                ("prostata", _terminais.get("vesiculas_jhu"), "prostate",
+                 masks["prostate"] if "vesiculas_jhu" in _terminais else None),
                 ("l2", _terminais.get("medula"),
                  (_terminais.get("medula") or {}).get("l2_chave"),
                  (_terminais.get("medula") or {}).get("l2"))):
             if (_ctx is None or _chave in mapa_nomes
+                    or _tipo == "prostata" and "seminal_vesicles" not in mapa_nomes
                     or _tipo == "esofago" and not ("great_arteries" in mapa_nomes
                         or (_terminais.get("prioridade_esofago") or {}).get("aorta_chave") in mapa_nomes)
                     or _tipo in ("modelo", "coracao") and "great_arteries" not in mapa_nomes

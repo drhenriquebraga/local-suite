@@ -185,6 +185,8 @@ def receita(task, recorte_no_corpo=False, caixa=None, envelope=None,
         rec["sem_localizador"] = True
     if (caixa or {}).get("rotulos_vigiados"):
         rec["rotulos_vigiados"] = list(caixa.get("rotulos_vigiados") or ())
+    if (caixa or {}).get("rotulos_reserva"):
+        rec["rotulos_reserva"] = list(caixa["rotulos_reserva"])
     if (caixa or {}).get("rotulo_unico"):
         rec["rotulo_unico"] = caixa["rotulo_unico"]
     if dataset_base is not None:
@@ -363,8 +365,8 @@ def motores_usados():
 def conferir_refeito(motores):
     estado = _MOTORES.get()
     if estado and estado["apenas_pos"]:
-        # A seleção dos complementos depende dos destinos do STUDY. Cada
-        # complemento confere sua própria entrada ao chegar a esse estágio.
+
+
         finais = {"rocards_lad", "moose_ribs", "jhu_rectum", "moose_lv", "moose_lv_campo_amplo"}
         esperados = {k:v for k,v in estado["esperados"].items() if k not in finais}
         usados = {k:v for k,v in estado["usados"].items() if k not in finais}
@@ -385,11 +387,14 @@ def _sha_de_peso(path, tamanho, alterado, criado):
     return h.hexdigest()
 
 
-def _chave_motor(motor, ref, caixa, forma, device, versao, pesos):
+def _chave_motor(motor, ref, caixa, forma, device, versao, pesos, assinaturas_anteriores=None):
     impressoes = []
     for peso in pesos:
-        st = Path(peso).stat()
-        impressoes.append(_sha_de_peso(str(peso), st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+        assinatura = (assinaturas_anteriores or {}).get(Path(peso).name)
+        if assinatura is None:
+            st = Path(peso).stat()
+            assinatura = _sha_de_peso(str(peso), st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        impressoes.append(assinatura)
     rec = {"formato": 1, "caixa": tuple(map(int, caixa)), "forma": tuple(map(int, forma)),
            "pesos": impressoes, "motor": versao, "device": str(device),
            "bibliotecas": [_versao("torch"), _versao("nnunetv2"),
@@ -416,7 +421,7 @@ class ReprocessamentoSemMapa(RuntimeError):
     """O pedido de só acabamento deve conservar a entrega anterior."""
 
 
-def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados=None):
+def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados=None, assinaturas_anteriores=None):
     """Guarda o mapa bruto na grade do modelo, antes de recompor o volume e seus metadados."""
     import numpy as np
     estado = _MOTORES.get()
@@ -432,19 +437,29 @@ def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados
                 device = meta_original.get("device") or device
             except (OSError, ValueError):
                 pass
+    candidatas = []
     if armado() and estado["ref"] is not None:
         try:
-            ch = _chave_motor(motor, estado["ref"], caixa, forma, device, versao, pesos())
+            arquivos = pesos()
+            ch = _chave_motor(motor, estado["ref"], caixa, forma, device, versao, arquivos)
+            candidatas.append(ch)
+            if assinaturas_anteriores:
+                anterior = _chave_motor(motor, estado["ref"], caixa, forma, device, versao,
+                                        arquivos, assinaturas_anteriores)
+                if anterior != ch:
+                    candidatas.append(anterior)
         except (OSError, ValueError, TypeError):
             pass
-    if ch and (not apenas or estado["esperados"].get(motor) == ch):
-        salvo = ler(ch)
+    for candidata in candidatas:
+        if apenas and estado["esperados"].get(motor) != candidata:
+            continue
+        salvo = ler(candidata)
         if salvo:
             mapa, meta = salvo
-            if (meta.get("motor") == motor and meta.get("chave") == ch and mapa.dtype == np.int16
+            if (meta.get("motor") == motor and meta.get("chave") == candidata and mapa.dtype == np.int16
                     and mapa.shape == tuple(forma) and meta.get("dtype") in ("uint8", "int8", "int16")
                     and _hash_mapa(mapa) == meta.get("sha256")):
-                estado["usados"][motor] = ch
+                estado["usados"][motor] = candidata
                 if dados is not None:
                     dados.update(meta.get("dados") or {})
                     dados["do_cache"] = True
@@ -453,7 +468,7 @@ def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados
         raise ReprocessamentoSemMapa("Sem mapa compatível de %s para esta TC, recorte e pesos. Refaça a série inteira." % motor)
     mapa = executar()
     if (ch and mapa.shape == tuple(forma) and str(mapa.dtype) in ("uint8", "int8", "int16")):
-        # O armazenamento por task usa int16. A assinatura também usa esse formato.
+
         h = hashlib.sha256()
         for corte in mapa:
             h.update(memoryview(np.ascontiguousarray(corte, dtype=np.int16)).cast("B"))

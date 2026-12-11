@@ -55,21 +55,31 @@ class RecuperacaoDeCampos(unittest.TestCase):
             if kw["caixa"]["ancora"]=="hipofaringe":
                 raise CampoCompletoNecessario("classe necessária 13 ausente no recorte")
             kw["cruas"][task]=engine.MasksCruas(olho,table)
+        habitual = {"zyx": ((0,20),)*3, "ancora": "campo_corporal"}
         def inferir(ref,task,dev,jid,**kw):
-            if kw.get("caixa") is not None:
+            if (kw.get("caixa") or {}).get("ancora") in ("olhos_cristalinos", "hipofaringe"):
                 return rodar(ref,task,dev,jid,**kw)
+            self.assertEqual(kw.get("caixa"), esperado)
             kw["cruas"][task] = engine.MasksCruas(amplo,table)
             return {}
         for c in caixas:
             c["vigiar_faces"]=True
-        with patch.object(ts, "campos_para", return_value=caixas):
-            resposta=engine.rodar_tasks(ref,["head_glands_cavities"],"cpu","sintetico",rodar=inferir,
-                                        portao=False,recortar=False,cruas={},suavizar=False)
-        self.assertEqual(resposta["falharam"],[])
-        obtido=resposta["cruas"]["head_glands_cavities"]._arr
-        self.assertTrue(np.array_equal(obtido[10],olho[10]))
-        self.assertEqual(obtido[16,10,10],13)
-        self.assertEqual(amplo[10,9,14],2)
+        for esperado in (habitual, None):
+            with self.subTest(campo=esperado), patch.object(ts, "campos_para", return_value=caixas):
+                perfil={"tasks": {}}
+                token=engine._desempenho._perfil_ativo.set(perfil)
+                try:
+                    resposta=engine.rodar_tasks(ref,["head_glands_cavities"],"cpu","sintetico",rodar=inferir,
+                                                portao=False,recortar=False,cruas={},suavizar=False,caixa=esperado)
+                finally:
+                    engine._desempenho._perfil_ativo.reset(token)
+                self.assertEqual(resposta["falharam"],[])
+                obtido=resposta["cruas"]["head_glands_cavities"]._arr
+                self.assertTrue(np.array_equal(obtido[10],olho[10]))
+                self.assertEqual(obtido[16,10,10],13)
+                self.assertEqual(amplo[10,9,14],2)
+                caixa_medida=perfil["tasks"]["head_glands_cavities"].get("caixa_zyx")
+                self.assertEqual(caixa_medida, [[0,20]]*3 if esperado else None)
 
 
 if __name__ == "__main__":

@@ -317,7 +317,7 @@ def perfil_da_estacao(papel="", base=""):
     p["windows"] = _edicao_windows()
     p["python"] = sys.version.split()[0]
     p["admin"] = _e_admin()
-    p["internet"] = None  # O registro local não solicita verificação de conectividade.
+    p["internet"] = None
     p["gpu"] = _gpu()
     p["memoria"] = None
     try:
@@ -611,8 +611,8 @@ def pico_de_memoria(linhas):
 
 
 
-# Perfil técnico de uma execução. Os nomes dos campos são fechados: nenhum
-# caminho, UID DICOM, nome de ROI do usuário ou texto livre é serializado.
+
+
 from contextvars import ContextVar
 from functools import wraps
 
@@ -688,7 +688,9 @@ def medir_task(task, plano=None, recuo=None, caixa=None, cache=None, pico=None,
             d["plano"] = modo
     if recuo:
         d["recuo_cpu"] = True
-    if caixa and caixa.get("zyx"):
+    if caixa is False:
+        d.pop("caixa_zyx", None)
+    if isinstance(caixa, dict) and caixa.get("zyx"):
         d["caixa_zyx"] = [[int(a), int(b)] for a, b in caixa["zyx"]]
         caixas = d.setdefault("campos", [])
         campo = {"zyx":d["caixa_zyx"], "localizador_omitido":bool(caixa.get("sem_localizador"))}
@@ -786,11 +788,11 @@ def gravar_perfil_da_serie(caso):
         from radai_queue_state import espera_da_serie
         d["fila_s"] = espera_da_serie(caso.uid, (caso.d.get("serie") or {}).get("origem"))
     except ImportError:
-        pass  # O ContourLab independente pode rodar sem o painel de fila.
+        pass
     destino.mkdir(parents=True, exist_ok=True)
     arquivo = destino / ("serie-" + token + ".json")
     _gravar_json(str(arquivo), d)
-    # A retenção roda apenas na gravação de uma amostra. Duas conclusões podem coincidir.
+
     amostras = sorted(p for p in destino.glob("serie-*.json") if re.fullmatch(
         r"serie-(?:(?:[0-9a-f]{8}|semuid00)-)?[0-9a-f]{32}\.json", p.name))
     datas = []
@@ -1722,8 +1724,11 @@ def _rede_dos_niveis():
 
 def faltou_da_serie(tasks_falharam=(), nao_sairam=(),
                     estruturas_da_task=None, saidas_da_construcao=None,
-                    motores_falharam=(), estruturas_do_motor=None):
-    fora, vistos = [], set()
+                    motores_falharam=(), estruturas_do_motor=None, recuperadas_por_fonte=(),
+                    tarefas_recuperadas=()):
+    import radai_tasks
+    fora, vistos = [], set(recuperadas_por_fonte or ())
+    recuperadas = set(tarefas_recuperadas or ())
 
     def _por(estrutura, porque):
         if estrutura and estrutura not in vistos:
@@ -1731,7 +1736,8 @@ def faltou_da_serie(tasks_falharam=(), nao_sairam=(),
             fora.append({"estrutura": u"%s" % estrutura,
                          "porque": u"%s" % porque})
     falhas = [f for f in (tasks_falharam or ()) if isinstance(f, dict)
-              and f.get("task")]
+              and f.get("task") and f["task"] not in recuperadas
+              and radai_tasks.familia_da_task(f["task"]) not in recuperadas]
     for f in falhas:
         t = u"%s" % f["task"]
         porque = u"%s: %s" % (t, f.get("classe") or u"falhou")
@@ -1766,6 +1772,8 @@ def faltou_da_serie(tasks_falharam=(), nao_sairam=(),
         if not isinstance(f, dict) or not f.get("motor"):
             continue
         cod = u"%s" % f["motor"]
+        if cod in recuperadas:
+            continue
         porque = u"%s: %s" % (cod, f.get("classe") or u"falhou")
         if f.get("motivo"):
             # GUARDA: so o tipo da excecao; o texto dela pode trazer caminho

@@ -34,7 +34,7 @@
         }
       ],
       "digest": "161b4b34992a5d2302b39c90379d4dae8acb16f75e5af1d31217367ce8f58bc9",
-      "code_version": "1.3.20",
+      "code_version": "1.3.21",
       "minimum_offline_bundle_version": "1.3.0",
       "models": [
         "Glioma – Attention U-Net 3D",

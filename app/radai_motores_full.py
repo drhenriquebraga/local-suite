@@ -131,7 +131,7 @@ def motores_na_serie(ref, cruas, motores, device="cpu", log=None,
             if cod == COD_CRANIO:
                 import radai_cranio_engine as CR
                 m = CR.segmentar_serie(ref, base, grade, python_exe=python_exe,
-                                 dispositivo=device, log=log, tempos=tempos)
+                                 dispositivo=device, log=log, tempos=tempos, reservas=fora.setdefault("reservas", {}))
                 for k, v in m.items():
                     fora["orgaos"][k] = v
                     fora["origem"][k] = cod

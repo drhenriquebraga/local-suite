@@ -82,11 +82,44 @@ def nome_de_comparacao(chave):
             return NOMES.get(base, base) + lado, "_" + fonte
 
 
-def incluir_fontes(pares, cruas, avulsas, cp):
+
+TS = "TotalSegmentator"
+BUTI = "cranio_ct"
+ORDEM_CP = {
+    "brain": (TS, "cubero_hn", BUTI),
+    "brain_brainstem": ("cubero_hn", BUTI, "cads_558", TS),
+    "optic_chiasm": (BUTI, "cads_558"),
+    "mandible": ("cads_558", "cubero_hn", TS),
+    "oral_cavity": ("cubero_hn", "cads_558"),
+    "lips": ("cubero_hn", "cads_558"),
+    "thyroid_gland": (TS, "cubero_hn", "cads_558"),
+}
+for _lado in ("left", "right"):
+    ORDEM_CP["eye_" + _lado] = (TS, "cubero_hn", "cads_558")
+    ORDEM_CP["optic_nerve_" + _lado] = ("cubero_hn", TS, BUTI, "cads_558")
+    for _glandula in ("parotid_gland_", "submandibular_gland_"):
+        ORDEM_CP[_glandula + _lado] = ("cubero_hn", TS, "cads_558")
+
+ORDEM_CRANIO = {k: ORDEM_CP[k] for k in ("brain", "eye_left", "eye_right", "optic_chiasm")}
+ORDEM_CRANIO["brain_brainstem"] = (BUTI, "cubero_hn", "cads_558", TS)
+ORDEM_CRANIO.update({k: (TS, BUTI, "cubero_hn", "cads_558") for k in NERVOS_OPTICOS})
+
+
+def _tem_volume(par):
+    if par is None:
+        return False
+    mapa, chave = par
+    if hasattr(mapa, "caixa_de"):
+        return mapa.caixa_de(chave) is not None
+    mascara = mapa[chave]
+    return (getattr(mascara, "ndim", 0) == 3 and mascara.any())
+
+
+def incluir_fontes(pares, cruas, avulsas, cp, cranio=False, extras=None, destinos_proprios=()):
     """Sobrescreve rótulos eleitos sem materializar mapas de classes volumosos."""
-    if cp:
-        for chave in NERVOS_OPTICOS:
-            pares.pop(chave, None)
+    ordem = {k: ORDEM_CP[k] for k in destinos_proprios if k in ORDEM_CP}
+    ordem.update(ORDEM_CP if cp else ORDEM_CRANIO if cranio else {})
+    pares_ts = {k: pares[k] for k in ordem if k in pares}
     for chave in PAROTIDAS:
         if chave in pares:
             pares[chave + "@ts"] = pares.pop(chave)
@@ -97,13 +130,33 @@ def incluir_fontes(pares, cruas, avulsas, cp):
         if task in SUFIXOS and task in avulsas:
             for k in mapa:
                 pares[k+"@"+SUFIXOS[task]] = (mapa, k)
-        if task in SUFIXOS and not cp:
-            continue
         for k in fontes:
+            if task in SUFIXOS and not cp and k not in destinos_proprios:
+                continue
             rotulo = "seminal_vesicle" if k == "seminal_vesicles" else k
-            if rotulo in mapa:
+            if rotulo in mapa and _tem_volume((mapa, rotulo)):
                 pares[k] = (mapa, rotulo)
-        if task == "cads_558":
+        if task == "cads_558" and (cp or "larynx" in destinos_proprios):
             for k in PARTES_LARINGE:
                 if k in mapa:
                     pares[k] = (mapa, k)
+    eleicoes = {}
+    extras = extras or {}
+    for chave, candidatas in ordem.items():
+        pares.pop(chave, None)
+        for modelo in candidatas:
+            if modelo == TS:
+                par = pares_ts.get(chave)
+            else:
+                if modelo == BUTI:
+                    mapa = extras.get("reservas", {})
+                    if (extras.get("origem") or {}).get(chave) == BUTI:
+                        mapa = extras["orgaos"]
+                else:
+                    mapa = cruas.get(modelo)
+                par = (mapa, chave) if mapa is not None and chave in mapa else None
+            if _tem_volume(par):
+                pares[chave] = par
+                eleicoes[chave] = (candidatas[0], modelo)
+                break
+    return eleicoes

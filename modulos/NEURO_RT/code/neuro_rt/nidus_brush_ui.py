@@ -245,6 +245,46 @@ NIDUS_BRUSH_JS = r"""
    }},onPreview:function(data){editorPreview(data,b,source,load)},onClose:function(){restoreEditor()}});
   }catch(error){restoreEditor();ndMsg(String(error.message||error),'erro')}
  }
+ function installProjectionMenu(){
+  const stage=ndEl('nd_palco'),tools=window.RadaiDicomToolbar;
+  let menu=null,previousFocus=null;
+  function close(restore){
+   if(!menu)return;
+   const old=menu;menu=null;old.inert=true;old.dataset.closing='true';old.dataset.open='false';
+   if(matchMedia('(prefers-reduced-motion: reduce)').matches)old.remove();else setTimeout(()=>old.remove(),340);
+   if(restore&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+  }
+  function open(e){
+   const surface=e.currentTarget,acquired=surface!==stage;
+   if(e.target.closest('button'))return;
+   e.preventDefault();close(false);
+   if(!ndDisponivel()||ND.tracando||ND.consensoBusy||ND.consTrace||(acquired&&!NidusAparelho.disponivel()))return;
+   activeAxis=null;toolbar.refresh();previousFocus=document.activeElement;
+   const x=e.clientX,y=e.clientY,bounds=surface.getBoundingClientRect();
+   const keys=acquired?['pointer','pan','zoomIn','zoomOut','fit']:['pointer','pencil','brush','eraser','pan','zoomIn','zoomOut','fit'];
+   const choices=keys.map(key=>{
+    if(acquired)return {label:tools.label(key),icon:tools.icon(key),disabled:false,
+     pressed:['pointer','pan'].includes(key)?NidusAparelho.cursor()===key:undefined,
+     select:()=>{close(true);NidusAparelho.ferramenta(key,x,y)}};
+    const tool=toolbar.element.querySelector('[data-dicom-tool="'+key+'"]');
+    return {label:tools.label(key),icon:tools.icon(key),disabled:!tool||tool.disabled,pressed:tool?.hasAttribute('aria-pressed')?ND.tool===key:undefined,
+     select:()=>{close(true);activeAxis=null;toolbar.refresh();if(tool.disabled||!ndDisponivel())return;
+      if(key==='zoomIn'||key==='zoomOut'){ndSeguirDesligar();ndZoomEm(ND.zoom.k*(key==='zoomIn'?1.25:.8),x-bounds.left,y-bounds.top);}
+      else tool.click();
+     }};
+   });
+   menu=tools.radial(document.fullscreenElement||document.body,bounds,x,y,tools.label('tools'),choices);
+  }
+  stage.addEventListener('contextmenu',open);
+  ndEl('nd_aparelho_tela')?.addEventListener('contextmenu',open);
+  document.addEventListener('fullscreenchange',()=>close(false));
+  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target))close(false)},true);
+  document.addEventListener('keydown',e=>{if(menu&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true)}},true);
+  document.addEventListener('wheel',()=>close(false),{capture:true,passive:true});
+  document.addEventListener('scroll',()=>close(false),true);
+  window.addEventListener('resize',()=>close(false));
+  window.addEventListener('blur',()=>close(false));
+ }
  window.NidusBrush={refresh:refresh,clear:clearMesh,mesh:mesh,localBox:localBox,editorPreview:editorPreview,getToolbar:function(){return toolbar},views:mprViews,activeAxis:function(){return activeAxis}};
  window.addEventListener('DOMContentLoaded',function(){
   if(!window.RadaiDicomToolbar)return;
@@ -292,7 +332,7 @@ NIDUS_BRUSH_JS = r"""
    onDiameter:function(mm){ND.brushDiameter=mm;if(lastPoint&&ND.consensoEditavel)cursor(lastPoint.axis,lastPoint.point)}
   });
   ['nd_cons_add','nd_cons_remove','nd_cons_undo'].forEach(function(id){var old=ndEl(id);if(old)old.style.display='none'});
-  ndAjustarTela();refresh();
+  installProjectionMenu();ndAjustarTela();refresh();
  });
 })();
 """

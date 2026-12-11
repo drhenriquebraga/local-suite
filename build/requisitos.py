@@ -189,9 +189,9 @@ def comparar_estacao(raiz_fonte, pasta):
     pacote = calcular(raiz_fonte)
     instalado = ler(pasta)
     compativel, motivos = comparar(instalado, pacote)
-    # Num upgrade de código, o recibo da versão instalada comprova que a
-    # estação já foi preparada com exatamente as dependências desta entrega.
-    # Na migração de base ou com recibo antigo, conferir os pesos no disco.
+
+
+
     if compativel and instalado.get("impressao") == pacote.get("impressao"):
         import re
         versao = instalado.get("versao")
@@ -207,14 +207,18 @@ def comparar_estacao(raiz_fonte, pasta):
     base = dict(pacote, impressao=pacote["base_sem_perfis_ct"])
     if not compativel and not comparar(instalado, base)[0]:
         return False, motivos
-    # O interpretador é o da estação antiga. Use o verificador desta entrega.
+
     import importlib.util
     fonte = os.path.join(raiz_fonte, "app", "radai_tasks.py")
     spec = importlib.util.spec_from_file_location("radai_tasks_da_entrega", fonte)
     tasks = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tasks)
     pesos = os.path.join(pasta, "ts_weights")
-    fallback_v2 = tasks.base_no_disco("CT", pesos) == "total_v2"
+    sys.path.insert(0, os.path.dirname(fonte))
+    try:
+        fallback_v2 = tasks.base_no_disco("CT", pesos) == "total_v2"
+    finally:
+        sys.path.pop(0)
     for mm in perfis:
         try:
             if mm == 'body_ultra':
@@ -230,12 +234,12 @@ def comparar(instalado, pacote):
     motivos = []
     a = (instalado or {}).get(u"impressao") or u""
     b = (pacote or {}).get(u"impressao") or u""
-    # The complete 8.27 runtime and weights are a verified superset of 8.28.
-    # Pin both complete fingerprints: a changed wheel, model or crop stays blocked.
+
+
     if (a == "7df29f976f35be4cff76a495764fbf9147b31c6ac2b13be7fced748f236a89be"
             and b == "c12321768237edb89d17f03964859c64feeb2ec426583904888f07fb72bda6dc"):
         return True, []
-    # The verified 8.30.3 base already contains every requirement of 8.30.4.
+
     if (a == "904b72cfd6a437b44c8b3f23dc5457ba0790ab7219de060e8f801f44330c21bf"
             and b == "3f73d83811b252605f060d52435f6381802f8de7353641c34a86a4eb853a945a"):
         return True, []

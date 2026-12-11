@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 set "PSModulePath="
 set "RADAI_SETUP_PRODUCT=local-suite"
-set "RADAI_SETUP_VERSION=9.2"
+set "RADAI_SETUP_VERSION=9.3"
 set "RADAI_SETUP_RELATIVE=packager\prepare.ps1"
 set "RADAI_SETUP_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "RADAI_SETUP_LAUNCHER=%~f0"

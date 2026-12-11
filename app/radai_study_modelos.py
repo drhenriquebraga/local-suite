@@ -37,8 +37,8 @@ def _coronaria_com_cache(ref, coracao, dispositivo, python_exe, log):
     from pathlib import Path
     import radai_cache_tasks as cache
     import radai_rocards as rede
-    # O recorte de retenção está na grade nativa ZYX. A rede normaliza sua
-    # orientação em separado e devolve os voxels à mesma grade.
+
+
     de, ate = [], []
     for eixo, passo in enumerate(reversed(ref.GetSpacing())):
         indices = np.flatnonzero(coracao.any(axis=tuple(i for i in range(3) if i != eixo)))
@@ -126,8 +126,8 @@ def preparar_coronaria(saida, dispositivo, python_exe, enriquecimento, meta):
     return segmentar_da
 
 
-# Candidato conservador do ensaio da junção: 0,10 cm³; só um componente
-# desconectado de toda a alça em 3D pode ser transferido. O limite é físico.
+
+
 ILHA_COLON_MAX_MM3 = 100.0
 
 
@@ -152,8 +152,8 @@ def repartir_intestino(engine, reto, colon, delgado, quadris, grade):
     if grade is not None and colon.any() and reto.any():
         caixa = colon.caixa
         local = colon[caixa]
-        # Primeiro mede o contato em uma caixa restrita. Só rotula o cólon
-        # inteiro quando há uma interface; uma alça pode continuar em outra fatia.
+
+
         encontro = tuple(slice(max(c.start, r.start-1), min(c.stop, r.stop+1))
                          for c, r in zip(caixa, reto.caixa))
         if all(v.start < v.stop for v in encontro):
@@ -168,7 +168,7 @@ def repartir_intestino(engine, reto, colon, delgado, quadris, grade):
                     pequenos = volumes * grade.volume_voxel_mm3 <= ILHA_COLON_MAX_MM3
                     pequenos[0] = False
                     pequenos[1 + volumes[1:].argmax()] = False
-                    # O FOV pode truncar uma alça que continua fora da série.
+
                     for eixo, trecho in enumerate(caixa):
                         if trecho.start == 0:
                             pequenos[np.unique(rotulos.take(0, axis=eixo))] = False
@@ -215,14 +215,14 @@ def aplicar(saida, masks, origem, destinos, regioes, grade, dispositivo, python_
     if saida.modalidade != "CT":
         return resultado
     if full:
-        # A lista do FULL pode conter Ribs e Rectum mesmo sem o operador
-        # pedir essas redes. A escolha expressa fica separada do padrão do STUDY.
+
+
         usar_arcos = usar_arcos and "moose_ribs" in marcadas
         usar_reto = usar_reto and "jhu_rectum" in marcadas
     arcos = set(destinos) & COSTELAS if usar_arcos else set()
     intestino = {"rectum", "colon", "bag_bowel", "bag_bowel_oar", "anus"}
-    # A união da estação pode pedir intestino indiretamente. Fechar dependências
-    # com nomes apenas, antes de materializar a grade ou carregar qualquer rede.
+
+
     planejar = getattr(engine, "plano_de_rotulos", None)
     plano = planejar(destinos, set(masks) | {"rectum"}) if destinos and planejar else set()
     pede_reto = bool(intestino.intersection(set(destinos) | plano))
@@ -292,15 +292,21 @@ def aplicar(saida, masks, origem, destinos, regioes, grade, dispositivo, python_
     try:
         from radai_rectum_jhu import segmentar
         ref = imagem()
-        mask, detalhes = segmentar(ref, dispositivo=dispositivo, python_exe=python_exe, log=saida.log, base_ts=base_ts)
+        auxiliares = {}
+        opcoes = {}
+        if ("seminal_vesicles" in destinos and origem.get("seminal_vesicles") in ("cads_556_prostate", "cads")
+                and "seminal_vesicles" in masks and "prostate" in masks):
+            opcoes["auxiliares"] = auxiliares
+        mask, detalhes = segmentar(ref, dispositivo=dispositivo, python_exe=python_exe, log=saida.log,
+                                   base_ts=base_ts, **opcoes)
         if tuple(mask.shape) != tuple(reversed(ref.GetSize())):
             raise ValueError("reto incompatível com a grade da TC")
         if not mask.any():
             raise SemLocalizacao("A rede não produziu contorno de reto neste campo.")
         reto = engine.MascaraCompacta.de(mask)
         del mask
-        # O intestino grosso do contrato é o da base TS. Nenhum novo voxel
-        # deve aparecer no intervalo que ambos deixaram vazio.
+
+
         def base(chave):
             if base_ts is not None and chave in base_ts:
                 return base_ts.compacta(chave) if hasattr(base_ts, "compacta") else base_ts[chave]
@@ -329,6 +335,7 @@ def aplicar(saida, masks, origem, destinos, regioes, grade, dispositivo, python_
             aviso("Limite inferior bilateral do reto indeterminado no campo; mantido o limite da rede.")
         saida.log("Junção pélvica: %d voxels das ilhas para o reto, %d do reto para o ânus." %
                   (int(ilhas.sum()), int(anal.sum())))
+        resultado.update(auxiliares)
         resultado["detalhes"]["jhu_rectum"] = detalhes
         progresso("jhu_rectum", "completed")
     except SemLocalizacao as exc:

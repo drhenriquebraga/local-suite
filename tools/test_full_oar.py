@@ -1806,7 +1806,7 @@ def _contorno_igual(a, b, nome, outro_nome=None):
 
 
 def teste_a_parotida_por_lado():
-    secao(u"a ausência em um lado do Cubero não substitui a glândula pela do VIII ou do TS")
+    secao(u"a glândula ausente no Cubero recebe a reserva TS por lado")
     with tempfile.TemporaryDirectory(prefix="radai_t_fulloar_") as base:
         serie = _serie(base)
         niveis, _ = _cervicais_do_pescoco()
@@ -1814,12 +1814,15 @@ def teste_a_parotida_por_lado():
         del cruas["cubero_hn"]["parotid_gland_left"]
         _, resultado, _, _ = _rodar_pescoco(base, serie, cruas, niveis)
         nomes = set(resultado["estruturas"])
-        checar("com apenas a glândula direita no Cubero o STUDY entrega exatamente este lado",
-               "Parotid_L_ai" not in nomes and "Parotid_R_ai" in nomes)
+        obs = _obs_do_arquivo(resultado["oar"])
+        checar("STUDY conserva a direita do Cubero e identifica a reserva TS à esquerda",
+               {"Parotid_L_ai", "Parotid_R_ai"} <= nomes and "Fonte: Cubero" in obs["Parotid_R_ai"]
+               and "Fonte: TotalSegmentator" in obs["Parotid_L_ai"] and "Reserva" in obs["Parotid_L_ai"])
         _, completo, _, _ = _rodar_pescoco(base, serie, cruas, niveis, full=True)
         nomes = set(completo["estruturas_full"])
-        checar("FULL diferencia a glândula TS disponível da ausência clínica por lado",
-               {"Parotid_R_ai", "Parotid_L_ts"} <= nomes and not {"Parotid_L_ai", "Parotid_R_ts"} & nomes)
+        checar("FULL preserva os dois contornos do STUDY e não duplica a reserva como comparador",
+               {"Parotid_R_ai", "Parotid_L_ai"} <= nomes and not {"Parotid_L_ts", "Parotid_R_ts"} & nomes
+               and all(_contorno_igual(completo["oar"], completo["full"], n) for n in ("Parotid_L_ai", "Parotid_R_ai")))
 
 
 def teste_a_margem_engolida_pela_grade_vai_na_descricao():
@@ -1950,8 +1953,10 @@ def teste_o_pescoco_sem_niveis():
                {"Parotid_L_ai", "Parotid_R_ai"} <= nomes and "LNL_UNION_ai" not in nomes)
         del cruas["cubero_hn"]
         _, estudo, _, _ = _rodar_pescoco(base, serie, cruas, None)
-        checar("sem Cubero os rótulos brutos do TS não recebem o nome clínico",
-               not any(n.startswith("Parotid") for n in estudo["estruturas"]))
+        obs = _obs_do_arquivo(estudo["oar"])
+        checar("sem Cubero os dois lados do TS saem com nome clínico e procedência da reserva",
+               all(n in estudo["estruturas"] and "Fonte: TotalSegmentator" in obs[n] and "Reserva" in obs[n]
+                   for n in ("Parotid_L_ai", "Parotid_R_ai")))
 
 
 def teste_o_pericardio_reune_o_coracao_e_o_recipiente_nao_alarma():
