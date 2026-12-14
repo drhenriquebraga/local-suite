@@ -715,14 +715,12 @@ function _Relativos($de, $so) {
                     ".suite-config-anterior.json", "local-suite-dicas-vistas.json")) { continue }
         $iniciadorPlugin = ($rel -in @('maintenance\PLUGIN_INSTALL.ps1','maintenance\TERMOS_SUITE.ps1') -and $so -contains '.cmd')
         $coletor = ($rel -ieq 'Diagnostico-Local-Suite.ps1' -and (Split-Path -Leaf $de) -ieq 'tools')
-        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt','data\requirements-rocards.txt','data\licencas_lung\HAI-DEF-Terms.html','data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html') -and $so -contains '.py')
+        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt','data\licencas_lung\HAI-DEF-Terms.html','data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html') -and $so -contains '.py')
         $recursoDeAjuda = ($rel.StartsWith('data\ajuda-tasks\', [StringComparison]::OrdinalIgnoreCase) -and $so -contains '.py')
         if ($so -and ($f.Extension -notin $so) -and -not $iniciadorPlugin -and -not $coletor -and -not $documentoDoApp -and -not $recursoDeAjuda) { continue }
         $fora += @{ f = $f; rel = $rel }
     }
     if ((Split-Path -Leaf $de) -ieq 'app' -and $so -contains '.cmd') {
-        # The full bundle puts these two installer files in maintenance; use the same
-        # destinations in a code-only update. Older installations also had a root CMD.
         $legado = Test-Path -LiteralPath (Join-Path $INST 'UNINSTALL.cmd') -PathType Leaf
         foreach ($nome in @('UNINSTALL.cmd', 'UNINSTALL.ps1')) {
             $fonte = Join-Path (Split-Path -Parent $de) ('installer\' + $nome)
@@ -970,6 +968,16 @@ $ORFAOS = @(
     "data\ajuda-tasks\costelas-complemento.png",
     "data\ajuda-tasks\da-rocards.png",
     "data\ajuda-tasks\pulmoes.png",
+    "data\requirements-rocards.txt",
+    "data\wheels-rocards-win64.json",
+    "radai_plugin_coronarias.py",
+    "radai_coronarias_ui.py",
+    "radai_coronarias_ui_i18n.py",
+    "radai_rocards.py",
+    "radai_rocards_dependencies.py",
+    "radai_rocards_gap.py",
+    "radai_rocards_offline.py",
+    "radai_rocards_worker.py",
     "radai_nidus.py",
     "radai_nidus_screen.py",
     "radai_calibrator.py",
@@ -1164,8 +1172,6 @@ $pythonPyc = $py
 $tempoPyc = [Diagnostics.Stopwatch]::StartNew()
 Diga "  Preparando o cache do codigo Python para a primeira abertura..."
 try {
-    # As fontes instaladas ficam na raiz. O Python, os pesos e os componentes
-    # externos sao diretorios irmaos, com ciclo de instalacao proprio.
     if (-not (Test-Path -LiteralPath $pythonPyc -PathType Leaf)) { throw 'python' }
     & $pythonPyc -I -m compileall -q -r 0 -j 1 $raizPyc
     if ($LASTEXITCODE -ne 0) { throw 'compileall' }

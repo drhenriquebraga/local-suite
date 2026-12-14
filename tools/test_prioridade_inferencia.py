@@ -23,7 +23,7 @@ import radai_phrases as phrases
 KEY = "PRIORIDADE_BAIXA_CPU"
 BELOW_NORMAL = 0x4000
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-WORK = re.compile(r"radai(?:_(?:moose|cads|cranio|hnlnl|jhu|nv)_|-rocards-)[a-z0-9_]+(?=[/\\]|$)", re.I)
+WORK = re.compile(r"radai_(?:moose|cads|cranio|hnlnl|jhu|nv|prv_da)_[a-z0-9_]+(?=[/\\]|$)", re.I)
 WORKER = """
 import ctypes
 from ctypes import wintypes
@@ -75,7 +75,7 @@ class Prioridade(unittest.TestCase):
                     origem["OPENBLAS_NUM_THREADS"] = declarado
                 ambiente = ambiente_do_motor(origem)
                 self.assertEqual(origem.get("OPENBLAS_NUM_THREADS"), declarado)
-                # O filho lê as variáveis sem importar o motor nem as bibliotecas numéricas.
+
                 codigo = ("import json, os; print(json.dumps([os.environ.get(k) for k in "
                           "('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS')]))")
                 valores = subprocess.check_output([sys.executable, "-B", "-c", codigo],
@@ -130,7 +130,7 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
         import radai_config_transferencia as transfer
         import radai_panel as panel
         fields = [KEY, "ESFORCO_PADRAO", "DEVICE"]
-        # O botão Salvar das Configurações passa por esta transação conjunta.
+
         saved = transfer.salvar({"valores": {KEY: "1"}}, str(self.cfg), fields,
                                 {KEY: "0"}, {}, "")
         self.assertTrue(saved["ok"], saved)
@@ -201,7 +201,7 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
         import radai_cranio_engine as buti
         import radai_hnlnl_engine as hnlnl
         import radai_rectum_jhu as jhu
-        import radai_rocards as roc
+        import radai_prv_da as prv
         import radai_nv_engine as nv
         import radai_study_modelos
 
@@ -209,8 +209,9 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
             self.stack.enter_context(patch.object(m, "disponivel", return_value=(True, str(self.root))))
         for m in (moose, cads):
             self.stack.enter_context(patch.object(m, "pasta_do_peso", return_value=str(self.root)))
-        self.stack.enter_context(patch.object(roc, "_verificar", return_value=self.root))
-        self.stack.enter_context(patch.object(radai_study_modelos, "exigir_plugin_coronarias"))
+        self.stack.enter_context(patch.object(
+            prv, "_camaras_moose",
+            side_effect=lambda recorte, *a: (np.full(tuple(reversed(recorte.GetSize())), 4, np.uint8), False)))
         self.stack.enter_context(patch.object(nv.radai_models, "pasta_do_modelo", return_value=self.root))
         (self.root / "configs").mkdir()
         (self.root / "configs" / "inference.json").write_text("{}", encoding="utf-8")
@@ -225,7 +226,7 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
             ("Buti", "Popen", 0, lambda: buti.rodar(source, dest, base=self.root)),
             ("HNLNL", "Popen", 0, lambda: hnlnl.inferir_em_processo_separado(str(self.root), mask)),
             ("JHU", "run", HIDDEN, lambda: jhu._segmentar_novo(ref, "cpu", sys.executable, self.root, None, set())),
-            ("ROCardS", "run", HIDDEN, lambda: roc.segmentar(ref, mask, base=self.root, dispositivo="cpu")),
+            ("PRV_DA", "run", HIDDEN, lambda: prv.tracar(ref, {"pericardium": mask > 0, "heart": mask > 0}, "cpu")),
             ("VISTA", "run", 0, lambda: nv.rodar(source, points=[[3, 4, 5]])),
         ]
         for name, method, original_flags, run in routes:
@@ -235,10 +236,7 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
                     command = [WORK.sub("@diretorio", str(a)) for a in args]
                     threads = {k: v for k, v in kwargs.get("env", os.environ).items()
                                if "THREAD" in k or k == "CUDA_VISIBLE_DEVICES"}
-                    extra = {}
-                    if name == "ROCardS":
-                        extra = json.loads((Path(args[-1]) / "solicitacao.json").read_text("utf-8"))
-                    seen.append((kwargs.get("creationflags", 0), command, threads, extra))
+                    seen.append((kwargs.get("creationflags", 0), command, threads))
                     raise LaunchCaptured()
                 for level in ("0", "1"):
                     self.setting(level)
@@ -247,7 +245,7 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
                 self.assertEqual([s[0] for s in seen], [original_flags, original_flags | BELOW_NORMAL])
                 self.assertEqual(seen[0][1:], seen[1][1:])
                 self.assertEqual(seen[0][2].get("OPENBLAS_NUM_THREADS"), "1")
-                # Isca: se uma rota deixar de aplicar a preferência, o mesmo teste detecta.
+
                 with patch.object(devices, "opcoes_de_prioridade_da_inferencia",
                                   side_effect=lambda flags=0: {"creationflags": flags} if flags else {}):
                     with patch.object(subprocess, method, side_effect=capture), self.assertRaises(LaunchCaptured):

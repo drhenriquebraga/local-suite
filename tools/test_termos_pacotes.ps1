@@ -1,4 +1,3 @@
-# Behavioral checks on the real WinForms controls, with receipts isolated from the station.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $base=Split-Path -Parent $PSScriptRoot
@@ -21,29 +20,29 @@ function CarregarFuncaoPreparador([string]$Nome) {
 $arquivo=Join-Path $base 'app/data/licencas_suite.json'
 try {
     $script:idioma='pt-BR'
-    $catalogos=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung','plugin-coronarias')) { Ler-CatalogoSuite $arquivo $perfil })
+    $catalogos=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung')) { Ler-CatalogoSuite $arquivo $perfil })
     $ctx=@(ContextosDosTermos $catalogos)
     Verificar (-not (RecibosDosContextos $ctx)) 'Aceite concedido antes da confirmação.'
     $p=Novo-PainelTermosSuite $catalogos[0] $ctx
     $f=[Windows.Forms.Form]::new(); $f.Size=[Drawing.Size]::new(900,620); $f.Controls.Add($p)
     try {
         $cb=$p.Tag.caixas
-        Verificar ($cb.Count -eq 6 -and $cb.ContainsKey('rocards_lad') -and $cb.ContainsKey('lung-medgemma')) 'Condições da seleção incompletas.'
+        Verificar ($cb.Count -eq 5 -and $cb.ContainsKey('nv_segment_ct') -and $cb.ContainsKey('lung-medgemma') -and -not $cb.ContainsKey('prv_da')) 'Condições da seleção incompletas.'
         Verificar ($p.Tag.btn.Enabled -and -not @($cb.Values | Where-Object {-not $_.Checked}).Count) 'Termos devem iniciar marcados.'
         Verificar (@(Get-ChildItem -LiteralPath $temp -Force).Count -eq 0) 'O desenho da tela gravou aceite.'
-        $cb['rocards_lad'].Checked=$false
-        Verificar (-not $p.Tag.btn.Enabled) 'Aceite de pesquisa desmarcado mas o botão prossegue.'
+        $cb['nv_segment_ct'].Checked=$false
+        Verificar (-not $p.Tag.btn.Enabled) 'Aceite desmarcado mas o botão prossegue.'
         foreach ($loc in $catalogos[0].politica.ui.PSObject.Properties.Name) {
             $script:idioma=$loc; Desenhar-TermosSuite $p
-            Verificar (-not $p.Tag.caixas['rocards_lad'].Checked) 'A troca de idioma marcou um aceite recusado.'
-            Verificar (@($p.Tag.lista.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel] -and $_.Tag.Scheme -eq 'https'}).Count -eq 6) 'Link ausente.'
+            Verificar (-not $p.Tag.caixas['nv_segment_ct'].Checked) 'A troca de idioma marcou um aceite recusado.'
+            Verificar (@($p.Tag.lista.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel] -and $_.Tag.Scheme -eq 'https'}).Count -eq 5) 'Link ausente.'
             Verificar ($p.Tag.btn.Text -eq $catalogos[0].politica.ui.$loc.aceitar) 'Botão sem tradução.'
         }
-        $p.Tag.caixas['rocards_lad'].Checked=$true
+        $p.Tag.caixas['nv_segment_ct'].Checked=$true
         $aceite=$p.Tag.btn.GetType().GetMethod('OnClick',[Reflection.BindingFlags]'NonPublic,Instance')
         $aceite.Invoke($p.Tag.btn,@([EventArgs]::Empty))
         Verificar ($p.Tag.concluido -and -not $p.Tag.btn.Enabled) 'Não encerrou após um clique.'
-        foreach ($i in @(0,2,3)) { Verificar (Testar-ReciboInstalador $ctx[$i].recibo $catalogos[$i]) 'Recibo inválido.' }
+        foreach ($i in @(0,2)) { Verificar (Testar-ReciboInstalador $ctx[$i].recibo $catalogos[$i]) 'Recibo inválido.' }
         Verificar (-not (Test-Path -LiteralPath (Caminho-ReciboInstalador $catalogos[1]))) 'Registrou aceite fictício do NEURO.'
         Verificar (RecibosDosContextos @(ContextosDosTermos $catalogos)) 'Reabriu condições inalteradas.'
         Verificar (RecibosDosContextos @(ContextosDosTermos @($catalogos[1]))) 'NEURO isolado abriu uma janela vazia.'
@@ -86,16 +85,14 @@ try {
     ContinuarComTermos 'pluginsPortateis' @{saida=$temp;plugins=@('neuro-rt')} -Plugins @('neuro-rt')
     Verificar (-not $script:pendente -and $script:transportados[0] -eq 'neuro-rt') 'A montagem do NEURO foi interrompida.'
     $script:iniciou=$false
-    ContinuarComTermos 'preparar' -Plugins @('neuro-rt','lung-rt','coronarias')
+    ContinuarComTermos 'preparar' -Plugins @('neuro-rt','lung-rt')
     Verificar (-not $script:pendente -and $script:iniciou) 'A montagem não prosseguiu com os aceites vigentes.'
-    $reciboTeste=[IO.Path]::GetFullPath($ctx[3].recibo)
+    $reciboTeste=[IO.Path]::GetFullPath($ctx[2].recibo)
     if (-not $reciboTeste.StartsWith(($temp+'\'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid fixture path.' }
     [IO.File]::Delete($reciboTeste)
     $script:iniciou=$false
-    ContinuarComTermos 'preparar' -Plugins @('lung-rt','coronarias')
-    Verificar (-not $script:iniciou -and $script:pendente.Count -eq 3) 'Uma condição inédita deve abrir uma única tela antes de montar.'
-    # Run the real subprocess bridge with a temporary package. A gallery sentinel
-    # stops a permitted execution immediately after the consent check, before copying.
+    ContinuarComTermos 'preparar' -Plugins @('lung-rt')
+    Verificar (-not $script:iniciou -and $script:pendente.Count -eq 2) 'Uma condição inédita deve abrir uma única tela antes de montar.'
     $script:AQUI=Join-Path $temp 'package/packager'
     $pacote=Split-Path -Parent $script:AQUI
     $destino=Join-Path $temp 'station with spaces'

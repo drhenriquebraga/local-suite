@@ -117,7 +117,7 @@ def _sem_serie_fica_aberto(fim):
 
 def _cabeca_ok(p):
     m = re.search(r'<h1 class="ui-fn-tag"[^>]*>(.*?)</h1>', p, re.S)
-    if not m or u"Rodar agora" not in _visivel(m.group(1)):
+    if not m or u"AutoContorno - Rodar Agora" not in _visivel(m.group(1)):
         return False
     f = re.search(r'<p class="ui-fn-frase"[^>]*>(.*?)</p>', p, re.S)
     return bool(f) and _visivel(f.group(1)) == FRASE
@@ -127,7 +127,7 @@ def teste_a_cabeca_e_o_rodape():
     secao(u"R1–R5: a tag, a frase, o card e o alerta de uma linha")
     p = _pagina()
     vis = _visivel(p)
-    checar(u"a cabeça é `cabeca_de_funcao`: tag «Rodar agora» e a frase do autor",
+    checar(u"a cabeça é `cabeca_de_funcao`: tag «AutoContorno - Rodar Agora» e a frase do autor",
            _cabeca_ok(p))
     isca = p.replace(u'class="ui-fn-tag"', u'class="rc-chip"', 1)
     checar(u"  (isca) a tag velha no lugar reprova", not _cabeca_ok(isca))

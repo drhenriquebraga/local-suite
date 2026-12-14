@@ -262,8 +262,10 @@ def teste_pontos_e_versao():
                u"TotalSegmentator" in texto and u"Apache-2.0" in texto)
         checar(u"e cita os niveis cervicais como Weissmann et al.",
                u"Weissmann et al." in texto, texto[-160:])
-        checar(u"a ficha apresenta o modelo e sua restrição junto às demais",
-               _avisa_restricao(pontos, _M.MODELOS["rocards_lad"]))
+        checar(u"a ficha nao traz modelo restrito a pesquisa nao comercial",
+               not re.search(r"ROCardS|pesquisa n[ãa]o comercial", pontos, re.I), pontos[:120])
+        checar(u"  isca: o modelo restrito volta à ficha: reprova",
+               bool(re.search(r"ROCardS|pesquisa n[ãa]o comercial", pontos + u" Pesquisa não comercial.", re.I)))
         checar(u"e nao cita a clausula 3.3, de um componente que nao vem",
                u"3.3" not in texto, texto[-120:])
 
@@ -378,8 +380,8 @@ def teste_trava_do_modelo():
                                               u'm.get("x")'), CS.TERMOS)))
     restritos = [k for k, m in V.MODELOS.items()
                  if m["uso_permitido"] == "nao_comercial"]
-    checar(u"a edição declara a restrição de pesquisa do ROCardS",
-           "rocards_lad" in restritos, str(restritos))
+    checar(u"a edição não traz modelo restrito a uso não comercial",
+           not restritos, str(restritos))
 
 
 def teste_registro():
@@ -416,9 +418,9 @@ def teste_registro():
                           ensure_ascii=False)
 
             h = dict(g)
-            h["ensino_pesquisa"] = False
+            h["sem_finalidade_medica"] = False
             _grava(h)
-            checar(u"o recibo exige a confirmação de ensino e pesquisa", not C.aceito())
+            checar(u"o recibo exige a ciência de que não há finalidade médica", not C.aceito())
             h = dict(g)
             h["catalogo_sha256"] = "0" * 64
             _grava(h)
@@ -497,7 +499,7 @@ def teste_texto_do_portao():
                 u"inventa": u"atencao", u"remove": u"atencao",
                 u"deteccao": u"atencao", u"exportar": u"atencao",
                 u"local": u"sim",
-                u"uso_estudo": u"sim", u"revisao": u"sim",
+                u"finalidade": u"sim", u"revisao": u"sim",
                 u"responsavel": u"sim", u"licenca_pesos": u"sim"}
     for chave, _tit, _d in CS.PONTOS:
         esperado = ESPERADO.get(chave)
@@ -3424,7 +3426,7 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
                u"diz (%s)" % u", ".join(com_sha),
                bool(com_sha) and set(com_sha) == set(re.findall(r"`([a-z0-9_]+)`",
                    _trecho(readme, "The model registry provides SHA-256 checksums for these entries:",
-                           "The ROCardS plugin"))),
+                           "The PRV LAD Coronary"))),
                str(com_sha))
     except Exception as e:
         checar(u"radai_models importa", False,
@@ -5348,8 +5350,7 @@ def teste_o_que_a_v83_mudou_nos_documentos():
 
     rota, botao = _baixar_modelo(fontes_app)
     plugins_online = all(rota_plugin in fonte for rota_plugin, fonte in (
-        ("/api/plugins/neuro-rt/install", ler("app/radai_plugins.py")),
-        ("/api/plugins/coronarias/ativar", ler("app/radai_plugin_coronarias.py"))))
+        ("/api/plugins/neuro-rt/install", ler("app/radai_plugins.py")),))
     div = _baixar_divergente(rota, botao, politica, plugins_online)
     checar(u"baixar peso de modelo (rota=%s, botao=%s): a Politica diz o que "
            u"existe" % (rota, botao), not div, u" | ".join(div))
@@ -9069,8 +9070,8 @@ def teste_o_que_a_v87_muda_na_20():
           u"Otimizar que saiu, o primeiro acesso, a janela, a atualizacao "
           u"com um clique, a varredura, o motor, o Nidus RT e o pacote)")
     import radai_consent as CS
-    checar(u"a edição documental é 3.6, de 10/12/2026",
-           CS.VERSAO_DOCS == u"3.6" and CS.DATA_DOCS == u"2026-12-10",
+    checar(u"a edição documental é 3.7, de 14/12/2026",
+           CS.VERSAO_DOCS == u"3.7" and CS.DATA_DOCS == u"2026-12-14",
            u"%s %s" % (CS.VERSAO_DOCS, CS.DATA_DOCS))
     checar(u"  e a 1.9 continua em IMPRESSOES_PUBLICADAS como foi publicada",
            CS.IMPRESSOES_PUBLICADAS.get(u"1.9", u"").startswith(u"087a47ba")
@@ -9896,8 +9897,8 @@ def _divergencias_da_22(fatos, termos, politica):
 def teste_o_que_a_v89_muda_na_22():
     secao(u"documentos 2.2: regras da 8.9 e tabelas publicadas ate 2.1 intactas")
     import radai_consent as CS
-    checar(u"versão 3.6 exige o aceite integral em 10/12/2026",
-           CS.VERSAO_DOCS == "3.6" and CS.DATA_DOCS == "2026-12-10")
+    checar(u"versão 3.7 exige o aceite integral em 14/12/2026",
+           CS.VERSAO_DOCS == "3.7" and CS.DATA_DOCS == "2026-12-14")
     for nome, esperado in sorted(_HASHES_DAS_TABELAS_ATE_21.items()):
         tabela = getattr(CS, nome)
         checar(u"%s: todas as entradas publicadas ate 2.1 permanecem intactas" % nome,
@@ -10163,7 +10164,7 @@ def _incoerencias_minuta_33(documentos):
             "não força o Windows a liberar a memória", "3 e 10 segundos",
             "próxima abertura", "O simples ato de abrir o painel não executa",
         ),
-        "aceite": ("aceito as condições de uso para ensino e pesquisa",
+        "aceite": ("este programa não é dispositivo médico",
                    "Verificar atualizações", "não testa a conexão", "peso ausente"),
     }
     obsoletas = ("uma vez, no arranque, em segundo plano", "teste de internet do registro de casos",
@@ -10233,7 +10234,7 @@ def teste_minuta_33(pasta):
            and all("minuta 3.3 para revisão" not in _plano(s).lower() for s in paginas.values())
            and api["impressao"] == cs.impressao_dos_documentos())
     recibo = dict(versao=api["versao"], impressao=api["impressao"], catalogo_sha256=api["catalogo_sha256"],
-                  ensino_pesquisa=True, itens=[i["chave"] for i in api["pontos"]],
+                  sem_finalidade_medica=True, itens=[i["chave"] for i in api["pontos"]],
                   ferramentas_opcionais=list(api["opcionais"]))
     with patch.object(cs, "aceite", return_value=recibo):
         checar("o recibo da 3.3 com o texto servido é válido", cs.aceito())

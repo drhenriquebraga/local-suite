@@ -49,7 +49,7 @@ class TestFastNiveis(unittest.TestCase):
                     sd = Saida(engine, serie, destino, "RS.dcm", tasks=("total", "trunk_cavities"), modalidade="CT")
                     opts = {} if nivel is None else {"fast_nivel": nivel}
                     res = sd.full_e_oar(insumos(), modo=modo, acabamento=acabamento, regioes=("abdome", "pelve"),
-                                        arcos_costais_moose=False, coronaria_rocards=False, reto_jhu=False, **opts)
+                                        arcos_costais_moose=False, prv_da=False, reto_jhu=False, **opts)
                     self.assertIsNone(res["full"])
                     return contornos(res["oar"])
                 padrao = gerar("perso", "padrao", None)

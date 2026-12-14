@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 set "PSModulePath="
 set "RADAI_SETUP_PRODUCT=local-suite"
-set "RADAI_SETUP_VERSION=9.3"
+set "RADAI_SETUP_VERSION=9.4"
 set "RADAI_SETUP_RELATIVE=packager\prepare.ps1"
 set "RADAI_SETUP_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "RADAI_SETUP_LAUNCHER=%~f0"
@@ -15,6 +15,7 @@ echo   Local Suite
 echo   ============================
 echo.
 if defined RADAI_SETUP_ENTRY goto :install
+rem ZIP recovery: a literal PowerShell command, never the contents of this CMD.
 "%RADAI_SETUP_POWERSHELL%" -NoLogo -NoProfile -ExecutionPolicy Bypass -STA -Command ^
   "$ErrorActionPreference='Stop';" ^
   "function Select-InstallerZip {" ^

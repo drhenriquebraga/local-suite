@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_hn_study_protocol import E, OUTPUT, cube, np, pydicom, rois, series
 
 
-# Uma ROI de fábrica por músculo e lado.
+
 MUSCULOS = {
     "sternocleidomastoid_right": "Sclmast_R_ai",
     "sternocleidomastoid_left": "Sclmast_L_ai",
@@ -38,7 +38,7 @@ class EscalenosNoStudy(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.tc = self.root / "tc"
         series(self.tc)
-        # No DICOM HFS de series(), x crescente é esquerda do paciente.
+
         self.musculos = {}
         for i, chave in enumerate(MUSCULOS):
             esquerda = chave.endswith("_left")
@@ -52,8 +52,8 @@ class EscalenosNoStudy(unittest.TestCase):
         for numero, chave in ROTULOS_TS.items():
             self.assertEqual(E.TS_CLASS_MAP["headneck_muscles"][numero], chave)
             arr[self.musculos[chave]] = numero
-        arr[cube(5, 45, 28)] = 7  # trapezius_left
-        arr[cube(5, 15, 28)] = 20  # thyrohyoid_right
+        arr[cube(5, 45, 28)] = 7
+        arr[cube(5, 15, 28)] = 20
         rotulos = {"total_v3": self.outros, "cubero_hn": {"lips": cube(8, 21, 30)}}
         m = E._mascaras_do_arr(arr, "headneck_muscles", None, rotulos, False)
         self.assertNotIsInstance(m, E.SemEstrutura)
@@ -61,7 +61,7 @@ class EscalenosNoStudy(unittest.TestCase):
         saida = OUTPUT.Saida(E, self.tc, out, "RS_Study.dcm", modalidade="CT", tasks=tuple(rotulos))
         resposta = saida.full_e_oar(rotulos, modo=modo, protocolos=protocolos,
                                     regioes=("cabeca_pescoco",), esforco="maximo", oar_fora=excluir,
-                                    reto_jhu=False, coronaria_rocards=False)
+                                    reto_jhu=False, prv_da=False)
         return pydicom.dcmread(resposta["oar"]), saida.grade()
 
     def test_rede_779_com_so_escalenos_tem_anatomia(self):

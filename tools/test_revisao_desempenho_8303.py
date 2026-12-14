@@ -51,7 +51,7 @@ class TestEntrega(unittest.TestCase):
             if ajustar:
                 spies.enter_context(mock.patch.object(engine, "_normalizar_coordenadas_ds", ajustar))
             resposta = saida.full_e_oar({"total": {"spleen": self.mask}}, modo="perso" if full else "auto",
-                    anatomia_geral_full=full, arcos_costais_moose=False, reto_jhu=False, coronaria_rocards=False)
+                    anatomia_geral_full=full, arcos_costais_moose=False, reto_jhu=False, prv_da=False)
         self.assertEqual((aneis.call_count, escrever.call_count, validar.call_count), (1, 1, 1))
         self.assertIsNone(resposta["oar" if full else "full"])
         rt = pydicom.dcmread(resposta["full" if full else "oar"])

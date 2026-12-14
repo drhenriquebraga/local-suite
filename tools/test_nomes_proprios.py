@@ -152,7 +152,7 @@ def _rodar(base, serie, **kw):
                   tasks=["total_v3"], versao="bateria", suavizar_mm=1.5,
                   log=lambda m: linhas.append(str(m)), modalidade="CT")
     r = sd.full_e_oar(_cruas(), volume_hu=vol, arcos_costais_moose=False,
-                      reto_jhu=False, coronaria_rocards=False, **kw)
+                      reto_jhu=False, prv_da=False, **kw)
     return r, linhas
 
 
@@ -258,10 +258,10 @@ def teste_a_tabela():
     checar(u"todo nome padrao cabe no TPS (16 ASCII)",
            all(len(x["nome_padrao"]) <= 16 and x["nome_padrao"].isascii()
                for x in anat))
-    checar(u"o catálogo marca as estruturas do STUDY e a DA por ROCardS na TC",
-           any(x["chave_anatomica"] == "rocards_lad" and x["no_study"] for x in anat)
+    checar(u"o catálogo marca as estruturas do STUDY e o PRV_DA na TC",
+           any(x["chave_anatomica"] == "prv_da" and x["no_study"] for x in anat)
            and all(x["no_study"] == (x["chave_anatomica"] in RS.PERMITIDOS_NO_OAR or
-                                     x["chave_anatomica"] == "rocards_lad")
+                                     x["chave_anatomica"] == "prv_da")
                for x in anat))
     disp, _b = RS._disponiveis("CT")
     faltam = sorted(k for k in RS.PERMITIDOS_NO_OAR
@@ -288,7 +288,7 @@ def teste_a_tabela():
     mr = dict((x["chave_anatomica"], x) for x in RS.estruturas_para_tabela("MR"))
     checar(u"na RM: o encefalo sim; pele, parede, niveis e quiasma (so TC) nao",
            "brain" in mr and not any(k in mr for k in (
-               "Skin", "ChestWall_L", "LNL_UNION", "optic_chiasm", "rocards_lad")),
+               "Skin", "ChestWall_L", "LNL_UNION", "optic_chiasm", "prv_da")),
            str(sorted(mr)[:8]))
 
 

@@ -18,41 +18,40 @@ import radai_config as config
 
 
 class Complementos(unittest.TestCase):
-    def test_sem_aceite_tarefa_visivel_ajuda_habilitada_e_previa_sem_da(self):
-        import radai_plugin_coronarias
-        with tempfile.TemporaryDirectory() as pasta, patch.object(radai_plugin_coronarias, "REGISTRO", Path(pasta)):
-            ct = lote.opcoes_da_tela("CT")
-            linha, = [it for it in ct["tasks"] if it["task"] == "rocards_lad"]
-            self.assertTrue(linha["plugin_bloqueado"])
-            self.assertIn("Configurações > Plugins > Coronárias", linha["por_que_travada"])
-            proprio = {"id":"antigo", "nome":"Estação", "modalidade":"CT", "estruturas":["heart","rocards_lad"],
-                       "merges":[{"nome":"CoracaoDA", "de":["heart","rocards_lad"]}]}
-            pedido = {"modalidade":"CT", "modo":"perso", "protocolo_proprio":"antigo",
-                      "tasks":{"rocards_lad":1}, "tasks_marcadas":["rocards_lad"]}
-            with patch.object(lote, "protocolo_proprio_da_escolha", return_value=proprio):
-                previa = lote.previa_da_entrega(pedido)
-            self.assertFalse(previa["complementos_previstos"]["rocards_lad"])
-            self.assertEqual({it["chave"] for it in previa["oar"]["estruturas"]}, {"heart"})
-            self.assertFalse(any(it["chave"] == "rocards_lad" for it in previa["oar"]["fora"]))
-            fontes = []
-            for nome in ("_linhaTask", "_swHTML", "_ajHTML", "_nomeNaTela", "complementoLigado"):
-                inicio = lote.PAGINA.index("function " + nome + "(")
-                proxima = lote.PAGINA.index("\nfunction ", inicio + 1)
-                fontes.append(lote.PAGINA[inicio:proxima])
-            script = "\n".join(fontes) + "\nconst esc=String, window={}; const t=" + json.dumps(linha) + """
+    def test_prv_da_embutido_sem_aceite_proprio_com_referencia_braga(self):
+        ct = lote.opcoes_da_tela("CT")
+        linha, = [it for it in ct["tasks"] if it["task"] == "prv_da"]
+        self.assertNotIn("plugin_bloqueado", linha)
+        self.assertEqual(linha["fonte_breve"], "Braga")
+        self.assertIn("Dr. Henrique Braga", lote.COMPLEMENTOS_CT["prv_da"]["ajuda"])
+        self.assertIn("Rascunho sujeito a revisão médica", lote.COMPLEMENTOS_CT["prv_da"]["ajuda"])
+        self.assertTrue({"torax_mama", "sbrt_pulmao"} <= set(lote.COMPLEMENTOS_CT["prv_da"]["protocolos"]))
+        proprio = {"id":"antigo", "nome":"Estação", "modalidade":"CT", "estruturas":["heart","prv_da"],
+                   "merges":[{"nome":"CoracaoDA", "de":["heart","prv_da"]}]}
+        pedido = {"modalidade":"CT", "modo":"perso", "protocolo_proprio":"antigo",
+                  "tasks":{"prv_da":1}, "tasks_marcadas":["prv_da"]}
+        with patch.object(lote, "protocolo_proprio_da_escolha", return_value=proprio):
+            previa = lote.previa_da_entrega(pedido)
+        self.assertTrue(previa["complementos_previstos"]["prv_da"])
+        self.assertEqual({it["chave"] for it in previa["oar"]["estruturas"]}, {"heart", "prv_da", "uniao:CoracaoDA"})
+        fontes = []
+        for nome in ("_linhaTask", "_swHTML", "_ajHTML", "_nomeNaTela", "complementoLigado"):
+            inicio = lote.PAGINA.index("function " + nome + "(")
+            proxima = lote.PAGINA.index("\nfunction ", inicio + 1)
+            fontes.append(lote.PAGINA[inicio:proxima])
+        script = "\n".join(fontes) + "\nconst esc=String, window={}; const t=" + json.dumps(linha) + """
 t.instalado=true;
 const html=_linhaTask(t,true,false,true);
-console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{rocards_lad:true}},t)}));
+console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv_da:true}},t)}));
 """
-            proc = subprocess.run([shutil.which("node") or "node","-"], input=script, capture_output=True,
-                                  text=True, encoding="utf8", timeout=10, check=True)
-            estado = json.loads(proc.stdout)
-            self.assertFalse(estado["ligado"])
-            self.assertRegex(estado["html"], r'<input [^>]+ disabled>')
-            self.assertNotIn(" checked", estado["html"])
-            self.assertRegex(estado["html"], r'<button (?![^>]*disabled)[^>]*data-p4-aj="task"[^>]*>\?</button>')
+        proc = subprocess.run([shutil.which("node") or "node","-"], input=script, capture_output=True,
+                              text=True, encoding="utf8", timeout=10, check=True)
+        estado = json.loads(proc.stdout)
+        self.assertTrue(estado["ligado"])
+        self.assertRegex(estado["html"], r'<input [^>]+ checked disabled>')
+        self.assertIn('<em class="p4-fonte">Braga</em>', estado["html"])
+        self.assertRegex(estado["html"], r'<button (?![^>]*disabled)[^>]*data-p4-aj="task"[^>]*>\?</button>')
 
-    @patch("radai_plugin_coronarias.ativado", new=lambda: True)
     def test_rascunho_de_protocolo_antigo_e_sbrt(self):
 
         with tempfile.TemporaryDirectory() as pasta, patch.dict(os.environ, {"RADAI_CONFIG": str(Path(pasta) / "config.txt")}):
@@ -69,7 +68,7 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{roc
             rm = lote.opcoes_da_tela("MR")
             self.assertFalse(set(lote.COMPLEMENTOS_CT) & {t["task"] for t in rm["tasks"]})
             self.assertEqual(len([ct["base_item"], *ct["tasks"]]), 27)
-            self.assertEqual(sum(it["task"] == "rocards_lad" for it in ct["tasks"]), 1)
+            self.assertEqual(sum(it["task"] == "prv_da" for it in ct["tasks"]), 1)
             for t in ct["tasks"]:
                 if t.get("complemento"):
                     t["instalado"] = True
@@ -108,12 +107,12 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{roc
             self.assertEqual((p.read_bytes(), n.read_bytes()), originais)
             for nome in ("da_task_off", "da_estrutura_off"):
                 escolha = lote.escolha_da_serie(resultados[nome])
-                self.assertFalse(lote.coronaria_solicitada(escolha))
-                self.assertIn("rocards_lad", escolha["oar_fora"])
-                self.assertEqual(escolha["tasks"]["rocards_lad"], 0)
-            self.assertTrue(lote.coronaria_solicitada(lote.escolha_da_serie(resultados["da_reposta"])))
-            self.assertNotIn("rocards_lad", resultados["da_novo_protocolo"]["tasks"])
-            self.assertNotIn("rocards_lad", resultados["da_novo_protocolo"]["oar_fora"])
+                self.assertFalse(lote.prv_da_solicitado(escolha))
+                self.assertIn("prv_da", escolha["oar_fora"])
+                self.assertEqual(escolha["tasks"]["prv_da"], 0)
+            self.assertTrue(lote.prv_da_solicitado(lote.escolha_da_serie(resultados["da_reposta"])))
+            self.assertNotIn("prv_da", resultados["da_novo_protocolo"]["tasks"])
+            self.assertNotIn("prv_da", resultados["da_novo_protocolo"]["oar_fora"])
             self.assertTrue(resultados["uniao_ativa"])
             self.assertEqual(resultados["uniao_optout"]["tasks"]["moose_ribs"], 0)
             self.assertFalse(resultados["full_automatico"])
@@ -178,12 +177,12 @@ resultado.full_automatico=!!tasksLigadas(s,e).moose_ribs;
 chaveDaTask(s,e,'moose_ribs',true); chaveDaTask(s,e,'jhu_rectum',true);
 resultado.full_manual=payloadDaSerie(s);
 e=inicio(); ligarProtocolo(s,e,'sbrt_pulmao',true);
-e.coracao_na_entrega=true; e.destinos_complementos={rocards_lad:true};
-chaveDaTask(s,e,'rocards_lad',false); resultado.da_task_off=payloadDaSerie(s);
+e.coracao_na_entrega=true; e.destinos_complementos={prv_da:true};
+chaveDaTask(s,e,'prv_da',false); resultado.da_task_off=payloadDaSerie(s);
 const SERIES=[s], PREV_ULT={};
 function chaveDe(){return 's'}
 function pedirPrevia(){} function pintarCarrinho(){}
-const botao={closest:()=>({getAttribute:()=>0,querySelectorAll:()=>[]}),getAttribute:()=>'rocards_lad'};
+const botao={closest:()=>({getAttribute:()=>0,querySelectorAll:()=>[]}),getAttribute:()=>'prv_da'};
 _tirarDoOar(botao,false); resultado.da_reposta=payloadDaSerie(s);
 _tirarDoOar(botao,true); resultado.da_estrutura_off=payloadDaSerie(s);
 ligarProtocolo(s,e,'sbrt_figado',true); resultado.da_novo_protocolo=payloadDaSerie(s);
@@ -198,48 +197,46 @@ mudarComparador(s,e,'mse',false,null);
 resultado.comparadores.nenhum=payloadDaSerie(s);
 console.log(JSON.stringify(resultado));"""
 
-    @patch("radai_plugin_coronarias.ativado", new=lambda: True)
     def test_coronaria_so_acompanha_destino_cardiaco(self):
         for serie, presente, retirada in (
                 ({}, True, False),
                 ({"modo": "perso", "protocolos": ["sbrt_pulmao"]}, True, False),
-                ({"modo": "perso", "tasks": {"rocards_lad": 0}}, False, True),
-                ({"modo": "perso", "oar_fora": ["rocards_lad"]}, False, True),
+                ({"modo": "perso", "tasks": {"prv_da": 0}}, False, True),
+                ({"modo": "perso", "oar_fora": ["prv_da"]}, False, True),
                 ({"modo": "perso", "oar_fora": ["heart"]}, False, False),
-                ({"modo": "perso", "tasks": {"rocards_lad": 1}, "oar_fora": ["heart"]}, True, False),
+                ({"modo": "perso", "tasks": {"prv_da": 1}, "oar_fora": ["heart"]}, True, False),
                 ({"modo": "perso", "anatomia_geral_full": True}, True, False),
-                ({"modo": "perso", "anatomia_geral_full": True, "tasks": {"rocards_lad": 0}}, False, True),
-                ({"modo": "perso", "anatomia_geral_full": True, "tasks": {"rocards_lad": 1}}, True, False),
+                ({"modo": "perso", "anatomia_geral_full": True, "tasks": {"prv_da": 0}}, False, True),
+                ({"modo": "perso", "anatomia_geral_full": True, "tasks": {"prv_da": 1}}, True, False),
                 ({"modalidade": "MR"}, False, False)):
             with self.subTest(serie=serie):
                 p = lote.previa_da_entrega(serie)
-                self.assertEqual(p["complementos_previstos"]["rocards_lad"], presente)
-                self.assertEqual(any(it["chave"] == "rocards_lad" for it in p["oar"]["estruturas"]), presente)
-                self.assertEqual(any(it["chave"] == "rocards_lad" for it in p["oar"]["fora"]), retirada)
-                self.assertNotIn("rocards_lad", p["tasks"])
+                self.assertEqual(p["complementos_previstos"]["prv_da"], presente)
+                self.assertEqual(any(it["chave"] == "prv_da" for it in p["oar"]["estruturas"]), presente)
+                self.assertEqual(any(it["chave"] == "prv_da" for it in p["oar"]["fora"]), retirada)
+                self.assertNotIn("prv_da", p["tasks"])
         proprio = {"id": "da-e-pulmao", "nome": "DA e pulmão", "modalidade": "CT",
-                   "estruturas": ["rocards_lad", "lung_left"], "merges": []}
+                   "estruturas": ["prv_da", "lung_left"], "merges": []}
         with patch.object(lote, "protocolo_proprio_da_escolha", return_value=proprio):
             serie = {"modo": "perso", "modalidade": "CT", "protocolo_proprio": "da-e-pulmao"}
             previa = lote.previa_da_entrega(serie)
-            self.assertEqual({it["chave"] for it in previa["oar"]["estruturas"]}, {"rocards_lad", "lung_left"})
-            self.assertTrue(previa["complementos_previstos"]["rocards_lad"])
-            for veto in ({"oar_fora": ["rocards_lad"]}, {"tasks": {"rocards_lad": 0}}):
-                self.assertFalse(lote.previa_da_entrega(dict(serie, **veto))["complementos_previstos"]["rocards_lad"])
-        uniao = dict(proprio, estruturas=[], merges=[{"nome":"MinhaUniao", "de":["rocards_lad","lung_left"]}])
+            self.assertEqual({it["chave"] for it in previa["oar"]["estruturas"]}, {"prv_da", "lung_left"})
+            self.assertTrue(previa["complementos_previstos"]["prv_da"])
+            for veto in ({"oar_fora": ["prv_da"]}, {"tasks": {"prv_da": 0}}):
+                self.assertFalse(lote.previa_da_entrega(dict(serie, **veto))["complementos_previstos"]["prv_da"])
+        uniao = dict(proprio, estruturas=[], merges=[{"nome":"MinhaUniao", "de":["prv_da","lung_left"]}])
         with patch.object(lote, "protocolo_proprio_da_escolha", return_value=uniao):
             previa = lote.previa_da_entrega(serie)
-            self.assertTrue(previa["complementos_previstos"]["rocards_lad"])
+            self.assertTrue(previa["complementos_previstos"]["prv_da"])
             self.assertEqual([it["chave"] for it in previa["oar"]["estruturas"]], ["uniao:MinhaUniao"])
-            for veto in ({"oar_fora": ["uniao:MinhaUniao"]}, {"tasks": {"rocards_lad": 0}}):
-                self.assertFalse(lote.previa_da_entrega(dict(serie, **veto))["complementos_previstos"]["rocards_lad"])
+            for veto in ({"oar_fora": ["uniao:MinhaUniao"]}, {"tasks": {"prv_da": 0}}):
+                self.assertFalse(lote.previa_da_entrega(dict(serie, **veto))["complementos_previstos"]["prv_da"])
 
-    @patch("radai_plugin_coronarias.ativado", new=lambda: True)
     def test_coronaria_em_cada_protocolo_ct_e_preserva_exclusao_da_estacao(self):
         for protocolo in lote._md().protocolos_de("CT"):
             previa = lote.previa_da_entrega({"modo": "perso", "protocolos": [protocolo["cod"]]})
             chaves = {it["chave"] for it in previa["oar"]["estruturas"]}
-            self.assertEqual("heart" in chaves, "rocards_lad" in chaves, protocolo["cod"])
+            self.assertEqual("heart" in chaves, "prv_da" in chaves, protocolo["cod"])
         antigo = {"id": "cardio", "nome": "Cardio", "modalidade": "CT", "estruturas": ["Heart_ai"], "merges": []}
         novo = dict(antigo, da_com_coracao=False)
         self.assertNotEqual(config._conteudo_protocolo(antigo), config._conteudo_protocolo(novo))
@@ -249,10 +246,10 @@ console.log(JSON.stringify(resultado));"""
                 for full in (False, True):
                     previa = lote.previa_da_entrega({"modo": "perso", "protocolo_proprio": "cardio", "anatomia_geral_full": full})
                     self.assertTrue(previa["coracao_na_entrega"])
-                    self.assertEqual(previa["complementos_previstos"]["rocards_lad"], espera)
+                    self.assertEqual(previa["complementos_previstos"]["prv_da"], espera)
                     manual = lote.previa_da_entrega({"modo": "perso", "protocolo_proprio": "cardio",
-                                                   "tasks": {"rocards_lad": 1}, "anatomia_geral_full": full})
-                    self.assertTrue(manual["complementos_previstos"]["rocards_lad"])
+                                                   "tasks": {"prv_da": 1}, "anatomia_geral_full": full})
+                    self.assertTrue(manual["complementos_previstos"]["prv_da"])
 
     def test_exclusao_exportada_e_importada_e_colisao_com_uniao(self):
         import radai_config_transferencia as xfer
@@ -277,7 +274,6 @@ console.log(JSON.stringify(resultado));"""
         _, erros = config.conferir_protocolo(dict(outros, merges=[uniao]), linhas)
         self.assertIn("uniao:0", erros)
 
-    @patch("radai_plugin_coronarias.ativado", new=lambda: True)
     def test_previa_dos_membros_da_uniao_e_do_full(self):
         protocolo = {"id":"costelas", "nome":"Arcos", "modalidade":"CT", "estruturas":[],
                      "merges":[{"nome":"ArcosUnidos", "de":["ribs_left","ribs_right"]}]}
@@ -297,7 +293,7 @@ console.log(JSON.stringify(resultado));"""
         self.assertTrue({"ribs_left","ribs_right","sternum","costal_cartilages"} <= chaves)
         self.assertNotIn("rectum", chaves)
         self.assertEqual(full["complementos_previstos"], {
-            "rocards_lad": "heart" in chaves, "moose_ribs": False, "jhu_rectum": False})
+            "prv_da": "heart" in chaves, "moose_ribs": False, "jhu_rectum": False})
 
     def test_full_so_executa_os_complementos_explicitos(self):
         import radai_study_modelos as study

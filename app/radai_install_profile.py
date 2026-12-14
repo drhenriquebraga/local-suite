@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 
 SCHEMA = 'local-suite/profile/1'
+# GUARDA: 'lung-rt' é o id do perfil Rastreio Pulmonar gravado no suite-profile.json das estações
+# já instaladas. O nome mostrado mudou; o id fica, senão a estação compacta vira completa.
 PROFILES = ('full', 'lung-rt')
 
 def raiz():

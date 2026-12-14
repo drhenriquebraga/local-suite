@@ -63,7 +63,7 @@ class EscopoProtocolos(unittest.TestCase):
             saida = OUTPUT.Saida(E, root / "mr", root, "RS_pelve.dcm", tasks=["total_mr"],
                                   versao="teste", suavizar_mm=0, modalidade="MR", log=log.append)
             with patch.object(E, "preparar_full", side_effect=lambda masks, **kw: (dict(masks), {})):
-                res = saida.full_e_oar(mapas, modo="perso", regioes=["pelve"], coronaria_rocards=False)
+                res = saida.full_e_oar(mapas, modo="perso", regioes=["pelve"], prv_da=False)
             gravadas, _, _ = rois(pydicom.dcmread(res["entregue"]))
             self.assertNotIn(E.nome_clinico("spleen"), gravadas)
             self.assertIn(E.nome_clinico("prostate"), gravadas)
@@ -113,7 +113,7 @@ class EscopoProtocolos(unittest.TestCase):
                                  tasks=["total_v3"], versao="teste", suavizar_mm=0, modalidade="CT")
             with patch.object(E, "preparar_full", side_effect=lambda masks, **kw: (dict(masks), {})) as preparo:
                 res = saida.full_e_oar(mapas, modo="perso", protocolos=["torax_mama"],
-                                       regioes=["torax", "pelve"], coronaria_rocards=False)
+                                       regioes=["torax", "pelve"], prv_da=False)
             self.assertNotIn("urinary_bladder", preparo.call_args.kwargs["para"])
             gravadas, _, _ = rois(pydicom.dcmread(res["entregue"]))
             self.assertEqual(gravadas, {E.nome_clinico("esophagus")})

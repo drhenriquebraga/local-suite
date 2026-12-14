@@ -762,43 +762,6 @@
       "sha256": "84bc502c81c2a1aed8f922182d18537ffb367f2aeffb1a0046371a1a5bcf484d"
     },
     {
-      "id": "neuro-ct-sintetica-piloto",
-      "titulo": "TotalSynth MR e ImpactSeg · piloto de TC sintética",
-      "finalidade": "Piloto experimental para estimar uma TC a partir de RM antes do Buti.",
-      "licenca_codigo": "Apache-2.0 na implementação de referência",
-      "licenca_pesos": "Condições divergentes para os pesos. O cartão TotalSynth indica Apache-2.0 e a distribuição impact-synth-konfai indica CC BY-NC 4.0.",
-      "fontes": [
-        {
-          "rotulo": "ImpactSynth",
-          "url": "https://huggingface.co/VBoussot/ImpactSynth/tree/b8c114de2eb805a620c16c21d6b27a1af70d531e"
-        },
-        {
-          "rotulo": "ImpactSeg",
-          "url": "https://huggingface.co/VBoussot/ImpactSeg/tree/8307240006e0414e317516586fcb946804b732b8"
-        },
-        {
-          "rotulo": "Termos da distribuição",
-          "url": "https://pypi.org/project/impact-synth-konfai/"
-        }
-      ],
-      "autoria": "Valentin Boussot e colaboradores",
-      "integracao": "NEURO-RT · módulo opcional da Local Suite",
-      "origem": "Terceiros",
-      "ambientes": [
-        "Pesquisa experimental · ausente da distribuição"
-      ],
-      "versoes": [
-        "Piloto de desenvolvimento 1.2.0"
-      ],
-      "observacoes": "O catálogo distribuído do NEURO RT 1.3.13 e sua receita não incluem essa capacidade. A versão de desenvolvimento a registra separadamente.",
-      "perfis": [],
-      "ferramenta": "neuro-rt",
-      "selecao_plugin": "fora-da-distribuicao",
-      "opcional": false,
-      "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "9fdf454888118121b194df5490a1476f39e4f923caf5f58802acbb700bab4824"
-    },
-    {
       "id": "neuro-glioma-attention-unet3d",
       "titulo": "Attention U-Net 3D · glioma",
       "finalidade": "Segmentação de glioma com quatro sequências de RM.",
@@ -2075,62 +2038,39 @@
       "sha256": "870c2f6eaf9852e7cac03a2be34e6f3fea9783db8bb809a92c20f63d6d27a43a"
     },
     {
-      "id": "python-absl-py",
-      "titulo": "absl-py",
-      "finalidade": "Abseil Python Common Libraries, see https://github.com/abseil/abseil-py.",
-      "autoria": "The Abseil Authors",
+      "id": "prv_da",
+      "titulo": "PRV LAD Coronary · PRV da descendente anterior (Braga)",
+      "finalidade": "Traça o PRV_DA na TC por regras anatômicas sobre as câmaras do MOOSE e o pericárdio, sem pesos treinados.",
+      "autoria": "Dr. Henrique Braga",
       "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
+      "licenca_pesos": "Não se aplica: sem pesos treinados. Lê as câmaras do MOOSE clin_ct_cardiac (pesos CC BY 4.0, uso comercial permitido) e o pericárdio da task aberta trunk_cavities do TotalSegmentator.",
       "fontes": [
         {
-          "rotulo": "Documentation",
-          "url": "https://abseil.io/docs/python/"
+          "rotulo": "Termos dos modelos MOOSE",
+          "url": "https://github.com/ENHANCE-PET/MOOSE/blob/main/MODEL_LICENSE"
         },
         {
-          "rotulo": "Source",
-          "url": "https://github.com/abseil/abseil-py"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/absl-py/2.5.1/"
+          "rotulo": "Tarefas e condições do TotalSegmentator",
+          "url": "https://github.com/wasserth/TotalSegmentator#subtasks"
         }
       ],
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
+      "origem": "Componente da Local Suite",
       "ambientes": [
-        "ROCardS / TensorFlow"
+        "Modelos da suíte"
       ],
       "versoes": [
-        "2.5.1"
+        "1.0.0"
       ],
       "perfis": [
-        "plugin-coronarias"
+        "full",
+        "lung-rt"
       ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "absl-py",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.5.1",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "absl_py-2.5.1.dist-info/licenses/AUTHORS",
-              "sha256": "6282ee76cca569083b5b998b9f816ba1032e127b8dc7c46942b86477fc6fbfa5"
-            },
-            {
-              "arquivo": "absl_py-2.5.1.dist-info/licenses/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "7b020cddb83ffaecabc48d4d26b2abdb1eccae21918ff4f3b48de5cfe7d1f011"
+      "ferramenta": "prv_da",
+      "observacoes": "Add-on do MOOSE publicado como PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary). Margem de 2 mm no trecho horizontal e 3 mm na descida. Rascunho sujeito a revisão médica.",
+      "evidencia_versao": "Versão do PRV LAD Coronary embutida no código da suíte.",
+      "opcional": false,
+      "sha256": "d8307fe544706555eb125cf0facb8b127c84aa1538ab4cd0647eaaf3201e9b56"
     },
     {
       "id": "python-acvl-utils",
@@ -2496,56 +2436,6 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "717d94fbeec81fc6877070a9350646ea17dc713e0af20621bdad2fbd5b21e37d"
-    },
-    {
-      "id": "python-astunparse",
-      "titulo": "astunparse",
-      "finalidade": "An AST unparser for Python",
-      "autoria": "Simon Percivall",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/simonpercivall/astunparse"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/astunparse/1.6.3/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "1.6.3"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "astunparse",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "1.6.3",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "astunparse-1.6.3.dist-info/LICENSE",
-              "sha256": "92fc0e4f4fa9460558eedf3412b988d433a2dcbb3a9c45402a145a4fab8a6ac6"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "1ccd665670dcabf66ccd8f55a3b103c5096494444b371a4b2f1957ccd1e39737"
     },
     {
       "id": "python-async-timeout",
@@ -2955,12 +2845,10 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
-        "2026.10.23",
-        "2026.11.20"
+        "2026.10.23"
       ],
       "perfis": [
         "full",
@@ -2982,78 +2870,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2026.11.20",
-          "licenca": "MPL-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "certifi-2026.11.20.dist-info/licenses/LICENSE",
-              "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "e03212efee937e2c0cfb82a200213a930d3965af722abb32c899460d728cf11d"
-    },
-    {
-      "id": "python-cffi",
-      "titulo": "cffi",
-      "finalidade": "Foreign Function Interface for Python calling C code.",
-      "autoria": "Armin Rigo, Maciej Fijalkowski",
-      "licenca_codigo": "MIT-0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Documentation",
-          "url": "https://cffi.readthedocs.io/"
-        },
-        {
-          "rotulo": "Source Code",
-          "url": "https://github.com/python-cffi/cffi"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/cffi/2.1.1/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.1.1"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "cffi",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.1.1",
-          "licenca": "MIT-0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "cffi-2.1.1.dist-info/licenses/LICENSE",
-              "sha256": "5ba24ddc57067f9249add644c3afc41a5d6dc37e23433ef759d95df370b0af63"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "223380495c5af77ce8d689f96c3dbba0681fcbc962ddde9158c97997b5327765"
+      "sha256": "5bda8a7823122d3bafe714b9e5a6be3dc032a22d332a671bb5c06d1927f567d5"
     },
     {
       "id": "python-charset-normalizer",
@@ -3079,8 +2900,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "3.5.2"
@@ -3105,24 +2925,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.5.2",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "charset_normalizer-3.5.2.dist-info/licenses/LICENSE",
-              "sha256": "18577485d3704f1a479ded8e573c0976cfed315fd2fd17983fa988da4c2f70d1"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "64f7b89ac201a8e8e260057472e1f91d37806e0e7cb48a1fb9b2ead8546c1b42"
+      "sha256": "f383478bbadb621174b93d2ded7b4afdf8dd10aa41100d749e5581958fe09772"
     },
     {
       "id": "python-click",
@@ -3396,72 +3203,6 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "addfc0a47f2a3d70bc8f1515ebf13efd2595e4b932cae05be1e083012aa03782"
-    },
-    {
-      "id": "python-cryptography",
-      "titulo": "cryptography",
-      "finalidade": "cryptography is a package which provides cryptographic recipes and primitives to Python developers.",
-      "autoria": "The Python Cryptographic Authority and individual contributors",
-      "licenca_codigo": "Apache-2.0 OR BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "documentation",
-          "url": "https://cryptography.io/"
-        },
-        {
-          "rotulo": "homepage",
-          "url": "https://github.com/pyca/cryptography"
-        },
-        {
-          "rotulo": "source",
-          "url": "https://github.com/pyca/cryptography/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/cryptography/50.0.2/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "50.0.2"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "cryptography",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "50.0.2",
-          "licenca": "Apache-2.0 OR BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "cryptography-50.0.2.dist-info/licenses/LICENSE",
-              "sha256": "3e0c7c091a948b82533ba98fd7cbb40432d6f1a9acbf85f5922d2f99a93ae6bb"
-            },
-            {
-              "arquivo": "cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE",
-              "sha256": "aac73b3148f6d1d7111dbca32099f68d26c644c6813ae1e4f05f6579aa2663fe"
-            },
-            {
-              "arquivo": "cryptography-50.0.2.dist-info/licenses/LICENSE.BSD",
-              "sha256": "602c4c7482de6479dd2e9793cda275e5e63d773dacd1eca689232ab7008fb4fb"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "550c4e2f99cbeb895c0c374a79d1022703106f57de8574b4fb7f524dbc8be99e"
     },
     {
       "id": "python-cycler",
@@ -4150,55 +3891,6 @@
       "sha256": "835c47ea3ffaec1e1a447b4672a409b73638d927aff361646903d55e6bbd8a62"
     },
     {
-      "id": "python-flatbuffers",
-      "titulo": "flatbuffers",
-      "finalidade": "The FlatBuffers serialization format for Python",
-      "autoria": "Derek Bailey",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://google.github.io/flatbuffers/"
-        },
-        {
-          "rotulo": "Source",
-          "url": "https://github.com/google/flatbuffers"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/flatbuffers/25.12.19/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "25.12.19"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "flatbuffers",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "25.12.19",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "5fa0ea107d72e8d472e337a3203e8213029f713f1a0a32d7a91e4ef690ecb865"
-    },
-    {
       "id": "python-fonttools",
       "titulo": "fonttools",
       "finalidade": "Tools to manipulate font files",
@@ -4419,206 +4111,6 @@
       "sha256": "85a85fb20b1784e96656c54b1af042125f65ee0a8d13f663203ff28b9a4bb6cf"
     },
     {
-      "id": "python-gast",
-      "titulo": "gast",
-      "finalidade": "Python AST that abstracts the underlying Python version",
-      "autoria": "serge-sans-paille",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/serge-sans-paille/gast/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/gast/0.4.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.4.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "gast",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.4.0",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "gast-0.4.0.dist-info/LICENSE",
-              "sha256": "6a04bbabd9b48bea6bf7c0bd3f3a062e1476b3c403a746448fd69b0d902e148f"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "01b9870093968882ff3de18df4f69a493ab3842422659f22c808cb4bd5b33312"
-    },
-    {
-      "id": "python-google-auth",
-      "titulo": "google-auth",
-      "finalidade": "Google Authentication Library",
-      "autoria": "Google Cloud Platform",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/google-auth/2.63.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.63.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "google-auth",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.63.0",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "google_auth-2.63.0.dist-info/licenses/LICENSE",
-              "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "86f05989694aea00f83ab5313f2d4bf525b83a41bc200e2ef7c8aa7381c7425d"
-    },
-    {
-      "id": "python-google-auth-oauthlib",
-      "titulo": "google-auth-oauthlib",
-      "finalidade": "Google Authentication Library",
-      "autoria": "Google Cloud Platform",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/GoogleCloudPlatform/google-auth-library-python-oauthlib"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/google-auth-oauthlib/0.4.6/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.4.6"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "google-auth-oauthlib",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.4.6",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "google_auth_oauthlib-0.4.6.dist-info/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "55131d4210408d93f5e1a9c3a0ac3289416e5f041aad5c53f22f0985d66daa6e"
-    },
-    {
-      "id": "python-google-pasta",
-      "titulo": "google-pasta",
-      "finalidade": "pasta is an AST-based Python refactoring library",
-      "autoria": "Nick Smith",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/google/pasta"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/google-pasta/0.2.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.2.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "google-pasta",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.2.0",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "google_pasta-0.2.0.dist-info/LICENSE",
-              "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "ac6a1c34994d0a97a21bddcf3ca6994a6b9a7dc2bbf1fad1b044a3f719aa2c73"
-    },
-    {
       "id": "python-graphviz",
       "titulo": "graphviz",
       "finalidade": "Simple Python interface for Graphviz",
@@ -4672,64 +4164,6 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "f49e96f98b5c078e3372376d3ceed8df4545271f4c8d6630dde4e7277f859fbb"
-    },
-    {
-      "id": "python-grpcio",
-      "titulo": "grpcio",
-      "finalidade": "HTTP/2-based RPC framework",
-      "autoria": "The gRPC Authors",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Homepage",
-          "url": "https://grpc.io"
-        },
-        {
-          "rotulo": "Source Code",
-          "url": "https://github.com/grpc/grpc"
-        },
-        {
-          "rotulo": "Documentation",
-          "url": "https://grpc.github.io/grpc/python"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/grpcio/1.85.3/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "1.85.3"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "grpcio",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "1.85.3",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "grpcio-1.85.3.dist-info/licenses/LICENSE",
-              "sha256": "ed9abc49f1fa3e3ce962d8ac42e176125c0ab0051ec5783dfcc807dd2a4c1f0f"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "d6d248a297fdfb3f14ff2c6377edd6e7d232d7101a51df5b15bb78c252ad6bfc"
     },
     {
       "id": "python-h11",
@@ -4810,8 +4244,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "3.16.0"
@@ -4864,52 +4297,11 @@
             "h5py/hdf5_hl.dll",
             "h5py/z.dll"
           ]
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.16.0",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/LICENSE",
-              "sha256": "b773bc7cf038637a7fd8087648cc28e05f0f24d53770d1827147a40a1d268ab5"
-            },
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/licenses/hdf5.txt",
-              "sha256": "d7c1924744336633bbaac5626107ab55c961715abc9f71744443e43a4db3f194"
-            },
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/licenses/license.txt",
-              "sha256": "9a6333afbf5c391994fe3e9f5241accb8c22a23eb50b2e7e9b00ea57dccf29d0"
-            },
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/licenses/pytables.txt",
-              "sha256": "635a613f100d7ee01946fa52413f612cfe402b01f5cc139c221898f25d04b057"
-            },
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/licenses/python.txt",
-              "sha256": "f44efbbdac3232645854843bec8e8a206621aab6c5d5cc3e4c3e838a2aa6d0cb"
-            },
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/licenses/stdint.txt",
-              "sha256": "30b76942adcfe2517aa56e7a81644b412a2a29d14ac5f0d299a567ec54a295e5"
-            },
-            {
-              "arquivo": "h5py-3.16.0.dist-info/licenses/lzf/LICENSE.txt",
-              "sha256": "d7b37a2bda245d5199b84a04cf4d91b899b4ad687076c8e0a92d792b521fd464"
-            }
-          ],
-          "binarios_nativos": [
-            "h5py/hdf5.dll",
-            "h5py/hdf5_hl.dll",
-            "h5py/z.dll"
-          ]
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "3f2c4cec867c4110006b370db2f3fd4b2d5e4e9549e59eb321234665a81dd6ef"
+      "sha256": "a87a562a434050296925c39b7e5b38f551e66d73c359a802eb183c4b1eb5462f"
     },
     {
       "id": "python-hf-xet",
@@ -5147,8 +4539,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "3.20"
@@ -5173,24 +4564,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.20",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "idna-3.20.dist-info/licenses/LICENSE.md",
-              "sha256": "1a9a4f0e3d479a27240ddd59a9137a66ab4a0f9dfdc8ca6188cc0bfd85187f04"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "72b194a3401cef1ad8c250b491580a6d5563dee055e1feb39a5f8bb42c2944fa"
+      "sha256": "5846c1ba666c4419164607c322fc2e16d9c2771b5bf1a958f5d7716b0da474c9"
     },
     {
       "id": "python-imagecodecs",
@@ -5759,106 +5137,6 @@
       "sha256": "a42df40d80c7eab6deecbdc75d40f3699e498e9798beddadbba638636050828e"
     },
     {
-      "id": "python-keras",
-      "titulo": "keras",
-      "finalidade": "Reconstrói e executa as redes Keras do ROCardS.",
-      "autoria": "Keras team",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://keras.io/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/keras/2.10.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.10.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "keras",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.10.0",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "keras-2.10.0.dist-info/LICENSE",
-              "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "cde380f838df681dd7658094b1a1f44c2bf7050b3dc352a2fe16f43daf118880"
-    },
-    {
-      "id": "python-keras-preprocessing",
-      "titulo": "Keras-Preprocessing",
-      "finalidade": "Easy data preprocessing and data augmentation for deep learning models",
-      "autoria": "Keras Team",
-      "licenca_codigo": "MIT",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/keras-team/keras-preprocessing"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/keras-preprocessing/1.1.2/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "1.1.2"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "keras-preprocessing",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "1.1.2",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "Keras_Preprocessing-1.1.2.dist-info/LICENSE",
-              "sha256": "7dffdb96ce7c00e31b2403cf346516301daabb67de3ee930f69d5e55a05b3393"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "dde03cd19862251f56a6b076f2cf59d47d87134fb1a41eb6f9397e6f5fabbf4b"
-    },
-    {
       "id": "python-kiwisolver",
       "titulo": "kiwisolver",
       "finalidade": "A fast implementation of the Cassowary constraint solver",
@@ -5969,116 +5247,6 @@
       "sha256": "e0e51305b96798ad47b772d9e174eff13291e1a3814c0cda11b70321fb0157ad"
     },
     {
-      "id": "python-libclang",
-      "titulo": "libclang",
-      "finalidade": "Clang Python Bindings, mirrored from the official LLVM repo: https://github.com/llvm/llvm-project/tree/main/clang/bindings/python, to make the installation process easier.",
-      "autoria": "Tao He",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/sighingnow/libclang"
-        },
-        {
-          "rotulo": "Documentation",
-          "url": "https://libclang.readthedocs.io"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/libclang/18.1.1/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "18.1.1"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "libclang",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "18.1.1",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "libclang-18.1.1.dist-info/LICENSE.TXT",
-              "sha256": "3b6226c32e168c83b891d8d6f0d3c29c2116dc3ef93dc93c307b54f279ecf383"
-            }
-          ],
-          "binarios_nativos": [
-            "clang/native/libclang.dll"
-          ]
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "6a268add69b075b3b5a9437155969e9b3f037aae629aab96a060943a91613590"
-    },
-    {
-      "id": "python-markdown",
-      "titulo": "Markdown",
-      "finalidade": "Python implementation of John Gruber's Markdown.",
-      "autoria": "Manfred Stienstra, Yuri Takhteyev",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Homepage",
-          "url": "https://Python-Markdown.github.io/"
-        },
-        {
-          "rotulo": "Repository",
-          "url": "https://github.com/Python-Markdown/markdown"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/markdown/3.10.3/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "3.10.3"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "markdown",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.10.3",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "markdown-3.10.3.dist-info/licenses/LICENSE.md",
-              "sha256": "7ba4eb6d10b32b2d11dce13821340351cdbbb30ba8ccc67841db2ffd86e79aca"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "d6aa342918564f93241d4f005b2a5aaa0a00fef9cf0985ea65cba6d159a95e56"
-    },
-    {
       "id": "python-markupsafe",
       "titulo": "MarkupSafe",
       "finalidade": "Safely add untrusted strings to HTML/XML markup.",
@@ -6102,8 +5270,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "3.0.4"
@@ -6128,24 +5295,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.0.4",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "markupsafe-3.0.4.dist-info/licenses/LICENSE.txt",
-              "sha256": "4631ec0db5fd90a547e336817264c6798214338146f8ac94b4a57f96ee8c9ec4"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "fc5bfed8474c49eec0ec668d8722cbbc2791d1cbdab5015cb3be1a049381cb14"
+      "sha256": "891271e89bf0a2456f593d0d48136292055be008553117cff79d3703988076ec"
     },
     {
       "id": "python-marshmallow",
@@ -6851,12 +6005,10 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
-        "1.26.4",
-        "1.23.5"
+        "1.26.4"
       ],
       "perfis": [
         "full",
@@ -6892,88 +6044,11 @@
           "binarios_nativos": [
             "numpy.libs/libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll"
           ]
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "1.23.5",
-          "licenca": "BSD-3-Clause; consulte as licenças de terceiros da roda.",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "numpy-1.23.5.dist-info/LICENSE.txt",
-              "sha256": "be0e909d681906de027743b19451a9be95c7605bc5e9f87f029825fa7efe4fcd"
-            },
-            {
-              "arquivo": "numpy/LICENSE.txt",
-              "sha256": "be0e909d681906de027743b19451a9be95c7605bc5e9f87f029825fa7efe4fcd"
-            },
-            {
-              "arquivo": "numpy/core/include/numpy/libdivide/LICENSE.txt",
-              "sha256": "d544761558b510866c21f7e8a2d5716fca76e0b98117e3b6b86314db7244d150"
-            }
-          ],
-          "binarios_nativos": [
-            "numpy/.libs/libopenblas.FB5AE2TYXYH2IJRDKGDGQ3XBKLKTF43H.gfortran-win_amd64.dll"
-          ]
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "bf59fd9c10a427110f17dfc69b6ec8e48cfcca7b5107e7f22653ca4af1478212"
-    },
-    {
-      "id": "python-oauthlib",
-      "titulo": "oauthlib",
-      "finalidade": "A generic, spec-compliant, thorough implementation of the OAuth request-signing logic",
-      "autoria": "The OAuthlib Community",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/oauthlib/oauthlib"
-        },
-        {
-          "rotulo": "Documentation",
-          "url": "https://oauthlib.readthedocs.io/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/oauthlib/4.0.1/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "4.0.1"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "oauthlib",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "4.0.1",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "oauthlib-4.0.1.dist-info/licenses/LICENSE",
-              "sha256": "0028aa4763a8a0b09ca4c68d585263474cf9aaa6ec69ffbef3a31a9eccdd3b91"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "9938a790bdddf3e9b862f8a3c94a619fb6d7148dee9ddd7d8bc71ec071b60aab"
+      "sha256": "380ed0a75760d7d0aab89c1cdf1595148f63695ac35b3d8a0932d7a90a8bcf3f"
     },
     {
       "id": "python-opencv-python",
@@ -7039,52 +6114,6 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "9b1ca21a0a23870ac63ff8eac1974a9f56a1018648c57bfdb1215938de4eddd4"
-    },
-    {
-      "id": "python-opt-einsum",
-      "titulo": "opt_einsum",
-      "finalidade": "Path optimization of einsum functions.",
-      "autoria": "Daniel Smith",
-      "licenca_codigo": "MIT",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/opt-einsum/3.4.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "3.4.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "opt-einsum",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.4.0",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "opt_einsum-3.4.0.dist-info/licenses/LICENSE",
-              "sha256": "7b26691a7c8ee48af425a53cbaeaabc9aa3a84ea2e93fe47a1ecc550c1de76db"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "fd16cc8e4e19411f07617cedba9e0e4c9c00c4db4d49f3f0b7296c609461d3e4"
     },
     {
       "id": "python-orderly-set",
@@ -7161,8 +6190,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "26.3"
@@ -7195,32 +6223,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "26.3",
-          "licenca": "Apache-2.0 OR BSD-2-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "packaging-26.3.dist-info/licenses/LICENSE",
-              "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
-            },
-            {
-              "arquivo": "packaging-26.3.dist-info/licenses/LICENSE.APACHE",
-              "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
-            },
-            {
-              "arquivo": "packaging-26.3.dist-info/licenses/LICENSE.BSD",
-              "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "11262eb724ac7349eb79323dc521c103ef93cc9a54ee3c1c4dc9982064c8c034"
+      "sha256": "6880d5836eb3306bc7127b34daf0f752ccc4bf5cde25681accda580868d96ccb"
     },
     {
       "id": "python-pandas",
@@ -7628,51 +6635,6 @@
       "sha256": "ce0be67211c4e2a2c3c18c881d8b7cbb33e4d05a60a1650aca4c05fc6f66ab0d"
     },
     {
-      "id": "python-protobuf",
-      "titulo": "protobuf",
-      "finalidade": "Protocol Buffers",
-      "autoria": "protobuf@googlegroups.com",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://developers.google.com/protocol-buffers/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/protobuf/3.19.6/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "3.19.6"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "protobuf",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.19.6",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "41b28f0350f3f182d16683c6103406b5e5efc1d47947d21cfafff3734c8f9312"
-    },
-    {
       "id": "python-pyarrow",
       "titulo": "pyarrow",
       "finalidade": "Python library for Apache Arrow",
@@ -7747,160 +6709,6 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "182d71b1cf10827800f1f05c4049507cf2f257d9d5195a38779a16cba299a324"
-    },
-    {
-      "id": "python-pyasn1",
-      "titulo": "pyasn1",
-      "finalidade": "Pure-Python implementation of ASN.1 types and DER/BER/CER codecs (X.208)",
-      "autoria": "pyasn1 maintenance organization",
-      "licenca_codigo": "BSD-2-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Homepage",
-          "url": "https://github.com/pyasn1/pyasn1"
-        },
-        {
-          "rotulo": "Documentation",
-          "url": "https://pyasn1.readthedocs.io"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/pyasn1/0.6.5/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.6.5"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "pyasn1",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.6.5",
-          "licenca": "BSD-2-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "pyasn1-0.6.5.dist-info/licenses/LICENSE.rst",
-              "sha256": "2aad5fc00f705c4a1addb83eed10a6a75d286a3779f0cf8519d87e62bc4735fd"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "bf37a198738d012c1e08700e07c0ac6282009880f4ea50af9d6b198bed9a38dd"
-    },
-    {
-      "id": "python-pyasn1-modules",
-      "titulo": "pyasn1_modules",
-      "finalidade": "A collection of ASN.1-based protocols modules",
-      "autoria": "Ilya Etingof",
-      "licenca_codigo": "BSD-2-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/pyasn1/pyasn1-modules"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/pyasn1-modules/0.4.2/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.4.2"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "pyasn1-modules",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.4.2",
-          "licenca": "BSD-2-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "pyasn1_modules-0.4.2.dist-info/licenses/LICENSE.txt",
-              "sha256": "2aad5fc00f705c4a1addb83eed10a6a75d286a3779f0cf8519d87e62bc4735fd"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "1a8866a94e689092dfad7490887168bac8f0ac061fe1a991404b00037218bef1"
-    },
-    {
-      "id": "python-pycparser",
-      "titulo": "pycparser",
-      "finalidade": "C parser in Python",
-      "autoria": "Eli Bendersky",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Homepage",
-          "url": "https://github.com/eliben/pycparser"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/pycparser/3.11/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "3.11"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "pycparser",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.11",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "pycparser-3.11.dist-info/licenses/LICENSE",
-              "sha256": "0a9e78156ae8b96caf1b4f11ac2df424b83de29736f9e757630548a6272fdf90"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "d280554e216281aaaa86d37b6442f4675618ef016d3059a017ead06d0ac95fff"
     },
     {
       "id": "python-pydantic",
@@ -8660,8 +7468,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "2.34.2"
@@ -8690,78 +7497,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.34.2",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "requests-2.34.2.dist-info/licenses/LICENSE",
-              "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
-            },
-            {
-              "arquivo": "requests-2.34.2.dist-info/licenses/NOTICE",
-              "sha256": "f5110972dedad2b4e9d314518daf3b7d72d6e02e499acd802181de6f74571dcc"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "36e491fe8ffb1cf7272bf2dbed1cfbd423bdaa5080b7fc0771153c33b92333b0"
-    },
-    {
-      "id": "python-requests-oauthlib",
-      "titulo": "requests-oauthlib",
-      "finalidade": "OAuthlib authentication support for Requests.",
-      "autoria": "Kenneth Reitz",
-      "licenca_codigo": "ISC",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/requests/requests-oauthlib"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/requests-oauthlib/2.0.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.0.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "requests-oauthlib",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.0.0",
-          "licenca": "ISC",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "requests_oauthlib-2.0.0.dist-info/LICENSE",
-              "sha256": "ae01846afad8a8291fe6a08966f3015af9a8ff675d84b981f9793c122f7876e8"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "6076f094264bc74a098213b8a5d850432e9a7fc75a2381760a32b7301da52ed2"
+      "sha256": "7cb4ab85de012e9b8441302836f1a1d16079fb6d263818fadc8f1526581b1004"
     },
     {
       "id": "python-rt-utils",
@@ -9151,12 +7891,10 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
-        "80.10.2",
-        "84.2.1"
+        "80.10.2"
       ],
       "perfis": [
         "full",
@@ -9251,97 +7989,11 @@
             "setuptools/gui-arm64.exe",
             "setuptools/gui.exe"
           ]
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "84.2.1",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "setuptools-84.2.1.dist-info/licenses/LICENSE",
-              "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
-            },
-            {
-              "arquivo": "setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE",
-              "sha256": "ade78d04982d69972d444a8e14a94f87a2334dd3855cc80348ea8e240aa0df2d"
-            },
-            {
-              "arquivo": "setuptools/_vendor/backports.tarfile-1.2.0.dist-info/LICENSE",
-              "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
-            },
-            {
-              "arquivo": "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/licenses/LICENSE",
-              "sha256": "458502e12d97bbf64438606a20044aa85eb05fb0a8a807bb35dbec253fd1fc04"
-            },
-            {
-              "arquivo": "setuptools/_vendor/jaraco.text-4.0.0.dist-info/LICENSE",
-              "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
-            },
-            {
-              "arquivo": "setuptools/_vendor/jaraco_context-6.1.0.dist-info/licenses/LICENSE",
-              "sha256": "9755a18519666e5f0f4cae3daad3d7012bcae48a600b31237d75e9fe134e6683"
-            },
-            {
-              "arquivo": "setuptools/_vendor/jaraco_functools-4.4.0.dist-info/licenses/LICENSE",
-              "sha256": "5a57cb4db85e2a2dd88c290628908add57e3451449e0a9a71fdfb38776fd759d"
-            },
-            {
-              "arquivo": "setuptools/_vendor/more_itertools-10.8.0.dist-info/licenses/LICENSE",
-              "sha256": "09f1c8c9e941af3e584d59641ea9b87d83c0cb0fd007eb5ef391a7e2643c1a46"
-            },
-            {
-              "arquivo": "setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE",
-              "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
-            },
-            {
-              "arquivo": "setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE.APACHE",
-              "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
-            },
-            {
-              "arquivo": "setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE.BSD",
-              "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
-            },
-            {
-              "arquivo": "setuptools/_vendor/platformdirs-4.4.0.dist-info/licenses/LICENSE",
-              "sha256": "29e0fd62e929850e86eb28c3fdccf0cefdf4fa94879011cffb3d0d4bed6d4db6"
-            },
-            {
-              "arquivo": "setuptools/_vendor/tomli-2.4.0.dist-info/licenses/LICENSE",
-              "sha256": "b80816b0d530b8accb4c2211783790984a6e3b61922c2b5ee92f3372ab2742fe"
-            },
-            {
-              "arquivo": "setuptools/_vendor/wheel-0.46.3.dist-info/licenses/LICENSE.txt",
-              "sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
-            },
-            {
-              "arquivo": "setuptools/_vendor/zipp-3.23.0.dist-info/licenses/LICENSE",
-              "sha256": "5a57cb4db85e2a2dd88c290628908add57e3451449e0a9a71fdfb38776fd759d"
-            },
-            {
-              "arquivo": "setuptools/config/NOTICE",
-              "sha256": "2dddf08818297a3b89d43d95ff659d8da85741108c9136dfa3a4d856c0623bd8"
-            },
-            {
-              "arquivo": "setuptools/config/_validate_pyproject/NOTICE",
-              "sha256": "09c9bcea95ca086f8bc5bed174e40bc835b297d40fb5f86bbbb570fe0a5581a7"
-            }
-          ],
-          "binarios_nativos": [
-            "setuptools/cli-32.exe",
-            "setuptools/cli-64.exe",
-            "setuptools/cli-arm64.exe",
-            "setuptools/cli.exe",
-            "setuptools/gui-32.exe",
-            "setuptools/gui-64.exe",
-            "setuptools/gui-arm64.exe",
-            "setuptools/gui.exe"
-          ]
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "29c42a24d6a6460f7719fc6e74d6e249292be9bcd9e7f6fbf574fc66ec45c9cf"
+      "sha256": "e2d95fcbd143fb7c3661ccae07b5c31b24259eb9f669d48b2d960431d38efcf3"
     },
     {
       "id": "python-setuptools-scm",
@@ -9481,8 +8133,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "1.17.0"
@@ -9507,24 +8158,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "1.17.0",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "six-1.17.0.dist-info/LICENSE",
-              "sha256": "4375ba20e2b9c6c4e7cad2940a628fd90e95cc3d50ee92aae755715d8ba1fbd0"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ec15e6c3eb58f02a48c847b74af0326700a427b0e86470de6f6c4c70df3b5812"
+      "sha256": "ba852830f457f7ca8d610cf049b8fbf89aad7f666fab106df19cabc28c90bb20"
     },
     {
       "id": "python-starlette",
@@ -9641,487 +8279,6 @@
       "sha256": "157fe257c29a3d03430838c287985b86a07658b787afbc8e4b0116eb2bf4e304"
     },
     {
-      "id": "python-tensorboard",
-      "titulo": "tensorboard",
-      "finalidade": "TensorBoard lets you watch Tensors Flow",
-      "autoria": "Google Inc.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/tensorflow/tensorboard"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/tensorboard/2.10.1/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.10.1"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "tensorboard",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.10.1",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "tensorboard-2.10.1.dist-info/LICENSE",
-              "sha256": "9ae2277443f1fd1a948bbc562b2d3331956e5320a1cc43a11cdd33e13d2c9279"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "ebe0a56e515f69c408239420fc564cbd9a91ef679c08d95f588367417c174277"
-    },
-    {
-      "id": "python-tensorboard-data-server",
-      "titulo": "tensorboard-data-server",
-      "finalidade": "Fast data loading for TensorBoard",
-      "autoria": "Google Inc.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/tensorflow/tensorboard/tree/master/tensorboard/data/server"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/tensorboard-data-server/0.6.1/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.6.1"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "tensorboard-data-server",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.6.1",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "9f18039eb426ceb1a565dee64a67997dec08f0d172e1c98e579f0e5fe46da55a"
-    },
-    {
-      "id": "python-tensorboard-plugin-wit",
-      "titulo": "tensorboard-plugin-wit",
-      "finalidade": "What-If Tool TensorBoard plugin.",
-      "autoria": "Google Inc.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://whatif-tool.dev"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/tensorboard-plugin-wit/1.8.1/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "1.8.1"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "tensorboard-plugin-wit",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "1.8.1",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "4c0ba8e609897aece07c0e9169f15f3c958a940ec1fcfdee743ffdd6f9d608b0"
-    },
-    {
-      "id": "python-tensorflow",
-      "titulo": "tensorflow",
-      "finalidade": "Executa a cascata ROCardS a partir de SavedModels.",
-      "autoria": "Google Inc.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://www.tensorflow.org/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/tensorflow/2.10.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.10.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "tensorflow",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.10.0",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "tensorflow-2.10.0.dist-info/LICENSE",
-              "sha256": "71c6915d04265772a0339bed47276942c678b45cc01534210ebe6984fd1aec65"
-            },
-            {
-              "arquivo": "tensorflow/include/external/FP16/LICENSE",
-              "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf"
-            },
-            {
-              "arquivo": "tensorflow/include/external/FXdiv/LICENSE",
-              "sha256": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3"
-            },
-            {
-              "arquivo": "tensorflow/include/external/XNNPACK/LICENSE",
-              "sha256": "63f519e15726f4c4f830bd958f694c84fecb4e0a4cacc527d2696bb71ef95ada"
-            },
-            {
-              "arquivo": "tensorflow/include/external/absl_py/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            },
-            {
-              "arquivo": "tensorflow/include/external/arm_neon_2_x86_sse/LICENSE",
-              "sha256": "0b04134e128608dedd84ee97796d095827f7a98bfae885c60b21da846e15284b"
-            },
-            {
-              "arquivo": "tensorflow/include/external/astunparse_archive/LICENSE",
-              "sha256": "92fc0e4f4fa9460558eedf3412b988d433a2dcbb3a9c45402a145a4fab8a6ac6"
-            },
-            {
-              "arquivo": "tensorflow/include/external/boringssl/LICENSE",
-              "sha256": "60bd7c54856bf9387221bde5ab55d516d7cea15870d0fed69406bcd1c8ec7c9d"
-            },
-            {
-              "arquivo": "tensorflow/include/external/com_github_grpc_grpc/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            },
-            {
-              "arquivo": "tensorflow/include/external/com_github_grpc_grpc/third_party/address_sorting/LICENSE",
-              "sha256": "be1227afc73a4d58af895a0f95eb21f67697e0a6a0c5b1a3e17436280e9158a6"
-            },
-            {
-              "arquivo": "tensorflow/include/external/com_google_absl/LICENSE",
-              "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747"
-            },
-            {
-              "arquivo": "tensorflow/include/external/com_google_protobuf/LICENSE",
-              "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
-            },
-            {
-              "arquivo": "tensorflow/include/external/com_googlesource_code_re2/LICENSE",
-              "sha256": "6040cda75d90b1738292a631d89934c411ef7ffd543c4d6a1b7edfc8edf29449"
-            },
-            {
-              "arquivo": "tensorflow/include/external/cpuinfo/LICENSE",
-              "sha256": "8e7e60636c3aa0cb03571a1a841ce5697f9551ff92b3c426c2561613d15ade70"
-            },
-            {
-              "arquivo": "tensorflow/include/external/cpuinfo/deps/clog/LICENSE",
-              "sha256": "68a14c3e79add023eecd83d611e73f05b8bf1d16852efeb7eb4033a96736da9e"
-            },
-            {
-              "arquivo": "tensorflow/include/external/cub_archive/LICENSE.TXT",
-              "sha256": "ff1b2b30e6bf22e95528db67d3aff4e43e17c9bac0e0e8fa61b2cc62f60d5262"
-            },
-            {
-              "arquivo": "tensorflow/include/external/cudnn_frontend_archive/_virtual_includes/cudnn_frontend/third_party/cudnn_frontend/include/contrib/nlohmann/json/LICENSE.txt",
-              "sha256": "c983d69523377819db3c377b390d5644f5ec53bec9b7c4a0f1ed893bb743d045"
-            },
-            {
-              "arquivo": "tensorflow/include/external/cudnn_frontend_archive/include/contrib/nlohmann/json/LICENSE.txt",
-              "sha256": "c983d69523377819db3c377b390d5644f5ec53bec9b7c4a0f1ed893bb743d045"
-            },
-            {
-              "arquivo": "tensorflow/include/external/curl/COPYING",
-              "sha256": "321b1a09ebc30410f2e837c072e5521cf7095b757193af4a7dae1086e36ed31a"
-            },
-            {
-              "arquivo": "tensorflow/include/external/dill_archive/LICENSE",
-              "sha256": "e98663df4cd6dac75c6db04159d62336e1f676190c85a626599e5046f2c38312"
-            },
-            {
-              "arquivo": "tensorflow/include/external/dlpack/LICENSE",
-              "sha256": "3e8f6bc39276a586d60c8c5aaece2ff989262181cf2b3d2a128db58f97a9300c"
-            },
-            {
-              "arquivo": "tensorflow/include/external/double_conversion/LICENSE",
-              "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
-            },
-            {
-              "arquivo": "tensorflow/include/external/eigen_archive/COPYING.MPL2",
-              "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
-            },
-            {
-              "arquivo": "tensorflow/include/external/farmhash_archive/COPYING",
-              "sha256": "4162dd091caae234f72d3b57e138174f733e736b2430a4c51b098b17d866fcb6"
-            },
-            {
-              "arquivo": "tensorflow/include/external/flatbuffers/LICENSE.txt",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            },
-            {
-              "arquivo": "tensorflow/include/external/gemmlowp/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            },
-            {
-              "arquivo": "tensorflow/include/external/gif/COPYING",
-              "sha256": "0c9b7990ecdca88b676db232c226548ac408b279f550d424d996f0d83591dd8e"
-            },
-            {
-              "arquivo": "tensorflow/include/external/highwayhash/LICENSE",
-              "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac"
-            },
-            {
-              "arquivo": "tensorflow/include/external/icu/icu4c/LICENSE",
-              "sha256": "7915b19db903070778581ae05d8bf4ea241b34a05deb51ca4f5cbb15ea1cbba3"
-            },
-            {
-              "arquivo": "tensorflow/include/external/kissfft/COPYING",
-              "sha256": "a2840585f8411be8e6826a31ef15ae65c950bd74a2437a73b013398a934ad0c6"
-            },
-            {
-              "arquivo": "tensorflow/include/external/libjpeg_turbo/LICENSE.md",
-              "sha256": "7d8683a7f048e715e08b4cada8b7f0d9a6ab8afad88ed09c1143ef764ecbc0f2"
-            },
-            {
-              "arquivo": "tensorflow/include/external/llvm-project/mlir/LICENSE.TXT",
-              "sha256": "94b301bb652ae351f5941655bf533f1a136300ad1396be7452c8a04ff2c91374"
-            },
-            {
-              "arquivo": "tensorflow/include/external/lmdb/LICENSE",
-              "sha256": "310fe25c858a9515fc8c8d7d1f24a67c9496f84a91e0a0e41ea9975b1371e569"
-            },
-            {
-              "arquivo": "tensorflow/include/external/local_config_python/numpy_include/numpy/libdivide/LICENSE.txt",
-              "sha256": "d544761558b510866c21f7e8a2d5716fca76e0b98117e3b6b86314db7244d150"
-            },
-            {
-              "arquivo": "tensorflow/include/external/nasm/LICENSE",
-              "sha256": "1563996c52e220e15ef2418e67d39488255aa8c28c89e617074d3afe3ee329e0"
-            },
-            {
-              "arquivo": "tensorflow/include/external/nsync/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            },
-            {
-              "arquivo": "tensorflow/include/external/opt_einsum_archive/LICENSE",
-              "sha256": "7b26691a7c8ee48af425a53cbaeaabc9aa3a84ea2e93fe47a1ecc550c1de76db"
-            },
-            {
-              "arquivo": "tensorflow/include/external/pasta/LICENSE",
-              "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-            },
-            {
-              "arquivo": "tensorflow/include/external/png/LICENSE",
-              "sha256": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b"
-            },
-            {
-              "arquivo": "tensorflow/include/external/pthreadpool/LICENSE",
-              "sha256": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a"
-            },
-            {
-              "arquivo": "tensorflow/include/external/ruy/LICENSE",
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-            },
-            {
-              "arquivo": "tensorflow/include/external/six_archive/LICENSE",
-              "sha256": "8bb850c565aa389fdc16f3a46965ad23d82adff60f2393fc2762b63185e8e6c9"
-            },
-            {
-              "arquivo": "tensorflow/include/external/snappy/COPYING",
-              "sha256": "55172044f7e241207117448a4d9d6ba1d0925c8ad66b5d4c08c70adfa9cc3de6"
-            },
-            {
-              "arquivo": "tensorflow/include/external/sobol_data/LICENSE",
-              "sha256": "9d10226b50eeb34be0ab06bfa3392c7bd1f04bf602f9af4343295d1fd003d0e3"
-            },
-            {
-              "arquivo": "tensorflow/include/external/tblib_archive/LICENSE",
-              "sha256": "4c78d57bf0fdac9ccc5a5863746cfcc3cc9a7867176846e8d6477bc26064bdb9"
-            },
-            {
-              "arquivo": "tensorflow/include/external/termcolor_archive/COPYING.txt",
-              "sha256": "497b3272b67b94a7aa58fa3748d21b62b29ccb783b1cda816f594e3932590bbf"
-            },
-            {
-              "arquivo": "tensorflow/include/external/typing_extensions_archive/LICENSE",
-              "sha256": "92fc0e4f4fa9460558eedf3412b988d433a2dcbb3a9c45402a145a4fab8a6ac6"
-            },
-            {
-              "arquivo": "tensorflow/include/tensorflow/include/external/eigen_archive/COPYING.MPL2",
-              "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
-            },
-            {
-              "arquivo": "tensorflow/include/third_party/eigen3/LICENSE",
-              "sha256": "5fb9751a87da6ebcb2d492d8787f62430a921ef56475b924b065d7fc0e7a7586"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "aa1dccb4018feec0aecb5eecd11dc7b57bb3d4f9dad87ad492221180f23b5021"
-    },
-    {
-      "id": "python-tensorflow-estimator",
-      "titulo": "tensorflow-estimator",
-      "finalidade": "Interfaces de estimadores compatíveis com TensorFlow 2.10.",
-      "autoria": "Google Inc.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://www.tensorflow.org/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/tensorflow-estimator/2.10.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "2.10.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "tensorflow-estimator",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.10.0",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "c1b7b6d1ae55db5b50590d61280cff2dd8d49acb9ba2ff992821df7ee1c96fff"
-    },
-    {
-      "id": "python-tensorflow-io-gcs-filesystem",
-      "titulo": "tensorflow-io-gcs-filesystem",
-      "finalidade": "TensorFlow IO",
-      "autoria": "Google Inc.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Página oficial da distribuição",
-          "url": "https://github.com/tensorflow/io"
-        },
-        {
-          "rotulo": "Documentation",
-          "url": "https://tensorflow.org/io"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/tensorflow-io-gcs-filesystem/0.31.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.31.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "tensorflow-io-gcs-filesystem",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.31.0",
-          "licenca": "Apache-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "tensorflow_io_gcs_filesystem-0.31.0.dist-info/LICENSE",
-              "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "42f2278151d0885eef7297bf382afd4d3b4371dd1ca3d28e52689faa078c005b"
-    },
-    {
       "id": "python-termcolor",
       "titulo": "termcolor",
       "finalidade": "ANSI color formatting for output in terminal",
@@ -10141,8 +8298,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "3.3.0"
@@ -10167,24 +8323,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.3.0",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "termcolor-3.3.0.dist-info/licenses/COPYING.txt",
-              "sha256": "e79b6bd82962c1330caaa7c42278567b08667777673f8e2371a624d5715d4c0e"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "8f42a6e64d0a741cb5060f2e0dc3d33f53289b7fc22101ac5cd25ad9d6b2a64e"
+      "sha256": "f03c28bc4850394eb08d995651a99cac44e0c9a2296087dd511bbe95bf341459"
     },
     {
       "id": "python-threadpoolctl",
@@ -10798,8 +8941,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "4.16.0"
@@ -10824,24 +8966,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "4.16.0",
-          "licenca": "PSF-2.0",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "typing_extensions-4.16.0.dist-info/licenses/LICENSE",
-              "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "91997033563976a1c2544a99738e7e4c86abc08f9498a7965009c09c198c5eba"
+      "sha256": "7481c8a597eeb624ea19f68d4dda8ac6293a5fc88385004463c1ff7953b48959"
     },
     {
       "id": "python-typing-inspect",
@@ -11032,8 +9161,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "2.8.0"
@@ -11058,24 +9186,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.8.0",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "urllib3-2.8.0.dist-info/licenses/LICENSE.txt",
-              "sha256": "130e3a64d5fdd5d096a752694634a7d9df284469de86e5732100268041e3d686"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "0932722b7cd53c34ccc21c50646f58c6d1c044cd0a04c72d72f93b08af5deef0"
+      "sha256": "197a712e8fa59eccd2fa60469af987c108ae3a3c4f210e382995805bcdbebbe8"
     },
     {
       "id": "python-uvicorn",
@@ -11435,114 +9550,6 @@
       "sha256": "cbd437039a4d115efe1270a45283dbb9386b518e67ae807c8ec8944f5f2580c5"
     },
     {
-      "id": "python-werkzeug",
-      "titulo": "Werkzeug",
-      "finalidade": "The comprehensive WSGI web application library.",
-      "autoria": "Mantenedores de Werkzeug identificados na distribuição.",
-      "licenca_codigo": "BSD-3-Clause",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Documentation",
-          "url": "https://werkzeug.palletsprojects.com/"
-        },
-        {
-          "rotulo": "Source",
-          "url": "https://github.com/pallets/werkzeug/"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/werkzeug/3.1.9/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "3.1.9"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "werkzeug",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "3.1.9",
-          "licenca": "BSD-3-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "werkzeug-3.1.9.dist-info/licenses/LICENSE.txt",
-              "sha256": "3b49dcee4105eb37bac10faf1be260408fe85d252b8e9df2e0979fc1e094437b"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "a95350a6eb38e2b61000003afb86db090d3435466a8e3fe41df35c7298f08b4d"
-    },
-    {
-      "id": "python-wheel",
-      "titulo": "wheel",
-      "finalidade": "Command line tool for manipulating wheel files",
-      "autoria": "Daniel Holth",
-      "licenca_codigo": "MIT",
-      "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
-      "fontes": [
-        {
-          "rotulo": "Documentation",
-          "url": "https://wheel.readthedocs.io/"
-        },
-        {
-          "rotulo": "Source",
-          "url": "https://github.com/pypa/wheel"
-        },
-        {
-          "rotulo": "Metadados publicados no PyPI",
-          "url": "https://pypi.org/project/wheel/0.48.0/"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Distribuição Python",
-      "ambientes": [
-        "ROCardS / TensorFlow"
-      ],
-      "versoes": [
-        "0.48.0"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "",
-      "distribuicao_python": "wheel",
-      "instalacoes": [
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "0.48.0",
-          "licenca": "MIT",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "wheel-0.48.0.dist-info/licenses/LICENSE.txt",
-              "sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
-            }
-          ],
-          "binarios_nativos": []
-        }
-      ],
-      "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "opcional": true,
-      "sha256": "f31fa69b2128c89a81979865ad5b9b1eb9f58bbbf1acc6efa00d5bb4574d7718"
-    },
-    {
       "id": "python-wrapt",
       "titulo": "wrapt",
       "finalidade": "Module for decorators, wrappers and monkey patching.",
@@ -11566,8 +9573,7 @@
       "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
-        "Python base",
-        "ROCardS / TensorFlow"
+        "Python base"
       ],
       "versoes": [
         "2.5.2"
@@ -11592,24 +9598,11 @@
             }
           ],
           "binarios_nativos": []
-        },
-        {
-          "ambiente": "ROCardS / TensorFlow",
-          "versao": "2.5.2",
-          "licenca": "BSD-2-Clause",
-          "requisito_fixo": true,
-          "avisos": [
-            {
-              "arquivo": "wrapt-2.5.2.dist-info/licenses/LICENSE",
-              "sha256": "fc5afb82933ac1843af562dc343792687e8a513058aaaffb75d8aba5492a7050"
-            }
-          ],
-          "binarios_nativos": []
         }
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "014792480a6eae97b004e53ce73da1fdcd21e730f20d0e9b51893ac1b7591053"
+      "sha256": "4e579b318f1e0b9225074ff585743529e38ac0fd1aa3420684c5aaf54d88e364"
     },
     {
       "id": "python-xgboost",
@@ -11878,49 +9871,6 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "0d843b23dc82237399832112e54b3655b7889ede2a595eeba2eca44fffec91a3"
-    },
-    {
-      "id": "rocards_lad",
-      "titulo": "ROCardS · descendente anterior",
-      "finalidade": "Inferência da DA em TC por sete modelos usando o recorte do Heart_ai.",
-      "autoria": "Artificial Intelligence in Medicine, Brigham and Women’s Hospital / Harvard Medical School e colaboradores",
-      "licenca_codigo": "CC BY-NC 4.0",
-      "licenca_pesos": "CC BY-NC 4.0",
-      "fontes": [
-        {
-          "rotulo": "Projeto dos autores",
-          "url": "https://github.com/AIM-Harvard/ROCardS"
-        },
-        {
-          "rotulo": "Termos ou distribuição dos pesos",
-          "url": "https://github.com/AIM-Harvard/ROCardS/blob/40b80a6d6f76b1e72877a139b711bb0a345519d7/LICENSE"
-        },
-        {
-          "rotulo": "Licença dos pesos distribuídos",
-          "url": "https://github.com/AIM-Harvard/ROCardS/blob/40b80a6d6f76b1e72877a139b711bb0a345519d7/ROCardS/data/models/LICENSE_WEIGHTS"
-        },
-        {
-          "rotulo": "Validação pelos autores",
-          "url": "https://arxiv.org/abs/2511.14971"
-        }
-      ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
-      "origem": "Software de terceiros",
-      "ambientes": [
-        "Modelos da suíte"
-      ],
-      "versoes": [
-        "40b80a6d6f76b1e72877a139b711bb0a345519d7"
-      ],
-      "perfis": [
-        "plugin-coronarias"
-      ],
-      "ferramenta": "rocards_lad",
-      "observacoes": "Pesquisa não comercial. Outras utilizações exigem autorização específica do titular. A margem de 10 mm e a interpolação são da integração local.",
-      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
-      "dados_treinamento": "Treino descrito em 560 TCs de planejamento do Brigham/Dana-Farber. Os direitos das imagens clínicas são independentes da licença dos pesos.",
-      "opcional": true,
-      "sha256": "4ea3f1d02336b4d61bd7cf0219884a5159929573713b3bd44c318781ac3a4952"
     },
     {
       "id": "sqlite",

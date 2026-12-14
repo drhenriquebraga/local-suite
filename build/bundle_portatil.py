@@ -62,7 +62,7 @@ def catalogo_runtime():
 
 
 def complemento_python(motor, rows, disponiveis, tmp, ctx, estacao, caches):
-    # Os RECORDs do runtime publicado identificam o wheel que contém cada arquivo ausente.
+
     catalogo = catalogo_runtime()
     por_pacote = defaultdict(list)
     for rel in rows:
@@ -116,8 +116,8 @@ def complemento_python(motor, rows, disponiveis, tmp, ctx, estacao, caches):
                         f = destino/'bin'/path.name
                 sha = rows[rel][1]
                 if path.name in {'RECORD','INSTALLER','REQUESTED','direct_url.json'} or path.parts[1]=='Scripts':
-                    # pip cria metadados e launchers com caminhos locais. Use os recém-gerados
-                    # pelo wheel da distribuição/versionamento correspondente.
+
+
                     sha = None
                 if not f.is_file():
                     raise ValueError('O wheel '+pacote+' não forneceu '+rel)
@@ -126,8 +126,8 @@ def complemento_python(motor, rows, disponiveis, tmp, ctx, estacao, caches):
 
 def verificar_local(rel, info, pastas, zips, projeto):
     size, expected = info
-    # Um pacote local possui índice em memória. Consultá-lo antes evita abrir
-    # dezenas de milhares de arquivos individuais em estações com antivírus.
+
+
     for z in zips:
         try:
             m = z.getinfo(projeto + '/' + rel)
@@ -139,8 +139,8 @@ def verificar_local(rel, info, pastas, zips, projeto):
             continue
     for base in pastas:
         f = base / rel
-        # Os únicos bytes que podem entrar são os da lista fixa: a identidade
-        # SHA também é verificada durante a gravação do ZIP.
+
+
         try:
             with f.open('rb') as reader:
                 if os.fstat(reader.fileno()).st_size == size and digest(reader) == expected:
@@ -176,7 +176,7 @@ def conferir_espaco(destino, temporario, final, extra):
                           f'temporários {extra / 2**30:.2f} GiB).')
 
 
-def complemento_ts(motor, grupo, rows, disponiveis, caches, tmp):
+def complemento_ts(motor, grupo, rows, disponiveis, caches, tmp, config=None):
     import artefatos
     dataset = grupo.split('/')[1]
     nome = dataset + '.zip'
@@ -190,7 +190,14 @@ def complemento_ts(motor, grupo, rows, disponiveis, caches, tmp):
     if arq is None:
         arq = tmp / nome
         url = 'https://github.com/wasserth/TotalSegmentator/releases/download/' + spec['release'] + '/' + nome
-        motor._transferir(url, arq, motor._relogio_de_progresso())
+        import pesos_do_preparo
+        import radai_config
+        local = pesos_do_preparo.fonte_ts(config or tmp / radai_config.NOME_CONFIG,
+                                          {"zip": nome, "url": url}, spec)
+        if local is None:
+            motor._transferir(url, arq, motor._relogio_de_progresso())
+        else:
+            shutil.copyfile(local, arq)
         ok, msg, _ = artefatos.conferir_peso_ts(str(arq), nome, dataset)
         if not ok:
             raise ValueError(msg)
@@ -198,14 +205,14 @@ def complemento_ts(motor, grupo, rows, disponiveis, caches, tmp):
         for rel in rows:
             if rel not in disponiveis:
                 m = z.getinfo(rel.split('/', 1)[1])
-                # O membro veio do ZIP original autenticado (hash/tamanho do fabricante +
-                # CRC inclusive nas versões que distribuem o otimizador junto dos tensores).
+
+
                 with z.open(m) as reader:
                     original = digest(reader)
                 yield rel, (z, m), original
 
 
-def complemento_modelo(motor, grupo, rows, disponiveis, tmp, python_conversao=None):
+def complemento_modelo(motor, grupo, rows, disponiveis, tmp, python_conversao=None, config=None):
     import radai_models
     ident = grupo.split('/')[1]
     for rel in rows:
@@ -223,12 +230,16 @@ def complemento_modelo(motor, grupo, rows, disponiveis, tmp, python_conversao=No
         os.environ['RADAI_MODELOS_DIR'] = str(tmp / 'modelos')
         if ident == 'cubero_hn' and python_conversao is not None:
             os.environ['RADAI_PY_CONVERSAO'] = str(python_conversao)
-        radai_models.baixar(ident)
+        import pesos_do_preparo
+        import radai_config
+        pesos_do_preparo.conferir_marcas(radai_models.pasta_do_modelo(ident), ident, radai_models.MODELOS[ident])
+        with pesos_do_preparo.fontes_da_estacao(config or tmp / radai_config.NOME_CONFIG):
+            radai_models.baixar(ident)
         motor.conferir_modelos_exigidos(tmp, [ident])
         for rel in rows:
             if rel not in disponiveis:
-                # O catálogo prevê versões enxutas, enquanto a origem de alguns modelos
-                # distribui o checkpoint original. Ambas possuem hash publicado.
+
+
                 modelo = radai_models.MODELOS[ident]
                 local = tmp/rel
                 esperado = rows[rel][1]
@@ -286,7 +297,7 @@ def montar(motor, ctx, estacao=None, caches=()):
     scratch_base = Path(tempfile.gettempdir())
     with ExitStack() as life:
         scratch = Path(life.enter_context(tempfile.TemporaryDirectory(prefix='suite-portatil-', dir=scratch_base)))
-        # Os zips antigos são somente leitura, inclusive quando um deles será substituído.
+
         zips = []
         for p in sorted(arquivos):
             try:
@@ -322,7 +333,7 @@ def montar(motor, ctx, estacao=None, caches=()):
                 elif grupo.startswith('ts_weights/'):
                     archive_size = artefatos.PESOS_TS[grupo.split('/')[1]+'.zip']['bytes']
                     extra = max(extra, archive_size)
-                    final += archive_size  # alguns pesos oficiais incluem o estado do otimizador
+                    final += archive_size
                 else:
                     extra = max(extra, size * 2)
             motor.log(f'  {grupo}: {sum(rel in fontes for rel in rows)}/{len(rows)} arquivos locais conferidos.')
@@ -367,22 +378,23 @@ def montar(motor, ctx, estacao=None, caches=()):
                     motor.log('  Completando recursos ausentes de ' + grupo)
                     with tempfile.TemporaryDirectory(dir=scratch, prefix='componente-') as folder:
                         sub = Path(folder)
+                        config = (Path(estacao) if estacao else sub) / "radai_watcher.config"
                         if grupo == 'python':
                             novos = complemento_python(motor, rows, fontes, sub, work, estacao, caches_ts)
                         elif grupo.startswith('ts_weights/'):
-                            novos = complemento_ts(motor, grupo, rows, fontes, caches_ts, sub)
+                            novos = complemento_ts(motor, grupo, rows, fontes, caches_ts, sub, config)
                         else:
                             conversor = python_local
                             if grupo == 'modelos/cubero_hn' and conversor is None:
-                                # Uma estação de preparo nova pode não ter torch. O runtime
-                                # já conferido e gravado no próprio ZIP oferece a versão correta.
+
+
                                 for rel in grupos['python']:
                                     dst = sub / rel
                                     dst.parent.mkdir(parents=True, exist_ok=True)
                                     with out.open(prefixo+rel) as entrada, dst.open('wb') as saida:
                                         shutil.copyfileobj(entrada, saida, 4*MIB)
                                 conversor = sub / 'python/python.exe'
-                            novos = complemento_modelo(motor, grupo, rows, fontes, sub, conversor)
+                            novos = complemento_modelo(motor, grupo, rows, fontes, sub, conversor, config)
                         for rel, src, sha in novos:
                             hashes[rel] = escrever(out, prefixo+rel, src, sha)
                 with (work['bundle']/'plugins.txt').open('a', encoding='utf8') as fp:
@@ -392,13 +404,13 @@ def montar(motor, ctx, estacao=None, caches=()):
                     out.write(p, prefixo+p.relative_to(work['bundle']).as_posix())
                 for name, source in instaladores:
                     if name == 'MANIFESTO.txt':
-                        # O manifesto deve descrever o ZIP, não a pequena pasta temporária do app.
+
                         with source.open('w', encoding='utf8') as fp:
                             fp.write('Local Suite '+ctx['versao']+'\nComponentes conferidos e gravados no pacote:\n')
                             for rel, sha in sorted(hashes.items()):
                                 fp.write(sha+'  '+rel+'\n')
                     out.write(source, name)
-            # Verifica o arquivo temporário antes da substituição do último ZIP utilizável.
+
             motor.etapa_distribuir(dict(ctx, pacote=partial))
             for z in zips:
                 z.close()

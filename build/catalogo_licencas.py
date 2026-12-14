@@ -22,7 +22,6 @@ SEM_PESOS = "Não se aplica. Este componente é software sem pesos de segmentaç
 SUITE = "Integração e empacotamento pela Radioterapia.AI Local Suite."
 TS = "https://github.com/wasserth/TotalSegmentator"
 MOOSE = "https://github.com/ENHANCE-PET/MOOSE"
-ROC = "https://github.com/AIM-Harvard/ROCardS"
 CADS = "https://github.com/murong-xu/CADS"
 NVIDIA = "https://huggingface.co/nvidia/NV-Segment-CT"
 JHU = "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg"
@@ -39,10 +38,6 @@ MODEL_CARD = {
     "totalsegmentator": ("TotalSegmentator", "Segmentação anatômica e localização dos recortes em TC e RM.",
         "Jakob Wasserthal e colaboradores, University Hospital Basel", "Apache-2.0", "Ver os termos da tarefa e da revisão correspondente.", TS,
         "", "O autor informa que o software se destina à pesquisa. Os termos das tarefas comerciais do upstream são distintos."),
-    "rocards_lad": ("ROCardS · descendente anterior", "Inferência da DA em TC por sete modelos usando o recorte do Heart_ai.",
-        "Artificial Intelligence in Medicine, Brigham and Women’s Hospital / Harvard Medical School e colaboradores",
-        "CC BY-NC 4.0", "CC BY-NC 4.0", ROC, ROC+"/blob/40b80a6d6f76b1e72877a139b711bb0a345519d7/LICENSE",
-        "Pesquisa não comercial. Outras utilizações exigem autorização específica do titular. A margem de 10 mm e a interpolação são da integração local."),
     "jhu_rectum": ("JHU/MICA · reto pélvico", "Localização pélvica e refinamento do reto na TC.",
         "Rahul Pemmaraju e colaboradores, Johns Hopkins University", "MIT", "O release de checkpoints não especifica uma licença própria de pesos.",
         JHU, JHU+"/releases/tag/models", "O repositório publica código MIT. A licença para redistribuição ou uso dos pesos deve ser esclarecida com os autores. O modelo publicado foi desenvolvido para pelve masculina."),
@@ -87,12 +82,10 @@ PY_PURPOSE = {
     "pydicom":"Lê e grava datasets DICOM e seus atributos.", "simpleitk":"Lê séries e mantém a geometria física das imagens.",
     "rt-utils":"Manipula máscaras e ROIs de RTSTRUCT.", "nibabel":"Leitura, orientação e gravação de volumes NIfTI.",
     "numpy":"Arrays de voxels e operações numéricas.", "scipy":"Filtros, componentes conexos e interpolação de volumes.",
-    "keras":"Reconstrói e executa as redes Keras do ROCardS.", "tensorflow":"Executa a cascata ROCardS a partir de SavedModels.",
     "pylibjpeg-openjpeg":"Decodifica JPEG 2000/HTJ2K em DICOM.", "pylibjpeg":"Integra decodificadores de pixels ao leitor DICOM.",
     "fastapi":"Serve os endpoints locais da interface e da fila.", "uvicorn":"Executa o servidor ASGI da suíte.",
     "xgboost":"Executa classificadores auxiliares de modalidade e fase da TC.", "pip":"Instala as distribuições Python do ambiente.",
     "opencv-python":"Extrai e rasteriza contornos em cortes bidimensionais.", "vtk":"Processamento e visualização de superfícies 3D.",
-    "tensorflow-estimator":"Interfaces de estimadores compatíveis com TensorFlow 2.10.",
 }
 def normal(text):
     return re.sub(r"[-_.]+", "-", text).lower()
@@ -135,8 +128,8 @@ def modelos():
     all_tasks = {p:set(config.tasks_do_perfil({"profile":p})) for p in PERFIS}
     all_models = {p:set(config.modelos_do_perfil({"profile":p})) for p in PERFIS}
     for key, (name,goal,authors,code,weights,url,terms,note) in MODEL_CARD.items():
-        opt = key in ("nv_segment_ct", "rocards_lad")
-        profiles = [p for p in PERFIS if key in ("totalsegmentator", "rocards_lad") or key in all_models[p] or (opt and p == "full")]
+        opt = key == "nv_segment_ct"
+        profiles = [p for p in PERFIS if key == "totalsegmentator" or key in all_models[p] or (opt and p == "full")]
         meta = radai_models.MODELOS[key]
         version = meta.get("revisao") or {"totalsegmentator":artefatos.VERSOES["totalsegmentator"],
                     "cads_open":"cads-model-open_v1.0.0", "cads_558":"cads-model-open_v1.0.0", "cubero_hn":"Zenodo 17303778",
@@ -145,9 +138,6 @@ def modelos():
         links = [("Projeto dos autores",url)]
         if terms:
             links.append(("Termos ou distribuição dos pesos",terms))
-        if key == "rocards_lad":
-            links.append(("Licença dos pesos distribuídos",ROC+"/blob/"+meta["revisao"]+"/ROCardS/data/models/LICENSE_WEIGHTS"))
-            links.append(("Validação pelos autores",'https://arxiv.org/abs/2511.14971'))
         if key == 'nv_segment_ct':
             links.append(('Configuração de inferência MONAI','https://huggingface.co/MONAI/vista3d'))
             version = 'vista3d_pretrained_model · SHA-256 '+meta['sha256']['models/model.pt']
@@ -157,10 +147,6 @@ def modelos():
         row = item(key,name,goal,authors,code,weights,links,["Modelos da suíte"],[version] if version else [],profiles,key,note)
         row['evidencia_versao'] = 'Revisão, release ou digest fixado no registro de downloads da suíte.'
         row['dados_treinamento'] = 'O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.'
-        if key == 'rocards_lad':
-            row['dados_treinamento'] = 'Treino descrito em 560 TCs de planejamento do Brigham/Dana-Farber. Os direitos das imagens clínicas são independentes da licença dos pesos.'
-        if key == "rocards_lad":
-            row["perfis"] = ["plugin-coronarias"]
         row["opcional"] = opt
         rows.append(row)
     for name, group, desc in (("moose-cardiac","Dataset888_Cardiac","Ventrículo esquerdo no STUDY e comparação das câmaras cardíacas na TC."),
@@ -170,6 +156,18 @@ def modelos():
                    ["Pacote MOOSE"],["moosez-v.3.1.3"],["full"],"moose")
         row["opcional"] = False
         rows.append(row)
+    row = item("prv_da","PRV LAD Coronary · PRV da descendente anterior (Braga)",
+               "Traça o PRV_DA na TC por regras anatômicas sobre as câmaras do MOOSE e o pericárdio, sem pesos treinados.",
+               "Dr. Henrique Braga","Apache-2.0",
+               "Não se aplica: sem pesos treinados. Lê as câmaras do MOOSE clin_ct_cardiac (pesos CC BY 4.0, uso comercial "
+               "permitido) e o pericárdio da task aberta trunk_cavities do TotalSegmentator.",
+               [("Termos dos modelos MOOSE",MOOSE+"/blob/main/MODEL_LICENSE"),("Tarefas e condições do TotalSegmentator",TS+"#subtasks")],
+               ["Modelos da suíte"],["1.0.0"],list(PERFIS),"prv_da",
+               "Add-on do MOOSE publicado como PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary). Margem de 2 mm no trecho horizontal e 3 mm na descida. "
+               "Rascunho sujeito a revisão médica.", source="Componente da Local Suite")
+    row["evidencia_versao"] = "Versão do PRV LAD Coronary embutida no código da suíte."
+    row["opcional"] = False
+    rows.append(row)
     for task in radai_tasks.CATALOGO:
         key = task["task"]
         ds = list(radai_tasks.datasets_necessarios(key))
@@ -246,19 +244,16 @@ def licenca(dist, key):
     return ", ".join(classifiers) or "Consultar os avisos da distribuição. Identificador não declarado pelo mantenedor."
 
 
-def metadados_python(base, runtime, neuro):
-    locks = {k:ler_lock(HERE/f) for k,f in [("Python base","requirements-demo.txt"),("ROCardS / TensorFlow","requirements-rocards.txt")]}
+def metadados_python(base, neuro):
+    locks = {"Python base":ler_lock(HERE/"requirements-demo.txt"), "Plugin NEURO RT":{}}
     all_rows = {}
-    locks["Plugin NEURO RT"] = {}
-    for env, folder in (("Python base",base),("ROCardS / TensorFlow",runtime),("Plugin NEURO RT",neuro)):
+    for env, folder in (("Python base",base),("Plugin NEURO RT",neuro)):
         if not folder.is_dir():
             raise ValueError("Ambiente Python ausente: "+str(folder))
         seen = {}
         for d in sorted(metadata.distributions(path=[str(folder)]),key=lambda d:normal(d.metadata["Name"])):
             m = d.metadata
             key = normal(m["Name"])
-            if env.startswith("ROCardS") and key not in locks[env]:
-                continue
             if key in seen:
                 raise ValueError("Distribuição duplicada: "+key)
             seen[key] = d.version
@@ -298,17 +293,13 @@ def metadados_python(base, runtime, neuro):
         for k,v in locks[env].items():
             if seen.get(k)!=v:
                 raise ValueError(env+": requisito não materializado "+k+"=="+v)
-    direct = set(locks['Python base']) | {'torchvision','tensorflow','keras','vtk','opencv-python','onnxruntime','antspyx','raidionicsseg'}
+    direct = set(locks['Python base']) | {'torchvision','vtk','opencv-python','onnxruntime','antspyx','raidionicsseg'}
     for row in all_rows.values():
         key = row['distribuicao_python']
         if row['ambientes'] == ['Plugin NEURO RT']:
             row['ferramenta'] = 'neuro-rt'
             row['opcional'] = True
             row['selecao_plugin'] = 'recursos-modelos'
-        elif row['ambientes'] == ['ROCardS / TensorFlow']:
-            row['perfis'] = ['plugin-coronarias']
-            row['ferramenta'] = 'rocards_lad'
-            row['opcional'] = True
         elif key in direct:
             row['ferramenta'] = 'totalsegmentator' if key == 'totalsegmentator' else 'python-' + key
         row['evidencia_versao'] = 'Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.'
@@ -351,8 +342,8 @@ def extras(checkouts):
     for comp in comps:
         key = comp["nome"]
         source = "https://github.com/"+comp["repositorio"]
-        # Catalog each component against its own repository, whose license may
-        # differ from the aggregate suite. Read only explicit local checkouts.
+
+
         component_path = checkouts/key/"LICENSE"
         if component_path.is_file():
             body = component_path.read_text(encoding="utf8",errors="replace").lower()
@@ -370,12 +361,12 @@ def extras(checkouts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("base","runtime","neuro","checkouts"):
+    for name in ("base","neuro","checkouts"):
         parser.add_argument("--"+name,required=True,type=Path)
     parser.add_argument("--plugins",type=Path,default=HERE/'licencas_plugins.json')
     parser.add_argument("--saida",type=Path,default=APP/"data/licencas_suite.json")
     args = parser.parse_args()
-    rows = modelos()+extras(args.checkouts)+metadados_python(args.base,args.runtime,args.neuro)
+    rows = modelos()+extras(args.checkouts)+metadados_python(args.base,args.neuro)
     external = json.loads(args.plugins.read_text(encoding="utf-8-sig"))
     rows.extend(external if isinstance(external,list) else external["itens"])
     for x in rows:

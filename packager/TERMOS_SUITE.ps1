@@ -1,12 +1,11 @@
-﻿# A interface e a montagem privada usam o mesmo critério de consentimento material.
-function Hash-TextoTermos([string]$Texto) {
+﻿function Hash-TextoTermos([string]$Texto) {
     $hash=[Security.Cryptography.SHA256]::Create()
     try { return ([BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($Texto)))).Replace('-','').ToLowerInvariant() }
     finally { $hash.Dispose() }
 }
 
 function Ler-CatalogoSuite([string]$Arquivo,[string]$Perfil='full',[string[]]$Omitidos=@(),[string[]]$Recursos=@()) {
-    if ($Perfil -notin @('full','lung-rt','plugin-neuro','plugin-lung','plugin-coronarias')) { throw 'Perfil de instalação inválido.' }
+    if ($Perfil -notin @('full','lung-rt','plugin-neuro','plugin-lung')) { throw 'Perfil de instalação inválido.' }
     $doc=[IO.File]::ReadAllText($Arquivo,[Text.Encoding]::UTF8) | ConvertFrom-Json
     $arqPolitica=Join-Path (Split-Path -Parent $Arquivo) 'termos_instalador.json'
     if (-not [IO.File]::Exists($arqPolitica)) {
@@ -25,8 +24,6 @@ function Ler-CatalogoSuite([string]$Arquivo,[string]$Perfil='full',[string[]]$Om
         if (@($item.perfis) -notcontains $Perfil) { continue }
         if ($Recursos -and $item.PSObject.Properties['selecao_plugin'] -and $Recursos -notcontains $item.selecao_plugin) { continue }
         $elegiveis[$id]=$item
-        # Antigos catálogos incluíam a DA clínica na base. A seleção de pesquisa é dedicada.
-        if ($grupo -eq 'rocards_lad' -and $Perfil -ne 'plugin-coronarias') { $elegiveis.Remove($id); continue }
         if ($item.opcional -and $Perfil -notlike 'plugin-*') { $opcionais[$grupo]=$true } else { $exigidos[$id]=$item.sha256 }
         $def=$politica.condicoes.PSObject.Properties[$id]
         if ($def) {
@@ -51,7 +48,7 @@ function Ler-DecisaoInstalador([string]$Arquivo,$Catalogo) {
     if (-not $Arquivo -or -not [IO.File]::Exists($Arquivo)) { return $null }
     try {
         $r=[IO.File]::ReadAllText($Arquivo,[Text.Encoding]::UTF8) | ConvertFrom-Json
-        if ($r.contexto -cne 'instalador' -or $r.finalidade -cne 'ensino-pesquisa' -or
+        if ($r.contexto -cne 'instalador' -or $r.finalidade -cne $Catalogo.politica.finalidade -or
             $r.usuario_sid -cne (UsuarioDosTermos) -or $r.maquina -ne [Environment]::MachineName -or $r.perfil -ne $Catalogo.perfil) { return $null }
         $sel=@{}; $vistos=@{}
         foreach ($i in $r.itens) {
@@ -121,7 +118,7 @@ function Gravar-DecisaoSuite($Catalogo,[string[]]$Omitidos=@(),$Anterior=$null,[
         }
     }
     $data=if ($Migrar) {$Anterior.utc} else {[DateTime]::UtcNow.ToString('o')}
-    $registro=[ordered]@{schema='local-suite/aceite/2'; contexto='instalador'; finalidade='ensino-pesquisa'
+    $registro=[ordered]@{schema='local-suite/aceite/2'; contexto='instalador'; finalidade=$Catalogo.politica.finalidade
         revisao_finalidade=$Catalogo.politica.revisao_finalidade; catalogo_sha256=$Catalogo.sha; perfil=$Catalogo.perfil
         usuario_sid=(UsuarioDosTermos); maquina=[Environment]::MachineName; utc=$data
         omitidos=@($Omitidos | Sort-Object -Unique)
@@ -159,8 +156,6 @@ function IdiomaDosTermos {
     return 'en'
 }
 
-# One decision can cover several packages. Receipts retain their original
-# scope, so a packaging decision never activates a plugin at the destination.
 function ContextosDosTermos([object[]]$Catalogos) {
     foreach ($cat in $Catalogos) {
         $anterior=DecisaoAnteriorSuite $cat

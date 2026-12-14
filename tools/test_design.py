@@ -66,7 +66,7 @@ FRASES = {
 }
 
 CARTOES = {
-    (u"autocontorno", u"Rodar agora"): (
+    (u"autocontorno", u"AutoContorno - Rodar Agora"): (
         u"Realiza segmentação de imagens de Tomografia e Ressonância. "
         u"Personalize o seu estudo de acordo com topografias, tasks (plugins) "
         u"e diferentes modelos."),

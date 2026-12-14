@@ -30,20 +30,3 @@ class PluginOffline(unittest.TestCase):
             self.assertEqual(lung.install_queue_status(), {"active":False, "pending":2})
         with patch.object(queue, "quem_tem_a_vez", return_value={"dono":"lung"}), patch.object(queue, "resumo", return_value={"rodando":1}):
             self.assertTrue(lung.install_queue_status()["active"])
-
-    def test_coronary_choices_use_same_controls(self):
-        import radai_coronarias_ui as cor
-        html = cor._coronary()
-        for label in ('pi-options','pi-option','pi-drop','ui-envio','cor-file','data-cor-choice'):
-            self.assertIn(label, html)
-
-    def test_coronary_upload_size_requires_current_local_consent(self):
-        import radai_watcher as watcher
-        import radai_plugin_coronarias as policy
-        gate = watcher.PortaoDoHost(None, porta=8777)
-        scope = {"path":"/api/plugins/coronarias/importar", "method":"POST", "client":("127.0.0.1",1),"scheme":"http"}
-        headers = {"host":"127.0.0.1:8777","origin":"http://127.0.0.1:8777","content-type":"application/zip",
-                   "x-radai-aceito":"1","x-radai-termos-versao":policy.VERSAO,"x-radai-termos-sha256":policy.IMPRESSAO}
-        self.assertEqual(gate._teto_do_pedido(scope,headers),policy.MAX_PACOTE)
-        for other in (dict(headers,origin=""),dict(headers,origin="http://outro"),dict(headers,**{"x-radai-aceito":"0"})):
-            self.assertEqual(gate._teto_do_pedido(scope,other),gate.teto)

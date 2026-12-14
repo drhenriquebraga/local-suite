@@ -505,7 +505,7 @@ function radaiFilaEtapas(c){
  var tasks=(c.andamento || {}).tarefas || {}, models=(c.detalhe || {}).modelos || [];
  var finais=['__pos','__gravar'], nomes={__pos:'Pós-processamento',__gravar:'Gravando estruturas',
   hnlnl:'Níveis cervicais',cranio_ct:'Crânio em TC',moose_ribs:'Arcos costais MOOSE',
-  jhu_rectum:'Reto Johns Hopkins',rocards:'Coronária descendente anterior'};
+  jhu_rectum:'Reto Johns Hopkins',prv_da:'PRV da descendente anterior'};
  var rows=models.length ? models.map(m=>[m.rotulo,m.status]) : Object.entries(tasks).filter(row=>!finais.includes(row[0]));
  if(!models.length) rows.sort((a,b)=>Number(a[0] in nomes)-Number(b[0] in nomes));
  if(!models.length && (c.andamento || {}).entrega) finais.forEach(k=>rows.push([k,tasks[k] || 'queued']));
@@ -1552,7 +1552,7 @@ def _classificar(txt):
     for frag, nivel in _NIVEL:
         if frag in b:
             return nivel
-    return "atividade" if plugin or "rocards •" in b else "info"
+    return "atividade" if plugin or "prv_da •" in b else "info"
 
 
 def _modulo_do_vigia():

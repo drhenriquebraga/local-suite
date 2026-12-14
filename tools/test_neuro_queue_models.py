@@ -34,8 +34,7 @@ class NeuroQueueModelsTests(unittest.TestCase):
 
     def test_models_progress_stays_inside_one_card_and_preserves_lease(self):
         self.assertEqual(getattr(fila, 'NEURO_QUEUE_MODELS_API', None), 1)
-        ids = ('anatomy_synthseg', 'anatomy_cerebra_ants', 'synthetic_ct_totalsynth',
-               'cranio_buti_sct', 'cranio_buti', 'nidus_consensus')
+        ids = ('anatomy_synthseg', 'anatomy_cerebra_ants', 'cranio_buti', 'nidus_consensus')
         key, fingerprint = 'a' * 64, 'b' * 64
         cid = fila.enqueue_neuro(key, fingerprint, model_ids=ids)['id']
         self.assertEqual(fila.enqueue_neuro(key, fingerprint)['id'], cid)

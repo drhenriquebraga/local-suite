@@ -46,7 +46,7 @@ class Procedencia(unittest.TestCase):
                 origins = ({"rectum": "jhu_rectum", "colon": "ts_jhu_colon"} if jhu else {})
                 masks["vazia"] = np.zeros((9, 32, 32), dtype=bool)
                 origins["vazia"] = "jhu_rectum"
-                # Keep all files of the writer, including its temporary FULL, inside the phantom.
+
                 with patch.object(tempfile, "tempdir", str(self.base)):
                     prepared, standard = engine.build_rtstruct(
                         str(ct), masks, adiar=True, rotulo="RadAI_FULL", origem=origins,
@@ -92,7 +92,7 @@ class Procedencia(unittest.TestCase):
         self.assertTrue(desc.endswith("interfaces extensas mantidas."))
 
     def test_old_receipts_require_explicit_confirmation(self):
-        options = dict(itens=[p[0] for p in consent.PONTOS], ensino_pesquisa=True,
+        options = dict(itens=[p[0] for p in consent.PONTOS], sem_finalidade_medica=True,
                        catalogo_sha256=consent.catalogo_termos.catalogo()[0],
                        ferramentas=consent.catalogo_termos.grupos_opcionais())
         path = consent._caminho()

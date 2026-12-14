@@ -28,16 +28,6 @@ class Cartoes(unittest.TestCase):
                       {"mensagem": "Reto Johns Hopkins indisponível"}):
             self.assertFalse(fila._parcial_antiga_so_anatomica(dict(c, **extra)))
 
-    def test_rede_vazia_difere_de_formato_invalido(self):
-        import numpy as np
-        from radai_rocards import _repor
-        from radai_study_modelos import _SemContorno
-        roi = (slice(0, 2),) * 3
-        with self.assertRaises(_SemContorno):
-            _repor(np.zeros((2, 2, 2), np.uint8), roi, None, None)
-        with self.assertRaisesRegex(ValueError, "inválida"):
-            _repor(np.ones((2, 2, 2), np.float32), roi, None, None)
-
     def test_vigia_nao_mistura_series(self):
         cards=[dict(id=i, estado=Q.RODANDO, tipo=Q.SERIE, executor=Q.VIGIA, origem=Q.VIGIA, uid=i)
                for i in ("A","B")]
@@ -65,7 +55,7 @@ class Cartoes(unittest.TestCase):
                  patch.object(engine,"preparar_full",side_effect=lambda m,**kwargs:(dict(m),{})):
                 res = s.full_e_oar({"total_v3":{"brain":cube(8,25,25)}}, modo="perso",
                                     protocolo={"modalidade":"CT","estruturas":["brain","zygomatic_arch_left"]},
-                                    coronaria_rocards=False, arcos_costais_moose=False, reto_jhu=False)
+                                    prv_da=False, arcos_costais_moose=False, reto_jhu=False)
             ds = pydicom.dcmread(res["entregue"])
             self.assertTrue(ds.ROIContourSequence)
             self.assertIn("zygomatic_arch_left",res["rois_sem_contorno"])

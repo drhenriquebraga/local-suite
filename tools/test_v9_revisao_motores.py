@@ -154,7 +154,7 @@ class RevisaoMotores(unittest.TestCase):
             saida=Saida(engine,d/'serie',d/'saida','RS_RadAI_Teste.dcm',tasks=['total_v3','trunk_cavities'],modalidade='CT',log=captured_log.append)
             with patch.object(engine,'preparar_full',conferir_pre),patch.object(v,'disponivel',return_value=(True,'')),patch.object(v,'_prever',side_effect=gravar_campo):
                 ret=saida.full_e_oar(cruas,modo='perso',protocolos=['torax_mama'],tasks_marcadas=['moose_lv'],volume_hu=sitk.GetArrayViewFromImage(ref),
-                                     arcos_costais_moose=False,reto_jhu=False,coronaria_rocards=False)
+                                     arcos_costais_moose=False,reto_jhu=False,prv_da=False)
             ref_campo=lambda m:v.campos.caixa_ancoras(ref,{'heart':m},('heart',),30)
             self.assertTrue(np.any(captures['heart_final'] & ~cor))
             self.assertNotEqual(ref_campo(cor),ref_campo(captures['heart_final']))

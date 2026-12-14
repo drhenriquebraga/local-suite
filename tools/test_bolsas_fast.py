@@ -68,7 +68,7 @@ class TestBolsasFast(unittest.TestCase):
                                   tasks=("total", "trunk_cavities"), modalidade="CT")
                     resposta = saida.full_e_oar(insumos(), modo=modo, acabamento=acabamento,
                                regioes=("abdome", "pelve"), arcos_costais_moose=False,
-                               coronaria_rocards=False, reto_jhu=False)
+                               prv_da=False, reto_jhu=False)
                     self.assertIsNone(resposta["full"])
                     saidas[nome] = contornos(resposta["oar"])
                 auto, padrao, fast = [saidas[s] for s in ("autopadrao", "persopadrao", "persofast")]

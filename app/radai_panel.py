@@ -617,6 +617,25 @@ a.cfg-card.perigo:hover{border-color:rgba(233,106,92,.55)}
  color:var(--text,#e6edf7)}
 .cfg-sub ~ .cfg-sub{margin-top:18px;padding-top:14px;
  border-top:1px solid var(--line,#1e293b)}
+#ps_atualizar .pi-panel{align-content:start}
+#ps_atualizar .pi-acao{display:inline-flex;align-items:center;gap:9px;margin:0;min-height:40px;
+ padding:0 18px 0 12px;border:1px solid var(--accent,#4DA3FF);border-radius:999px;
+ background:var(--accent-fraco,rgba(77,163,255,.14));color:var(--text,#e6edf7);
+ font:600 13.5px/1 var(--font-display,inherit);cursor:pointer;
+ box-shadow:0 6px 18px -10px var(--accent,#4DA3FF);
+ transition:transform 160ms cubic-bezier(.22,1,.36,1),box-shadow 200ms ease,background-color 160ms ease}
+#ps_atualizar .pi-acao-ic{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:50%;
+ background:var(--accent,#4DA3FF);color:var(--panel,#0b1220);font-size:16px}
+#ps_atualizar .pi-acao:hover:not(:disabled){transform:translateY(-1px);
+ box-shadow:0 10px 24px -10px var(--accent,#4DA3FF);filter:brightness(1.08)}
+#ps_atualizar .pi-acao:active:not(:disabled){transform:scale(.97)}
+#ps_atualizar .pi-acao:focus-visible{outline:2px solid var(--accent,#4DA3FF);outline-offset:3px}
+#ps_atualizar .pi-acao:disabled{cursor:progress;opacity:.75}
+#ps_atualizar .pi-acao:disabled .pi-acao-ic svg{animation:pi-acao-gira .9s linear infinite}
+@keyframes pi-acao-gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#ps_atualizar .pi-acao{transition:none}
+ #ps_atualizar .pi-acao:hover:not(:disabled){transform:none}
+ #ps_atualizar .pi-acao:disabled .pi-acao-ic svg{animation:none}}
 a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  background:var(--panel-2,#0f1729)}
 @media (prefers-reduced-motion:reduce){a.cfg-card{transition:none}}
@@ -761,7 +780,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
     <div class="pi-panel">
      <strong data-radai-frase>Instalação automática</strong>
      <div class="pi-row">
-      <button type="button" class="sec" id="btConsultarVersao" onclick="if(window.radaiConsultarVersao) window.radaiConsultarVersao()" data-radai-frase>Verificar atualizações</button>
+      <button type="button" class="pi-acao" id="btConsultarVersao" onclick="if(window.radaiConsultarVersao) window.radaiConsultarVersao()"><span class="pi-acao-ic" aria-hidden="true">@CFG_ICO_ATUALIZAR@</span><span data-radai-frase>Verificar atualizações</span></button>
       @BT_ATU_AGORA@
      </div>
     </div>
@@ -779,7 +798,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
    <div class="pi-panel">
     <h3 data-radai-frase>Esta instalação</h3>
     <p class="pi-muted" data-radai-frase>Mostra a versão, a biblioteca de geometria e a pasta do acervo que este processo carregou.</p>
-    <div class="pi-row"><button type="button" class="sec" id="verDetalhesAmbiente" data-radai-frase>Verificar esta instalação</button></div>
+    <div class="pi-row"><button type="button" class="pi-acao" id="verDetalhesAmbiente"><span class="pi-acao-ic" aria-hidden="true">@CFG_ICO_VERIFICAR@</span><span data-radai-frase>Verificar esta instalação</span></button></div>
     <p class="sub" id="detalhesAmbiente" style="margin:8px 0 0;line-height:1.8" aria-live="polite"></p>
    </div>
    <div class="pi-panel">
@@ -1330,6 +1349,8 @@ _ICONES_CFG = {
     u"atualizar": u'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/>'
                   u'<path d="M19.5 4.5v4h-4"/>',
     u"diagnosticar": u'<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
+    u"verificar": u'<path d="M12 3.5l7 2.8v5.1c0 4.3-2.9 7.7-7 9.1-4.1-1.4-7-4.8-7-9.1V6.3z"/>'
+                  u'<path d="M8.8 12.2l2.2 2.2 4.3-4.4"/>',
     u"desinstalar": u'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5'
                     u'M10.5 11v5M13.5 11v5"/>',
 }
@@ -1923,10 +1944,16 @@ def montar(app, ler_vigia=None, config=None):
     except Exception as e:
         _MONTAGEM["radai_lung_plugin"] = "%s: %s" % (type(e).__name__, str(e)[:200])
 
+    try:
+        import radai_forge
+        radai_forge.montar(app)
+    except Exception as e:
+        _MONTAGEM["radai_forge"] = "%s: %s" % (type(e).__name__, str(e)[:200])
+
     @app.get("/config", response_class=HTMLResponse)
     def _tela_config():
-        import radai_coronarias_ui
-        p = radai_coronarias_ui.config_page(PAGINA_CONFIG)
+        import radai_plugins_ui
+        p = radai_plugins_ui.config_page(PAGINA_CONFIG)
         versao_local = _html.escape(_carimbo_entrega().get("versao") or VERSAO_PAINEL)
         p = p.replace('id="cfgBuild"></b>', 'id="cfgBuild">'+versao_local+'</b>')
         import radai_pacote
@@ -2098,7 +2125,7 @@ def montar(app, ler_vigia=None, config=None):
         if not mudou:
             return {"ok": True, "nada_mudou": True, "salvos": []}
 
-        # Após a confirmação, concluir a gravação atômica mesmo se a janela fechar.
+
         ok, erro = await radai_web.no_threadpool(radai_config.escrever, caminho, mudou, modelo)
         if ok and registrar:
             try:

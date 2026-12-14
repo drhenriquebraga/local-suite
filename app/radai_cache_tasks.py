@@ -367,7 +367,7 @@ def conferir_refeito(motores):
     if estado and estado["apenas_pos"]:
 
 
-        finais = {"rocards_lad", "moose_ribs", "jhu_rectum", "moose_lv", "moose_lv_campo_amplo"}
+        finais = {"prv_da", "moose_ribs", "jhu_rectum", "moose_lv", "moose_lv_campo_amplo"}
         esperados = {k:v for k,v in estado["esperados"].items() if k not in finais}
         usados = {k:v for k,v in estado["usados"].items() if k not in finais}
         motores = set(motores) - finais

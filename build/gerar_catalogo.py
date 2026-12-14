@@ -93,7 +93,7 @@ def disco_para_preparar(pacote_gib):
 
 
 def tamanho_do_pacote(tasks, modelos):
-    comparacao = [m for m in modelos if not m["nucleo"] and m["id"] != "rocards_lad"]
+    comparacao = [m for m in modelos if not m["nucleo"]]
     mb = sum(t["mb"] for t in tasks) + sum(m["mb"] for m in comparacao)
     download = mb / 1024.0
     pacote = round(BASE_GIB + FATOR_DISCO * download, 1)

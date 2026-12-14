@@ -227,11 +227,11 @@ CHAVES_OPCIONAIS_APLICADOR = frozenset((
 ))
 
 
-# Compatibilidade dos catálogos com textos das versões 8.13–8.26.
-# Cada frase teve sua tela de origem confirmada no SETUP histórico.
-# Uma chave nova sem origem continua sendo falha.
+
+
+
 CHAVES_HISTORICAS = frozenset((
-    # Configurações e diagnóstico da estação (tela de registros anterior à 8.26).
+
     'Conferir a instalação, e o registro de casos para enviar.',
     'O registro de casos guarda o que cada série ensinou, sem identificação de paciente, e monta o pacote e o relatório para enviar.',
     'Gerar relatório',
@@ -258,13 +258,13 @@ CHAVES_HISTORICAS = frozenset((
     'diagnosticando... o relatório vai para o log da barra da direita',
     'Resumo da última noite',
     'Copiar resumo',
-    # Escolha de séries, lotes e fusão (seletores anteriores à 8.26).
+
     'Procurar séries',
     'Buscar contornadas',
     '«Procurar séries» substitui a lista; «Adicionar outra pasta» soma a ela. As duas séries da fusão não precisam estar na mesma pasta.',
     'Carregue imagens a partir de uma pasta e adicione à fila segmentações',
     'Esta busca não existe mais — o programa pode ter sido reiniciado. Clique em «Procurar séries» de novo.',
-    # Configuração e estado dos plugins (telas anteriores à 8.26).
+
     'Pasta do instalador ou pacote offline',
     'O plugin LUNG RT ainda não está instalado.',
     'Nova versão disponível: %s',
@@ -272,7 +272,7 @@ CHAVES_HISTORICAS = frozenset((
     'Configurar rastreio e laudos',
     'Preparar também o piloto local de laudos (aproximadamente 3 GB)',
     'Instalar ou atualizar LUNG RT',
-    # Anatomia torácica e detecção pulmonar (reorganizadas a partir da 8.25).
+
     'estudo torácico',
     'Nenhuma série desta estação rodou o protocolo Anatomia Torácica.',
     'Rastreio de nódulos pulmonares',
@@ -280,7 +280,7 @@ CHAVES_HISTORICAS = frozenset((
     'Processe uma TC ou vigie uma pasta, usando só a tarefa de nódulos pulmonares.',
     'Anatomia torácica, rastreio de nódulos e estudo do movimento na TC 4D.',
     'Única tarefa: Nódulos pulmonares (ACHADO). Rode uma série ou vigie a pasta para processar novas séries de TC.',
-    # Texto anterior das tasks, dos achados e do termo do Vigia.
+
     'Lesões hepáticas em RM — ACHADO',
     'achado: só com a chave da própria task',
     'opcional: o que você quer que eu olhe neste lote',
@@ -290,10 +290,10 @@ CHAVES_HISTORICAS = frozenset((
 ))
 
 
-# Catálogos preservados durante as revisões 8.27–8.30.5. A origem de cada bloco
-# é a tela no SETUP histórico onde seu literal estava em uso.
+
+
 CHAVES_HISTORICAS |= frozenset((
-    # 8.26 — radai_batch.py
+
     "%s estruturas no STUDY, %s fora",
     "A saída do TotalSegmentator como ela é, sem nenhum pós-processamento nosso, num arquivo próprio (RadAI_TS). É a linha de base para comparar com o FULL.",
     "As tarefas do protocolo alimentam os RTSTRUCT e o mapa de rótulos das Reconstruções 3D.",
@@ -305,8 +305,8 @@ CHAVES_HISTORICAS |= frozenset((
     "estruturas no STUDY desta série",
     "fora do STUDY desta série (continuam no FULL)",
     "tirar %s do STUDY desta série",
-    # 8.26 — radai_bridge.py
-    # 8.26 — radai_config_estacao.py
+
+
     "Ao importar, você marca as seções; caminho que não existe na outra máquina é avisado e não é gravado.",
     "Gravado: o STUDY sai com as tags próprias.",
     "Gravado: o STUDY sai com os nomes padrão.",
@@ -325,16 +325,16 @@ CHAVES_HISTORICAS |= frozenset((
     "Salvar os nomes",
     "Viajam a configuração desta estação, os nomes próprios das estruturas e os protocolos próprios, num arquivo .json.",
     "nome(s) próprio(s)",
-    # 8.26 — radai_consent.py
+
     "Este é um projeto de estudo e comparação de modelos.",
     "Li e aceito os documentos abaixo — inclusive que recebi os pesos de terceiros listados acima, cada um com a sua licença.",
     "Não é software médico registrado, não tem marcação regulatória e não substitui nenhuma etapa do fluxo clínico do serviço.",
     "Quem reconhece o órgão — e sob que licença",
     "Um protótipo de estudo e comparação de modelos de contorno, que roda inteiro na sua estação. Não é software médico registrado, e nada que ele produz pode ser usado para tratar sem revisão e aprovação médica no sistema de planejamento.",
     "Você recebeu pesos de terceiros, e cada um tem a sua licença.",
-    # 8.26 — radai_menu.py
+
     "de onde vem cada decisão, e sob que licença",
-    # 8.26 — radai_modes.py
+
     "A cavidade abdominal, de onde saem a Bag_Bowel_OAR (no OAR; a Bag_Bowel fica só no FULL) e o recorte da parede, os segmentos hepáticos, num arquivo próprio, e os músculos do tronco.",
     "A cavidade do tronco, a glândula mamária e o derrame: com elas saem o coração com o pericárdio, a parede torácica e as mamas (Breast_L e Breast_R) como o TotalSegmentator as entrega, suavizadas.",
     "As cinco bibliotecas acima da clavícula, os níveis cervicais separados e a LNL_UNION no FULL e no STUDY, além das parótidas do nível VIII e do encéfalo em TC. A união não é OAR nem CTV. Órbita e dentes são tasks avulsas, cada uma no seu arquivo.",
@@ -345,10 +345,10 @@ CHAVES_HISTORICAS |= frozenset((
     "anatomia completa para comparação, num arquivo próprio (sufixo _nv). Pesos sob NVIDIA Open Model License, de uso comercial — e o cartão do modelo diz que é para pesquisa, não para uso clínico",
     "câmaras cardíacas e composição corporal, num arquivo próprio (sufixo _mse). Nove estruturas que nenhuma outra fonte do pacote tem: as quatro câmaras, o miocárdio, a artéria pulmonar, o músculo esquelético e as duas gorduras. Pesos CC BY 4.0",
     "reto, próstata, vesículas seminais e sigmoide, num arquivo próprio (sufixo _cds). Pesos CC BY-SA 4.0. É o mais lento do acervo — numa TC de planejamento ele sozinho costuma custar mais que todo o resto junto",
-    # 8.26 — radai_panel.py
+
     "O ROOT não se grava por esta tela: a pasta que o vigia varre se escolhe em Overnight Run, na minipágina do ContourLab.",
     "Salvar no arquivo",
-    # 8.26 — radai_review.py
+
     "Reconstruções 3D, sem RTSTRUCT",
     "nenhuma série da fila pede: o TS cru só sai no modo PERSONALIZADO, com a chave «TS cru (não corrigido)»",
     "nenhuma série da fila pede: o arquivo próprio dos níveis só sai no PERSONALIZADO, pelo protocolo Cabeça e Pescoço avançado ou pela chave própria; no AUTO, com o pescoço no campo, eles entram no FULL",
@@ -356,11 +356,11 @@ CHAVES_HISTORICAS |= frozenset((
     "no vigia (AUTO) os níveis entram no FULL quando o pescoço está no campo; o arquivo próprio deles só sai no PERSONALIZADO do «Rodar agora»",
     "pedido; só sai em série com a cabeça no campo — o portão mede o encéfalo depois da biblioteca principal, e numa TC de tórax ele não sai, o que não é erro",
     "pós-processamento voltado para radioterapia; é o que vai para o plano",
-    # 8.26 — radai_tasks.py
+
     "Vasos e vias aéreas (modelo clássico)",
-    # 8.26 — radai_view.py
+
     "Aparecem só as séries que já têm contorno ao lado — um RTSTRUCT ou o mapa de rótulos dos estudos 3D. Série sem contorno é o assunto do Rodar agora.",
-    # 8.27 — radai_config_estacao.py
+
     "Adicionados",
     "Exportar configurações personalizadas",
     "Importar configurações personalizadas",
@@ -370,17 +370,17 @@ CHAVES_HISTORICAS |= frozenset((
     "Protocolos com o mesmo nome e modalidade",
     "Prévia da importação",
     "Substituídos",
-    # 8.27 — radai_consent.py
-    # 8.27 — radai_modules.py
+
+
     "Carregue os casos segmentados pelo módulo ContourLab para análise tridimensional",
     "Superfície, trajeto dos vasos e projeções bidimensionais sintéticas a partir da segmentação de vasos",
     "angiografia sintética",
     "laje 1-100 mm",
-    # 8.27 — radai_panel.py
+
     "Salvo",
-    # 8.27 — radai_todo.py
+
     "todas as gravações feitas — pronta para o TPS",
-    # 8.30.4 — radai_roteiro.py
+
     "A reconstrução 3D dos casos já segmentados, para estudar a anatomia girando o modelo.",
     "Aqui ficam a pasta favorita, o idioma, o tema e o ritmo do vigia. Para rever este guia: Configurações › Geral › Ver o guia de novo.",
     "Arraste o exame para cá, escolha a série, leia os alertas do diagnóstico e entregue numa pasta nova. Imagem JPEG ou PNG também entra aqui.",
@@ -397,7 +397,7 @@ CHAVES_HISTORICAS |= frozenset((
     "Reconstruções 3D: anatomia geral",
     "Seis apps de radioterapia que rodam inteiros nesta estação: nenhuma imagem sai daqui. Este guia mostra os primeiros passos sobre as telas de verdade.",
     "«Rodar agora» segmenta a série que você escolher; «Ver segmentações» abre o que já saiu, para revisar.",
-    # fonte histórica local — radai_bibliography.py
+
     "Os artigos que sustentam o que este programa faz, e os modelos que reconhecem os órgãos. Cada referência diz o que mudou aqui — referência que não mudou nada é leitura, não bibliografia. E só entra o que foi lido.",
 ))
 
@@ -473,7 +473,7 @@ NAO_TRADUZ = (
     u"NEURO RT", u"Neuro RT", u"Neuro", u"Nidus RT", u"Elastic RT", u"Nidus", u"Elastic",
     u"NIDUS RT", u"ELASTIC RT", u"NIDUS", u"ELASTIC", u"RT",
     u"TG-132", u"AAPM TG-132", u"Med Phys", u"Brock et al.",
-    u"3D Printed Bolus", u"3D Printed", u"Bolus", u"STL", u"LPS",
+    u"3D Printed Bolus", u"3D Printed", u"Bolus", u"STL", u"LPS", u"The Forge",
     u"Radioterapia.AI Local Suite", u"Henrique Braga",
     u"LAO 0°", u"CRA 0°", u"REC 00:00",
     u"Eclipse / Monaco", u"Xio / Focal", u"← LUNG RT", u"☢ radioterapia",
@@ -783,7 +783,7 @@ def teste_rotas_medidas():
 
 def _diferencas_catalogo(linhas, compacto, codigos):
     import radai_phrases as F
-    # Estas células do catálogo original usam o próprio texto português.
+
     grafias_iguais = {"Sala": {"es", "it", "pl"}, "tubos": {"es"},
                       "montando…": {"es"}, "detector": {"en", "es"}, "tubo": {"es", "it"}}
     posicoes = {pt: i for i, pt in enumerate(compacto["k"])}
@@ -824,7 +824,7 @@ def _chaves_locais_da_pagina(pagina):
 def _identificador_do_catalogo(frase):
     if re.fullmatch(r"(TotalSegmentator|CADS open|MOOSE) · [\w_]+", frase):
         return True
-    # Identificadores SPDX e títulos oficiais exibidos como publicados pelos autores.
+
     if re.fullmatch(r"(?:Apache-2\.0|MIT|BSD-2-Clause|BSD-3-Clause|MPL-2\.0)(?: (?:AND|OR) (?:Apache-2\.0|MIT|BSD-2-Clause|BSD-3-Clause))?", frase):
         return True
     return frase in {

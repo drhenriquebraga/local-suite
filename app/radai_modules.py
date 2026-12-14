@@ -10,6 +10,7 @@ CORES = {
     "elastic": ("--mod-elastic", "--mod-elastic-fraco"),
     "lung": ("--mod-recon", "--mod-recon-fraco"),
     "bolus": ("--mod-bolus", "--mod-bolus-fraco"),
+    "forge": ("--mod-auto", "--mod-auto-fraco"),
 }
 
 MODULOS = {
@@ -51,6 +52,12 @@ MODULOS = {
                   u"desenho do usu&aacute;rio &mdash; <b>n&atilde;o &eacute; "
                   u"um volume de tratamento</b>"),
     },
+    "forge": {
+        "icone": u"obra", "titulo": u"The ", "destaque": u"Forge",
+        "frase": (u"Monte coortes de TC, desenhe estruturas com guias de modelos abertos e prepare o "
+                  u"treino de modelos de contorno. Importe TCs locais ou baixe acervos públicos."),
+        "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
+    },
     "lung": {
         "icone": u"pulmoes", "titulo": u"LUNG ", "destaque": u"RT",
         "frase": u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D.",
@@ -68,9 +75,9 @@ MODULOS = {
         "icone": u"camadas",
         "titulo": u"3D Printed ", "destaque": u"Bolus",
         "frase": (u"Uma caixa no MPR, uma camada sobre a pele, e os STL para "
-                  u"imprimir: o bólus e o molde dele, para pesquisa, fantoma "
-                  u"e ensino, e o aplicador de superfície para braquiterapia, "
-                  u"um acessório de tratamento que só sai como rascunho."),
+                  u"imprimir: o bólus e o molde dele, e o aplicador de "
+                  u"superfície para braquiterapia, um acessório de tratamento. "
+                  u"Todo STL sai como rascunho."),
         "linha": (u"O STL sai por <b>ato declarado</b>, como rascunho sujeito a "
                   u"revis&atilde;o f&iacute;sica e m&eacute;dica &mdash; a "
                   u"<b>dosimetria do material</b> &eacute; obrigat&oacute;ria"),
@@ -90,6 +97,7 @@ def nao_navega(estado):
     return any(e.startswith(x[:8]) for x in NAO_NAVEGAM)
 
 FERRAMENTAS = {
+    "forge": [],
     "bridge": [
         ("bridge_laudo", u"exportar", u"Converter imagens para o TPS", "/bridge/laudo",
          u"TPS não lê o exame externo? Carregue o estudo, escolha as séries e a "
@@ -101,8 +109,8 @@ FERRAMENTAS = {
          u"Registre duas séries e avalie a qualidade do campo deformável.", u""),
     ],
     "autocontorno": [
-        # O cartão apresenta o módulo; a ajuda descreve os dois modos disponíveis.
-        ("lote", u"rodar", u"Rodar agora", "/lote",
+
+        ("lote", u"rodar", u"AutoContorno - Rodar Agora", "/lote",
          u"Realiza segmentação de imagens de Tomografia e Ressonância. "
          u"Personalize o seu estudo de acordo com topografias, tasks "
          u"(plugins) e diferentes modelos.", u""),
@@ -111,8 +119,9 @@ FERRAMENTAS = {
         ("ver", u"olho", u"Ver segmentações", "/ver",
          u"Avalie os resultados comparando diferentes processamentos em "
          u"cortes axiais lado a lado, e veja como eles se comportam.", u""),
-        ("editor_contornos", u"contornos", u"Editor de contornos", "/contourlab/editor",
-         u"Edite contornos nos planos anatômicos e salve um novo RTSTRUCT.", u""),
+        ("editor_contornos", u"contornos", u"Click AI Segmentation", "/contourlab/editor",
+         u"Clique em cada estrutura e a IA contorna, uma após a outra. A edição manual fica para os ajustes.", u"",
+         (u"NV-Segment-CT", u"RTSTRUCT")),
     ],
     "lung": [
         ("lung_nodulos", u"olho", u"Contorno de Nódulo Pulmonar", "/lung/nodulos",
@@ -170,6 +179,14 @@ FERRAMENTAS = {
 }
 
 AJUDA = {
+    "forge": {
+        u"O que não faz": (
+            u"Não contorna paciente nem entrega RTSTRUCT ao TPS: é a bancada de coortes, desenho de estruturas e treino. Toda saída de IA é rascunho sujeito a revisão médica.",
+            u"Não baixa TC sem rede: as TCs públicas vêm só online, pelo app, direto dos repositórios. Para uma estação sem Internet, monte o bundle offline em Configurações."),
+        u"Componentes de terceiros": (
+            u"TCs públicas: TotalSegmentator CT v2.0.1 e COVID-19-20 (CC BY 4.0), Lung CT Segmentation Challenge 2017 e atlas cardíaco aberto (CC BY 3.0).",
+            u"PRV LAD Coronary — Dr. Henrique Braga, Apache-2.0, sobre o MOOSE (pesos CC BY 4.0) e o TotalSegmentator (Apache-2.0)."),
+    },
     "home": {
         u"O que não faz": (
             u"Nada é aprovado automaticamente: toda estrutura sai <b>_ai</b> "

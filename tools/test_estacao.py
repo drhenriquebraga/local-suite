@@ -65,7 +65,7 @@ LINHAS = {
          "no_study": True},
         {"task": "total", "nome_padrao": "Heart_ai", "chave_anatomica": "heart",
          "no_study": True},
-        {"task": "rocards_lad", "nome_padrao": "DA_ai", "chave_anatomica": "rocards_lad",
+        {"task": "prv_da", "nome_padrao": "PRV_DA_ai", "chave_anatomica": "prv_da",
          "no_study": True},
         {"task": "total", "nome_padrao": "Rib01_L_ai", "chave_anatomica": "rib_left_1",
          "no_study": False},
@@ -602,9 +602,9 @@ _JS_TABELA = u"""async () => {
   const marca = (n) => { const x = document.querySelector('#prot_corpo input[data-sel="' + n + '"]');
                          x.checked = true; x.dispatchEvent(new Event('change', {bubbles: true})); };
   marca('Heart_ai');
-  const daAutomatica = !!document.querySelector('#prot_selecionadas input[data-sel="DA_ai"]:checked');
-  document.querySelector('input[data-sel="DA_ai"]').click();
-  const daDesligada = !!document.querySelector('#prot_corpo input[data-sel="DA_ai"]:not(:checked)');
+  const daAutomatica = !!document.querySelector('#prot_selecionadas input[data-sel="PRV_DA_ai"]:checked');
+  document.querySelector('input[data-sel="PRV_DA_ai"]').click();
+  const daDesligada = !!document.querySelector('#prot_corpo input[data-sel="PRV_DA_ai"]:not(:checked)');
   marca('Liver_ai'); marca('LungNodules_nod');
   await espera(200);
   const achado = !document.getElementById('prot_achado').hidden;

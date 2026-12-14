@@ -9,18 +9,6 @@
       "influencia": ["modelo:cubero_hn"]
     },
     {
-      "id": "guthier2025rocards",
-      "titulo": "Clinical Validation and Prospective Deployment of an Automated Deep Learning-Based Coronary Segmentation and Cardiac Toxicity Risk Prediction System",
-      "autores": "Guthier CV, Kehayias CE, Ciausu C, Gasho JO, He J, Oorloff M, Zhang SC, Bitterman DS, Bredfeldt JS, Fitzgerald K, Kann BH, Kozono DE, Steers J, Tonneau M, Nohria A, Aerts HJWL, Atkins KM, Mak RH",
-      "revista": "arXiv (preprint)",
-      "ano": "2025",
-      "doi": "10.48550/arXiv.2511.14971",
-      "peso": "importante",
-      "mudou": "O modelo focal LAD do ROCardS fornece a descendente anterior na TC de planejamento. A caixa definida pelo Heart_ai e o acabamento da suíte são adaptações locais.",
-      "influencia": ["modelo:rocards_lad"],
-      "temas": ["descendente anterior", "TC", "radioterapia torácica"]
-    },
-    {
       "id": "wasserthal2023",
       "titulo": "TotalSegmentator: Robust Segmentation of 104 Anatomic Structures in CT Images",
       "autores": "Wasserthal J, Breit HC, Meyer MT, Pradella M, Hinck D, Sauter AW, Heye T, Boll DT, Cyriac J, Yang S, Bach M, Segeroth M",
@@ -575,17 +563,6 @@
     }
   ],
   "modelos": [
-    {
-      "registro": "rocards_lad",
-      "nome": "ROCardS · descendente anterior",
-      "papel": "Segmentação focal da artéria descendente anterior na TC de planejamento.",
-      "licenca_codigo": "CC BY-NC 4.0",
-      "licenca_pesos": "CC BY-NC 4.0",
-      "uso": "nao_comercial",
-      "url": "https://github.com/AIM-Harvard/ROCardS",
-      "citar": "guthier2025rocards",
-      "nota": "AIM-Harvard disponibiliza o algoritmo e seus pesos para pesquisa sem fins comerciais. A documentação do projeto e a licença dos pesos descrevem os termos de uso."
-    },
     {
       "nome": "TotalSegmentator 2.18",
       "papel": "o motor do fluxo principal — a base de TC que a estação elege (`total_v3`, os pesos v3.0.0 do TotalSegmentator, quando o peso dele está no disco, senão `total`) e as tasks do catálogo do pacote",

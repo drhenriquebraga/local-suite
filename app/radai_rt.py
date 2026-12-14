@@ -9,12 +9,12 @@ import radai_geom
 
 VERSAO_RT = "1.0"
 PROCEDENCIA_SUBPIXEL = "NeuroRT / contornos subpixel 1"
-PROCEDENCIA_SUBPIXEL_ROCARDS = "ROCardS / contornos subpixel 1"
+PROCEDENCIA_SUBPIXEL_PRV = "PRV_DA / contornos subpixel 1"
 
 
 def usa_plano_da_imagem(roi):
-    return str(getattr(roi, "ROIGenerationDescription", "")) in (
-        PROCEDENCIA_SUBPIXEL, PROCEDENCIA_SUBPIXEL_ROCARDS)
+    # GUARDA: RTSTRUCT gerado por versão anterior traz outra origem antes da barra; o sufixo decide.
+    return str(getattr(roi, "ROIGenerationDescription", "")).endswith(" / contornos subpixel 1")
 
 _ENGINE = None
 
@@ -97,7 +97,7 @@ def grade_exige_plano_da_imagem(serie):
     normal /= np.linalg.norm(normal)
     passo = np.dot(origens[-1] - origens[0], normal) / (len(serie) - 1)
     previstas = origens[0] + np.arange(len(serie))[:, None] * passo * normal
-    # Tolerâncias cobrem o arredondamento decimal dos cabeçalhos (posição em mm).
+
     return not (abs(passo) > 1e-6
                 and np.allclose(origens, previstas, rtol=0, atol=.001)
                 and np.allclose(direcoes, direcoes[0], rtol=0, atol=1e-6)
@@ -135,9 +135,9 @@ def cabecalhos_para_matriz_rt_utils(serie):
     matriz = image_helper.get_pixel_to_patient_transformation_matrix(serie)
     if np.allclose(matriz[:3, :2].T, esperado, rtol=1e-7, atol=1e-8):
         return serie
-    # rt-utils 1.2.7 lê PixelSpacing do primeiro corte e usa o primeiro
-    # valor na coluna X. Apenas seu cabeçalho privado precisa ser adaptado.
-    # add_new substitui o elemento, que seria compartilhado numa cópia rasa.
+
+
+
     privado = pydicom.dataset.Dataset(dict(primeiro.items()))
     privado.add_new(0x00280030, "DS", [coluna, linha])
     adaptada = [privado, *serie[1:]]
@@ -229,8 +229,8 @@ class SessaoRT(object):
                             raise ValueError("A referência DICOM do contorno não identifica uma imagem desta série.")
                         k = imagens[uid]
                     else:
-                        # RTSTRUCT importado sem referência explícita: aceite apenas
-                        # um plano físico inequivocamente coplanar com o anel.
+
+
                         possiveis = []
                         for j, im in enumerate(serie):
                             if j not in planos:
@@ -260,8 +260,8 @@ class SessaoRT(object):
         iz, iy, ix = 0, 0, 0
         if compacta:
             from engine import MascaraCompacta
-            # A caixa vem dos contornos gravados. A imagem inteira e as
-            # coordenadas de todos os polígonos nunca precisam coexistir.
+
+
             iz, iy, ix = nz, ny, nx
             fz = fy = fx = -1
             for k, y0, y1, x0, x1, _ in poligonos():

@@ -66,11 +66,11 @@ Preparador versao : 1.0 (linha de comando)
            licenca .: CC BY-SA 4.0
            origem ..: https://github.com/murong-xu/CADS
 
-[ACEITA]   ROCardS — artéria descendente anterior
-           versao ..: 40b80a6
-           licenca .: CC BY-NC 4.0
-           origem ..: https://github.com/AIM-Harvard/ROCardS#license
-           termos ..: Os autores destinam código e pesos à pesquisa não comercial.
+[ACEITA]   PRV LAD Coronary — PRV da descendente anterior (Dr. Henrique Braga)
+           versao ..: 1.0.0
+           licenca .: Apache-2.0, sem pesos treinados
+           origem ..: código da Local Suite (app/prv_lad_coronary)
+           termos ..: Regras anatômicas sobre as câmaras do MOOSE (CC BY 4.0).
 
 [INFORMATIVA]   JHU-MICA — pesos pélvicos
            versao ..: models

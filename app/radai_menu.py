@@ -13,9 +13,10 @@ ITENS = [
     ("lung",        "/lung",        u"pulmoes",    u"LUNG RT",       u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D."),
     ("elastic_fusao", "/bridge/elastic", u"malha",  u"Fusão elástica", u"registrar duas séries e medir o campo"),
     ("bolus",       "/bolus",       u"bolus",      u"3D Printed Bolus", u"bólus impresso em 3D: a camada sobre a pele, em STL"),
+    ("forge",       "/forge",       u"obra",       u"The Forge",     u"coortes de TC, desenho de estruturas e treino de modelos"),
     ("bolus_gerar", "/bolus/gerar", u"camadas",      u"Bólus e caixa",   u"fechar a caixa no MPR e gerar o STL"),
     ("vigia",       "/vigia",       u"lua",      u"Overnight Run · Vigia", u"o lote automático da noite"),
-    ("lote",        "/lote",        u"rodar",      u"Rodar agora",   u"escolher series e contornar"),
+    ("lote",        "/lote",        u"rodar",      u"AutoContorno - Rodar Agora",   u"escolher series e contornar"),
     ("ver",         "/ver",         u"olho",      u"Ver segmentações", u"abrir o que já está contornado"),
     ("procedencia", "/procedencia", u"lapis",      u"Procedência das estruturas", u"o que o programa faz com cada estrutura"),
     ("recon3d",     "/recon3d",     u"cubo",      u"Reconstruções 3D", u"MIP, MinIP e superfície do que já foi contornado"),
@@ -23,6 +24,7 @@ ITENS = [
     ("config",      "/config",      u"engrenagem",      u"Configurações", u"o vigia, os modelos e o diagnóstico"),
 ]
 
+# GUARDA: a home tem seis cartões e o trilho, o mesmo conjunto. A The Forge abre por Configurações.
 MODULOS_HOME = ("bridge", "autocontorno", "recon3d", "neuro", "lung",
                 "bolus")
 
@@ -103,6 +105,8 @@ body{margin-left:var(--ui-lado) !important}
  --mod-cor-fraca:var(--mod-nidus-fraco,rgba(227,155,79,.14))}
 .radai-menu a[data-mod="lung"]{--mod-cor:var(--mod-recon,#31D0AA);
  --mod-cor-fraca:var(--mod-recon-fraco,rgba(49,208,170,.14))}
+.radai-menu a[data-mod="forge"]{--mod-cor:var(--mod-forge,#FFB36B);
+ --mod-cor-fraca:var(--mod-forge-fraco,rgba(255,179,107,.14))}
 .radai-menu a[data-mod="elastic"]{--mod-cor:var(--mod-elastic,#8FA9F2);
  --mod-cor-fraca:var(--mod-elastic-fraco,rgba(143,169,242,.14))}
 .radai-menu a[data-mod="bolus"]{--mod-cor:var(--mod-bolus,#B5D65A);

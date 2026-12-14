@@ -20,10 +20,11 @@ ARVORE = {
     "lung_laudo_rx": (u"Laudo sintético de raios X", "/lung/laudo/rx", "lung"),
     "lung_4d":      (u"4D CT & ITV", "/lung/4d", "lung"),
     "bolus":        (u"3D Printed Bolus",      "/bolus",         "inicio"),
+    "forge":        (u"The Forge",             "/forge",         "inicio"),
 
     "config":       (u"Configurações",         "/config",        "inicio"),
 
-    "lote":         (u"Rodar agora",           "/lote",          "autocontorno"),
+    "lote":         (u"AutoContorno - Rodar Agora", "/lote",     "autocontorno"),
     "ver":          (u"Ver segmentações",       "/ver",           "autocontorno"),
     "vigia":        (u"Overnight Run · Vigia", "/vigia",         "autocontorno"),
 
@@ -35,7 +36,7 @@ ARVORE = {
 
     "bridge_laudo": (u"Converter imagens para o TPS",
                      "/bridge/laudo",  "bridge"),
-    "editor_contornos": (u"Editor de contornos", "/contourlab/editor", "autocontorno"),
+    "editor_contornos": (u"Click AI Segmentation", "/contourlab/editor", "autocontorno"),
     "recon_anatomia": (u"Anatomia e vasos",     "/recon3d/anatomia", "recon3d"),
     "recon_torax":    (u"Anatomia geral",   "/recon3d/anatomia", "recon3d"),
     "recon_vascular": (u"Vascular",            "/recon3d/vascular", "recon3d"),

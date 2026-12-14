@@ -27,6 +27,61 @@ GROUP_MAX = 6
 # de 19 cm corta o que passa dela, por isso as costelas e as vertebras toracicas
 # e lombares ficam de fora.
 CLICK_COMPOUNDS = ("lung_right", "lung_left", "lungs", "bone_pelvic", "vertebrae_cervical")
+# GUARDA: o NV-Segment-CT só roda estas classes com o ponto dentro do modelo
+# (Vista3dEvaluator.check_prompts_format). O pedido delas vai sozinho para a fila,
+# levando o clique, e fica fora do "identificar pelo clique", que pede todas as classes sem ponto.
+NV_POINT_IDS = frozenset((16, 18, 129, 130, 131))
+
+
+CLASS_16 = "prostate or uterus"
+PROSTATE_POINT_ID = -101
+UTERUS_NAMES = {"pt-BR": u"Útero", "en": u"Uterus", "es": u"Útero", "de": u"Gebärmutter", "fr": u"Utérus",
+                "it": u"Utero", "pl": u"Macica", "ja": u"子宮", "zh-CN": u"子宫", "ar": u"الرحم",
+                "ko": u"자궁", "bn": u"জরায়ু"}
+PROSTATE_POINT_NAMES = {"pt-BR": u"Próstata (com ponto)", "en": u"Prostate (with point)",
+                        "es": u"Próstata (con punto)", "de": u"Prostata (mit Punkt)",
+                        "fr": u"Prostate (avec point)", "it": u"Prostata (con punto)",
+                        "pl": u"Prostata (z punktem)", "ja": u"前立腺（点指定）", "zh-CN": u"前列腺（点）",
+                        "ar": u"البروستاتا (بنقطة)", "ko": u"전립선(점)", "bn": u"প্রোস্টেট (বিন্দুসহ)"}
+
+FINDINGS = {
+    "bone lesion": ("bone_lesion", "Lesion_Bone_ai", (u"Lesão óssea", u"Bone lesion", u"Lesión ósea", u"Knochenläsion", u"Lésion osseuse", u"Lesione ossea", u"Zmiana kostna", u"骨病変", u"骨病变", u"آفة عظمية", u"뼈 병변", u"হাড়ের ক্ষত")),
+    "colon cancer primaries": ("colon_cancer_primaries", "Tum_Colon_ai", (u"Tumor primário de cólon", u"Primary colon tumor", u"Tumor primario de colon", u"Primärtumor des Kolons", u"Tumeur primitive du côlon", u"Tumore primitivo del colon", u"Guz pierwotny jelita grubego", u"大腸原発腫瘍", u"结肠原发肿瘤", u"ورم القولون الأولي", u"대장 원발 종양", u"কোলনের প্রাথমিক টিউমার")),
+    "hepatic tumor": ("hepatic_tumor", "Tum_Hepatic_ai", (u"Tumor hepático", u"Hepatic tumor", u"Tumor hepático", u"Lebertumor", u"Tumeur hépatique", u"Tumore epatico", u"Guz wątroby", u"肝腫瘍", u"肝脏肿瘤", u"ورم كبدي", u"간 종양", u"যকৃতের টিউমার")),
+    "liver tumor": ("liver_tumor", "Tum_Liver_ai", (u"Tumor de fígado (com ponto)", u"Liver tumor (with point)", u"Tumor de hígado (con punto)", u"Lebertumor (mit Punkt)", u"Tumeur du foie (avec point)", u"Tumore del fegato (con punto)", u"Guz wątroby (z punktem)", u"肝腫瘍（点指定）", u"肝肿瘤（点）", u"ورم الكبد (بنقطة)", u"간 종양(점)", u"যকৃতের টিউমার (বিন্দুসহ)")),
+    "kidney mass": ("kidney_mass", "Mass_Kidney_ai", (u"Massa renal (com ponto)", u"Kidney mass (with point)", u"Masa renal (con punto)", u"Nierenraumforderung (mit Punkt)", u"Masse rénale (avec point)", u"Massa renale (con punto)", u"Guz nerki (z punktem)", u"腎腫瘤（点指定）", u"肾脏肿块（点）", u"كتلة كلوية (بنقطة)", u"신장 종괴(점)", u"কিডনির পিণ্ড (বিন্দুসহ)")),
+    "lung tumor": ("lung_tumor", "Tum_Lung_ai", (u"Tumor de pulmão", u"Lung tumor", u"Tumor de pulmón", u"Lungentumor", u"Tumeur pulmonaire", u"Tumore polmonare", u"Guz płuca", u"肺腫瘍", u"肺肿瘤", u"ورم رئوي", u"폐 종양", u"ফুসফুসের টিউমার")),
+    "pancreatic tumor": ("pancreatic_tumor", "Tum_Pancreas_ai", (u"Tumor de pâncreas", u"Pancreatic tumor", u"Tumor de páncreas", u"Pankreastumor", u"Tumeur du pancréas", u"Tumore del pancreas", u"Guz trzustki", u"膵腫瘍", u"胰腺肿瘤", u"ورم البنكرياس", u"췌장 종양", u"অগ্ন্যাশয়ের টিউমার")),
+    "left kidney cyst": ("kidney_cyst_left", None, None),
+    "right kidney cyst": ("kidney_cyst_right", None, None),
+}
+LANGS = ("pt-BR", "en", "es", "de", "fr", "it", "pl", "ja", "zh-CN", "ar", "ko", "bn")
+
+
+def _localized(names, lang):
+    if isinstance(names, dict):
+        return names.get(lang) or names["en"]
+    table = dict(zip(LANGS, names))
+    return table.get(lang) or table["en"]
+
+CLICK_PROTOCOLS = (
+    ("cabeca_pescoco", u"Cabeça e pescoço",
+     ("brain", "spinal_cord", "thyroid_gland", "esophagus", "trachea",
+      "common_carotid_artery_left", "common_carotid_artery_right", "vertebrae_cervical")),
+    ("torax", u"Tórax",
+     ("lung_right", "lung_left", "heart", "esophagus", "trachea", "spinal_cord", "aorta",
+      "superior_vena_cava")),
+    ("mama", u"Mama", ("heart", "lung_left", "lung_right", "spinal_cord", "sternum")),
+    ("abdome", u"Abdome superior",
+     ("liver", "stomach", "duodenum", "pancreas", "spleen", "kidney_left", "kidney_right",
+      "gallbladder", "spinal_cord", "small_intestine", "colon")),
+    ("pelve_masculina", u"Pelve masculina",
+     ("prostate_point", "rectum", "urinary_bladder", "small_intestine", "colon", "femur_left",
+      "femur_right", "bone_pelvic")),
+    ("pelve_feminina", u"Pelve feminina",
+     ("uterus", "rectum", "urinary_bladder", "small_intestine", "colon", "femur_left",
+      "femur_right", "bone_pelvic")),
+)
 
 
 def station():
@@ -63,6 +118,20 @@ def catalog(session, lang):
         key = {"bladder":"urinary_bladder", "small_bowel":"small_intestine",
                "thyroid_gland":"thyroid_gland"}.get(key,key)
         items.append(_item(names[name], key, radai_config.nome_anatomico(key, lang) or name, cfg, own))
+    if CLASS_16 in names:
+        item = _item(names[CLASS_16], "uterus", _localized(UTERUS_NAMES, lang), cfg, own, roi="Uterus_ai")
+        items.append(dict(item, point=True))
+        item = _item(PROSTATE_POINT_ID, "prostate", _localized(PROSTATE_POINT_NAMES, lang), cfg, own)
+        items.append(dict(item, key="prostate_point", parts=[names[CLASS_16]], point=True,
+                          card=radai_config.nome_anatomico("prostate", lang) or "prostate"))
+    if "rectum" in names:
+        item = _item(names["rectum"], "rectum", radai_config.nome_anatomico("rectum", lang) or "rectum", cfg, own)
+        items.append(dict(item, point=True))
+    for name, (key, roi, shown) in sorted(FINDINGS.items()):
+        if name in names:
+            label = _localized(shown, lang) if shown else (radai_config.nome_anatomico(key, lang) or name)
+            item = _item(names[name], key, label, cfg, own, roi=roi)
+            items.append(dict(item, group="findings", finding=True, point=names[name] in NV_POINT_IDS))
     by_key = {i["key"]:i["id"] for i in items}
     for n, key in enumerate(CLICK_COMPOUNDS, start=1):
         parts = compound_parts(key)
@@ -80,11 +149,11 @@ def compound_parts(key):
     return list(engine.COMPOSTOS.get(key, ()))
 
 
-def _item(ident, key, name, cfg, own):
+def _item(ident, key, name, cfg, own, roi=None):
     """Nome TG-263 com _ai e cor da suite; na estacao com nomes proprios, os dela."""
     import engine
     import radai_config
-    roi = engine.nome_clinico(key)
+    roi = roi or engine.nome_clinico(key)
     color = radai_config.cor_propria(roi, cfg=cfg) or engine._color(key)
     return {"id":ident, "key":key, "name":name, "roi":roi, "label":own.get(roi, roi),
             "color":[int(v) for v in color], "group":region(key)}
@@ -98,7 +167,12 @@ def templates(labels):
         by_roi.setdefault(str(item["roi"]).casefold(), item)
     sources = [("padrao", p) for p in radai_config.protocolos_padrao_como_proprios()]
     sources += [("proprio", p) for p in radai_config.protocolos_proprios("CT")]
+    by_key = {item["key"]: item for item in labels}
     out = []
+    for cod, name, keys in CLICK_PROTOCOLS:
+        keep = [by_key[k]["id"] for k in keys if k in by_key]
+        if keep:
+            out.append({"id": u"click:%s" % cod, "name": name, "origin": "click", "labels": keep})
     for origin, p in sources:
         if p.get("modalidade") != "CT":
             continue
@@ -375,8 +449,10 @@ def infer(session, data, parar=None):
         model_shape=model_volume.shape
         nib.save(nib.Nifti1Image(np.asarray(model_volume.T,dtype=np.float32),model_affine),str(w.folder/"crop.nii.gz"))
         parts = items[wanted].get("parts") if wanted is not None else None
-        params = {"label_prompt":[i for i in items if i > 0] if wanted is None else (parts or [wanted])}
-        if wanted is not None and not parts:
+        # GUARDA: identificar pelo clique pede todas as classes sem ponto; as que exigem ponto e os achados ficam fora.
+        params = {"label_prompt":[i for i in items if i > 0 and not items[i].get("point") and not items[i].get("finding")]
+                  if wanted is None else (parts or [wanted])}
+        if wanted is not None and (not parts or items[wanted].get("point")):
             params.update(points=model_local[:,::-1].tolist(),point_labels=labels)
 
         if stop and stop(): fail("NV_CANCEL","Operação cancelada.",409)
@@ -584,12 +660,17 @@ def crop_size(session):
 
 def group_jobs(session, pending):
     """Junta os cliques que cabem numa caixa so, com folga de 20% em cada lado."""
+    # GUARDA: classe que exige ponto roda sozinha; em grupo, o modelo recebe só as classes.
+    if pending[0]["item"].get("point"):
+        return [pending[0]]
     reach = crop_size(session)*.6
     group = [pending[0]]
     lo = hi = np.asarray(pending[0]["point"])
     for job in pending[1:]:
         if len(group) >= GROUP_MAX:
             break
+        if job["item"].get("point"):
+            continue
         nlo, nhi = np.minimum(lo,job["point"]), np.maximum(hi,job["point"])
         if np.all(nhi-nlo <= reach):
             group.append(job)
@@ -683,9 +764,11 @@ def _run_group(session, q, group):
             if w.timer: w.timer.cancel()
         model_volume,model_affine,model_local,step = model_input(volume,session.geo["spacing"],affine,local)
         nib.save(nib.Nifti1Image(np.asarray(model_volume.T,dtype=np.float32),model_affine),str(w.folder/"crop.nii.gz"))
-        single = len(group) == 1 and not group[0]["item"].get("parts")
+        first = group[0]["item"]
+        single = len(group) == 1 and (not first.get("parts") or first.get("point"))
         if single:
-            params = {"label_prompt":[group[0]["label"]],"points":model_local[:1,::-1].tolist(),"point_labels":[1]}
+            params = {"label_prompt":(first.get("parts") or [group[0]["label"]])[:1],
+                      "points":model_local[:1,::-1].tolist(),"point_labels":[1]}
         else:
 
             wanted = sorted({c for j in group for c in (j["item"].get("parts") or [j["label"]])})

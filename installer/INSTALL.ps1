@@ -426,7 +426,7 @@ if ($faltando.Count -gt 0) {
 $n = (Get-ChildItem -LiteralPath $CARGA -Recurse -File -ErrorAction SilentlyContinue).Count
 Diga ("   " + $n + " arquivos, tudo que e essencial esta presente")
 
-Passo "Termos de ensino e pesquisa"
+Passo "Termos de uso"
 $catalogoArquivo = Join-Path $CARGA 'data/licencas_suite.json'
 $helperTermos = Join-Path (Split-Path -Parent $PSScriptRoot) 'packager/TERMOS_SUITE.ps1'
 if ((Split-Path -Leaf $PSScriptRoot) -ne 'installer' -or -not (Test-Path -LiteralPath $helperTermos -PathType Leaf)) {
@@ -437,7 +437,6 @@ $perfilPacote = 'full'
 $perfilArquivo = Join-Path $CARGA 'suite-profile.json'
 if (Test-Path -LiteralPath $perfilArquivo) { $perfilPacote = (Get-Content -LiteralPath $perfilArquivo -Raw -Encoding UTF8 | ConvertFrom-Json).profile }
 $ausentes = @('cads_open','moose','nv_segment_ct' | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Join-Path $CARGA 'modelos') $_)) })
-if (-not $NO_LUGAR) { $ausentes += 'rocards_lad' }
 $reciboEstacao = Solicitar-TermosSuite $catalogoArquivo $perfilPacote -Omitidos $ausentes
 if (-not $reciboEstacao) { Diga 'Instalação cancelada pelo operador.'; exit 2 }
 $decisao = [IO.File]::ReadAllText($reciboEstacao,[Text.Encoding]::UTF8) | ConvertFrom-Json
@@ -755,6 +754,20 @@ foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
 }
 
 $ORFAOS = @(
+    "data\ajuda-tasks\costelas-modelos.png",
+    "data\ajuda-tasks\costelas-complemento.png",
+    "data\ajuda-tasks\da-rocards.png",
+    "data\ajuda-tasks\pulmoes.png",
+    "data\requirements-rocards.txt",
+    "data\wheels-rocards-win64.json",
+    "radai_plugin_coronarias.py",
+    "radai_coronarias_ui.py",
+    "radai_coronarias_ui_i18n.py",
+    "radai_rocards.py",
+    "radai_rocards_dependencies.py",
+    "radai_rocards_gap.py",
+    "radai_rocards_offline.py",
+    "radai_rocards_worker.py",
     "radai_nidus.py",
     "radai_nidus_screen.py",
     "radai_calibrator.py",

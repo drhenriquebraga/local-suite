@@ -10,7 +10,8 @@ Licenciado sob a Apache License, Version 2.0. Ver o arquivo LICENSE.
 NAO SOMOS AUTORES DOS MODELOS DE SEGMENTACAO.
 
 A Local Suite integra modelos desenvolvidos pelas equipes creditadas abaixo.
-A suite destina-se ao ensino e a pesquisa. O aplicativo compila os resultados
+O autor nao atribui finalidade medica a suite, que nao e dispositivo medico
+(veja FINALIDADE E TRES REGIMES). O aplicativo compila os resultados
 e aplica pos-processamento e exportacao DICOM RTSTRUCT.
 
 ================================================================================
@@ -625,17 +626,23 @@ Codigo portado do DeFace RT (do mesmo autor)
 
   nnInteractive (DKFZ) -- pesos CC BY-NC-SA 4.0, nao comercial. Fica fora: o
   preparador nao o baixa, nenhuma tela o chama, e o programa recusa roda-lo.
+  Nenhum componente deste pacote e de uso nao comercial.
   A release de pesos JHU-MICA nao declara termos separados para os checkpoints.
 
 ================================================================================
-  DOIS ARTEFATOS, DOIS REGIMES
+  FINALIDADE E TRES REGIMES
 ================================================================================
 
-O mesmo codigo, publicado e implantado, responde a regimes diferentes:
+O autor nao atribui finalidade medica a este programa. Ele NAO e dispositivo
+medico, nao tem registro na ANVISA, marcacao CE nem autorizacao da FDA, e nao
+foi validado para uso clinico. Toda saida e rascunho sujeito a revisao medica.
 
-  CODIGO PUBLICADO           Material educacional. NAO e dispositivo medico e
-                             nao foi validado para uso clinico. Quem baixa,
-                             modifica e usa responde pelo proprio build.
+O mesmo codigo responde a regimes diferentes, conforme quem o implanta e para
+que:
+
+  CODIGO PUBLICADO           Distribuido sob a licenca Apache-2.0, sem
+                             garantia (secoes 7 e 8). Quem baixa, modifica e
+                             usa responde pelo proprio build.
 
   BUILD INTERNO DA CLINICA   Software desenvolvido internamente e de uso
                              exclusivo do servico (RDC ANVISA 657/2022, Art.
@@ -644,9 +651,20 @@ O mesmo codigo, publicado e implantado, responde a regimes diferentes:
                              descarte. Responsabilidade da clinica. Em outra
                              jurisdicao, a regra e a de la.
 
-A distincao e por quem implanta e para que, nao por qual codigo. O precedente e
-o proprio TotalSegmentator: declara nao ser dispositivo medico, e e componente
-certificado dentro de produtos aprovados pelo FDA.
+  PRODUTO DE TERCEIRO        Quem reempacota, registra ou vende um produto
+                             derivado deste codigo torna-se o fabricante
+                             legal desse produto e responde pela validacao,
+                             pelo sistema de gestao da qualidade (ISO 13485,
+                             IEC 62304, ISO 14971), pelo registro na agencia
+                             sanitaria do proprio pais e pela vigilancia
+                             pos-mercado.
+
+A distincao e por quem implanta e para que, nao por qual codigo. Nenhum teste,
+metrica ou publicacao deste projeto valida o produto de terceiro, e nada aqui
+constitui endosso. Os nomes Local Suite, Radioterapia.AI e The Forge, e o nome
+do autor, nao podem ser usados para sugerir origem, aprovacao ou endosso de um
+build ou produto derivado: quem distribui um build modificado troca o nome
+(TRADEMARK.md). A licenca Apache-2.0 nao concede direito de marca (secao 6).
 
 ================================================================================
   A FRONTEIRA CLINICA
@@ -730,7 +748,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-ROCardS, AIM-Harvard (commit 40b80a6, sete redes de inferência). Os autores destinam código e pesos à pesquisa não comercial, CC BY-NC 4.0. Fonte e termos: https://github.com/AIM-Harvard/ROCardS#license . Adaptação da Local Suite: recorte em torno de Heart_ai e exportação da DA. A licença integral acompanha os pesos em modelos/rocards/models/LICENSE_WEIGHTS.
+PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary), Dr. Henrique Braga, Apache-2.0 (app/prv_lad_coronary, licença em app/prv_lad_coronary/LICENSE). Traça o PRV_DA por regras anatômicas sobre as câmaras do MOOSE clin_ct_cardiac e o pericárdio do TotalSegmentator, sem pesos treinados. Não inclui código nem pesos de terceiros.
 
 BodyParts3D / Anatomography — ilustrações anatômicas da ajuda das tarefas
 

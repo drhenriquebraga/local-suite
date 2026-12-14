@@ -1,8 +1,10 @@
-# Local Suite 9.3
+# Local Suite 9.4
 
-Local Suite runs radiotherapy research tools on a Windows workstation. The CT segmentation engine, ContourLab, DICOM Bridge, Recon 3D, Elastic RT, 3D Printed Bolus, Lung RT and Neuro RT with Nidus share the same processing queue. This repository contains their code. The installer includes the Lung and Neuro applications. Their optional model weights are distributed separately.
+Local Suite runs and compares third-party radiotherapy segmentation models on a Windows workstation. The CT segmentation engine, ContourLab, DICOM Bridge, Recon 3D, Elastic RT, 3D Printed Bolus, Lung RT and Neuro RT with Nidus share the same processing queue. This repository contains their code. The installer includes the Lung and Neuro applications. Their optional model weights are distributed separately.
 
-The contour editor supports protocol-based queues of structures for click-assisted segmentation. Nidus uses matching projections saved by the scanner as a visual reference and maps drawing coordinates to the source volume. Research users can inspect the result of brainstem and spinal cord junction reconstruction in the exported contours. Medical review of the source images and contours is required.
+The contour editor supports protocol-based queues of structures for click-assisted segmentation. Nidus uses matching projections saved by the scanner as a visual reference and maps drawing coordinates to the source volume. Users can inspect the result of brainstem and spinal cord junction reconstruction in the exported contours. Medical review of the source images and contours is required.
+
+**Not a medical device.** The author assigns no medical purpose to Local Suite. It has no ANVISA registration, CE marking or FDA clearance, and it has not been validated for clinical use. Every output is a draft subject to medical review. A clinic that compiles a build and uses it only within its own service answers for that build under its own regulator's rules. Whoever repackages, registers or sells a derived product becomes its legal manufacturer and answers for its validation, quality system, registration and post-market surveillance. The tests and publications of this project validate no one else's product. Derived builds must not use the project's names or the author's name; see [TRADEMARK.md](TRADEMARK.md) and [NOTICE](NOTICE).
 
 ## Planning structures
 
@@ -16,7 +18,7 @@ Head and neck nodal levels use the model of Weissmann et al. (2023). The nodal u
 
 The Windows preparer downloads TotalSegmentator archives directly, not by the library's own downloader. At runtime, if a requested TotalSegmentator weight is missing, the library tries to download it from its published source. Offline stations need the corresponding resources in advance. The preparer installs pinned Python packages and obtains CUDA builds of torch from PyTorch's own index.
 
-The model registry provides SHA-256 checksums for these entries: `cads_558`, `cranio_buti`, `cubero_hn`, `hnlnl`, `jhu_rectum`, `moose`, `moose_ribs`, `nv_segment_ct` and `rocards_lad`. The ROCardS plugin requires its own activation. The setup manifest sums the files on disk that `build/artefatos.py` lists and names any weight folder that was already on disk and had no download-time check during preparation.
+The model registry provides SHA-256 checksums for these entries: `cads_558`, `cranio_buti`, `cubero_hn`, `hnlnl`, `jhu_rectum`, `moose`, `moose_ribs`, and `nv_segment_ct`. The PRV LAD Coronary (`prv_da`) has no weights: it is rule-based code by Dr. Henrique Braga (prv-lad-coronary, Apache-2.0) built on the MOOSE cardiac chambers. The setup manifest sums the files on disk that `build/artefatos.py` lists and names any weight folder that was already on disk and had no download-time check during preparation.
 
 ## Network and data
 

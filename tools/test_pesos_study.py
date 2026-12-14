@@ -21,9 +21,10 @@ class PesosDoStudy(unittest.TestCase):
     def test_motores_e_perfis_sao_independentes(self):
         self.assertEqual(set(radai_moose.MODELOS), {"cardiac", "body_composition"})
         self.assertEqual(radai_moose.RIBS["pasta"], "Dataset444_Ribs")
-        self.assertEqual(preparo.modelos_do_perfil({"profile": "lung-rt"}), ("moose_ribs", "rocards_lad"))
+        self.assertEqual(preparo.modelos_do_perfil({"profile": "lung-rt"}), ("moose_ribs",))
         full = set(preparo.modelos_do_perfil({"profile": "full"}))
-        self.assertTrue({"jhu_rectum", "moose_ribs", "rocards_lad"}.issubset(full))
+        self.assertTrue({"jhu_rectum", "moose_ribs", "moose"}.issubset(full))
+        self.assertNotIn("prv_da", full)
         jhu = modelos.MODELOS["jhu_rectum"]
         nomes = {nome for nome, _ in jhu["arquivos"]}
         self.assertEqual(nomes, set(jhu["sha256"]))

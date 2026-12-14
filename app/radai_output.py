@@ -235,7 +235,7 @@ def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
             destinos.update(("ribs_left", "ribs_right"))
         elif task == "jhu_rectum":
             destinos.add("rectum")
-        elif task == "rocards_lad":
+        elif task == "prv_da":
             destinos.add(task)
         elif task == "hnlnl":
             destinos.update(niveis_no_study(modo, modalidade, niveis_pedidos=True))
@@ -707,7 +707,7 @@ class Saida(object):
                    acabamento="padrao", anatomia_geral_full=False, tasks_marcadas=(),
                    snc=None, comparadores=None, snc_modelo="anatomy_synthseg", regioes=None,
                    arcos_costais_moose=True, reto_jhu=True, dispositivo_modelos="auto", python_modelos=None,
-                   coronaria_rocards=True, dispositivo_rocards=None, fast_nivel=2, base_tc_mm="1.5", esforco=None,
+                   prv_da=True, fast_nivel=2, base_tc_mm="1.5", esforco=None,
                    protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=()):
         opcoes = dict(locals())
         del opcoes["cruas"], opcoes["self"]
@@ -742,7 +742,7 @@ class Saida(object):
                    acabamento="padrao", anatomia_geral_full=False, tasks_marcadas=(),
                    snc=None, comparadores=None, snc_modelo="anatomy_synthseg", regioes=None,
                    arcos_costais_moose=True, reto_jhu=True, dispositivo_modelos="auto", python_modelos=None,
-                   coronaria_rocards=True, dispositivo_rocards=None, fast_nivel=2, base_tc_mm="1.5", esforco=None,
+                   prv_da=True, fast_nivel=2, base_tc_mm="1.5", esforco=None,
                    protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), study_pronto=None):
         import radai_sets
         import radai_modes as md
@@ -785,13 +785,13 @@ class Saida(object):
                        and "sbrt_figado" in md.normalizar_protocolos(protocolos, "CT"))
         adicionais = niveis_no_study(modo, self.modalidade, protocolos,
                                      cervicais or {}, niveis_pedidos=niveis_pedidos)
-        from radai_study_modelos import CORONARIA, GRUPOS_COSTAIS, coronarias_ativas
+        from radai_study_modelos import PRV_DA, GRUPOS_COSTAIS
         if self.modalidade == "CT" and "moose_ribs" in marcadas:
             adicionais |= GRUPOS_COSTAIS
             fora_do_protocolo.difference_update(GRUPOS_COSTAIS)
         if self.modalidade == "CT" and "jhu_rectum" in marcadas:
             adicionais |= {"rectum"}
-        for task in marcadas - {"moose_ribs", "jhu_rectum", CORONARIA}:
+        for task in marcadas - {"moose_ribs", "jhu_rectum", PRV_DA}:
             adicionais |= rotulos_da_task_marcada(task, cruas.get(task) or ())
         if figado_sbrt:
             adicionais |= SEGMENTOS_HEPATICOS_CT
@@ -839,12 +839,12 @@ class Saida(object):
             permitidos = permitidos.intersection(escopo | set(for_comparacao))
         _unioes_proprias = [u for u in _unioes_proprias
                             if "uniao:" + u["nome"] not in oar_fora]
-        da_habilitada = (self.modalidade == "CT" and bool(coronaria_rocards)
-                         and not {CORONARIA, "da_ai"}.intersection(k.casefold() for k in oar_fora)
-                         and CORONARIA not in _tiradas and coronarias_ativas())
+        da_habilitada = (self.modalidade == "CT" and bool(prv_da)
+                         and not {PRV_DA, "da_ai"}.intersection(k.casefold() for k in oar_fora)
+                         and PRV_DA not in _tiradas)
         if not da_habilitada:
-            permitidos = set(permitidos) - {CORONARIA}
-            _unioes_proprias = [u for u in _unioes_proprias if CORONARIA not in u.get("de", ())]
+            permitidos = set(permitidos) - {PRV_DA}
+            _unioes_proprias = [u for u in _unioes_proprias if PRV_DA not in u.get("de", ())]
         if not full and not permitidos and not _unioes_proprias:
             raise SemContornoSelecionado("Nenhuma estrutura selecionada para a entrega.")
         _nomes_proprios = radai_sets.nomes_proprios_em_vigor()
@@ -914,14 +914,15 @@ class Saida(object):
                     self.log("%s: %s" % (chave, nota))
             masks, origem = _juntar_orgaos_dos_motores(masks, origem, extras,
                                                        self.log)
-            if not da_habilitada and CORONARIA in masks:
-                masks.pop(CORONARIA)
-                origem.pop(CORONARIA, None)
+            if not da_habilitada and PRV_DA in masks:
+                masks.pop(PRV_DA)
+                origem.pop(PRV_DA, None)
             grade = self.grade()
             membros = {k for u in _unioes_proprias for k in u.get("de", ())}
-            da_explicita = da_habilitada and (CORONARIA in marcadas or CORONARIA in membros
-                                              or CORONARIA in pedidos_do_protocolo)
-            suporte_da = {"heart"} if da_explicita else set()
+            da_explicita = da_habilitada and (PRV_DA in marcadas or PRV_DA in membros
+                                              or PRV_DA in pedidos_do_protocolo)
+
+            suporte_da = {"heart", "pericardium", "atrial_appendage_left"} if da_explicita else set()
             if full:
                 catalogo = set(masks) | set(engine.COMPOSTOS) | set(engine.CONSTRUCOES_POR_SAIDA())
                 catalogo.update(permitidos)
@@ -1167,14 +1168,14 @@ class Saida(object):
                 extra["modalidade"] = self.modalidade
             meta = {"devolver_mascaras": bool(
                 getattr(self, "devolver_mascaras", False))}
-            permitidos = set(permitidos) - {CORONARIA}
+            permitidos = set(permitidos) - {PRV_DA}
             entregar_da = da_habilitada and radai_study_modelos.entregar_da(
-                protocolo, "heart" in permitidos, CORONARIA in pedidos_do_protocolo, CORONARIA in marcadas)
-            if entregar_da and not (study_pronto and CORONARIA in study_pronto[1]):
-                permitidos.add(CORONARIA)
-            if da_habilitada and (CORONARIA in permitidos or CORONARIA in membros):
-                extra["coronaria_apos_heart"] = radai_study_modelos.preparar_coronaria(
-                    self, dispositivo_rocards or dispositivo_modelos, python_modelos, enriquecimento, meta)
+                protocolo, "heart" in permitidos, PRV_DA in pedidos_do_protocolo, PRV_DA in marcadas)
+            if entregar_da and not (study_pronto and PRV_DA in study_pronto[1]):
+                permitidos.add(PRV_DA)
+            if da_habilitada and (PRV_DA in permitidos or PRV_DA in membros):
+                extra["prv_da_apos_heart"] = radai_study_modelos.preparar_prv_da(
+                    self, dispositivo_modelos, python_modelos, enriquecimento, meta)
             if meta_pre.get("derivadas") is not None:
                 meta["derivadas"] = dict(meta_pre["derivadas"])
             if sufixo_por_roi:
@@ -1247,8 +1248,8 @@ class Saida(object):
                 selecao=permitidos, gravar=set(permitidos) | membros,
                 compostos_inteiros=rapido and fast_nivel <= 2, perfil_contornos=perfil_contornos,
                 meta=meta, **extra)
-            if da_explicita and meta.get("rocards_sem_heart"):
-                msg = "Coronária DA solicitada sem Heart_ai válido nesta TC para formar o recorte."
+            if da_explicita and meta.get("prv_da_sem_heart"):
+                msg = "PRV_DA solicitado sem Heart_ai válido nesta TC: o traçado precisa do coração e do pericárdio."
                 enriquecimento["avisos"].append(msg)
                 self.log("Aviso: " + msg)
             del masks

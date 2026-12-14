@@ -115,7 +115,7 @@ def perfil_primeiro_dia():
     cod, corpo, _ = pegar("/api/aceite")
     j = json_de(corpo) or {}
     pontos = [p.get("chave") for p in (j.get("pontos") or [])]
-    confirmacao = {"quem": "", "ensino_pesquisa": True, "catalogo_sha256": j.get("catalogo_sha256")}
+    confirmacao = {"quem": "", "sem_finalidade_medica": True, "catalogo_sha256": j.get("catalogo_sha256")}
     checar(u"a tela do aceite declara os pontos", len(pontos) >= 3,
            corpo[:160])
 
@@ -126,7 +126,7 @@ def perfil_primeiro_dia():
         checar(u"aceite PARCIAL e' recusado", bool(jj.get("erro")),
                corpo[:160])
 
-    for invalida in ({"ensino_pesquisa": False}, {"catalogo_sha256": "0" * 64}):
+    for invalida in ({"sem_finalidade_medica": False}, {"catalogo_sha256": "0" * 64}):
         cod, corpo, _ = postar("/api/aceite", dict(confirmacao, itens=pontos, **invalida))
         checar(u"o aceite incompleto ou de outro catálogo é recusado", bool((json_de(corpo) or {}).get("erro")))
     cod, corpo, _ = postar("/api/aceite", dict(confirmacao, itens=pontos))

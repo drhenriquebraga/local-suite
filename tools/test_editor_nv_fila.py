@@ -175,6 +175,10 @@ class NomeECor(unittest.TestCase):
         with patch.object(radai_config, 'protocolos_padrao_como_proprios', return_value=padrao), \
                 patch.object(radai_config, 'protocolos_proprios', return_value=proprio):
             out = nv.templates(CATALOG['labels'])
+        click = [o for o in out if o['origin'] == 'click']
+        self.assertTrue(click and all(o['id'].startswith('click:') and o['labels'] for o in click), click)
+        self.assertEqual(out[:len(click)], click, 'os protocolos do Click vêm primeiro')
+        out = out[len(click):]
         self.assertEqual(out, [
             dict(id='padrao:torax', name='Tórax', origin='padrao', labels=[51, -2, -1, 52]),
             dict(id='proprio:p1', name='Meu', origin='proprio', labels=[-3, 51]),

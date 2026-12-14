@@ -489,40 +489,6 @@
     "selecao_plugin": "base"
   },
   {
-    "id": "neuro-ct-sintetica-piloto",
-    "titulo": "TotalSynth MR e ImpactSeg · piloto de TC sintética",
-    "finalidade": "Piloto experimental para estimar uma TC a partir de RM antes do Buti.",
-    "licenca_codigo": "Apache-2.0 na implementação de referência",
-    "licenca_pesos": "Condições divergentes para os pesos. O cartão TotalSynth indica Apache-2.0 e a distribuição impact-synth-konfai indica CC BY-NC 4.0.",
-    "fontes": [
-      {
-        "rotulo": "ImpactSynth",
-        "url": "https://huggingface.co/VBoussot/ImpactSynth/tree/b8c114de2eb805a620c16c21d6b27a1af70d531e"
-      },
-      {
-        "rotulo": "ImpactSeg",
-        "url": "https://huggingface.co/VBoussot/ImpactSeg/tree/8307240006e0414e317516586fcb946804b732b8"
-      },
-      {
-        "rotulo": "Termos da distribuição",
-        "url": "https://pypi.org/project/impact-synth-konfai/"
-      }
-    ],
-    "autoria": "Valentin Boussot e colaboradores",
-    "integracao": "NEURO-RT · módulo opcional da Local Suite",
-    "origem": "Terceiros",
-    "ambientes": [
-      "Pesquisa experimental · ausente da distribuição"
-    ],
-    "versoes": [
-      "Piloto de desenvolvimento 1.2.0"
-    ],
-    "observacoes": "O catálogo distribuído do NEURO RT 1.3.13 e sua receita não incluem essa capacidade. A versão de desenvolvimento a registra separadamente.",
-    "perfis": [],
-    "ferramenta": "neuro-rt",
-    "selecao_plugin": "fora-da-distribuicao"
-  },
-  {
     "id": "lung-rt-plugin",
     "titulo": "LUNG RT",
     "finalidade": "Rastreio e acompanhamento pulmonar, revisão de nódulos, séries 4D e pré-laudos experimentais.",

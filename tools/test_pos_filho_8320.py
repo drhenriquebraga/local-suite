@@ -71,7 +71,7 @@ class Pos(unittest.TestCase):
                 saida.ao_progresso = lambda tarefa, estado: eventos.append((tarefa, estado))
                 raw=engine.MasksCruas(ml,tags)
                 args=dict(cruas={task:raw},modo="auto", volume_hu=(sitk.GetArrayViewFromImage(ref) if modalidade=="CT" else None), arcos_costais_moose=False,
-                          reto_jhu=False,coronaria_rocards=False)
+                          reto_jhu=False,prv_da=False)
                 if cubero:
                     m=np.zeros(forma,dtype=bool)
                     z,y,x=[n//2 for n in forma]

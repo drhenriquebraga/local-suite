@@ -2125,9 +2125,7 @@ _MODELOS_NEURO = {
     "metastasis_qtim": (u"Metástases (QTIM)", u"Ensemble U-Net 3D em RM T1 com contraste."),
     "anatomy_synthseg": (u"SynthSeg", u"Segmentação de 32 estruturas anatômicas em RM T1."),
     "anatomy_cerebra_ants": (u"CerebrA / ANTs", u"Propagação de 102 rótulos de atlas anatômico em RM T1."),
-    "synthetic_ct_totalsynth": (u"TotalSynth", u"Geração de TC sintética a partir da RM selecionada."),
     "cranio_buti": (u"Buti / nnU-Net", u"Segmentação de oito estruturas anatômicas em TC."),
-    "cranio_buti_sct": (u"Buti em TC sintética", u"Segmentação anatômica na TC sintética gerada para o pedido."),
     "nidus_consensus": (u"Consenso Nidus", u"Combinação das incidências marcadas manualmente."),
 }
 _MODELO_NEURO_PENDENTE = ("queued", "preparing", "running", "restoring")

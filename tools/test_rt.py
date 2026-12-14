@@ -299,7 +299,7 @@ def teste_registro_de_modelos():
     checar("o NV-Segment-CT esta no registro", "nv_segment_ct" in ids,
            str(ids))
     checar("e o VISTA-3D nao esta", "vista3d_monai" not in ids, str(ids))
-    cpu_sem_minimo_publicado = {"rocards_lad", "jhu_rectum", "moose_ribs"}
+    cpu_sem_minimo_publicado = {"jhu_rectum", "moose_ribs"}
     for m in e["modelos"]:
         checar("%s declara a licenca" % m["id"], bool(m["licenca"]))
         usos = {"livre", "nao_comercial", "conferir"}
@@ -319,9 +319,8 @@ def teste_registro_de_modelos():
            "NVIDIA Open Model License" in nv["licenca"], nv["licenca"][:70])
     rest = [m for m in e["modelos"]
             if m["uso_permitido"] == "nao_comercial"]
-    checar("o unico modelo nao comercial do catalogo e o plugin opcional de coronarias",
-           [m["id"] for m in rest] == ["rocards_lad"] and not rest[0]["embutido"],
-           str([m["id"] for m in rest]))
+    checar("nenhum modelo do catalogo e restrito a uso nao comercial",
+           not rest, str([m["id"] for m in rest]))
     for m in rest:
         checar("  e %s diz o que a licenca limita" % m["id"],
                ("comercial" in m["licenca"].lower()
@@ -358,15 +357,8 @@ def teste_escolha_de_modelo():
                       encoding="utf-8").read()
     checar("  e o diagnostico nao mostra mais a linha «modelo escolhido»",
            "modelo escolhido" not in painel and "escolhido()" not in painel)
-    # O download genérico deve ser recusado antes de tocar no disco ou rede.
-    from unittest.mock import patch
-    negado = False
-    with patch.object(radai_models, "pasta_do_modelo", side_effect=AssertionError("iniciou o preparo")):
-        try:
-            radai_models.baixar("rocards_lad")
-        except PermissionError:
-            negado = True
-    checar("o download comum bloqueia o ROCardS sem consentimento", negado)
+    checar("o PRV_DA não tem peso no registro de modelos, porque é só código",
+           "prv_da" not in radai_models.MODELOS)
 
 
 def _quem_grava_rtstruct(fonte):
@@ -1062,8 +1054,8 @@ def _gravacao_do_lote(fontes):
                     isinstance(a, ast.Name) and atribs.get(a.id)
                     and all(_do_alvo(v) for v in atribs[a.id]))
                 if nome == "_publicar_entrega" and _de_self(no.func, "_gravar_arquivo"):
-                    # Os chamadores acima validam a procedência de destino. O
-                    # publicador deve repassá-lo ao gravador sem substituição.
+
+
                     ok = (isinstance(a, ast.Name) and a.id == "destino" and a.id not in atribs
                           and fn.args.args[2].arg == a.id)
                 if not ok:

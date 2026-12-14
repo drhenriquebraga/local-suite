@@ -217,6 +217,35 @@ def teste_trava_do_vocabulario():
             checar("conferir_classes recusa %r" % ruim, True)
 
 
+def teste_prompt_automatico_e_interativo():
+    from unittest.mock import patch
+
+    class PromptAceito(Exception):
+        pass
+
+    mapa = _mapa()
+    pontos = [[5, 8, 13]]
+    with patch.object(ve, "classes", return_value=mapa), patch.object(
+            ve.radai_models, "pasta_do_modelo", side_effect=PromptAceito) as abrir_modelo:
+        por_id = {int(i): nome for nome, i in mapa.items()}
+        for i in (16, 18, 129, 130, 131):
+            try:
+                ve.rodar("tc.nii", label_prompt=[118, i], points=[])
+                checar("classe %d exige pontos" % i, False)
+            except ValueError as exc:
+                checar("classe %d exige pontos" % i, "pontos de localização" in str(exc)
+                       and "%d (%s)" % (i, por_id[i]) in str(exc))
+        checar("recusa da chamada automática antes de abrir o modelo", not abrir_modelo.called)
+        for ids, pts in (([16], pontos), ([18], pontos), ([129], pontos), ([130], pontos),
+                         ([131], pontos), ([118], None), (ve.ids_permitidos(por_nome=mapa), None), (None, pontos)):
+            try:
+                ve.rodar("tc.nii", label_prompt=ids, points=pts)
+            except PromptAceito:
+                continue
+            checar("a chamada suportada deve chegar ao modelo", False, repr(ids))
+        checar("prompts permitidos chegam ao modelo", abrir_modelo.call_count == 8)
+
+
 def teste_listas_sao_por_modelo():
     mapa = _mapa()
     for ident in ("modelo_que_nao_existe", "vista3d_monai"):
@@ -258,7 +287,7 @@ def main():
               teste_todo_sufixo_de_procedencia_cabe_em_tres,
               teste_a_fixture_e_o_mapa_de_132, teste_duas_listas_do_nv,
               teste_achado_exige_ato_declarado, teste_trava_do_vocabulario,
-              teste_listas_sao_por_modelo):
+              teste_listas_sao_por_modelo, teste_prompt_automatico_e_interativo):
         try:
             t()
         except Exception as e:

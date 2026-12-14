@@ -36,9 +36,9 @@ one of them belongs with its authors, listed in [NOTICE](NOTICE).
 
 ## Not a medical device
 
-Teaching and research material, not a medical device, not validated for
-clinical use: a clinically wrong result is a correctness bug, not a
-vulnerability, and is welcome through
+The author assigns no medical purpose to Local Suite. It is not a medical
+device and is not validated for clinical use, so a clinically wrong result
+is a correctness bug, not a vulnerability. It is welcome through
 **[radioterapia.ai](https://radioterapia.ai)**, without patient data.
 
 ## Supported versions

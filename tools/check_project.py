@@ -3069,8 +3069,8 @@ def checar_cadeia_do_full():
                 "abdominal_cavity", "femur_left", "femur_right", "breast",
                 "atrial_appendage_left", RN.CHAVE_DO_CORACAO_DO_MODELO,
                 "LNL_Union"} | set("LNL%02d" % i for i in range(1, 21))
-               # A lista genérica contém a união dos níveis. A parótida clínica
-               # é um destino do Cubero; o protocolo avançado acrescenta níveis.
+
+
                | (set(_HN.nome_do_nivel(i) for i in range(1, 21))
                   if _HN is not None else set())
                | {"gluteus_muscles"}
@@ -5118,12 +5118,6 @@ def checar_consulta_de_versao_nao_leva_nada():
             f = no.func
             alvo = getattr(f, "attr", None) or getattr(f, "id", None)
             recebedor = getattr(getattr(f, "value", None), "id", None)
-            # O preparador portátil lê os arquivos fixados no catálogo. A
-            # permissão é para o GET sem corpo, e não para outros usos de rede.
-            if (nome == "radai_rocards_offline.py" and isinstance(f, _ast.Name)
-                    and alvo == "urlopen" and len(no.args) == 1
-                    and all(k.arg == "timeout" for k in no.keywords)):
-                continue
             if alvo in REDE:
                 intrusos.append(u"%s: %s()" % (nome, alvo))
             elif recebedor in REDE_MODULOS:

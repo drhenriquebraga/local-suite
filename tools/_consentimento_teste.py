@@ -3,4 +3,4 @@ def confirmacoes(consentimento):
     return {"itens": [chave for chave, _, _ in consentimento.PONTOS],
             "catalogo_sha256": consentimento.catalogo_termos.catalogo()[0],
             "ferramentas": consentimento.catalogo_termos.grupos_opcionais(),
-            "ensino_pesquisa": True}
+            "sem_finalidade_medica": True}

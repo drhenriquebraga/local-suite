@@ -350,6 +350,9 @@ def coletar():
         destino = "app/maintenance/" + nome
         if not any(rel == destino for rel, _ in itens):
             itens.append((destino, str(RAIZ / "packager" / nome)))
+    import forge_fonte
+    if not any(rel.startswith("app/forge/") for rel, _ in itens):
+        itens += [("app/forge/" + rel, str(p)) for rel, p in forge_fonte.itens(RAIZ)]
     return sorted(itens)
 
 
@@ -503,13 +506,13 @@ def conferir_montado(caminho, bundle_minimo):
                            "LICENSE", "NOTICE", "PACKAGE_SIZE.txt",
                            "build/requisitos.py", "build/galeria_publica.py", "app/radai_tasks.py",
                            "app/radai_models.py", "app/radai_validar_pesos_instalacao.py",
-                           "build/runtime_rocards.py", "build/requirements-rocards.txt",
-                           "app/radai_batch.py", "app/radai_rocards_worker.py", "app/radai_pos_filho.py", "app/radai_rotas.py",
+                           "app/radai_batch.py", "app/radai_prv_da.py", "app/prv_lad_coronary/da_sulco.py", "app/prv_lad_coronary/canonico.py",
+                           "app/prv_lad_coronary/LICENSE", "app/radai_forge.py", "app/forge/forge_servidor.py",
+                           "app/forge/web/index.html", "build/forge_fonte.py", "app/radai_plugins_ui.py",
+                           "app/radai_pos_filho.py", "app/radai_rotas.py",
                            "app/radai_roteiro.py", "app/data/dicas-suite.json",
                            "app/data/roteiro-suite.js", "app/data/roteiro-suite.css",
                            "app/radai_fast_config.py", "app/radai_fast_ui.py", "app/radai_fast_i18n.py",
-                           "app/radai_rocards_dependencies.py", "app/data/requirements-rocards.txt",
-                           "app/radai_rocards_offline.py", "app/data/wheels-rocards-win64.json",
                            "packager/PACOTES_PORTATEIS.ps1", "packager/BUNDLES_ESTACAO.ps1", "build/pacotes_portateis.py", "build/atualizar_carga_offline.py",
                            "build/pesos_ct_offline.py",
                            "app/radai_biblioteca_i18n.py", "app/radai_catalogo_nomes_i18n.py",
@@ -611,13 +614,13 @@ dado -- nao o .gitignore, que nao tem efeito sobre a nuvem.
 
 A LICENCA DOS MODELOS
 
-A suite destina-se ao ensino e a pesquisa. O catalogo apresenta autoria,
-finalidade, licencas de codigo e pesos, e fontes de cada componente. O ROCardS
-e um plugin opcional para pesquisa nao comercial (CC BY-NC 4.0).
-O preparo portatil so inclui o plugin quando selecionado, em um arquivo separado. No JHU pelvico,
+O autor nao atribui finalidade medica a suite, que nao e dispositivo
+medico. O catalogo apresenta autoria,
+finalidade, licencas de codigo e pesos, e fontes de cada componente. O PRV_DA
+e codigo da suite (PRV LAD Coronary, Dr. Henrique Braga, Apache-2.0), sem pesos
+treinados, sobre as camaras do MOOSE (CC BY 4.0). No JHU pelvico,
 a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
 licenca separada para os pesos. Os termos originais ficam em:
-  https://github.com/AIM-Harvard/ROCardS#license
   https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
 
 Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais
@@ -661,14 +664,15 @@ for missing components. The log shows the estimate for each volume.
 The public CT effort demonstration downloads with the dependencies and can
 travel inside the offline suite package.
 
-This suite is for teaching and research. When your selection introduces new
-terms, review them in the installer and accept once to continue. The reader
-groups the software and research models and links to the authors' terms.
-ROCardS is an optional plugin for non-commercial research (CC BY-NC 4.0).
-Portable preparation creates a separate research archive only when the plugin is selected.
+The author assigns no medical purpose to this suite. It is not a medical
+device, and every output is a draft subject to medical review. When your
+selection introduces new terms, review them in the installer and accept once
+to continue. The reader groups the software and the third-party models and
+links to the authors' terms.
+The PRV LAD Coronary is suite code (prv-lad-coronary, Dr. Henrique Braga, Apache-2.0) with no
+trained weights, built on the MOOSE cardiac chambers (CC BY 4.0).
 For the JHU pelvic model, MIT covers the code. The checkpoint release does
 not state a separate weight licence. See the authors' terms:
-  https://github.com/AIM-Harvard/ROCardS#license
   https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
 
 Optional tools are included according to your selection. The destination

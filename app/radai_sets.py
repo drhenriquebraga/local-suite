@@ -406,8 +406,8 @@ def conferir_tamanho(caminho, esperado):
 
 
 def _limpar_parciais_da_estacao(pasta, estacao):
-    # O share pode ser usado por muitos processos. Só esta estação conhece
-    # seus PIDs. Falha de leitura ou de permissão conserva o rascunho.
+
+
     import os
     import re
     from pathlib import Path
@@ -713,7 +713,7 @@ def _disponiveis(modalidade):
     if "heart" in disp and cm_key not in disp:
         por(cm_key, tasks=disp["heart"]["tasks"])
     if mod == "CT" and "heart" in disp:
-        por("rocards_lad", tasks=disp["heart"]["tasks"])
+        por("prv_da", tasks=disp["heart"]["tasks"])
     lados = getattr(engine, "CHAVES_GLANDULA_POR_LADO", {}) or {}
     bilateral = getattr(engine, "CHAVE_GLANDULA_BILATERAL", None)
     if bilateral and bilateral in disp:
@@ -811,8 +811,8 @@ def _disponiveis(modalidade):
             elif vale(t):
                 disp[k]["tasks"].add(t)
     if mod == "CT":
-        # Um protocolo salvo seleciona destinos, ainda que tenha nomes da
-        # edição 8.x. Só a rede eleita e as dependências reais entram no pedido.
+
+
         from radai_fontes_v9 import ELEITAS
         for task in ("cubero_hn", "cads_558"):
             for k in ELEITAS[task] - {"brain_brainstem"}:
@@ -854,7 +854,7 @@ def estruturas_para_tabela(modalidade="CT"):
                 (sorted(info["motores"])[0] if info["motores"] else base))
         fora.append({"task": task, "nome_padrao": nome,
                      "chave_anatomica": k,
-                     "no_study": k in PERMITIDOS_NO_OAR or k == "rocards_lad",
+                     "no_study": k in PERMITIDOS_NO_OAR or k == "prv_da",
                      "achado": False, "protocolo": True})
     for p in _achados_da_modalidade(modalidade):
         fora.append({"task": p["task"],

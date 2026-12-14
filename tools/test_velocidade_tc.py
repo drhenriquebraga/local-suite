@@ -24,7 +24,7 @@ class VelocidadeTC(unittest.TestCase):
         from radai_fast_config import nivel
         for esforco in ("alto", "extra", "maximo"):
             self.assertEqual(velocidade.NIVEIS[esforco], ("1.5", 4))
-        # Configurações antigas de acabamento são independentes dos novos esforços.
+
         self.assertEqual(nivel({"FAST_NIVEL": "2"}), 2)
         self.assertEqual(nivel({"FAST_NIVEL": "3"}), 3)
 
@@ -130,7 +130,7 @@ class VelocidadeTC(unittest.TestCase):
         serie = {"uid": "0.1.2", "pasta": "TC", "modo": "auto", "modalidade": "CT", "esforco": "leve"}
         with patch.dict(batch._CFG), patch.object(batch, "pos_refazivel", return_value={"refazivel": True}), \
                 patch.object(batch, "por_na_fila", return_value={"ok": True}) as enfileirar, \
-                patch.object(batch, "coronaria_solicitada", return_value=False):
+                patch.object(batch, "prv_da_solicitado", return_value=False):
             batch.montar(app, {"marcadores": marcadores})
             with TestClient(app) as cliente, patch.object(velocidade, "esforco_atual", return_value="leve"):
                 recusado = cliente.post("/api/lote/refazer_pos", json={"series": [serie]})
@@ -164,8 +164,8 @@ class VelocidadeTC(unittest.TestCase):
             self.assertTrue(usar([protocolo], auxiliares))
             for destino in auxiliares:
                 with self.subTest(protocolo=protocolo, destino=destino):
-                    # Estes destinos intestinais só abrem o campo quando fazem
-                    # parte do protocolo. O ânus fica no protocolo da pelve.
+
+
                     usa_campo_cardio = destino == "anus" or (
                         destino == "bag_bowel_oar" and protocolo == "sbrt_pulmao")
                     self.assertEqual(usar([protocolo], auxiliares - {destino}), usa_campo_cardio)
@@ -206,8 +206,8 @@ class VelocidadeTC(unittest.TestCase):
                 side_effect=lambda mm: {3: 836, 6: 837}[mm]), patch.object(cache, "armado", return_value=False):
             for task, mm, flag in (("total_v3", "3", "--fast"), ("total_v3", "6", "--fastest"),
                                     ("total_v3", "1.5", None), ("total_mr", "1.5", None)):
-                # Uma estação com só a base V2 em alta resolução ainda pode
-                # ter os pesos rápidos V3 instalados.
+
+
                 opcoes = {"base_eleita": lambda *a, **k: "total_v2"} if flag else {}
                 resultado, _, registros, _ = _rodar_falso(tmp, "gravar_saida()\n", task, tmp,
                                                          base_tc_mm=mm, **opcoes)
@@ -253,7 +253,7 @@ class VelocidadeTC(unittest.TestCase):
                     self.assertEqual(chamadas, [])
             with patch.object(radai_tasks, "exigir_peso_resolucao_ct", return_value=837):
                 from totalsegmentator.map_tasks_config import TASK_CONFIGS
-                # A biblioteca oficial escolhe 'fast' se não encontrar 'fastest'.
+
                 v3_incompleta = {"sub_modes": {"fast": {"task_id": 836, "resample": 3.0}}}
                 with patch.dict(TASK_CONFIGS, {"total_v3": v3_incompleta}):
                     erro, _, chamadas, _ = _rodar_falso(tmp, "gravar_saida()\n", "total_v3", tmp, base_tc_mm="6")

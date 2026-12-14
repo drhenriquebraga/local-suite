@@ -1,12 +1,12 @@
-﻿# GUI de seleção exclusiva para o preparo de arquivos portáteis.
-function Novo-FormPacotesPortateis {
+﻿function Novo-FormPacotesPortateis {
     $janela = [Windows.Forms.Form]::new()
     $janela.Text = T 'Montar pacotes do app e dos plugins para levar'
     $janela.StartPosition = 'CenterParent'; $janela.FormBorderStyle = 'FixedDialog'
     $janela.MinimizeBox = $false; $janela.MaximizeBox = $false
     $janela.ClientSize = [Drawing.Size]::new(610,270)
     $janela.BackColor=$script:Cor.Painel; $janela.ForeColor=$script:Cor.Texto
-    $itens=[ordered]@{'core'='Local Suite (Core)';'neuro-rt'='NEURO RT';'lung-rt'='LUNG RT';'coronarias'=(T 'Coronárias (ROCardS)')}
+    # GUARDA: o pacote portátil leva só a Local Suite; NEURO, LUNG e as TCs da The Forge se ativam em Configurações.
+    $itens=[ordered]@{'core'='Local Suite (Core)'}
     $y=16; $campos=@()
     foreach ($id in $itens.Keys) {
         $selecionar=[Windows.Forms.CheckBox]::new()

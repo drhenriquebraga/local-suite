@@ -21,7 +21,7 @@ import radai_lung_install as lung
 from radai_plugin_bootstrap import seed_source
 
 
-PROFILES = {"neuro-rt":"plugin-neuro", "lung-rt":"plugin-lung", "coronarias":"plugin-coronarias"}
+PROFILES = {"neuro-rt":"plugin-neuro", "lung-rt":"plugin-lung"}
 
 
 def ler(f):
@@ -181,7 +181,7 @@ def montar(plugin, output, station=None):
             extra = [recipe['downloads'][r['download']] for r in recipe.get('extra_files', {}).values()]
             downloads = {r['filename']:r for r in [*recipe['wheels'],*extra]}
             size = code_size + sum(i['size'] for _,_,i in models) + sum(i['size'] for i in downloads.values())
-            # O arquivo compactado e seu maior membro podem coexistir; ambos ficam fora do ZIP final.
+
             faltantes = [recipe['downloads'][i['download']]['size'] + i['size'] for m,n,i in models
                          if not (local_valido([root/'models'/m['id']/m['revision']/n] if root else [],i) or no_zip(pacotes,'models/'+m['id']+'/'+m['revision']+'/'+n,i))]
             faltantes.extend(i['size'] for n,i in downloads.items()
@@ -240,10 +240,7 @@ def preparar(plugins, output, station=None):
         consentimento_instalador.exigir(PROFILES[plugin])
     output.mkdir(parents=True,exist_ok=True)
     for plugin in plugins:
-        if plugin == "coronarias":
-            subprocess.run([sys.executable, "-B", str(APP/"radai_rocards_offline.py"), "montar", "--saida", str(output)]+(['--base',str(station)] if station else []),check=True)
-        else:
-            print(montar(plugin,output,station),flush=True)
+        print(montar(plugin,output,station),flush=True)
 
 
 if __name__ == "__main__":

@@ -110,12 +110,13 @@ def listas(ident="nv_segment_ct"):
             % ident)
 
 
-def conferir_classes(ids, ident="nv_segment_ct", por_nome=None):
+def conferir_classes(ids, ident="nv_segment_ct", por_nome=None, sem_pontos=False):
     mapa = por_nome if por_nome is not None else classes(ident)
     permitidas = listas(ident)["permitidas"]
     de_id = dict((int(i), n) for n, i in mapa.items())
     fora = []
-    for i in sorted(set(int(v) for v in (ids or []))):
+    solicitados = sorted(set(int(v) for v in (ids or [])))
+    for i in solicitados:
         nome = de_id.get(i)
         if nome is None:
             fora.append(u"id %d: nao existe no labels.json de %s" % (i, ident))
@@ -133,6 +134,13 @@ def conferir_classes(ids, ident="nv_segment_ct", por_nome=None):
               u"`CLASSES_DE_ENTREGA`; achado, em `CLASSES_DE_ACHADO` — e "
               u"achado so roda por ato declarado de quem opera (regra 6, "
               u"regras A e B)")
+    if sem_pontos and ident == "nv_segment_ct":
+
+        exigem_pontos = ["%d (%s)" % (i, de_id[i]) for i in solicitados if i in (16, 18, 129, 130, 131)]
+        if exigem_pontos:
+            raise ValueError("O NV-Segment-CT exige pontos de localização para %s. "
+                             "No modo interativo, selecione uma classe por vez e indique os pontos."
+                             % ", ".join(exigem_pontos))
 
 
 def ids_permitidos(ident="nv_segment_ct", por_nome=None):
@@ -169,7 +177,7 @@ def rodar(nifti, ident="nv_segment_ct", label_prompt=None, points=None,
     if not label_prompt and not points:
         raise ValueError("informe label_prompt (classe) ou points (clique)")
     if label_prompt:
-        conferir_classes(label_prompt, ident=ident)
+        conferir_classes(label_prompt, ident=ident, sem_pontos=not points)
         try:
             mapa = classes(ident)
             de_id = dict((int(i), n) for n, i in mapa.items())

@@ -105,7 +105,7 @@ def teste_dicionario():
                  (u"Componente", "es"), (u"Componente", "it"), (u"Local Suite (principal)", "es"),
                  (u"Instalador v{0}", "es"), (u"Modelos:", "es"),
                  (u"ZIP…", "en"), (u"ZIP…", "es")}
-    # ZIP is a file-format identifier; MB and numeric placeholders are language independent.
+
     LEGITIMAS.update((k,c) for k in (u"ZIP…", u"{0}/{1} MB")
                      for c in d["codigos"][1:])
     iguais = [(k, c) for k, v in d["frases"].items()
@@ -146,12 +146,12 @@ def teste_chaves_casam():
     checar(u"os scripts das telas foram lidos",
            all(fontes.values()) and len(tudo) > 20000, u"%d chars" % len(tudo))
 
-    # Earlier installer strings remain in the dictionary for update and offline workflows.
-    # Check active controls against their translations rather than requiring every historical
-    # dictionary entry to occur in the current Home.
+
+
+
     for chave in ("Instalar / Atualizar app nesta máquina", "Montar pacotes do app e dos plugins para levar",
                   "Pasta de destino", "Código neste instalador", "Bundle offline mínimo", "Componente",
-                  "Local Suite (principal)", "Não informado", "Coronárias (ROCardS)",
+                  "Local Suite (principal)", "Não informado",
                   "Bundle nesta máquina", "Sem registro de versão", "Não instalado", "Conferindo…",
                   "Não foi possível verificar", "Via internet"):
         checar("a frase atual é usada e traduzida: " + chave, chave in tudo and chave in d["frases"])

@@ -39,7 +39,7 @@ class ParotidasCubero(unittest.TestCase):
                     with patch.object(SETS, "nomes_proprios_em_vigor", return_value={"Parotid_L_ai": "ParotidaE"}):
                         res = saida.full_e_oar(cruas, modo="perso", protocolo=proprio,
                                               regioes=("cabeca_pescoco",), esforco=esforco, base_tc_mm=mm,
-                                              arcos_costais_moose=False, reto_jhu=False, coronaria_rocards=False)
+                                              arcos_costais_moose=False, reto_jhu=False, prv_da=False)
                     ds = pydicom.dcmread(res["entregue"])
                     nomes, _, obs = rois(ds)
                     self.assertIn("ParotidaE", nomes)

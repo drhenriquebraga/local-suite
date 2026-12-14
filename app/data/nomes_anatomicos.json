@@ -3604,19 +3604,19 @@
    "ko": "우측 갈비뼈",
    "bn": "ডান পাঁজর"
   },
-  "rocards_lad": {
-   "pt-BR": "Coronária descendente anterior",
-   "en": "Left anterior descending artery",
-   "es": "Arteria descendente anterior",
-   "de": "Ramus interventricularis anterior",
-   "fr": "Artère interventriculaire antérieure",
-   "it": "Arteria interventricolare anteriore",
-   "pl": "Gałąź międzykomorowa przednia",
-   "ja": "左前下行枝",
-   "zh-CN": "左前降支",
-   "ar": "الشريان الأمامي النازل الأيسر",
-   "ko": "좌전하행동맥",
-   "bn": "বাম অগ্র অবরোহী ধমনি"
+  "prv_da": {
+   "pt-BR": "PRV da descendente anterior",
+   "en": "LAD planning risk volume",
+   "es": "PRV de la descendente anterior",
+   "de": "PRV des Ramus interventricularis anterior",
+   "fr": "PRV de l’artère interventriculaire antérieure",
+   "it": "PRV della discendente anteriore",
+   "pl": "PRV gałęzi międzykomorowej przedniej",
+   "ja": "左前下行枝の PRV",
+   "zh-CN": "左前降支 PRV",
+   "ar": "حجم الخطر التخطيطي للشريان الأمامي النازل",
+   "ko": "좌전하행동맥 PRV",
+   "bn": "বাম অগ্র অবরোহী ধমনির PRV"
   },
   "sacrum": {
    "pt-BR": "Sacro",

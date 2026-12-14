@@ -1226,19 +1226,6 @@
       "ko": "업데이트",
       "bn": "আপডেট"
     },
-    "Sim — vou usar para pesquisa, ensino ou avaliação (recomendado)": {
-      "en": "Yes — I will use it for research, teaching or evaluation (recommended)",
-      "es": "Sí — lo usaré para investigación, docencia o evaluación (recomendado)",
-      "de": "Ja — ich nutze es für Forschung, Lehre oder Evaluation (empfohlen)",
-      "fr": "Oui — je l'utiliserai pour la recherche, l'enseignement ou ",
-      "it": "l'évaluation (recommandé)",
-      "pl": "Sì — lo userò per ricerca, didattica o valutazione (consigliato)",
-      "ja": "Tak — użyję go do badań, nauczania lub oceny (zalecane)",
-      "zh-CN": "はい — 研究・教育・評価に使います（推奨）",
-      "ar": "是 — 我将用于研究、教学或评估（推荐）",
-      "ko": "نعم — سأستخدمه للبحث أو التدريس أو التقييم (موصى به)",
-      "bn": "예 — 연구, 교육 또는 평가에 사용합니다 (권장)"
-    },
     "Não — não instalar este modelo": {
       "en": "No — do not install this model",
       "es": "No — no instalar este modelo",
@@ -2942,31 +2929,31 @@
       "ko": "설치 프로필",
       "bn": "ইনস্টলেশন প্রোফাইল"
     },
-    "Esta instalação usa o perfil compacto LUNG RT.": {
-      "en": "This installation uses the compact LUNG RT profile.",
-      "es": "Esta instalación usa el perfil compacto LUNG RT.",
-      "de": "Diese Installation verwendet das kompakte LUNG RT-Profil.",
-      "fr": "Cette installation utilise le profil compact LUNG RT.",
-      "it": "Questa installazione usa il profilo compatto LUNG RT.",
-      "pl": "Ta instalacja używa kompaktowego profilu LUNG RT.",
-      "ja": "このインストールは軽量版 LUNG RT プロファイルを使用しています。",
-      "zh-CN": "此安装使用精简版 LUNG RT 配置。",
-      "ar": "يستخدم هذا التثبيت ملف تعريف LUNG RT المصغر.",
-      "ko": "이 설치는 LUNG RT 경량 프로필을 사용합니다.",
-      "bn": "এই ইনস্টলেশনে সংক্ষিপ্ত LUNG RT প্রোফাইল ব্যবহৃত হচ্ছে।"
+    "Esta instalação usa o perfil Rastreio Pulmonar.": {
+      "en": "This installation uses the Lung Screening profile.",
+      "es": "Esta instalación usa el perfil Rastreo Pulmonar.",
+      "de": "Diese Installation verwendet das Profil Lungen-Screening.",
+      "fr": "Cette installation utilise le profil Dépistage pulmonaire.",
+      "it": "Questa installazione usa il profilo Screening polmonare.",
+      "pl": "Ta instalacja używa profilu Badania przesiewowe płuc.",
+      "ja": "このインストールは肺スクリーニングのプロファイルを使用しています。",
+      "zh-CN": "此安装使用肺部筛查配置。",
+      "ar": "يستخدم هذا التثبيت ملف تعريف الفحص الرئوي.",
+      "ko": "이 설치는 폐 선별검사 프로필을 사용합니다.",
+      "bn": "এই ইনস্টলেশনে ফুসফুস স্ক্রিনিং প্রোফাইল ব্যবহৃত হচ্ছে।"
     },
-    "Completar a Suite baixa os recursos que faltam. Atualizar mantém o perfil compacto. Plugins, dados e configurações são preservados.": {
-      "en": "Completing the Suite downloads the missing resources. Updating keeps the compact profile. Plugins, data and settings are preserved.",
-      "es": "Completar la Suite descarga los recursos que faltan. Actualizar mantiene el perfil compacto. Se conservan los plugins, datos y ajustes.",
-      "de": "Die Vervollständigung der Suite lädt fehlende Ressourcen herunter. Ein Update behält das kompakte Profil bei. Plugins, Daten und Einstellungen bleiben erhalten.",
-      "fr": "Compléter la Suite télécharge les ressources manquantes. La mise à jour conserve le profil compact. Les plugins, données et paramètres sont préservés.",
-      "it": "Completare la Suite scarica le risorse mancanti. L’aggiornamento mantiene il profilo compatto. Plugin, dati e impostazioni vengono conservati.",
-      "pl": "Uzupełnienie Suite pobiera brakujące zasoby. Aktualizacja zachowuje profil kompaktowy. Wtyczki, dane i ustawienia zostają zachowane.",
-      "ja": "Suite を完全版にすると不足しているリソースがダウンロードされます。更新では軽量版プロファイルが維持されます。プラグイン、データ、設定は保持されます。",
-      "zh-CN": "补全 Suite 会下载缺少的资源。更新会保留精简配置。插件、数据和设置均会保留。",
-      "ar": "يؤدي استكمال Suite إلى تنزيل الموارد الناقصة. يحافظ التحديث على ملف التعريف المصغر. تُحفظ الإضافات والبيانات والإعدادات.",
-      "ko": "Suite를 완성하면 누락된 리소스를 다운로드합니다. 업데이트는 경량 프로필을 유지합니다. 플러그인, 데이터 및 설정은 보존됩니다.",
-      "bn": "Suite সম্পূর্ণ করলে অনুপস্থিত রিসোর্স ডাউনলোড হবে। আপডেট করলে সংক্ষিপ্ত প্রোফাইল বজায় থাকবে। প্লাগইন, ডেটা ও সেটিংস সংরক্ষিত থাকবে।"
+    "Completar a Suite baixa os recursos que faltam. Atualizar mantém o perfil Rastreio Pulmonar. Plugins, dados e configurações são preservados.": {
+      "en": "Completing the Suite downloads the missing resources. Updating keeps the Lung Screening profile. Plugins, data and settings are preserved.",
+      "es": "Completar la Suite descarga los recursos que faltan. Actualizar mantiene el perfil Rastreo Pulmonar. Se conservan los plugins, datos y ajustes.",
+      "de": "Die Vervollständigung der Suite lädt fehlende Ressourcen herunter. Ein Update behält das Profil Lungen-Screening bei. Plugins, Daten und Einstellungen bleiben erhalten.",
+      "fr": "Compléter la Suite télécharge les ressources manquantes. La mise à jour conserve le profil Dépistage pulmonaire. Les plugins, données et paramètres sont préservés.",
+      "it": "Completare la Suite scarica le risorse mancanti. L’aggiornamento mantiene il profilo Screening polmonare. Plugin, dati e impostazioni vengono conservati.",
+      "pl": "Uzupełnienie Suite pobiera brakujące zasoby. Aktualizacja zachowuje profil Badania przesiewowe płuc. Wtyczki, dane i ustawienia zostają zachowane.",
+      "ja": "Suite を完全版にすると不足しているリソースがダウンロードされます。更新では肺スクリーニングのプロファイルが維持されます。プラグイン、データ、設定は保持されます。",
+      "zh-CN": "补全 Suite 会下载缺少的资源。更新会保留肺部筛查配置。插件、数据和设置均会保留。",
+      "ar": "يؤدي استكمال Suite إلى تنزيل الموارد الناقصة. يحافظ التحديث على ملف تعريف الفحص الرئوي. تُحفظ الإضافات والبيانات والإعدادات.",
+      "ko": "Suite를 완성하면 누락된 리소스를 다운로드합니다. 업데이트는 폐 선별검사 프로필을 유지합니다. 플러그인, 데이터 및 설정은 보존됩니다.",
+      "bn": "Suite সম্পূর্ণ করলে অনুপস্থিত রিসোর্স ডাউনলোড হবে। আপডেট করলে ফুসফুস স্ক্রিনিং প্রোফাইল বজায় থাকবে। প্লাগইন, ডেটা ও সেটিংস সংরক্ষিত থাকবে।"
     },
     "Completar a Suite": {
       "en": "Complete the Suite",
@@ -3618,19 +3605,6 @@
       "ko": "구성 요소와 약관 검토",
       "bn": "উপাদান ও শর্ত পর্যালোচনা"
     },
-    "Selecione cada ferramenta para ensino e pesquisa. Consulte o uso previsto, as licenças e os links originais de cada componente.": {
-      "en": "Select each tool for teaching and research. Review each component’s intended use, licences and original sources.",
-      "es": "Seleccione las herramientas para docencia e investigación. Revise el uso previsto, las licencias y las fuentes de cada componente.",
-      "de": "Wählen Sie die Werkzeuge für Lehre und Forschung. Prüfen Sie Zweck, Lizenzen und Quellen der Komponenten.",
-      "fr": "Sélectionnez les outils d’enseignement et de recherche. Consultez l’usage prévu, les licences et les sources de chaque composant.",
-      "it": "Selezioni gli strumenti per la didattica e la ricerca. Consulti l’uso previsto, le licenze e le fonti di ciascun componente.",
-      "pl": "Wybierz narzędzia do nauczania i badań. Sprawdź przeznaczenie, licencje i źródła każdego składnika.",
-      "ja": "教育・研究用のツールを選択し、各コンポーネントの用途、ライセンス、出典を確認してください。",
-      "zh-CN": "选择用于教学和研究的工具，查看各组件的预期用途、许可证和原始来源。",
-      "ar": "اختر أدوات التعليم والبحث، وراجع الاستخدام المقصود والتراخيص والمصادر الأصلية لكل مكوّن.",
-      "ko": "교육 및 연구용 도구를 선택하고 각 구성 요소의 용도, 라이선스 및 출처를 검토하세요.",
-      "bn": "শিক্ষা ও গবেষণার সরঞ্জাম বেছে নিন। প্রতিটি উপাদানের উদ্দেশ্য, লাইসেন্স ও মূল উৎস দেখুন।"
-    },
     "Revise cada ferramenta antes de instalar ou atualizar. As fontes oficiais fornecem os componentes selecionados. A atualização preserva os protocolos e os nomes de estruturas desta estação.": {
       "en": "Review each tool before installing or updating. Selected components come from official sources. Updates preserve this workstation’s protocols and structure names.",
       "es": "Revise cada herramienta antes de instalar o actualizar. Los componentes elegidos proceden de sus fuentes oficiales. La actualización conserva los protocolos y nombres de estructuras de esta estación.",
@@ -3643,19 +3617,6 @@
       "ar": "راجع كل أداة قبل التثبيت أو التحديث. تأتي المكوّنات المختارة من مصادرها الرسمية. يحافظ التحديث على بروتوكولات هذه المحطة وأسماء البنى.",
       "ko": "설치 또는 업데이트 전에 각 도구를 검토하세요. 선택한 구성 요소는 공식 출처에서 제공합니다. 업데이트 시 이 워크스테이션의 프로토콜과 구조 이름이 유지됩니다.",
       "bn": "ইনস্টল বা আপডেটের আগে প্রতিটি সরঞ্জাম দেখুন। নির্বাচিত উপাদানগুলো সরকারি প্রকাশনা উৎস থেকে আসে। আপডেট এই ওয়ার্কস্টেশনের প্রোটোকল ও গঠনের নাম সংরক্ষণ করে।"
-    },
-    "Para preparar o pacote de ensino e pesquisa, revise as ferramentas e escolha os opcionais. O preparador baixa os componentes das fontes indicadas e confere os arquivos. O tamanho final depende da seleção.": {
-      "en": "To build the teaching and research package, review the tools and choose optional components. The installer downloads components from the listed sources and verifies the files. Size depends on your selection.",
-      "es": "Para preparar el paquete docente y de investigación, revise las herramientas y elija los componentes opcionales. El preparador descarga y verifica los archivos de las fuentes indicadas. El tamaño depende de la selección.",
-      "de": "Prüfen Sie die Werkzeuge für das Lehr- und Forschungspaket und wählen Sie optionale Komponenten. Die Dateien werden von den angegebenen Quellen geladen und geprüft. Die Größe hängt von der Auswahl ab.",
-      "fr": "Pour préparer le paquet d’enseignement et de recherche, examinez les outils et choisissez les composants facultatifs. Le préparateur télécharge et vérifie les fichiers des sources indiquées. La taille dépend de la sélection.",
-      "it": "Per preparare il pacchetto didattico e di ricerca, esamini gli strumenti e scelga i componenti opzionali. Il programma scarica e verifica i file dalle fonti indicate. La dimensione dipende dalla selezione.",
-      "pl": "Aby przygotować pakiet do nauczania i badań, sprawdź narzędzia i wybierz opcje. Instalator pobiera składniki z podanych źródeł i sprawdza pliki. Rozmiar zależy od wyboru.",
-      "ja": "教育・研究用パッケージを作成するには、ツールを確認し、オプションを選択してください。インストーラーは指定された提供元から取得したファイルを検証します。サイズは選択内容によって異なります。",
-      "zh-CN": "准备教学研究包时，请检查工具并选择可选组件。安装程序会从列出的来源下载并验证文件。最终大小取决于选择。",
-      "ar": "لإعداد حزمة التعليم والبحث، راجع الأدوات واختر المكوّنات الاختيارية. ينزّل المُعدّ الملفات من المصادر المذكورة ويتحقق منها. يعتمد الحجم على اختيارك.",
-      "ko": "교육 및 연구용 패키지를 만들려면 도구를 검토하고 선택 사항을 고르세요. 설치 프로그램은 명시된 출처에서 구성 요소를 내려받고 파일을 확인합니다. 크기는 선택에 따라 다릅니다.",
-      "bn": "শিক্ষা ও গবেষণার প্যাকেজ তৈরি করতে সরঞ্জাম পর্যালোচনা করে ঐচ্ছিক উপাদান বেছে নিন। প্রস্তুতকারী নির্দিষ্ট উৎস থেকে উপাদান নামিয়ে ফাইল যাচাই করে। আকার নির্বাচনের ওপর নির্ভর করে।"
     },
     "O manifesto acompanha o pacote com as versões, fontes e hashes. Suas escolhas de licenças ficam no perfil local do Windows.": {
       "en": "The package manifest records versions, sources and hashes. Your licence choices stay in your local Windows profile.",
@@ -3695,19 +3656,6 @@
       "ar": "اختر الحزم المراد إعدادها لمحطة العمل دون إنترنت.",
       "ko": "오프라인 워크스테이션용 패키지를 선택하세요.",
       "bn": "অফলাইন ওয়ার্কস্টেশনের জন্য প্যাকেজ বেছে নিন।"
-    },
-    "Coronárias (ROCardS)": {
-      "en": "Coronary arteries (ROCardS)",
-      "es": "Coronarias (ROCardS)",
-      "de": "Koronararterien (ROCardS)",
-      "fr": "Coronaires (ROCardS)",
-      "it": "Coronarie (ROCardS)",
-      "pl": "Tętnice wieńcowe (ROCardS)",
-      "ja": "冠動脈 (ROCardS)",
-      "zh-CN": "冠状动脉 (ROCardS)",
-      "ar": "الشرايين التاجية (ROCardS)",
-      "ko": "관상동맥 (ROCardS)",
-      "bn": "করোনারি ধমনি (ROCardS)"
     },
     "Selecionar pasta de destino": {
       "en": "Choose destination folder",
@@ -3773,19 +3721,6 @@
       "ar": "ألغى المستخدم العملية.",
       "ko": "사용자가 취소했습니다.",
       "bn": "ব্যবহারকারী বাতিল করেছেন।"
-    },
-    "O pacote de coronárias é exclusivo para pesquisa não comercial. Ao prepará-lo, aceito as condições dos autores. A ativação exige novo aceite na estação de destino.": {
-      "en": "The coronary package is for noncommercial research only. By preparing it, I accept the authors’ terms. Activation requires separate consent on the destination workstation.",
-      "es": "El paquete coronario es exclusivo para investigación no comercial. Al prepararlo, acepto las condiciones de los autores. La activación requiere otra aceptación en el destino.",
-      "de": "Das Koronarpaket dient ausschließlich der nichtkommerziellen Forschung. Mit der Erstellung akzeptiere ich die Bedingungen der Autoren. Die Aktivierung erfordert eine separate Zustimmung am Zielgerät.",
-      "fr": "Le paquet coronaire est réservé à la recherche non commerciale. En le préparant, j’accepte les conditions des auteurs. L’activation requiert un accord distinct sur le poste cible.",
-      "it": "Il pacchetto coronarico è riservato alla ricerca non commerciale. Preparandolo accetto le condizioni degli autori. L’attivazione richiede un consenso separato sulla postazione di destinazione.",
-      "pl": "Pakiet wieńcowy służy wyłącznie do badań niekomercyjnych. Przygotowując go, akceptuję warunki autorów. Aktywacja wymaga osobnej zgody na stacji docelowej.",
-      "ja": "冠動脈パッケージは非営利研究専用です。作成にあたり著者の利用条件に同意します。有効化には移行先の端末で別途同意が必要です。",
-      "zh-CN": "冠状动脉包仅限非商业研究。准备此包即表示我接受作者条款。激活时须在目标工作站另行同意。",
-      "ar": "حزمة الشرايين التاجية مخصصة للبحث غير التجاري فقط. بإعدادها أوافق على شروط المؤلفين. يتطلب التفعيل موافقة مستقلة في محطة الوجهة.",
-      "ko": "관상동맥 패키지는 비상업적 연구 전용입니다. 이 패키지를 준비하며 저자의 약관에 동의합니다. 활성화하려면 대상 워크스테이션에서 별도로 동의해야 합니다.",
-      "bn": "করোনারি প্যাকেজ কেবল অবাণিজ্যিক গবেষণার জন্য। এটি প্রস্তুত করে আমি লেখকদের শর্ত মেনে নিচ্ছি। সক্রিয় করতে গন্তব্য ওয়ার্কস্টেশনে আলাদা সম্মতি প্রয়োজন।"
     },
     "Nao consegui ler a versao deste pacote ({0}), e sem ela nao da para saber se este instalador o aceita. Monte um pacote novo com \"Montar pacotes do app e dos plugins para levar\".": {
       "en": "I could not read the version of this package ({0}), and without it there is no way to know whether this installer accepts it. Build a new package with \"Prepare app and plugin packages to take offline\".",

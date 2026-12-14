@@ -60,7 +60,7 @@ SECAO = u"""
   <span class="ps-sub" id="sub_estruturas">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>Os nomes próprios valem só no STUDY</b>, o conjunto entregue. O FULL continua com os nomes padrão, que as outras telas leem.</p><p>Cada estrutura do STUDY guarda o nome padrão na descrição, com «sugestão IA não aprovada».</p><p>Um protocolo próprio escolhe as estruturas do STUDY no PERSONALIZADO do «Rodar agora». O vigia continua no AUTO.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
-  <h4 class="cfg-sub" data-radai-frase>Nomes no STUDY</h4>
+  <h3 class="est-cab" data-radai-frase>Definição dos nomes e cores gravados no STUDY</h3>
   <div class="est-barra">
    <select id="est_modo" data-ui-seg aria-label="Nomes no STUDY">
     <option value="padrao">Padrão</option>
@@ -84,15 +84,24 @@ SECAO = u"""
    <span class="msg est-msg" id="est_msg" aria-live="polite"></span>
   </div>
 
-  <h4 class="cfg-sub" data-radai-frase>Protocolos próprios</h4>
+  <h3 class="est-cab" data-radai-frase>Protocolos próprios</h3>
   <p class="est-frase" data-radai-frase>Cada protocolo é uma seleção do STUDY para uma modalidade, com uniões, expansões, anéis e estruturas vazias.</p>
   <div class="prot-lista" id="prot_lista"></div>
-  <div class="linha"><button class="bt" type="button" id="prot_novo" data-radai-frase>Novo protocolo</button><span class="msg est-msg" id="prot_lista_msg" aria-live="polite"></span></div>
-  <details class="prot-padrao" id="prot_padrao" hidden>
-   <summary data-radai-frase>Duplicar um protocolo padrão</summary>
-   <p class="est-frase" data-radai-frase>A cópia abre no editor com as estruturas do protocolo padrão. Ajuste e salve como protocolo próprio; o padrão não muda.</p>
+  <span class="msg est-msg" id="prot_lista_msg" aria-live="polite"></span>
+  <div class="prot-cards">
+   <button class="prot-card" type="button" id="prot_novo" aria-expanded="false" aria-controls="prot_editor">
+    <span class="prot-card-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" width="1em" height="1em" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span>
+    <span class="prot-card-txt"><span class="prot-card-tit" data-radai-frase>Novo protocolo</span><span class="prot-card-sub" data-radai-frase>Comece do zero e escolha as estruturas do STUDY.</span></span>
+   </button>
+   <button class="prot-card" type="button" id="prot_dup" aria-expanded="false" aria-controls="prot_padrao" hidden>
+    <span class="prot-card-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="1em" height="1em" focusable="false"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></span>
+    <span class="prot-card-txt"><span class="prot-card-tit" data-radai-frase>Duplicar protocolo existente</span><span class="prot-card-sub" data-radai-frase>Parta de um protocolo da suíte ou de um seu e ajuste o que precisar.</span></span>
+   </button>
+  </div>
+  <div class="prot-padrao" id="prot_padrao" hidden>
+   <p class="est-frase" data-radai-frase>A cópia abre no editor com tudo o que o original tem: estruturas, uniões, expansões, anéis e estruturas vazias. Ajuste e salve com outro nome; o original não muda.</p>
    <div class="prot-padrao-lista" id="prot_padrao_lista"></div>
-  </details>
+  </div>
   <div class="prot-editor" id="prot_editor" hidden>
    <div class="prot-campos">
     <div class="prot-campo">
@@ -262,10 +271,36 @@ label.est-todas input{width:16px;height:16px;margin:0;flex:0 0 auto}
 .prot-item-txt>b{font-size:13.5px;color:var(--text);overflow-wrap:anywhere}
 .prot-item-n{flex:1 1 100%;font-size:11.5px;color:var(--text-muted)}
 .prot-item .bt.sec{margin-top:0}
-.prot-padrao{margin:6px 0 12px;border:1px dashed var(--line);border-radius:var(--r-md);padding:8px 12px}
-.prot-padrao>summary{cursor:pointer;font-weight:600;color:var(--text)}
+.est-cab{display:flex;align-items:center;gap:10px;margin:4px 0 10px;
+ font:650 15.5px/1.3 var(--font-display);letter-spacing:.005em;color:var(--text)}
+.est-cab::before{content:"";flex:none;width:4px;height:18px;border-radius:2px;background:var(--accent)}
+.est-cab ~ .est-cab{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}
+.prot-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));
+ gap:12px;max-width:640px;margin:8px 0 4px}
+.prot-card{display:flex;align-items:center;gap:12px;margin:0;padding:12px 14px;text-align:start;
+ border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--panel);color:var(--text);
+ font:inherit;cursor:pointer;
+ transition:border-color 160ms ease,background-color 160ms ease,box-shadow 200ms ease,transform 160ms cubic-bezier(.22,1,.36,1)}
+.prot-card:hover{border-color:var(--accent)}
+.prot-card:active{transform:scale(.985)}
+.prot-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.prot-card.ativo{border-color:var(--accent);background:var(--accent-fraco);box-shadow:inset 0 0 0 1px var(--accent)}
+.prot-card-ic{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;
+ background:var(--accent-fraco);color:var(--accent);font-size:18px;transition:background-color 160ms ease,color 160ms ease}
+.prot-card.ativo .prot-card-ic{background:var(--accent);color:var(--panel)}
+.prot-card-txt{display:grid;gap:2px;min-width:0}
+.prot-card-tit{font:600 13.5px/1.3 var(--font-display);color:var(--text)}
+.prot-card-sub{font-size:11.5px;line-height:1.4;color:var(--text-muted)}
+.prot-padrao,.prot-editor{animation:prot-abre 220ms cubic-bezier(.22,1,.36,1)}
+@keyframes prot-abre{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.prot-padrao{margin:12px 0 0;padding:12px 14px;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--panel)}
 .prot-padrao-lista{display:grid;gap:6px;margin-top:6px}
-.prot-padrao-item{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:6px 8px;border-radius:var(--r-md);background:var(--panel)}
+.prot-padrao-item{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:6px 8px;border-radius:var(--r-md);background:var(--bg-1);
+ transition:background-color 160ms ease,box-shadow 160ms ease}
+.prot-padrao-item.escolhido{background:var(--accent-fraco);box-shadow:inset 0 0 0 1px var(--accent)}
+.prot-copia-grupo{margin:10px 2px 0;font-size:12px;font-weight:600;color:var(--text-muted)}
+.prot-copia-grupo:first-child{margin-top:0}
+@media (prefers-reduced-motion:reduce){.prot-padrao,.prot-editor,.prot-card{animation:none;transition:none}}
 .prot-padrao-item .bt.sec{margin:0 0 0 auto}
 .prot-item .bt.perigo{background:var(--fundo-perigo);color:var(--perigo)}
 .prot-editor{margin:12px 0 0;padding:14px;border:1px solid var(--line-strong);
@@ -449,7 +484,7 @@ JS = r"""
 
  var EST = {mod: 'CT', cache: {}, modo: 'padrao', salvo: {modo: 'padrao', nomes: {}, cores: {}},
             nomes: {}, cores: {}, erros: {}, todas: false, carregado: false};
- var PROT = {lista: [], ed: null, unindo: false, marcadas: {}, armado: '', aberto: {}, novo: '', salvando: false};
+ var PROT = {lista: [], ed: null, unindo: false, marcadas: {}, armado: '', aberto: {}, novo: '', salvando: false, modo: '', escolhido: ''};
 
  function resumo(){
   var modo = EST.salvo.modo, n = PROT.lista.length;
@@ -601,7 +636,7 @@ JS = r"""
  function protCarregar(){
   pedir('/api/config/protocolos').then(function(d){
    PROT.lista = (d && d.protocolos) || [];
-   protListar(); resumo();
+   protListar(); protPadraoListar(); resumo();
   }).catch(function(){});
  }
  function protResumoDerivada(d){
@@ -656,27 +691,60 @@ JS = r"""
    PROT.padrao = (d && d.protocolos) || []; protPadraoListar();
   }).catch(function(){});
  }
+ function protCopiaItem(p, chave, proprio){
+  var n = '<b>' + (p.estruturas || []).length + '</b> ' + frase('estrutura(s)');
+  if((p.merges || []).length) n += ' &middot; <b>' + p.merges.length + '</b> ' + frase('união(ões)');
+  if((p.derivadas || []).length) n += ' &middot; <b>' + p.derivadas.length + '</b> ' + frase('expansão(ões) ou anel(éis)');
+  if((p.vazias || []).length) n += ' &middot; <b>' + p.vazias.length + '</b> ' + frase('estrutura(s) vazia(s)');
+  return '<div class="prot-padrao-item" data-copia="' + esc(chave) + '"><span class="prot-item-txt">'
+    + (proprio ? '<b data-radai-t="1">' : '<b data-radai-frase>') + esc(p.nome) + '</b>'
+    + '<span class="est-chip" data-radai-frase>' + (p.modalidade === 'MR' ? 'RM' : 'TC') + '</span>'
+    + '<span class="prot-item-n">' + n + '</span></span>'
+    + '<button class="bt sec" type="button" data-copiar="' + esc(chave) + '" data-radai-frase>Duplicar</button></div>';
+ }
  function protPadraoListar(){
-  var h = '';
-  (PROT.padrao || []).forEach(function(p, i){
-   h += '<div class="prot-padrao-item"><span class="prot-item-txt"><b data-radai-frase>' + esc(p.nome) + '</b>'
-     + '<span class="est-chip" data-radai-frase>' + (p.modalidade === 'MR' ? 'RM' : 'TC') + '</span>'
-     + '<span class="prot-item-n"><b>' + p.estruturas.length + '</b> ' + frase('estrutura(s)') + '</span></span>'
-     + '<button class="bt sec" type="button" data-padrao="' + i + '" data-radai-frase>Duplicar</button></div>';
-  });
+  var proprios = '', padrao = '';
+  PROT.lista.forEach(function(p){ proprios += protCopiaItem(p, 'proprio:' + p.id, true) });
+  (PROT.padrao || []).forEach(function(p, i){ padrao += protCopiaItem(p, 'padrao:' + i, false) });
+  var h = (proprios ? '<div class="prot-copia-grupo" data-radai-frase>Seus protocolos</div>' + proprios : '')
+        + (padrao ? '<div class="prot-copia-grupo" data-radai-frase>Protocolos da suíte</div>' + padrao : '');
   html($('prot_padrao_lista'), h);
-  $('prot_padrao').hidden = !h;
+  $('prot_dup').hidden = !h;
+  if(!h && PROT.modo === 'duplicar') protModo('');
+  protEscolhido(PROT.modo === 'duplicar' ? PROT.escolhido : '');
   retraduzir();
  }
+ // Os dois cards dividem a área de baixo: só um fica aberto por vez.
+ function protModo(m){
+  PROT.modo = m;
+  [['novo', $('prot_novo')], ['duplicar', $('prot_dup')]].forEach(function(par){
+   par[1].classList.toggle('ativo', par[0] === m);
+   par[1].setAttribute('aria-expanded', par[0] === m ? 'true' : 'false');
+  });
+  $('prot_padrao').hidden = m !== 'duplicar';
+  if(m !== 'duplicar') protEscolhido('');
+ }
+ function protEscolhido(chave){
+  PROT.escolhido = chave || '';
+  Array.prototype.forEach.call(document.querySelectorAll('#prot_padrao_lista .prot-padrao-item'), function(el){
+   el.classList.toggle('escolhido', !!chave && el.getAttribute('data-copia') === chave) });
+ }
+ function protRecolher(){ PROT.ed = null; $('prot_editor').hidden = true }
  $('prot_padrao_lista').addEventListener('click', function(ev){
-  var b = ev.target.closest ? ev.target.closest('[data-padrao]') : null;
+  var b = ev.target.closest ? ev.target.closest('[data-copiar]') : null;
   if(!b) return;
-  var p = (PROT.padrao || [])[+b.getAttribute('data-padrao')];
+  var chave = b.getAttribute('data-copiar'), k = chave.indexOf(':'), tipo = chave.slice(0, k), ref = chave.slice(k + 1);
+  var p = tipo === 'proprio' ? PROT.lista.filter(function(x){ return x.id === ref })[0] : (PROT.padrao || [])[+ref];
   if(!p) return;
   PROT.armado = '';
-  protAbrir({id: '', nome: protNomeLivre({nome: p.nome, modalidade: p.modalidade}), modalidade: p.modalidade,
-             estruturas: p.estruturas.slice(), merges: [], derivadas: [], vazias: []});
-  texto($('prot_msg'), 'Cópia do protocolo padrão. Ajuste o que quiser e salve.', 'ok');
+  protEscolhido(chave);
+  // GUARDA: a cópia de um protocolo próprio leva tudo dele (uniões, expansões, anéis, vazias, DA com coração); só o id e o nome mudam.
+  var c = tipo === 'proprio' ? JSON.parse(JSON.stringify(p))
+        : {modalidade: p.modalidade, estruturas: p.estruturas.slice(), merges: [], derivadas: [], vazias: []};
+  c.id = ''; c.nome = protNomeLivre({nome: p.nome, modalidade: p.modalidade});
+  protAbrir(c);
+  texto($('prot_msg'), tipo === 'proprio' ? 'Cópia do seu protocolo. Ajuste o que quiser e salve.'
+                                         : 'Cópia do protocolo padrão. Ajuste o que quiser e salve.', 'ok');
  });
  function protDuplicar(p){
   var c = JSON.parse(JSON.stringify(p));
@@ -697,7 +765,7 @@ JS = r"""
   var item = b.closest('.prot-item'), id = item ? item.getAttribute('data-id') : '';
   var p = PROT.lista.filter(function(x){ return x.id === id })[0];
   if(!p) return;
-  if(b.getAttribute('data-acao') === 'editar'){ PROT.armado = ''; protAbrir(p); return }
+  if(b.getAttribute('data-acao') === 'editar'){ PROT.armado = ''; protModo(''); protAbrir(p); return }
   if(b.getAttribute('data-acao') === 'duplicar'){ PROT.armado = ''; protDuplicar(p); return }
   if(PROT.armado !== id){ PROT.armado = id; protListar(); return }
   PROT.armado = '';
@@ -794,7 +862,7 @@ JS = r"""
   Array.prototype.forEach.call(document.querySelectorAll('.prot-col-unir'), function(th){ th.hidden = !unindo });
   ls.forEach(function(l, i){
    var sel = PROT.ed.estruturas.indexOf(l.nome_padrao) >= 0, tag = tags[l.nome_padrao] || '';
-   if(l.chave_anatomica === 'rocards_lad') sel = PROT.ed.da_com_coracao !== false && (sel || incluiCoracao);
+   if(l.chave_anatomica === 'prv_da') sel = PROT.ed.da_com_coracao !== false && (sel || incluiCoracao);
    if(l.protocolo === false || (!sel && !visivel(l, f, true))) return;
    var linha = '<tr><td><input type="checkbox" data-sel="' + esc(l.nome_padrao) + '"' + (sel ? ' checked' : '')
      + ' aria-labelledby="prot_n_' + i + '"></td>'
@@ -830,8 +898,22 @@ JS = r"""
   try{ $('prot_editor').scrollIntoView({block: 'nearest'}) }catch(e){}
   $('prot_nome').focus();
  }
- function protFechar(){ PROT.ed = null; $('prot_editor').hidden = true; $('prot_novo').focus() }
- $('prot_novo').addEventListener('click', function(){ protAbrir(null) });
+ function protFechar(){
+  var volta = PROT.modo === 'duplicar' ? $('prot_dup') : $('prot_novo');
+  protRecolher(); protModo(''); volta.focus();
+ }
+ $('prot_novo').addEventListener('click', function(){
+  if(PROT.modo === 'novo' && PROT.ed){ $('prot_nome').focus(); return }
+  protModo('novo'); protAbrir(null);
+ });
+ $('prot_dup').addEventListener('click', function(){
+  if(PROT.modo === 'duplicar'){
+   if(PROT.ed){ try{ $('prot_padrao').scrollIntoView({block: 'nearest'}) }catch(e){} return }
+   protModo(''); return;
+  }
+  protRecolher(); protModo('duplicar');
+  try{ $('prot_padrao').scrollIntoView({block: 'nearest'}) }catch(e){}
+ });
  $('prot_cancelar').addEventListener('click', protFechar);
  $('prot_modal').addEventListener('change', function(){
   if(!PROT.ed) return;
@@ -857,7 +939,7 @@ JS = r"""
   var n = c.getAttribute('data-sel');
   if(n){
    var i = PROT.ed.estruturas.indexOf(n);
-   if(linhas(PROT.ed.modalidade).some(function(l){return l.chave_anatomica === 'rocards_lad' && l.nome_padrao === n})){
+   if(linhas(PROT.ed.modalidade).some(function(l){return l.chave_anatomica === 'prv_da' && l.nome_padrao === n})){
     if(c.checked) delete PROT.ed.da_com_coracao; else PROT.ed.da_com_coracao = false;
    }
    if(c.checked && i < 0) PROT.ed.estruturas.push(n);

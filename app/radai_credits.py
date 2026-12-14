@@ -44,7 +44,7 @@ _CABECA = u"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <p><b>Não somos autores dos modelos de segmentação.</b> Quem reconhece um órgão
 na tomografia é software de terceiro, listado abaixo com autoria, licença,
 versão e a declaração do próprio autor.</p>
-<p>A Local Suite integra essas ferramentas para ensino e pesquisa. O preparador
+<p>A Local Suite integra essas ferramentas; o autor não lhe atribui finalidade médica. O preparador
 usa a conexão da estação para obter as dependências nas fontes indicadas.
 O <a href="/licencas-ferramentas">catálogo de ferramentas e licenças</a>
 identifica a finalidade, os autores e os termos do código e dos pesos de cada componente.</p>
@@ -93,10 +93,10 @@ _CRITERIO = u"""
  <li><b>NV-Segment-CT</b> — pesos sob a <b>NVIDIA Open Model License</b>: uso
  comercial permitido. O cartão do modelo diz que ele é para pesquisa e não
  para uso clínico, e essa frase é do autor, não da licença.</li>
- <li><b>ROCardS</b> — os autores autorizam o uso do código e dos pesos em
- pesquisa não comercial sob CC BY-NC 4.0.
- <a href="https://github.com/AIM-Harvard/ROCardS#license" target="_blank"
- rel="noopener noreferrer">Projeto e termos dos autores</a>.</li>
+ <li><b>PRV LAD Coronary</b> (Dr. Henrique Braga) — <b>Apache-2.0</b>, sem pesos
+ treinados. Add-on do MOOSE que traça o PRV_DA por regras anatômicas sobre as
+ câmaras do MOOSE e o pericárdio do TotalSegmentator.
+ <a href="https://github.com/drhenriquebraga/prv-lad-coronary" target="_blank" rel="noopener noreferrer">github.com/drhenriquebraga/prv-lad-coronary</a>.</li>
  <li><b>TotalSegmentator</b> — código sob Apache-2.0. Consulte os termos
  dos pesos na ficha da tarefa no catálogo.</li>
 </ul>
@@ -258,7 +258,7 @@ def conteudo():
 
 
 def pagina():
-    # O conteúdo canônico continua idêntico para os aceites já registrados.
+
     return _CABECA + conteudo() + _RODAPE
 
 

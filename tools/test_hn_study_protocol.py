@@ -166,7 +166,7 @@ class HeadNeckStudy(unittest.TestCase):
                 saida = OUTPUT.Saida(E, self.input, Path(pasta), "RS_"+modo+".dcm", modalidade="CT",
                                     tasks=list(cruas), suavizar_mm=0)
                 resultado=saida.full_e_oar(cruas,cervicais=self.levels,modo=modo,protocolos=protocolos,
-                                            regioes=("cabeca_pescoco",),coronaria_rocards=False)
+                                            regioes=("cabeca_pescoco",),prv_da=False)
                 nomes,contornos,_=rois(pydicom.dcmread(resultado["oar"]))
                 self.assertFalse(any(n.startswith(("InnerEar","Lvl_")) for n in nomes))
                 self.assertTrue({E.nome_clinico("lips"), E.nome_clinico("cochlea_left"),"LNL_UNION_ai"} <= nomes)

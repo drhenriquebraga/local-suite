@@ -288,7 +288,7 @@ def teste_aceite_artefato():
     raw = (Path(RAIZ) / "app/data/licencas_suite.json").read_bytes()
     checks = [{"id": it["id"], "sha256": it["sha256"]} for it in dados["itens"]
               if "full" in it["perfis"] and not it["opcional"]]
-    registro = dict(schema="local-suite/aceite/1", contexto="instalador", finalidade="ensino-pesquisa",
+    registro = dict(schema="local-suite/aceite/1", contexto="instalador", finalidade="sem-finalidade-medica",
                     perfil="full", maquina="qa", usuario_sid="sid-qa", itens=checks,
                     catalogo_sha256=hashlib.sha256(raw).hexdigest())
     with tempfile.TemporaryDirectory() as pasta:
@@ -952,8 +952,12 @@ def teste_link_de_licenca_leva_a_licenca():
         fonte["rotulo"].strip() and urlsplit(fonte["url"]).scheme in ("https","http")
         and urlsplit(fonte["url"]).hostname for fonte in item["fontes"])]
     checar("todos os modelos e dependências oferecem links de fonte", not sem_origem, sem_origem)
-    rocards = next(item for item in itens if item["id"] == "rocards_lad")
-    checar("a DA identifica a licença dos pesos", "BY-NC" in rocards["licenca_pesos"])
+    prv = next(item for item in itens if item["id"] == "prv_da")
+    checar("o PRV_DA é código Apache-2.0 sem pesos treinados",
+           prv["licenca_codigo"] == "Apache-2.0" and "sem pesos treinados" in prv["licenca_pesos"]
+           and "CC BY 4.0" in prv["licenca_pesos"], prv["licenca_pesos"])
+    checar("nenhum item do catálogo é de pesquisa não comercial",
+           not [i["id"] for i in itens if "BY-NC" in (i.get("licenca_pesos") or "") and i.get("perfis")])
 
 
 def teste_o_preparador_acha_o_bundle_que_o_motor_produz():
@@ -3072,7 +3076,7 @@ def teste_o_catalogo_json_nao_diverge_do_python():
            % (pa.get("pacote_gib"), pb.get("pacote_gib")))
     if pa:
         mb = (sum(t["mb"] for t in dados["tasks"])
-              + sum(m["mb"] for m in dados["modelos"] if not m["nucleo"] and m["id"] != "rocards_lad"))
+              + sum(m["mb"] for m in dados["modelos"] if not m["nucleo"]))
         conta = round(pa["base_gib"] + pa["fator_disco"] * mb / 1024.0, 1)
         checar(u"  e o pacote e' a conta das parcelas (%.1f GiB)" % conta,
                abs(pa["pacote_gib"] - conta) < 0.051,

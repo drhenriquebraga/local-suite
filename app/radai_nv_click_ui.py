@@ -3,7 +3,7 @@ LANGS = ("pt-BR","en","es","de","fr","it","pl","ja","zh-CN","ar","ko","bn")
 _ROWS = {
 "nvTitle":"Segmentar com IA|Segment with AI|Segmentar con IA|Mit KI segmentieren|Segmenter avec l’IA|Segmenta con IA|Segmentuj z AI|AIでセグメント化|AI 分割|التقسيم بالذكاء الاصطناعي|AI 분할|এআই দিয়ে সেগমেন্ট করুন",
 "nvApply":"Aplicar contorno|Apply contour|Aplicar contorno|Kontur übernehmen|Appliquer le contour|Applica contorno|Zastosuj kontur|輪郭を適用|应用轮廓|تطبيق المحيط|윤곽 적용|কনট্যুর প্রয়োগ করুন",
-"nvWait":"Em CPU, os testes levaram cerca de 4 a 11 minutos por clique. O tempo varia conforme a estação. Você pode cancelar a prévia.|CPU tests took about 4–11 minutes per click. Time varies by workstation. You can cancel the preview.|Las pruebas en CPU tardaron entre 4 y 11 minutos por clic. El tiempo depende de la estación. Puede cancelar la vista previa.|CPU-Tests dauerten etwa 4 bis 11 Minuten pro Klick. Die Dauer hängt von der Workstation ab. Sie können die Vorschau abbrechen.|Lors des essais sur CPU, chaque clic a pris environ 4 à 11 minutes. La durée dépend de la station. Vous pouvez annuler l’aperçu.|Nei test su CPU ogni clic ha richiesto circa 4–11 minuti. Il tempo varia in base alla postazione. Puoi annullare l’anteprima.|W testach na CPU jeden klik trwał około 4–11 minut. Czas zależy od stacji. Podgląd można anulować.|CPU での試験では 1 クリックに約 4～11 分かかりました。時間は端末によって異なります。プレビューはキャンセルできます。|CPU 测试中每次点击约需 4 至 11 分钟，具体时间取决于工作站。可取消预览。|استغرقت الاختبارات على المعالج المركزي نحو 4 إلى 11 دقيقة لكل نقرة. يختلف الوقت حسب محطة العمل. يمكنك إلغاء المعاينة.|CPU 테스트에서는 클릭당 약 4~11분이 걸렸습니다. 시간은 워크스테이션에 따라 달라집니다. 미리보기를 취소할 수 있습니다.|সিপিইউ পরীক্ষায় প্রতি ক্লিকে প্রায় ৪–১১ মিনিট লেগেছে। ওয়ার্কস্টেশনভেদে সময় বদলায়। প্রিভিউ বাতিল করা যায়।",
+"nvWait":"Em CPU, cada clique levou de 30 segundos a 11 minutos nos testes, conforme a estação. Cliques próximos rodam juntos. Você pode cancelar a prévia.|On CPU, each click took 30 seconds to 11 minutes in testing, depending on the workstation. Nearby clicks run together. You can cancel the preview.|En CPU, cada clic tardó de 30 segundos a 11 minutos en las pruebas, según la estación. Los clics cercanos se procesan juntos. Puede cancelar la vista previa.|Auf der CPU dauerte jeder Klick in Tests 30 Sekunden bis 11 Minuten, je nach Workstation. Nahe Klicks laufen gemeinsam. Sie können die Vorschau abbrechen.|Sur CPU, chaque clic a pris de 30 secondes à 11 minutes lors des essais, selon la station. Les clics proches sont traités ensemble. Vous pouvez annuler l’aperçu.|Su CPU ogni clic ha richiesto da 30 secondi a 11 minuti nei test, a seconda della postazione. I clic vicini vengono elaborati insieme. Puoi annullare l’anteprima.|Na CPU każdy klik trwał w testach od 30 sekund do 11 minut, zależnie od stacji. Bliskie kliknięcia są przetwarzane razem. Podgląd można anulować.|CPU での試験では 1 クリックに 30 秒～11 分かかりました（端末により異なります）。近くのクリックはまとめて処理されます。プレビューはキャンセルできます。|CPU 测试中每次点击需 30 秒至 11 分钟，取决于工作站。相近的点击会一起处理。可取消预览。|على المعالج المركزي استغرقت كل نقرة في الاختبارات من 30 ثانية إلى 11 دقيقة حسب محطة العمل. تُعالَج النقرات المتقاربة معًا. يمكنك إلغاء المعاينة.|CPU 테스트에서는 클릭당 30초에서 11분이 걸렸으며 워크스테이션에 따라 다릅니다. 가까운 클릭은 함께 처리됩니다. 미리보기를 취소할 수 있습니다.|সিপিইউ পরীক্ষায় প্রতি ক্লিকে ৩০ সেকেন্ড থেকে ১১ মিনিট লেগেছে, ওয়ার্কস্টেশনভেদে। কাছাকাছি ক্লিক একসাথে চলে। প্রিভিউ বাতিল করা যায়।",
 "nvAuto":"Identificar pelo clique|Identify at click|Identificar al hacer clic|Am Klick erkennen|Identifier au clic|Identifica al clic|Rozpoznaj kliknięciem|クリックで識別|点击识别|تحديد بالنقر|클릭으로 식별|ক্লিক করে শনাক্ত করুন",
 "nvClick":"Clique na estrutura|Click the structure|Haga clic en la estructura|Struktur anklicken|Cliquez sur la structure|Fai clic sulla struttura|Kliknij strukturę|構造をクリック|点击结构|انقر على البنية|구조를 클릭하세요|গঠনে ক্লিক করুন",
 "nvHint":"Clique inclui. Alt + clique ou botão direito marca o fundo.|Click to include. Alt-click or right-click marks background.|Clic para incluir. Alt + clic o clic derecho marca fondo.|Klick einschließen. Alt-Klick oder Rechtsklick markiert Hintergrund.|Cliquez pour inclure. Alt-clic ou clic droit marque le fond.|Clic per includere. Alt-clic o clic destro indica lo sfondo.|Kliknięcie dodaje. Alt lub prawy przycisk zaznacza tło.|クリックで対象、Altクリックまたは右クリックで背景。|单击包含，Alt 单击或右键标记背景。|انقر للتضمين. انقر مع Alt أو بزر الفأرة الأيمن لتحديد الخلفية.|클릭으로 포함하고 Alt 클릭 또는 우클릭으로 배경을 표시합니다.|অন্তর্ভুক্ত করতে ক্লিক করুন। Alt-ক্লিক বা ডান-ক্লিক করে পটভূমি চিহ্নিত করুন।",
@@ -23,8 +23,19 @@ _ROWS = {
 "nvStateRunning":"Processando|Processing|Procesando|Wird verarbeitet|Traitement|In elaborazione|Przetwarzanie|処理中|处理中|جارٍ المعالجة|처리 중|প্রক্রিয়া চলছে",
 "nvStateDone":"Inserida na lista|Added to the list|Insertada en la lista|Zur Liste hinzugefügt|Ajoutée à la liste|Aggiunta all’elenco|Dodano do listy|リストに追加済み|已加入列表|أُضيفت إلى القائمة|목록에 추가됨|তালিকায় যোগ হয়েছে",
 "nvStateFailed":"Falhou; clique de novo|Failed; click again|Falló; haga clic de nuevo|Fehlgeschlagen; erneut klicken|Échec ; cliquez à nouveau|Non riuscito; fai di nuovo clic|Nie powiodło się; kliknij ponownie|失敗しました。もう一度クリックしてください|失败；请再次点击|فشل؛ انقر مرة أخرى|실패했습니다. 다시 클릭하세요|ব্যর্থ; আবার ক্লিক করুন",
+"nvFast":"Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click",
+"nvSkip":"Pular (Esc)|Skip (Esc)|Saltar (Esc)|Überspringen (Esc)|Passer (Échap)|Salta (Esc)|Pomiń (Esc)|スキップ (Esc)|跳过 (Esc)|تخطٍّ (Esc)|건너뛰기 (Esc)|বাদ দিন (Esc)",
+"nvClickProtocols":"Protocolos do Click|Click protocols|Protocolos de Click|Click-Protokolle|Protocoles Click|Protocolli Click|Protokoły Click|Click プロトコル|Click 协议|بروتوكولات Click|Click 프로토콜|Click প্রোটোকল",
+"nvFastHint":"Aperte Fast Click para começar pela primeira estrutura.|Press Fast Click to start with the first structure.|Pulse Fast Click para empezar por la primera estructura.|Drücken Sie Fast Click, um mit der ersten Struktur zu beginnen.|Appuyez sur Fast Click pour commencer par la première structure.|Premi Fast Click per iniziare dalla prima struttura.|Naciśnij Fast Click, aby zacząć od pierwszej struktury.|Fast Click を押すと最初の構造から始まります。|按 Fast Click 从第一个结构开始。|اضغط Fast Click للبدء بالبنية الأولى.|Fast Click을 누르면 첫 번째 구조부터 시작합니다.|প্রথম কাঠামো থেকে শুরু করতে Fast Click চাপুন।",
+"nvStateSkipped":"Pulada; clique no card para voltar|Skipped; click the card to return|Omitida; haga clic en la tarjeta para volver|Übersprungen; Karte anklicken, um zurückzukehren|Passée ; cliquez sur la carte pour y revenir|Saltata; fai clic sulla scheda per tornare|Pominięto; kliknij kartę, aby wrócić|スキップ済み。カードをクリックすると戻ります|已跳过；点击卡片返回|تم التخطي؛ انقر على البطاقة للعودة|건너뜀. 카드를 클릭하면 돌아갑니다|বাদ দেওয়া হয়েছে; ফিরতে কার্ডে ক্লিক করুন",
+"nvSkippedCount":"pulada(s)|skipped|omitida(s)|übersprungen|passée(s)|saltata/e|pominięte|スキップ|已跳过|متخطاة|건너뜀|বাদ",
+"layoutTitle":"Vista|View|Vista|Ansicht|Vue|Vista|Widok|表示|视图|العرض|보기|দৃশ্য",
+"layoutThree":"Três planos lado a lado|Three planes side by side|Tres planos lado a lado|Drei Ebenen nebeneinander|Trois plans côte à côte|Tre piani affiancati|Trzy płaszczyzny obok siebie|3 断面を横並び|三个平面并排|ثلاثة مستويات جنبًا إلى جنب|세 단면 나란히|তিনটি তল পাশাপাশি",
+"layoutLarge":"Vista grande com 3D|Large view with 3D|Vista grande con 3D|Große Ansicht mit 3D|Grande vue avec 3D|Vista grande con 3D|Duży widok z 3D|3D 付き大画面|带 3D 的大视图|عرض كبير مع ثلاثي الأبعاد|3D 포함 큰 보기|3D সহ বড় দৃশ্য",
+"layoutSolo":"Maximizar o plano ativo|Maximize the active plane|Maximizar el plano activo|Aktive Ebene maximieren|Agrandir le plan actif|Massimizza il piano attivo|Maksymalizuj aktywną płaszczyznę|アクティブな断面を最大化|最大化当前平面|تكبير المستوى النشط|활성 단면 최대화|সক্রিয় তল বড় করুন",
 "nv_anatomy":"Anatomia|Anatomy|Anatomía|Anatomie|Anatomie|Anatomia|Anatomia|解剖|解剖|التشريح|해부|শারীরস্থান",
 "nv_chest":"Tórax e vasos|Chest and vessels|Tórax y vasos|Thorax und Gefäße|Thorax et vaisseaux|Torace e vasi|Klatka i naczynia|胸部と血管|胸部和血管|الصدر والأوعية|흉부 및 혈관|বক্ষ ও রক্তনালি",
+"nv_findings":"Achados tumorais|Tumor findings|Hallazgos tumorales|Tumorbefunde|Lésions tumorales|Reperti tumorali|Zmiany nowotworowe|腫瘍所見|肿瘤发现|موجودات ورمية|종양 소견|টিউমার সংক্রান্ত প্রাপ্তি",
 "nv_bones":"Ossos|Bones|Huesos|Knochen|Os|Ossa|Kości|骨|骨骼|العظام|뼈|হাড়",
 "NV_TERMS":"Consulte os termos do NV-Segment-CT nas configurações.|Review NV-Segment-CT terms in Settings.|Revise los términos de NV-Segment-CT en ajustes.|NV-Segment-CT-Bedingungen in den Einstellungen prüfen.|Consultez les conditions de NV-Segment-CT dans les réglages.|Consulta i termini NV-Segment-CT nelle impostazioni.|Sprawdź warunki NV-Segment-CT w ustawieniach.|設定でNV-Segment-CTの利用条件をご確認ください。|在设置中查看 NV-Segment-CT 条款。|راجع شروط NV-Segment-CT في الإعدادات.|설정에서 NV-Segment-CT 약관을 확인하세요.|সেটিংসে NV-Segment-CT-এর শর্ত দেখুন।",
 "NV_ABSENT":"Pesos do NV-Segment-CT indisponíveis.|NV-Segment-CT weights unavailable.|Pesos de NV-Segment-CT no disponibles.|NV-Segment-CT-Gewichte fehlen.|Poids NV-Segment-CT indisponibles.|Pesi NV-Segment-CT assenti.|Brak wag NV-Segment-CT.|NV-Segment-CTの重みがありません。|缺少 NV-Segment-CT 权重。|أوزان النموذج غير متاحة.|NV-Segment-CT 가중치 없음.|NV-Segment-CT ওজন নেই।",
@@ -65,7 +76,21 @@ CSS = r"""
 .rce-dialog button.rce-nv-card:hover{border-color:#4f77a3}.rce-nv-card-dot{flex:none;width:9px;height:9px;border-radius:50%}
 .rce-dialog button.rce-nv-card[aria-current=step]{border-color:var(--accent,#4da3ff);background:#16314d;color:#fff;box-shadow:0 0 0 3px #4da3ff40}
 .rce-dialog button.rce-nv-card:is([data-state=queued],[data-state=running],[data-state=ready],[data-state=applying]){cursor:progress}
-.rce-nv-card[data-state=done]{opacity:.6}.rce-dialog button.rce-nv-card[data-state=failed]{border-color:#a2525b;color:#ffb3ba}
+.rce-nv-card[data-state=done]{opacity:.6}.rce-dialog button.rce-nv-card[data-state=skipped]{border-style:dashed;color:#9fb4d1}
+.rce-nv-card[data-state=skipped] .rce-nv-card-mark{color:#d8b46a}
+.rce-nv-bar[data-armed=true] .rce-nv-fast{box-shadow:0 0 0 3px #4da3ff55}
+.rce-dialog button.rce-nv-fast{font-weight:600;letter-spacing:.01em;background:#13304f;color:#a9d4ff;border-color:#2f5f93}.rce-dialog button.rce-nv-fast:hover:not(:disabled){background:#183d63}
+.rce-nv-field optgroup.rce-nv-findings{color:var(--warn,#E1B23B);font-weight:700}.rce-nv-field optgroup.rce-nv-findings option{color:#e3edf9;font-weight:400}
+.rce-tool-row{display:flex;align-items:center;gap:8px;min-width:0}.rce-tool-slot{flex:1;min-width:0}
+.rce-layout{display:flex;gap:2px;flex:none;padding:2px;border:1px solid #2b3c56;border-radius:8px;background:#0b1626}
+.rce-dialog button.rce-layout-bt{width:30px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#9cb7d4;cursor:pointer;transition:background-color 150ms,color 150ms}
+.rce-dialog button.rce-layout-bt svg{width:19px;height:19px}.rce-dialog button.rce-layout-bt:hover{color:#dce8fa;background:#16263b}
+.rce-dialog button.rce-layout-bt[aria-checked=true]{background:#16314d;color:#fff;box-shadow:inset 0 0 0 1px var(--accent,#4da3ff)}
+.rce-dialog button.rce-layout-bt:focus-visible{outline:2px solid var(--accent,#4da3ff);outline-offset:1px}
+.rce-plane-frame .rce-planes[data-layout=tres]{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+.rce-plane-frame .rce-planes[data-layout=tres]>.rce-pane[data-slot]{grid-row:1;grid-column:auto;display:flex}
+.rce-plane-frame .rce-planes[data-layout=tres]>.rce-pane[data-plane=scene]{display:none}
+@media(max-width:680px){.rce-plane-frame .rce-planes[data-layout=tres]{grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr))}}.rce-dialog button.rce-nv-card[data-state=failed]{border-color:#a2525b;color:#ffb3ba}
 .rce-nv-card-mark{display:none;flex:none;width:12px;height:12px;place-items:center;box-sizing:border-box;font-size:11px;font-weight:700;line-height:1}
 .rce-nv-card:not([data-state=todo]) .rce-nv-card-mark{display:grid}.rce-nv-card[data-state=done] .rce-nv-card-mark{color:#86e5ca}
 .rce-nv-card:is([data-state=queued],[data-state=running],[data-state=ready],[data-state=applying]) .rce-nv-card-mark{border:2px solid #4da3ff40;border-top-color:#4da3ff;border-radius:50%;animation:rce-nv-spin 800ms linear infinite}
@@ -80,7 +105,7 @@ CSS = r"""
 """
 
 JS = r"""
-  var nv={choice:null,active:false,open:false,automatic:false,points:[],request:null,serial:0,roi:0,smooth:nvStoredSmooth(),labels:[],templates:[],tpl:null,cur:-1,jobs:new Map(),poll:0,pollFails:0,applying:false};
+  var nv={choice:null,active:false,open:false,automatic:false,points:[],request:null,serial:0,roi:0,smooth:nvStoredSmooth(),labels:[],templates:[],tpl:null,cur:-1,fast:false,jobs:new Map(),poll:0,pollFails:0,applying:false};
   function nvStoredSmooth(){try{const v=Number(localStorage.getItem('radai.editor.nvSmooth'));return Number.isFinite(v)&&v>=0&&v<=10?Math.round(v*2)/2:0}catch(_){return 0}}
   const nvToggle=button('nvTitle',()=>toggleNV(!nv.open)),nvBar=node('section','rce-nv-bar'),nvInner=node('div','rce-nv-inner'),nvContent=node('div','rce-nv-content');
   const nvText=node('div','rce-nv-text'),nvBanner=node('div','rce-nv-banner',t('nvTitle')),nvHint=node('p','rce-nv-hint',t('nvHint')),nvWait=node('small','rce-nv-wait',t('nvWait'));
@@ -89,12 +114,13 @@ JS = r"""
   const nvSmoothOut=node('div','rce-smooth-value rce-nv-smooth-value'),nvDigits=node('span','rce-digits'),nvUnit=node('span','rce-smooth-unit','mm');
   const nvQueue=node('div','rce-nv-queue'),nvQueueHead=node('div','rce-nv-queue-head'),nvQueueTitle=node('span','rce-nv-queue-title'),nvQueueCount=node('span','rce-nv-queue-count'),nvQueueClear=button('nvClearQueue',()=>chooseTemplate('')),nvCards=node('div','rce-nv-cards');
   const nvActions=node('div','rce-nv-actions'),nvClose=button('nvClose',()=>toggleNV(false)),nvApply=button('nvAccept',applyNV,true);
+  const nvFast=button('nvFast',()=>beginFast(true)),nvSkip=button('nvSkip',skipCard);nvFast.classList.add('rce-nv-fast');nvSkip.classList.add('rce-nv-skip');nvFast.hidden=true;nvSkip.hidden=true;
   nvToggle.classList.add('rce-nv-toggle');nvToggle.disabled=true;nvToggle.setAttribute('aria-expanded','false');nvApply.disabled=true;
   nvBar.dataset.open='false';nvBar.inert=true;nvBar.setAttribute('aria-label',t('nvTitle'));nvBanner.setAttribute('role','status');nvInfo.setAttribute('aria-live','polite');
   nvSmoothOut.tabIndex=0;nvSmoothOut.setAttribute('role','spinbutton');nvSmoothOut.setAttribute('aria-label',t('smoothBefore'));nvSmoothOut.setAttribute('aria-valuemin','0');nvSmoothOut.setAttribute('aria-valuemax','10');
   nvSmoothOut.append(nvDigits,nvUnit);nvStepper.append(nvLess,nvSmoothOut,nvMore);nvSmooth.append(node('span','rce-nv-smooth-name',t('smoothBefore')),nvStepper);
   nvQueue.hidden=true;nvTplLabel.hidden=true;nvCards.setAttribute('aria-label',t('nvTemplate'));nvQueueHead.append(nvQueueTitle,nvQueueCount,nvQueueClear);nvQueue.append(nvQueueHead,nvCards);
-  nvPickLabel.append(nvPick);nvTplLabel.append(nvTpl);nvText.append(nvBanner,nvHint,nvWait);nvControls.append(nvTplLabel,nvPickLabel,nvSmooth,nvInfo);nvActions.append(nvClose,nvApply);
+  nvPickLabel.append(nvPick);nvTplLabel.append(nvTpl);nvText.append(nvBanner,nvHint,nvWait);nvControls.append(nvTplLabel,nvPickLabel,nvSmooth,nvInfo);nvActions.append(nvClose,nvSkip,nvFast,nvApply);
   nvContent.append(nvText,nvControls,nvActions,nvQueue);nvInner.append(nvContent);nvBar.append(nvInner);tabs.before(nvToggle);
   nvPick.onchange=()=>chooseNV(nv.labels.find(i=>String(i.id)===nvPick.value)||null);
   nvTpl.onchange=()=>chooseTemplate(nvTpl.value);
@@ -108,25 +134,27 @@ JS = r"""
   setNVSmooth(nv.smooth,1);
   function nvAuth(){return {s:E.session.session,csrf:E.session.csrf,revision:E.session.revision,lang:document.documentElement.lang||'en'}}
   function queueCall(path,data){return call(path,Object.assign({s:E.session.session,csrf:E.session.csrf},data))}
-  function tplName(tp){return tp.origin==='padrao'&&window.radaiFrase?window.radaiFrase(tp.name):tp.name}
+  function tplName(tp){return tp.origin!=='proprio'&&window.radaiFrase?window.radaiFrase(tp.name):tp.name}
   async function setupNV(){
    clearTimeout(nv.poll);nv.poll=0;nv.jobs.clear();nv.tpl=null;nv.cur=-1;nvCards.replaceChildren();
    try{const data=await call('nv-catalog',nvAuth());if(E.closed)return;nvToggle.disabled=!!data.error_code;nvToggle.title=data.error_code?t(data.error_code):'';
     if(data.error_code){nvToggle.setAttribute('aria-label',t('nvTitle')+' · '+t(data.error_code));return;}
     nv.labels=data.labels||[];const auto=node('option','',t('nvAuto'));auto.value='';nvPick.replaceChildren(auto);
-    for(const key of ['anatomy','chest','bones']){
-     const group=node('optgroup');group.label=t('nv_'+key);
+    for(const key of ['anatomy','chest','bones','findings']){
+     const group=node('optgroup');group.label=t('nv_'+key);if(key==='findings')group.className='rce-nv-findings';
      for(const item of nv.labels.filter(i=>i.group===key).sort((a,b)=>a.name.localeCompare(b.name,document.documentElement.lang||'en'))){const o=node('option','',item.name);o.value=String(item.id);group.append(o)}
      if(group.children.length)nvPick.append(group);
     }
     nv.templates=(data.templates||[]).filter(tp=>(tp.labels||[]).some(i=>nv.labels.some(l=>l.id===i)));
     const none=node('option','',t('nvNoTemplate'));none.value='';nvTpl.replaceChildren(none);
-    for(const origin of ['padrao','proprio']){
-     const group=node('optgroup');group.label=t(origin==='padrao'?'nvDefaults':'nvOwn');
+    for(const origin of ['click','padrao','proprio']){
+     const group=node('optgroup');group.label=t({click:'nvClickProtocols',padrao:'nvDefaults',proprio:'nvOwn'}[origin]);
      for(const tp of nv.templates.filter(x=>x.origin===origin)){const o=node('option','',tplName(tp)+' · '+tp.labels.length);o.value=tp.id;group.append(o)}
      if(group.children.length)nvTpl.append(group);
     }
     nvTplLabel.hidden=!nv.templates.length;paintQueue();
+    // No Click, a IA é a ferramenta principal: a barra abre sozinha quando o modelo está disponível.
+    if(cfg.nvFirst&&!nv.open&&!E.closed)toggleNV(true);
    }catch(err){nvToggle.title=err.message;}
   }
   function toggleNV(open){
@@ -158,33 +186,46 @@ JS = r"""
    }
    nvCards.replaceChildren();
    nv.tpl=tp?{id:tp.id,name:tplName(tp),cards:tp.labels.map(i=>nv.labels.find(l=>l.id===i)).filter(Boolean).map(item=>({item,state:'todo',job:null,roi:null,error:'',el:null}))}:null;
-   nvTpl.value=nv.tpl?tp.id:'';nv.cur=nv.tpl&&nv.tpl.cards.length?0:-1;
+   // A lista carregada fica armada: o Fast Click (ou o primeiro clique na imagem) começa a fila.
+   nvTpl.value=nv.tpl?tp.id:'';nv.cur=-1;nv.fast=false;
    if(nv.tpl){resetNV(false,true);nv.active=nv.open;d.dataset.wand=String(nv.open);}else chooseNV(null,true);
    paintQueue();if(nv.open)E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
-  function cardMark(state){return {todo:'nvStateTodo',queued:'nvStateQueued',running:'nvStateRunning',ready:'nvStateRunning',applying:'nvStateRunning',done:'nvStateDone',failed:'nvStateFailed'}[state]||'nvStateTodo'}
+  function cardMark(state){return {todo:'nvStateTodo',queued:'nvStateQueued',running:'nvStateRunning',ready:'nvStateRunning',applying:'nvStateRunning',done:'nvStateDone',failed:'nvStateFailed',skipped:'nvStateSkipped'}[state]||'nvStateTodo'}
+  function firstOpen(){const cards=nv.tpl?nv.tpl.cards:[];let i=cards.findIndex(c=>['todo','failed'].includes(c.state));if(i<0)i=cards.findIndex(c=>c.state==='skipped');return i}
+  function beginFast(focus){
+   if(!nv.tpl)return false;const i=firstOpen();if(i<0){status(t('nvQueueDone'));return false}
+   nv.fast=true;nv.cur=i;if(!nv.open)toggleNV(true);nv.active=nv.open;d.dataset.wand=String(nv.open);paintQueue();
+   if(focus)E.planes[E.active]?.canvas.focus({preventScroll:true});return true;
+  }
+  function skipCard(){
+   const c=nv.tpl?.cards[nv.cur];if(!c||!nv.fast)return;
+   c.state='skipped';advanceCard();paintQueue();E.planes[E.active]?.canvas.focus({preventScroll:true});
+  }
   function paintQueue(){
-   const on=!!nv.tpl;nvQueue.hidden=!on;nvPickLabel.hidden=on;nvApply.hidden=on;nvBar.dataset.queue=String(on);nvHint.textContent=t(on?'nvQueueHint':'nvHint');
-   if(!on)return;
-   const cards=nv.tpl.cards,done=cards.filter(c=>c.state==='done').length,work=cards.filter(c=>['queued','running','ready','applying'].includes(c.state)).length;
-   nvQueueTitle.textContent=nv.tpl.name;nvQueueCount.textContent=done+' / '+cards.length+(work?' · '+work+' '+t('nvInProgress'):'');
+   const on=!!nv.tpl;nvQueue.hidden=!on;nvPickLabel.hidden=on;nvApply.hidden=on;nvFast.hidden=!on;nvSkip.hidden=!on;nvBar.dataset.queue=String(on);nvHint.textContent=t(on?'nvQueueHint':'nvHint');
+   if(!on){nvBar.dataset.armed='false';return;}
+   const cards=nv.tpl.cards,done=cards.filter(c=>c.state==='done').length,work=cards.filter(c=>['queued','running','ready','applying'].includes(c.state)).length,skipped=cards.filter(c=>c.state==='skipped').length;
+   const armed=!nv.fast&&firstOpen()>=0;nvBar.dataset.armed=String(armed);nvFast.disabled=firstOpen()<0||(nv.fast&&nv.cur>=0);nvSkip.disabled=!(nv.fast&&nv.cur>=0);
+   nvQueueTitle.textContent=nv.tpl.name;nvQueueCount.textContent=done+' / '+cards.length+(work?' · '+work+' '+t('nvInProgress'):'')+(skipped?' · '+skipped+' '+t('nvSkippedCount'):'');
    cards.forEach((c,i)=>{
     if(!c.el){c.el=node('button','rce-nv-card');c.el.type='button';const dot=node('i','rce-nv-card-dot');dot.style.background='rgb('+(c.item.color||[255,197,67]).join(',')+')';
-     c.el.append(dot,node('span','rce-nv-card-name',c.item.name),node('span','rce-nv-card-mark'));c.el.onclick=()=>pickCard(i);nvCards.append(c.el);}
+     c.el.append(dot,node('span','rce-nv-card-name',c.item.card||c.item.name),node('span','rce-nv-card-mark'));c.el.onclick=()=>pickCard(i);nvCards.append(c.el);}
     c.el.dataset.state=c.state;if(i===nv.cur)c.el.setAttribute('aria-current','step');else c.el.removeAttribute('aria-current');
-    const mark=c.el.lastChild;mark.textContent=c.state==='done'?'\u2713':c.state==='failed'?'!':'';
-    c.el.title=(c.item.label||c.item.roi)+' · '+t(cardMark(c.state))+(c.state==='failed'&&c.error?' · '+c.error:'');c.el.setAttribute('aria-label',c.item.name+' · '+t(cardMark(c.state)));
+    const mark=c.el.lastChild;mark.textContent=c.state==='done'?'\u2713':c.state==='failed'?'!':c.state==='skipped'?'\u00bb':'';
+    c.el.title=(c.item.label||c.item.roi)+' · '+t(cardMark(c.state))+(c.state==='failed'&&c.error?' · '+c.error:'');c.el.setAttribute('aria-label',(c.item.card||c.item.name)+' · '+t(cardMark(c.state)));
    });
    nv.tpl.cards[nv.cur]?.el?.scrollIntoView({block:'nearest',inline:'nearest'});
-   nvBanner.textContent=nv.cur>=0?t('nvClick')+' · '+nv.tpl.cards[nv.cur].item.name:t(work?'nvQueueWait':'nvQueueDone');
+   nvBanner.textContent=nv.cur>=0?t('nvClick')+' · '+(nv.tpl.cards[nv.cur].item.card||nv.tpl.cards[nv.cur].item.name):t(armed?'nvFastHint':work?'nvQueueWait':'nvQueueDone');
   }
   function pickCard(i){
    const c=nv.tpl?.cards[i];if(!c||['queued','running','ready','applying'].includes(c.state))return;
-   nv.cur=i;paintQueue();if(!nv.open)toggleNV(true);E.planes[E.active]?.canvas.focus({preventScroll:true});
+   if(!nv.open)toggleNV(true);nv.fast=true;nv.cur=i;nv.active=nv.open;d.dataset.wand=String(nv.open);paintQueue();E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
   function advanceCard(){const cards=nv.tpl.cards,n=cards.length;for(let k=1;k<=n;k++){const j=(nv.cur+k)%n;if(['todo','failed'].includes(cards[j].state)){nv.cur=j;return}}nv.cur=-1}
   async function queueClick(a,e){
    e.preventDefault();if(e.button!==0||e.altKey||!E.session||E.closed)return;
+   if(!nv.fast&&!beginFast(false))return;
    const card=nv.tpl.cards[nv.cur];if(!card){status(t('nvQueueDone'));return;}
    const p=E.planes[a],f=point(p,e);if(!p.loaded||!f)return;
    p.canvas.focus({preventScroll:true});
@@ -205,7 +246,7 @@ JS = r"""
     if(c.state==='failed')nv.jobs.delete(id);
    }
    if(drop.length)queueCall('nv-queue-cancel',{jobs:drop}).catch(()=>{});
-   if(nv.tpl&&nv.cur<0)advanceCard();
+   if(nv.tpl&&nv.fast&&nv.cur<0)advanceCard();
    paintQueue();applyQueue();schedulePoll();
   }
   function schedulePoll(){
@@ -261,5 +302,5 @@ JS = r"""
    E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
   d.addEventListener('contextmenu',e=>{if(nv.active&&e.target.classList.contains('rce-canvas'))e.preventDefault()});
-  d.addEventListener('keydown',e=>{if(!nv.open||floating||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();toggleNV(false)}if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();applyNV()}},true);
+  d.addEventListener('keydown',e=>{if(!nv.open||floating||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(nv.tpl&&nv.fast&&nv.cur>=0)skipCard();else toggleNV(false)}if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();applyNV()}},true);
 """

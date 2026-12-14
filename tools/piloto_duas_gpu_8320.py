@@ -25,7 +25,7 @@ def worker(pedido):
     import pydicom
     try:
         ref = engine.load_sitk(cfg["serie"])
-        # Cada trabalho recebe uma única série, isolada em seu processo.
+
         uids = engine.sitk.ImageSeriesReader.GetGDCMSeriesIDs(cfg["serie"]) or ()
         if len(uids) != 1:
             raise ValueError("A pasta precisa conter exatamente uma série de TC.")
@@ -33,7 +33,7 @@ def worker(pedido):
         j = engine._job_new()
         try:
             engine.registrar_serie(j,uid)
-            # No serial o planejador usa a mesma placa física do ensaio paralelo.
+
             inventario = engine._vram_por_placa
             if not cfg["paralelo"]:
                 def so_desta():
@@ -53,7 +53,7 @@ def worker(pedido):
             saida.uid_execucao = uid
             entrega = saida.full_e_oar(cruas, volume_hu=engine.sitk.GetArrayViewFromImage(ref),
                       modo="auto", esforco="maximo", arcos_costais_moose=False,
-                      coronaria_rocards=False, reto_jhu=False)
+                      prv_da=False, reto_jhu=False)
             ds = pydicom.dcmread(entrega["entregue"])
             digest = hashlib.sha256()
             for roi in ds.ROIContourSequence:
@@ -105,7 +105,7 @@ def piloto(series, saida):
         retornos = [(proc.wait(),cmd) for proc,cmd in tentativas]
         for rc,cmd in retornos:
             if rc == 75:
-                # D0 já foi condenado. A mesma task retoma em D1 com a outra encerrada.
+
                 rc = subprocess.run(cmd).returncode
             if rc:
                 raise RuntimeError("A execução do piloto falhou.")

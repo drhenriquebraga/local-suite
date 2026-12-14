@@ -28,7 +28,7 @@ def validar(catalogo, recibo, perfil, usuario_sid, maquina):
     dados = carregar(catalogo)
     r = carregar(recibo)
     if (dados["schema"] != "local-suite/termos/1" or politica["schema"] != "local-suite/condicoes-instalador/1"
-            or r["contexto"] != "instalador" or r["finalidade"] != "ensino-pesquisa"
+            or r["contexto"] != "instalador" or r["finalidade"] != politica["finalidade"]
             or r["perfil"] != perfil or r["usuario_sid"] != usuario_sid
             or r["maquina"].casefold() != maquina.casefold()):
         raise ValueError("O aceite pertence a outro operador, finalidade, perfil ou estação.")

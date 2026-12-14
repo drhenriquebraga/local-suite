@@ -93,7 +93,7 @@ class FontesOrbitarias(unittest.TestCase):
                 cruas = dict(base, cubero_hn=cub) if cp else base
                 writer = OUTPUT.Saida(E,raiz/"CT",raiz,"RS_teste.dcm",modalidade="CT",tasks=list(cruas))
                 r = writer.full_e_oar(cruas, modo=modo, protocolos=[preset] if preset else (), regioes=regioes,
-                                     esforco="maximo", reto_jhu=False, coronaria_rocards=False)
+                                     esforco="maximo", reto_jhu=False, prv_da=False)
                 ds = pydicom.dcmread(r["entregue"])
                 nomes, _, obs = rois(ds)
                 self.assertIn("OpticNrv_L_ai", nomes)
@@ -121,7 +121,7 @@ class FontesOrbitarias(unittest.TestCase):
             writer = OUTPUT.Saida(E,raiz/"CT",raiz,"RS_teste.dcm",modalidade="CT",tasks=list(cruas))
             def gravar():
                 return writer.full_e_oar(cruas, modo="perso", protocolos=["cabeca_pescoco_simples"],
-                    regioes=["cabeca_pescoco"], esforco="maximo", reto_jhu=False, coronaria_rocards=False)
+                    regioes=["cabeca_pescoco"], esforco="maximo", reto_jhu=False, prv_da=False)
             entrega = gravar()
             self.assertEqual(set(entrega["recuperadas_por_fonte"]), {"eye_left", "optic_nerve_left"})
             ds = pydicom.dcmread(entrega["entregue"])

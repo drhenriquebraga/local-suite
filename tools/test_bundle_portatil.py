@@ -92,8 +92,8 @@ class Portatil(unittest.TestCase):
 
     def test_lung_portatil_inclui_acordo_e_politica_validados_pela_leitora(self):
         import radai_plugin_bootstrap as bootstrap
-        # Exercise the actual seed, bundle writer and archive reader. Resources are
-        # tested separately without writing several GiB for a license regression.
+
+
         with mock.patch.object(pp, 'recursos_lung', return_value=()), mock.patch.object(bundle, 'conferir_espaco'):
             target = pp.montar('lung-rt', self.root)
         self.assertTrue(pp.lung.inspect_local_source(target)['offline'])
@@ -113,12 +113,14 @@ class Portatil(unittest.TestCase):
         def transfer(url,dest,progress):
             with zipfile.ZipFile(dest,'w') as z:z.writestr(info,b'valido')
         grupo='ts_weights/'+folder
+        config = self.root / "radai_watcher.config"
+        config.write_text("ENVIO_EXTERNO=1\nRELATOS_FALHA_ESCOPO=0\n", encoding="utf8")
         with mock.patch.dict(artefatos.PESOS_TS,{folder+'.zip':{'release':'test','bytes':10}}), \
                 mock.patch.object(artefatos,'conferir_peso_ts',return_value=(True,'','')), \
                 mock.patch.object(motor,'_transferir',side_effect=transfer) as baixar:
             with zipfile.ZipFile(self.root/'novo.zip','w') as out:
                 for name,src,sha in bundle.complemento_ts(motor,grupo,{rel:(6,self.sha),rel+'antigo':(6,self.sha)},
-                                                          {rel+'antigo':self.root},[],self.root):
+                                                          {rel+'antigo':self.root},[],self.root,config):
                     self.assertEqual(sha,self.sha);bundle.escrever(out,name,src,sha)
             self.assertEqual(baixar.call_count,1)
 

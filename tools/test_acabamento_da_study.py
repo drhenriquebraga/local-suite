@@ -1,4 +1,4 @@
-"""Contornos da DA do STUDY em TC sintética, sem executar o ROCardS."""
+"""Contornos do PRV_DA do STUDY em TC sintética, sem executar o traçado."""
 import sys
 import tempfile
 import unittest
@@ -33,21 +33,21 @@ class AcabamentoDA(unittest.TestCase):
         masks = np.zeros((3, 30, 42), dtype=bool)
         y, x = np.indices(masks.shape[1:])
         masks[0] = (x-14)**2 + (y-13)**2 <= 16
-        masks[0, 13, 16:34] = True  # ramo distal de um voxel de largura
-        masks[1, 14, 12:14] = True  # o diâmetro deste anel é crítico
+        masks[0, 13, 16:34] = True
+        masks[1, 14, 12:14] = True
         masks[2, 9, 29] = True
         for k, fatia in enumerate(rt.series_data):
             fatia.ImagePositionPatient[0] += 0.8 * k
         original = E.MascaraCompacta.de(masks)
-        arrays = {"rocards_lad": original}
+        arrays = {"prv_da": original}
         E._finalizar_rois_terminais(rt.ds, rt.series_data, G.Grade((2.5, 1.2, .7)),
-            arrays, {"rocards_lad": nome}, arrays, {}, None, (.7,1.2),
-            {nome:1}, {nome:[220,90,30]}, descricoes={nome:"DA ROCardS, Heart + 10 mm."}, nivel=4)
+            arrays, {"prv_da": nome}, arrays, {}, None, (.7,1.2),
+            {nome:1}, {nome:[220,90,30]}, descricoes={nome:"PRV_DA, PRV LAD Coronary (Braga). Rascunho."}, nivel=4)
         with tempfile.TemporaryDirectory() as tmp:
             arquivo = Path(tmp) / "STUDY.dcm"
             E.gravar_dicom_em_fluxo(rt.ds, str(arquivo))
             rt.ds = pydicom.dcmread(arquivo)
-        self.assertIn("ROCardS", rt.ds.StructureSetROISequence[0].ROIDescription)
+        self.assertIn("PRV LAD Coronary", rt.ds.StructureSetROISequence[0].ROIDescription)
         leitor = SessaoRT(None, None, None, masks.shape, [nome], rt)
         np.testing.assert_array_equal(leitor.mascara(nome), masks)
         cortes = rt.ds.ROIContourSequence[0].ContourSequence
@@ -60,7 +60,7 @@ class AcabamentoDA(unittest.TestCase):
             area = G.area_poligono(nativo)
             self.assertLessEqual(abs(G.area_poligono(novo)-area), .005 * area + .001)
             if k == 0:
-                # Mesma passada de Taubin usada pelos contornos de carótida.
+
                 np.testing.assert_allclose(novo, G.suavizar_anel_de_entrega(nativo), atol=.001)
             if k == 2:
                 np.testing.assert_allclose(novo, nativo, atol=.001)

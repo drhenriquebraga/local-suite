@@ -560,6 +560,8 @@ def _desconto_do_entregue():
         return False
 
 
+AJUDA_PRV_DA = ("Feito pelo Dr. Henrique Braga (PRV LAD Coronary, github.com/drhenriquebraga/prv-lad-coronary): PRV da DA por regras anatômicas sobre as câmaras do MOOSE, "
+                "sem pesos treinados. Rascunho sujeito a revisão médica.")
 CHAVES_DA_COMPARACAO = ("ts", "nv", "cads", "mse")
 MODELOS_DE_COMPARACAO_MOOSE = {"mse_cardiac": "cardiac", "mse_body_composition": "body_composition"}
 MOTORES_DO_LOTE = ("nv", "cads", "mse", "hnlnl", "cranio_ct")
@@ -567,10 +569,10 @@ CHAVES_DOS_MOTORES_DO_FULL = ("cranio_ct",)
 MOTORES_DA_COMPARACAO = ("nv", "cads", "mse")
 CHAVE_DOS_NIVEIS = "hnlnl"
 COMPLEMENTOS_CT = {
-    "rocards_lad": {"rotulo": "Coronária descendente anterior", "modelo": "ROCardS",
-                    "task": "ROCardS", "estruturas": ["DA_ai"],
-                    "ajuda": "Segmenta a descendente anterior na TC em uma caixa com margem de 10 mm ao redor do Heart_ai.",
-                    "protocolos": []},
+    "prv_da": {"rotulo": "PRV da descendente anterior", "modelo": "Braga · PRV LAD Coronary",
+               "task": "PRV_DA", "estruturas": ["PRV_DA"],
+               "ajuda": AJUDA_PRV_DA,
+               "protocolos": ["torax_mama", "sbrt_pulmao", "sbrt"]},
     "moose_ribs": {"rotulo": "Arcos costais MOOSE", "modelo": "MOOSE", "task": "Dataset444",
                    "estruturas": ["Ribs_L", "Ribs_R"],
                    "ajuda": "Completa a extremidade posterior das costelas selecionadas no STUDY, junto às vértebras. O arco do TotalSegmentator é preservado. Pode ser desligado.",
@@ -586,8 +588,6 @@ CAPTURAS_LOCAIS = {
                          "TC, arco do TotalSegmentator e previsão do MOOSE na articulação costovertebral."),
     "costelas-complemento": ("moose_ribs", "de1c9e128d0a4cd247c73ad183c910ba2b9c6992eb6dc952a778e2daf2533eb8",
                              "Contorno do TotalSegmentator e arco com a extremidade posterior complementada."),
-    "da-rocards": ("rocards_lad", "2b917c4c2207cbbbaaae789c452560e2a280d59b145563f7257984c0a632b6e1",
-                   "Descendente anterior na TC. Azul indica o ROCardS de referência, laranja indica o recorte cardíaco e branco indica coincidência."),
     "pulmoes": ("total_v3", "89bf68c854c8fc465eaab9a896a2f446fe69329d8105404d14a74cc89d23a68f",
                 "Exemplo de pulmões da base na TC, com o acabamento do contorno."),
 }
@@ -779,7 +779,7 @@ def cavidades_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas
             adicionais.update(("ribs_left", "ribs_right"))
         elif t == "jhu_rectum":
             adicionais.add("rectum")
-        elif t == "rocards_lad":
+        elif t == "prv_da":
             adicionais.add(t)
         else:
             adicionais.update(saida.rotulos_da_task_marcada(t))
@@ -801,8 +801,8 @@ def cavidades_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas
     cavidades = saida.rotulos_da_task_marcada("trunk_cavities")
     if escolha["comparacao"].get("ts"):
         destinos.update(k for k in cavidades if k not in excluidas and "ts:" + k not in excluidas)
-    if "rocards_lad" in destinos:
-        destinos.add("heart")
+    if "prv_da" in destinos:
+        destinos.update(("heart", "pericardium"))
 
 
 
@@ -817,14 +817,12 @@ def so_pericardio_na_serie(escolha, regioes, protocolo=None, marcadas=(), explic
 
 def _da_na_escolha(escolha):
     return (escolha["modalidade"] == "CT"
-            and escolha["tasks"].get("rocards_lad", 1) == 1
-            and not {"rocards_lad", "da_ai"}.intersection(k.casefold() for k in escolha["oar_fora"]))
+            and escolha["tasks"].get("prv_da", 1) == 1
+            and not {"prv_da", "da_ai"}.intersection(k.casefold() for k in escolha["oar_fora"]))
 
 
-def coronaria_solicitada(escolha):
-    """Reavalia o aceite local inclusive para pedidos antigos da fila."""
-    from radai_study_modelos import coronarias_ativas
-    return _da_na_escolha(escolha) and coronarias_ativas()
+def prv_da_solicitado(escolha):
+    return _da_na_escolha(escolha)
 
 
 def _fabrica_no_cranio(escolha, origem):
@@ -1583,15 +1581,14 @@ def opcoes_da_tela(modalidade="CT"):
     tasks.extend(_itens_dos_motores_do_full(mod))
     if mod == "CT":
         import radai_models
-        from radai_study_modelos import CORONARIA, coronarias_ativas
+        import radai_prv_da
         for cod, fonte in COMPLEMENTOS_CT.items():
-            bloqueado = cod == CORONARIA and not coronarias_ativas()
-            instalado = bool(radai_models.estado_do_modelo(cod).get("instalado"))
+            instalado = (radai_prv_da.instalado() if cod == radai_prv_da.CHAVE
+                         else bool(radai_models.estado_do_modelo(cod).get("instalado")))
             tasks.append({"task": cod, "rotulo": fonte["rotulo"], "estruturas": fonte["estruturas"],
                           "modelo": {"nome": fonte["modelo"], "task": fonte["task"]},
                           "protocolos": fonte["protocolos"], "complemento": True, "achado": False,
-                          "instalado": instalado, "plugin_bloqueado": bloqueado, "permitida": True, "alimenta": "entrega",
-                          "por_que_travada": AVISO_PLUGIN_CORONARIAS if bloqueado else "",
+                          "instalado": instalado, "permitida": True, "alimenta": "entrega",
                           "arquivo": "RTSTRUCT STUDY", "avisos": [fonte["ajuda"]] +
                           ([] if instalado else ["Peso não instalado nesta estação."])})
     base_item = _item_da_tela(base, por_nome.get(base), achados, permitidas,
@@ -1599,7 +1596,7 @@ def opcoes_da_tela(modalidade="CT"):
                               travada=True)
     base_item["por_que_travada"] = POR_QUE_A_BASE_RODA_SEMPRE
     fontes_breves = {"cranio_ct": "Buti", CHAVE_DOS_NIVEIS: "Weissmann",
-                     "jhu_rectum": "Johns Hopkins", "moose_ribs": "MOOSE", "rocards_lad": "ROCardS"}
+                     "jhu_rectum": "Johns Hopkins", "moose_ribs": "MOOSE", "prv_da": "Braga"}
     locais = {}
     for ident, (task, _, legenda) in CAPTURAS_LOCAIS.items():
         if _captura_local(ident):
@@ -1679,12 +1676,6 @@ POR_QUE_A_BASE_RODA_SEMPRE = (
     u"A base roda em toda série e não se desliga: é dela que saem a anatomia "
     u"que decide as outras tasks, o contorno do corpo e os órgãos do FULL. "
     u"Sem ela não há o que pós-processar.")
-
-
-AVISO_PLUGIN_CORONARIAS = (
-    "O ROCardS é autorizado pelos autores apenas para pesquisa. Para ativar, "
-    "aceite os termos em Configurações > Plugins > Coronárias. A estação será de "
-    "uso exclusivo para ensino e pesquisa, sem uso comercial.")
 
 
 def _liga_por_omissao(motor):
@@ -2071,14 +2062,15 @@ def previa_da_entrega(serie):
                     "construcao": False, "condicao": ""}
             (ests if chave in permitidos else fora).append(item)
     _pp = protocolo_proprio_da_escolha(e)
-    coronaria_do_protocolo = False
-    coronaria_em_uniao = False
+    prv_do_protocolo = mod == "CT" and bool(
+        set(e["protocolos"]) & set(COMPLEMENTOS_CT["prv_da"]["protocolos"]))
+    prv_em_uniao = False
     if _pp is not None:
         _pp = dict(_pp, modalidade=mod)
         extras = [x for x in ests if x["chave"] == "lung_nodules" or x.get("chave", "").startswith("liver_segment_") or x["chave"] == "liver_lesions"]
         ests, fora = estruturas_do_protocolo_na_previa(_pp, e["oar_fora"])
-        coronaria_do_protocolo = any(it["chave"] == "rocards_lad" for it in ests)
-        coronaria_em_uniao = any("rocards_lad" in it.get("insumos", ()) for it in ests)
+        prv_do_protocolo = any(it["chave"] == "prv_da" for it in ests)
+        prv_em_uniao = any("prv_da" in it.get("insumos", ()) for it in ests)
         ests += [x for x in extras if x['chave'] not in {e['chave'] for e in ests}]
         if mod == "MR":
             ests = [x for x in ests if x['chave'] not in ("iliopsoas_left", "iliopsoas_right")]
@@ -2156,22 +2148,22 @@ def previa_da_entrega(serie):
                 (fora if chave in e["oar_fora"] else ests).append({"chave": chave, "nome": nome})
 
 
-    ests = [it for it in ests if it["chave"] != "rocards_lad"]
-    fora = [it for it in fora if it["chave"] != "rocards_lad"]
+    ests = [it for it in ests if it["chave"] != "prv_da"]
+    fora = [it for it in fora if it["chave"] != "prv_da"]
     coracao_na_entrega = mod == "CT" and any(it["chave"] == CHAVE_DO_HEART_AI_NA_PREVIA for it in ests)
-    marcada_na_serie = "rocards_lad" in e["tasks_marcadas"]
-    pedido_explicito = coronaria_do_protocolo or marcada_na_serie
-    from radai_study_modelos import entregar_da, coronarias_ativas
-    plugin_disponivel = mod == "CT" and coronarias_ativas()
+    marcada_na_serie = "prv_da" in e["tasks_marcadas"]
+    pedido_explicito = prv_do_protocolo or marcada_na_serie
+    from radai_study_modelos import entregar_da
+    plugin_disponivel = mod == "CT"
     da_autorizada = plugin_disponivel and _da_na_escolha(e)
     if not da_autorizada:
 
-        ests = [it for it in ests if "rocards_lad" not in it.get("insumos", ())]
-        fora = [it for it in fora if "rocards_lad" not in it.get("insumos", ())]
-    coronaria = da_autorizada and entregar_da(
-        _pp, coracao_na_entrega, coronaria_do_protocolo, marcada_na_serie)
-    if plugin_disponivel and (coracao_na_entrega or pedido_explicito or "rocards_lad" in e["oar_fora"]):
-        (ests if coronaria else fora).append({"chave": "rocards_lad", "nome": engine.nome_clinico("rocards_lad")})
+        ests = [it for it in ests if "prv_da" not in it.get("insumos", ())]
+        fora = [it for it in fora if "prv_da" not in it.get("insumos", ())]
+    prv_pedido = da_autorizada and entregar_da(
+        _pp, coracao_na_entrega, prv_do_protocolo, marcada_na_serie)
+    if plugin_disponivel and (coracao_na_entrega or pedido_explicito or "prv_da" in e["oar_fora"]):
+        (ests if prv_pedido else fora).append({"chave": "prv_da", "nome": engine.nome_clinico("prv_da")})
     ests, fora = _com_os_nomes_proprios(ests, fora)
     arq_oar = next((a for a in arquivos if a.get("entregue")), None)
     anat = e["modo"] != md.MODO_PERSO
@@ -2200,7 +2192,7 @@ def previa_da_entrega(serie):
     return {"modo": e["modo"], "modalidade": mod, "custo_3d": custo,
             "coracao_na_entrega": coracao_na_entrega,
             "complementos_previstos": {
-                "rocards_lad": coronaria or (coronaria_em_uniao and da_autorizada),
+                "prv_da": prv_pedido or (prv_em_uniao and da_autorizada),
                 "moose_ribs": bool(destinos_previstos & COSTELAS) and
                               (not full or "moose_ribs" in e["tasks_marcadas"]),
                 "jhu_rectum": pelve_prevista and "rectum" in destinos_previstos and (not full or jhu_pedido)},
@@ -2233,9 +2225,6 @@ def pos_refazivel(done):
         fora["motivo"] = u"a entrega nao guardou o cache das tasks"
         return fora
     fora_do_ts = set(done.get("motores_fora_do_ts") or ())
-    from radai_study_modelos import CORONARIA, coronarias_ativas
-    if CORONARIA in fora_do_ts and not coronarias_ativas():
-        fora_do_ts.discard(CORONARIA)
     motores = done.get("cache_dos_motores") or {}
     try:
         import radai_cache_tasks as _ct
@@ -3908,7 +3897,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         escopo_study = escopo_da_escolha(_esc)
         opcoes_do_cache = {"escopo_fabrica": escopo_study} if escopo_study is not None else {}
         engine.configurar_cache_entrega(jid, modo=_esc["modo"], oar_fora=_esc["oar_fora"],
-                                       coronaria_rocards=coronaria_solicitada(_esc),
+                                       prv_da=prv_da_solicitado(_esc),
                                        protocolos=_esc["protocolos"], protocolo=_pp_da_vez,
                                        tasks_marcadas=sorted(marcadas),
                                        anatomia_geral_full=_esc["anatomia_geral_full"],
@@ -4407,8 +4396,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                               tasks_desligadas=[t for t, on in _esc["tasks"].items() if not on],
                               arcos_costais_moose=_esc["modalidade"] == "CT" and bool(_esc["tasks"].get("moose_ribs", 1)),
                               reto_jhu=_esc["modalidade"] == "CT" and bool(_esc["tasks"].get("jhu_rectum", 1)),
-                              coronaria_rocards=coronaria_solicitada(_esc),
-                              dispositivo_modelos=dev, dispositivo_rocards=device or "auto", python_modelos=python_exe)
+                              prv_da=prv_da_solicitado(_esc),
+                              dispositivo_modelos=dev, python_modelos=python_exe)
         if _snc_pedido(_esc, _anat["regioes"]):
             _registrar_tarefas(["SynthSeg"], "running")
             _opcoes_entrega["snc"] = _segmentar_snc(stage, s["uid"], _esc["oar_fora"], log)
@@ -5046,7 +5035,7 @@ def _abrir_ct(pasta, uid):
 
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Rodar agora · Radioterapia.AI</title><style>
+<title>AutoContorno - Rodar Agora · Radioterapia.AI</title><style>
 :root{--bg-0:var(--bg-0,#060d1a);--bg-1:var(--bg-1,#0a1120);--panel:var(--panel,#0c1322);--panel-2:var(--panel-2,#0f1729);--line:var(--line,#1e293b);
 --line-strong:var(--line-strong,#2a3a55);--text:var(--text,#e6edf7);--text-muted:var(--text-muted,#a3b1c6);--text-dim:var(--text-dim,#72829b);
 --accent:var(--accent,#4DA3FF);--accent-soft:rgba(77,163,255,.10);--accent-line:rgba(77,163,255,.35);
@@ -6494,11 +6483,11 @@ function _porTask(d){
 function _arrastavel(t){ return !!t && !t.achado && t.permitida !== false }
 
 function complementoLigado(s, e, t){
- if(t.plugin_bloqueado || t.instalado === false) return false;
+ if(t.instalado === false) return false;
  var fora = e.oar_fora || {};
  var previsto = !!(e.destinos_complementos && e.destinos_complementos[t.task]);
- if(t.task === 'rocards_lad'){
-  if(fora.rocards_lad) return false;
+ if(t.task === 'prv_da'){
+  if(fora.prv_da) return false;
   if(e.complementos && Object.hasOwn(e.complementos,t.task)) return !!e.complementos[t.task];
   return previsto;
  }
@@ -6574,10 +6563,9 @@ function ligarSelecaoLivre(s, e, ligar){
 }
 function chaveDaTask(s, e, t, ligar){
  var item = _porTask(_opcDaSerie(s))[t];
- if(item && item.plugin_bloqueado) return;
  if(!e.livre) ligarSelecaoLivre(s, e, true);
  e.marcadas[t] = !!ligar;
- if(t === 'rocards_lad'){
+ if(t === 'prv_da'){
   if(ligar) delete e.oar_fora[t]; else e.oar_fora[t] = true;
  }
  if(item && item.complemento){(e.complementos || (e.complementos={}))[t] = !!ligar; return}
@@ -6828,7 +6816,7 @@ function _ajHTML(tipo, cod, rotulo){
   + esc(cod) + '"' + (tipo === 'task' ? ' aria-haspopup="dialog"' : '') + ' aria-label="' + esc(rot) + '">?</button>';
 }
 function _linhaTask(t, ligada, base, travada){
- var proibida = (t.plugin_bloqueado || t.permitida === false || (t.complemento && t.instalado === false));
+ var proibida = (t.permitida === false || (t.complemento && t.instalado === false));
  var h = '<div class="p4-ln' + (t.achado || t.alerta_anatomico ? ' p4-achado' : '') + '" data-ln-task="'
    + esc(t.task) + '">'
    + _swHTML('p4-task-ck', 'data-task="' + esc(t.task) + '"',
@@ -6838,7 +6826,7 @@ function _linhaTask(t, ligada, base, travada){
  if(t.achado) h += '<span class="selo-achado">ACHADO</span>';
  if(travada && !base && !proibida) h += '<span class="p4-trava" data-radai-frase>exigida pelo protocolo próprio</span>';
  if(!base && proibida) h += '<span class="p4-trava" data-radai-frase>'
-                          + esc(t.bloqueio_do_peso || (t.plugin_bloqueado ? 'Plugin desativado' : (t.complemento && t.instalado === false ? 'não instalado' : 'não permitida neste motor'))) + '</span>';
+                          + esc(t.bloqueio_do_peso || (t.complemento && t.instalado === false ? 'não instalado' : 'não permitida neste motor')) + '</span>';
  return h + _ajHTML('task', t.task, t.rotulo || t.task) + '</div>';
 }
 function seletorAcabamento(i,e){
@@ -7127,7 +7115,7 @@ function _pintarEntregas(i, d, focar){
  var previsto = d.complementos_previstos || {};
  escolha.coracao_na_entrega = d.coracao_na_entrega;
  escolha.destinos_complementos = {
-  rocards_lad: !!previsto.rocards_lad,
+  prv_da: !!previsto.prv_da,
   moose_ribs: !!previsto.moose_ribs,
   jhu_rectum: !!previsto.jhu_rectum || (!!escolha.reto_reposto && destinos.includes('rectum'))
  };
@@ -7163,12 +7151,11 @@ function _tirarDoOar(bt, tirar){
  var cx = bt.closest('.p4'); if(!cx) return;
  var i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i]; if(!s) return;
  var e = escolhaDe(s), k = bt.getAttribute(tirar ? 'data-oar-x' : 'data-oar-volta');
- if(k === 'rocards_lad' && (_porTask(_opcDaSerie(s))[k] || {}).plugin_bloqueado) return;
  var lista = Array.prototype.slice.call(cx.querySelectorAll(tirar ? '[data-oar-x]' : '[data-oar-volta]'));
  var pos = lista.indexOf(bt);
  e.oar_fora[k] = !!tirar;
  if(k === 'rectum') e.reto_reposto = !tirar;
- if(k === 'rocards_lad'){
+ if(k === 'prv_da'){
   (e.complementos || (e.complementos={}))[k] = !tirar;
   e.marcadas[k] = !tirar;
  }
@@ -7348,7 +7335,7 @@ ALERTA_DA_TELA = (u"Material de estudo — <b>100% local</b>. Nenhuma imagem "
 def _cabeca_da_tela():
     import radai_ui
     return radai_ui.cabeca_de_funcao(
-        radai_ui.icone(u"rodar"), u"Rodar agora", FRASE_DA_TELA,
+        radai_ui.icone(u"rodar"), u"AutoContorno - Rodar Agora", FRASE_DA_TELA,
         radai_ui.ajuda(*AJUDA_DA_TELA), u"autocontorno")
 
 
@@ -8685,8 +8672,8 @@ def montar(app, opcoes=None):
                 cache_motores = done.get("cache_dos_motores") or {}
                 motores = set(done.get("motores_fora_do_ts") or ())
                 motores.update(cod for cod in COMPLEMENTOS_CT if cache_motores.get(cod))
-                if not coronaria_solicitada(escolha):
-                    motores.discard("rocards_lad")
+                if not prv_da_solicitado(escolha):
+                    motores.discard("prv_da")
                 d = dict(s, substituir=True, so_pos=True,
                          so_pos_base_mm=done.get("base_tc_mm", "1.5"),
                          so_pos_body_ultra=done.get("body_ultra", False),

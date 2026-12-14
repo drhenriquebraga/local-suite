@@ -72,7 +72,7 @@ function ContinuarComTermos {
     try {
         $catalogos=@(
             if ($Acao -ne 'pluginsPortateis') { Ler-CatalogoSuite $Arquivo $Perfil $Omitidos }
-            $perfis=@{'neuro-rt'='plugin-neuro';'lung-rt'='plugin-lung';'coronarias'='plugin-coronarias'}
+            $perfis=@{'neuro-rt'='plugin-neuro';'lung-rt'='plugin-lung'}
             foreach ($id in $Plugins) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfis[$id] }
         )
         $contextos=@(ContextosDosTermos $catalogos)
@@ -984,16 +984,6 @@ foreach ($item in @(
 }
 $aba0.Controls.Add($tabelaVersoes)
 
-$rotCoronarias = NovoRotulo '' 23 373 350 19 8 'Regular' $script:Cor.Fraco
-$aba0.Controls.Add($rotCoronarias)
-$script:RevisaoCoronarias = ''
-try {
-    $catalogo = [IO.File]::ReadAllText($script:CatalogoDeTermos, [Text.Encoding]::UTF8) | ConvertFrom-Json
-    $modelo = $catalogo.itens | Where-Object id -eq 'rocards_lad' | Select-Object -First 1
-    if ($modelo -and ([string]$modelo.versoes[0] -match '^[0-9a-fA-F]{8,}$')) {
-        $script:RevisaoCoronarias = ([string]$modelo.versoes[0]).Substring(0,8)
-    }
-} catch { Sessao 'Optional coronary model revision unavailable.' }
 $script:BundlesAtuais = @{}
 $script:RequisicaoBundles = 0
 $script:LeiturasBundles = [Collections.ArrayList]::new()
@@ -1063,10 +1053,6 @@ function PintarVersoes {
             'pending' { T 'Conferindo…' }
             default   { if ($estado -match '^\d+(?:\.\d+)+$') { $estado } else { T 'Não foi possível verificar' } }
         }
-    }
-    $rotCoronarias.Visible = [bool]$script:RevisaoCoronarias
-    if ($script:RevisaoCoronarias) {
-        $rotCoronarias.Text = (T 'Coronárias (ROCardS)') + '  @' + $script:RevisaoCoronarias
     }
 }
 AtualizarBundlesDaCapa
@@ -2165,8 +2151,8 @@ function NovaEscolhaPerfilCompacto {
     $d.ForeColor = $script:Cor.Texto
     if ((Idioma-Atual) -eq 'ar') { $d.RightToLeft = 'Yes'; $d.RightToLeftLayout = $true }
     $d.Text = (T 'Perfil da instalação')
-    $d.Controls.Add((NovoRotulo 'Esta instalação usa o perfil compacto LUNG RT.' 24 20 672 48 12 'Bold' $script:Cor.Titulo))
-    $d.Controls.Add((NovoRotulo 'Completar a Suite baixa os recursos que faltam. Atualizar mantém o perfil compacto. Plugins, dados e configurações são preservados.' 24 76 672 72 10 'Regular' $script:Cor.Texto))
+    $d.Controls.Add((NovoRotulo 'Esta instalação usa o perfil Rastreio Pulmonar.' 24 20 672 48 12 'Bold' $script:Cor.Titulo))
+    $d.Controls.Add((NovoRotulo 'Completar a Suite baixa os recursos que faltam. Atualizar mantém o perfil Rastreio Pulmonar. Plugins, dados e configurações são preservados.' 24 76 672 72 10 'Regular' $script:Cor.Texto))
     $completar = NovoBotao 'Completar a Suite' 24 160 672 44 $script:Cor.Ok
     $completar.DialogResult = [System.Windows.Forms.DialogResult]::Yes
     $atualizar = NovoBotao 'Atualizar somente o perfil existente' 24 214 672 44 $script:Cor.Titulo
@@ -2236,12 +2222,9 @@ function InstalarOuAtualizar {
     }
     Sessao 'Instalar / Atualizar: nenhuma instalacao achada; sigo para instalar tudo'
     MarcarModo '1'
-    if ($script:OpcoesPluginsCarregadas -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
-        $catalogo=Ler-CatalogoPluginsSuite (Join-Path $script:AQUI 'plugin-options.json')
-        $script:PlanoPlugins=Selecionar-PluginsSuite -Catalogo $catalogo -Owner $form
-    }
-    $plugins=@(if ($script:PlanoPlugins) { $script:PlanoPlugins.plugins | ForEach-Object { $_.id } })
-    ContinuarComTermos 'preparar' -Plugins $plugins
+    # GUARDA: a instalação nova leva só o código e o bundle da Local Suite; NEURO e LUNG se ativam em Configurações.
+    $script:PlanoPlugins = $null
+    ContinuarComTermos 'preparar'
     return 'instalar'
 }
 
@@ -2766,6 +2749,10 @@ function ArgumentosDoPreparo {
     if (-not (ModoDireto) -and $detectada -and $detectada.pasta) {
         $argumentos += @('--reutilizar-instalacao', $script:Instalado.pasta)
     }
+    $bundleLocal = Get-Variable -Name UltimoBundleLocal -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if ($bundleLocal -and (Test-Path -LiteralPath $bundleLocal -PathType Leaf)) {
+        $argumentos += @('--cache-portatil', $bundleLocal)
+    }
     if ($script:Modo -eq '7' -and $script:PerfilPreparo -eq 'full') {
         $argumentos += @('--profile', 'full')
     }
@@ -2876,7 +2863,7 @@ function GravarAceites {
     if (-not (Testar-ReciboInstalador $script:ReciboIndividual $catalogo)) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
     $registro = [IO.File]::ReadAllText($script:ReciboIndividual, [Text.Encoding]::UTF8) | ConvertFrom-Json
     $l = [Collections.Generic.List[string]]::new()
-    $l.Add('Local Suite | Ensino e pesquisa')
+    $l.Add('Local Suite | Não é dispositivo médico')
     $l.Add('Catálogo ' + $registro.catalogo_sha256)
     if ($registro.PSObject.Properties['omitidos']) { $l.Add('Componentes opcionais omitidos: ' + (@($registro.omitidos) -join ', ')) }
     foreach ($item in $catalogo.doc.itens) {
@@ -3173,7 +3160,7 @@ function Preparar {
 
         if ($direto -and $script:PerfilPreparo -ne 'full' -and
                 (PerfilDaInstalacao $trab) -eq 'lung-rt') {
-            Registrar '  Perfil compacto LUNG RT preservado: preparo apenas dos recursos desse perfil.'
+            Registrar '  Perfil Rastreio Pulmonar preservado: preparo apenas dos recursos desse perfil.'
         } else {
             Registrar ('  Pacote COMPLETO: runtime, ' + $script:NTarefas +
                        ' tarefas do TotalSegmentator e ' + $script:NModelos +
@@ -3466,6 +3453,7 @@ function InstalarDeArquivo {
         return
     }
     Registrar ('  ' + ((T 'pacote conferido: v{0}, {1} itens. Agora os termos de uso; a instalação começa depois do aceite.') -f $vz.versao, $n)) 'ok'
+    $script:UltimoBundleLocal = $zip
     $termos = Ler-TermosDoZip $zip
     $dados = @{zip=$zip; vz=$vz; dec=$dec; n=$n; pacotesPlugins=$pacotesPlugins; termos=$termos}
     try {
@@ -4115,7 +4103,7 @@ if ($env:RADAI_PREPARADOR_AUTOTESTE) {
                 function script:DecisaoAnteriorSuite { param($Catalogo) return $null }
                 $abas.SelectedTab = $aba0
                 CapturarTelaPreparador $form '01-inicio'
-                $catalogosExemplo=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung','plugin-coronarias')) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfil })
+                $catalogosExemplo=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung')) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfil })
                 MostrarTermosNaAba $script:CatalogoDeTermos 'full' -Contextos @(ContextosDosTermos $catalogosExemplo)
                 CapturarTelaPreparador $form '02-termos'
                 $abas.SelectedTab = $aba0

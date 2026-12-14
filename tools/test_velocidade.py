@@ -216,7 +216,7 @@ def montar(base, rotulo):
         sd.devolver_mascaras = True
         r = sd.full_e_oar(cruas, volume_hu=hu, modo=modo,
                           anatomia_geral_full=conjunto == "full", arcos_costais_moose=False,
-                          reto_jhu=False, coronaria_rocards=False)
+                          reto_jhu=False, prv_da=False)
         outro = "oar" if conjunto == "full" else "full"
         if not r[conjunto] or r[outro]:
             raise AssertionError((conjunto, r[conjunto], r[outro]))
@@ -259,7 +259,7 @@ def impressao_do_rtstruct(caminho, *, numerica=False):
                 ref = [(str(it.ReferencedSOPClassUID), str(it.ReferencedSOPInstanceUID))
                        for it in referencias]
             else:
-                # A referência histórica também registra a grafia original dos DS.
+
                 ref = str(referencias[-1].ReferencedSOPInstanceUID) if referencias else ""
             el = c["ContourData"]
             partes.append("%s;%s;%s;%s" % (
@@ -383,7 +383,7 @@ def _contra_o_pydicom(base, rapido, mascaras):
         _devolver(salvos)
     dif = diferencas(impressao(rapido, mascaras, numerica=True),
                      impressao(r2, ms2, numerica=True))
-    # As duas gravações recebem os mesmos anéis calculados pela suíte.
+
     checar(u"o ContourData da suite e o do pydicom coincidem valor a valor "
            u"nos mesmos aneis (FULL, STUDY e mascaras)",
            not dif, u"; ".join(dif[:6]))

@@ -52,7 +52,7 @@ class Clinica9(unittest.TestCase):
                         writer = OUTPUT.Saida(E, root/"tc", root, "RS.dcm", modalidade="CT", tasks=tasks)
                         with self.assertRaises(PlanoObtido) as visto:
                             writer.full_e_oar(cruas, modo=modo, protocolos=protocolos, regioes=regioes,
-                                              esforco=esforco, base_tc_mm=mm, coronaria_rocards=False)
+                                              esforco=esforco, base_tc_mm=mm, prv_da=False)
                         destino = visto.exception.args[0]
                         self.assertTrue(nomes <= destino, nomes - destino)
                         self.assertFalse({"inner_ear_left", "inner_ear_right", "heart"} & destino)
@@ -193,7 +193,7 @@ class Clinica9(unittest.TestCase):
         es[2:11, 4:7, 4:7] = True
         osso = np.zeros_like(es)
         osso[2:6, 1:4, 1:4] = True
-        osso[11, 1, 1] = True  # ilha que não deve deslocar o plano
+        osso[11, 1, 1] = True
         for eixo in range(3):
             for sinal in (1, -1):
                 transform = lambda m: np.swapaxes(m[::sinal], 0, eixo)
@@ -227,7 +227,7 @@ class Clinica9(unittest.TestCase):
             writer._publicar_entrega = registrar
             r = writer.full_e_oar(mapas, modo="perso", protocolos=["torax_mama"],
                                   regioes=["torax"], anatomia_geral_full=True,
-                                  coronaria_rocards=False)
+                                  prv_da=False)
             self.assertEqual([a for a, _ in publicados], [r["oar"], r["full"]])
             ds = pydicom.dcmread(r["oar"])
             nomes, contornos, _ = rois(ds)
@@ -261,7 +261,7 @@ class Clinica9(unittest.TestCase):
             writer = OUTPUT.Saida(E, root/"tc", root, "RS_RadAI_001.dcm", modalidade="CT",
                                   tasks=list(mapas), suavizar_mm=0)
             r = writer.full_e_oar(mapas, modo="perso", protocolos=["cabeca_pescoco_simples", "torax_mama"],
-                                  regioes=["torax"], coronaria_rocards=False)
+                                  regioes=["torax"], prv_da=False)
             nomes, contornos, _ = rois(pydicom.dcmread(r["oar"]))
             self.assertTrue({"Esophagus_C_ai", "Esophagus_ai"} <= nomes)
             ids = lambda n: {str(c.ContourImageSequence[0].ReferencedSOPInstanceUID)
@@ -319,7 +319,7 @@ class Clinica9(unittest.TestCase):
                 if esperadas:
                     self.assertEqual(inferencia.call_args.kwargs["destinos"], esperadas)
                     self.assertEqual(progresso[-1], ([task], "empty"))
-        # Os cinco marcos já segmentados definem a caixa física. Um marco ausente não libera a TC inteira.
+
         ref = sitk.Image((100, 92, 90), sitk.sitkInt16)
         ref.SetSpacing((2, 2, 4))
         marcos = {}
@@ -335,7 +335,7 @@ class Clinica9(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             root = Path(pasta)
             series(root/"tc")
-            # Uma das vesículas é fina; acompanha a outra na mesma ROI depois do acabamento.
+
             vs = cube(4, 24, 18) | cube(6, 25, 19)
             vs[7:9, 28:31, 40:44] = True
             mapas = {"total_v3": {"prostate": cube(5, 28, 29)},
@@ -417,7 +417,7 @@ class Clinica9(unittest.TestCase):
                                 tasks=list(cruas), suavizar_mm=0)
             r=writer.full_e_oar(cruas, modo="perso", regioes=["cabeca_pescoco"],
                 tasks_marcadas=["cubero_hn"], tasks_explicitas=["cubero_hn"],
-                oar_fora=["mandible@cub"], coronaria_rocards=False)
+                oar_fora=["mandible@cub"], prv_da=False)
             self.assertEqual(rois(pydicom.dcmread(r["oar"]))[0], {"Lips_cub"})
 
     def test_full_conserva_a_eleita_e_preserva_os_comparadores_explicitos_no_study(self):
@@ -433,7 +433,7 @@ class Clinica9(unittest.TestCase):
                                       tasks=list(mapas), suavizar_mm=0)
                 arquivos = writer.full_e_oar(mapas, modo="perso", protocolos=["cabeca_pescoco"],
                     regioes=["cabeca_pescoco"], tasks_marcadas=extras, tasks_explicitas=extras,
-                    anatomia_geral_full=True, coronaria_rocards=False)
+                    anatomia_geral_full=True, prv_da=False)
                 study, full = (pydicom.dcmread(arquivos[k]) for k in ("oar","full"))
                 s, sc, _ = rois(study)
                 f, fc, _ = rois(full)
@@ -463,7 +463,7 @@ class Clinica9(unittest.TestCase):
                                      tasks=list(mapas), suavizar_mm=0)
                 arquivos = writer.full_e_oar(mapas, modo="perso", protocolos=protocolos,
                     regioes=["cabeca_pescoco"], anatomia_geral_full=True, oar_fora=["mandible", "lips"] if sem_study else ["mandible"],
-                    coronaria_rocards=False)
+                    prv_da=False)
                 self.assertFalse(arquivos.get("parcial"))
                 completo = pydicom.dcmread(arquivos["full"])
                 nomes, contornos, obs = rois(completo)
@@ -493,7 +493,7 @@ class Clinica9(unittest.TestCase):
                                   tasks=list(mapas), suavizar_mm=0)
             arquivos = writer.full_e_oar(mapas, modo="perso", protocolos=["cabeca_pescoco_simples"],
                 regioes=["cabeca_pescoco"], anatomia_geral_full=True,
-                comparadores={"cads": {"lips": cube(7, 32, 36)}}, coronaria_rocards=False)
+                comparadores={"cads": {"lips": cube(7, 32, 36)}}, prv_da=False)
             study, completo = (pydicom.dcmread(arquivos[k]) for k in ("oar", "full"))
             s, sc, _ = rois(study)
             f, fc, _ = rois(completo)
@@ -548,7 +548,7 @@ class Clinica9(unittest.TestCase):
             writer = OUTPUT.Saida(E, root/"tc", root, "RS_RadAI_001.dcm", modalidade="CT",
                                   tasks=list(cruas), suavizar_mm=0)
             r = writer.full_e_oar(cruas, modo="perso", protocolo=perfil, regioes=["cabeca_pescoco"],
-                tasks_marcadas=[], tasks_explicitas=[], coronaria_rocards=False)
+                tasks_marcadas=[], tasks_explicitas=[], prv_da=False)
             self.assertEqual(rois(pydicom.dcmread(r["oar"]))[0], {"Lips_cub",nome_mandibula})
 
 

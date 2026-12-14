@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import contextvars
 import json
 import os
 import threading
@@ -96,8 +97,8 @@ MODELOS = {
             u"CC BY-NC-SA (não comercial E viral) — e existe uma variante "
             u"livre que serve, então pegar a restrita seria escolher a "
             u"restrição à toa.\n\n"
-            u"Esta ficha descreve a variante CADS open. A Local Suite destina-se "
-            u"ao ensino e à pesquisa. Consulte as condições de cada componente "
+            u"Esta ficha descreve a variante CADS open. O autor não atribui "
+            u"finalidade médica à Local Suite. Consulte as condições de cada componente "
             u"em Ferramentas e licenças."),
     },
     "nv_segment_ct": {
@@ -166,88 +167,6 @@ MODELOS = {
             u"O VISTA-3D NÃO ESTÁ NO REGISTRO: o mesmo peso entra por aqui, "
             u"sob o contrato que permite uso comercial, com o mapa de 132 "
             u"classes."),
-    },
-    "rocards_lad": {
-        "nome": "ROCardS — coronária descendente anterior",
-        "motor": "rocards_lad",
-        "pasta": "rocards",
-        "embutido": False,
-        "repo": "AIM-Harvard/ROCardS",
-        "revisao": "40b80a6d6f76b1e72877a139b711bb0a345519d7",
-        "url_base": "https://raw.githubusercontent.com/AIM-Harvard/ROCardS/40b80a6d6f76b1e72877a139b711bb0a345519d7/ROCardS/data/",
-        "arquivos": [
-            ("models/LICENSE_WEIGHTS", 19346),
-            ("models/HEART/keras_metadata.pb", 261735),
-            ("models/HEART/saved_model.pb", 2198368),
-            ("models/HEART/variables/variables.data-00000-of-00001", 14957653),
-            ("models/HEART/variables/variables.index", 12898),
-            ("models/LV/keras_metadata.pb", 263103),
-            ("models/LV/saved_model.pb", 2216839),
-            ("models/LV/variables/variables.data-00000-of-00001", 14961915),
-            ("models/LV/variables/variables.index", 12898),
-            ("models/RV/keras_metadata.pb", 263208),
-            ("models/RV/saved_model.pb", 2217162),
-            ("models/RV/variables/variables.data-00000-of-00001", 14961915),
-            ("models/RV/variables/variables.index", 12898),
-            ("models/LA/keras_metadata.pb", 262269),
-            ("models/LA/saved_model.pb", 2205010),
-            ("models/LA/variables/variables.data-00000-of-00001", 14961747),
-            ("models/LA/variables/variables.index", 12898),
-            ("models/RA/keras_metadata.pb", 263208),
-            ("models/RA/saved_model.pb", 2217162),
-            ("models/RA/variables/variables.data-00000-of-00001", 14961915),
-            ("models/RA/variables/variables.index", 12898),
-            ("models/LV_RV_LA_RA/keras_metadata.pb", 263061),
-            ("models/LV_RV_LA_RA/saved_model.pb", 2225785),
-            ("models/LV_RV_LA_RA/variables/variables.data-00000-of-00001", 14972737),
-            ("models/LV_RV_LA_RA/variables/variables.index", 12908),
-            ("models/LAD/keras_metadata.pb", 262197),
-            ("models/LAD/saved_model.pb", 2203864),
-            ("models/LAD/variables/variables.data-00000-of-00001", 14977731),
-            ("models/LAD/variables/variables.index", 12907),
-        ],
-        "sha256": {
-            "models/LICENSE_WEIGHTS": "3711f963c05d0be80d53e5923308a6dee31b203da23435c9cfb7c7b6e4dd5e19",
-            "models/HEART/keras_metadata.pb": "52777ca7dfd1e7f802c5bf62e9d461f461c3c5cfe78995b16977dda071c21a1e",
-            "models/HEART/saved_model.pb": "a6efcc904d26a0ccd8dcdca5eaf8350b348b044b99301875539014a13f3abf85",
-            "models/HEART/variables/variables.data-00000-of-00001": "47ad9d9c70ff53418c6bfd632ad2d5dc759a8e248df6b387a32637e1a12fb129",
-            "models/HEART/variables/variables.index": "4fd4e83b66a9355a12eb5bbebe49dbb7bbee15936ef1b48a482818b6fde24617",
-            "models/LV/keras_metadata.pb": "75f7fdbf9e6d064e2905b14fadef78e8ab4d7f1b7ab2d075b97eb0e9e1feb8f5",
-            "models/LV/saved_model.pb": "688e33a52273ceabeb1df004126def51939c5db5ac1d9bb40872bef784af2e27",
-            "models/LV/variables/variables.data-00000-of-00001": "52183ecaf451b85f5e9cdef5e95b7925f4a2f74102c7a248d86e1d479fa7bfcd",
-            "models/LV/variables/variables.index": "6ae8b05ef4bff9a260553557cd3ab923388c0187c7e25f65283ee7dc28216b35",
-            "models/RV/keras_metadata.pb": "aa8bf5a6f71096eddcec278987f5233409cafb41c7551a75495a1bbb2ca15dab",
-            "models/RV/saved_model.pb": "1b5dc1ca5ca063192a0785d05473f323d4a5a0b1e06dbb52dab152dfa134d282",
-            "models/RV/variables/variables.data-00000-of-00001": "e4d0334c5f1b7f162465c808afb047eca093bcf9c91e93b23a96e5ae6fbb58bb",
-            "models/RV/variables/variables.index": "b923a4d1022bc7333f90eade50eef11396cad808d745079f5635e2c7ba6ea467",
-            "models/LA/keras_metadata.pb": "62a0bd613d4db30c4040df7541c1018dbd1a109da6f4e65b0a2187f09a02a0de",
-            "models/LA/saved_model.pb": "a3c0d4fe69fce5a68321f0912248db166f260880757cbab92d067e0ffd9dc2e5",
-            "models/LA/variables/variables.data-00000-of-00001": "6d4e648cd9a3ba7b5c880d54157e0668ca35b0c3442e92f56ef628c20f9e1607",
-            "models/LA/variables/variables.index": "ce46b11ab6e217e6370b393f7ec88a7e9bb88476426b249933d6e0dde233211d",
-            "models/RA/keras_metadata.pb": "69ecf8f23cbd513aa11406f5a2c0830d395bea8e3bbb72355a8a1f313e0c0e79",
-            "models/RA/saved_model.pb": "3bb0102b4b6a3c7d4a005374512d8f3f790cc492f5b3365cde564e3d86f67d00",
-            "models/RA/variables/variables.data-00000-of-00001": "1665a867dbbd1cf8896ae07a185c96f0fd15db8dd8a51f06b485a8f328f49ada",
-            "models/RA/variables/variables.index": "c75851ec23790a4fe27cb35eaacc2c8d4f4a5e85faf7bae986c0003f65d3cc34",
-            "models/LV_RV_LA_RA/keras_metadata.pb": "93967ea657b5b4d7760eb24bbbba91471a3920ba1b5c2256c4d9663a3621ad81",
-            "models/LV_RV_LA_RA/saved_model.pb": "405e9c480e6c143abe54caa3e367e21ef2ef2c662dfbfee0115ceaabdf53b7c6",
-            "models/LV_RV_LA_RA/variables/variables.data-00000-of-00001": "79dcf309c80d3ac1640ae3ea107ebbd1987fa6ac480a67ea3bd0fa0b42101d5e",
-            "models/LV_RV_LA_RA/variables/variables.index": "8912c8d4397ecb4ec588baff391eff9c7624a149b78f1902738f97751df1d8bb",
-            "models/LAD/keras_metadata.pb": "57a103e21465778b0c68c7f25fe24387e018d6d5a415a5433ad3f13cbb675243",
-            "models/LAD/saved_model.pb": "964c9c9db660f1721dfa81dade79551c8b313607722817643e9d1152a9d0f756",
-            "models/LAD/variables/variables.data-00000-of-00001": "5b047a9c6c653028bde43b88e79cb8d418b8cad1adb8b85348f78abd348b2e73",
-            "models/LAD/variables/variables.index": "252b2d2e8aa5f5ed8ab51e8d828e64f7820511248a60584ce9b2a6f4a6086930",
-        },
-        "licenca": "CC BY-NC 4.0. Os autores reservam código e pesos à pesquisa não comercial.",
-        "uso_permitido": "nao_comercial",
-        "precisa_python": [],
-        "observacao": "Avaliação da DA em TC com Heart_ai e margem de 10 mm. Runtime TensorFlow 2.10 isolado.",
-        "runtime_exigido": [
-            "runtime/tensorflow/__init__.py",
-            "runtime/tensorflow/python/_pywrap_tensorflow_internal.pyd",
-            "runtime/keras/__init__.py",
-            "runtime/numpy/__init__.py",
-            "runtime/google/protobuf/__init__.py",
-        ],
     },
     "jhu_rectum": {
         "nome": "JHU — reto em TC pélvica",
@@ -884,11 +803,10 @@ def _faltam_para(ident):
 _BAIXA = {"rodando": False, "modelo": "", "arquivo": "", "bytes": 0,
           "total": 0, "erro": "", "terminou": ""}
 _TRAVA = threading.Lock()
+ARQUIVO_LOCAL_DO_PREPARO = contextvars.ContextVar("arquivo_local_do_preparo", default=None)
 
 
-def baixar(ident, progresso=None, *, pesquisa_rocards=False):
-    if ident == "rocards_lad" and not pesquisa_rocards:
-        raise PermissionError("O download exige consentimento em Configurações > Plugins ou no preparo do pacote de pesquisa para levar.")
+def baixar(ident, progresso=None):
     m = MODELOS.get(ident)
     if not m:
         raise ValueError("modelo desconhecido: %r" % ident)
@@ -911,7 +829,7 @@ def baixar(ident, progresso=None, *, pesquisa_rocards=False):
             else:
                 return {"ok": True, "baixados": [], "pulados": list(zips_a_extrair(m)),
                         "pasta": str(destino)}
-        # A instalação pode ter sido interrompida ou o peso se corrompido.
+
         marcas = [_marca_do_zip(destino, rel) for rel in zips_a_extrair(m)]
         for marca in marcas + [destino / "pesos_extraidos.txt"]:
             if marca.is_file():
@@ -1163,10 +1081,18 @@ def _baixar_arquivo(url, alvo, esperado, ident, rel, progresso=None,
                        "bytes": 0, "total": esperado, "erro": ""})
     try:
         import radai_config
-        radai_config.exigir_envio_externo()
-        req = urllib.request.Request(url, headers={"User-Agent": "RadioterapiaAI/1.0"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(str(tmp), "wb") as f:
-            total = int(r.headers.get("Content-Length") or esperado or 0)
+        arquivo_local = ARQUIVO_LOCAL_DO_PREPARO.get()
+        local = arquivo_local(ident, rel, url, esperado, sha_esperado, md5_esperado) if arquivo_local else None
+        if local is None:
+            radai_config.exigir_envio_externo()
+            req = urllib.request.Request(url, headers={"User-Agent": "RadioterapiaAI/1.0"})
+            entrada = urllib.request.urlopen(req, timeout=120)
+            total = int(entrada.headers.get("Content-Length") or esperado or 0)
+        else:
+            arquivo, sha_esperado, md5_esperado = local
+            entrada = arquivo.open("rb")
+            total = esperado
+        with entrada as r, open(str(tmp), "wb") as f:
             with _TRAVA:
                 _BAIXA["total"] = total
             lidos = 0

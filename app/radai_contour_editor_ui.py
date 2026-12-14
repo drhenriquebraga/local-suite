@@ -164,7 +164,14 @@ _JS = r'''
   var createBtn=button('create',function(){var hex=color.value;mutate('new-roi',{name:name.value.trim(),color:[1,3,5].map(function(i){return parseInt(hex.slice(i,i+2),16);})}).then(function(r){if(r){E.roi=(r.rois||[]).slice(-1)[0]?.id;E.visible.add(E.roi);name.value='';setTab(false);consume(r);E.toolbar.setTool('brush');E.tool='brush';}});},true);
   createBox.append(nameLabel,colorLabel,createBtn);side.appendChild(createBox);
   side.appendChild(node('hr'));var hint=node('p','rce-status',t('select'));side.appendChild(hint);
-  var tools=node('div');main.appendChild(tools);
+  var toolRow=node('div','rce-tool-row'),tools=node('div','rce-tool-slot'),layoutBox=node('div','rce-layout');toolRow.append(tools,layoutBox);main.appendChild(toolRow);
+  layoutBox.setAttribute('role','radiogroup');layoutBox.setAttribute('aria-label',t('layoutTitle'));
+  [['tres','layoutThree','<rect x="3" y="5" width="5" height="14" rx="1"/><rect x="9.5" y="5" width="5" height="14" rx="1"/><rect x="16" y="5" width="5" height="14" rx="1"/>'],
+   ['grande','layoutLarge','<rect x="3" y="4" width="12" height="16" rx="1"/><rect x="17" y="4" width="4" height="4.5" rx=".8"/><rect x="17" y="9.75" width="4" height="4.5" rx=".8"/><rect x="17" y="15.5" width="4" height="4.5" rx=".8"/>'],
+   ['solo','layoutSolo','<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M8 9V7h2M16 9V7h-2M8 15v2h2M16 15v2h-2"/>']].forEach(function(l){
+   var b=node('button','rce-layout-bt');b.type='button';b.dataset.layout=l[0];b.setAttribute('role','radio');b.setAttribute('aria-checked','false');b.title=t(l[1]);b.setAttribute('aria-label',t(l[1]));
+   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">'+l[2]+'</svg>';layoutBox.append(b);
+  });
   var windowPresets=node('select','rce-window-presets');
   var windowLabel=window.radaiFrase?window.radaiFrase('Janela'): 'Janela';
   var presets=[['automática',null,null],['mediastino',40,400],['pulmão',-600,1500],['osso',400,1800]];
@@ -203,20 +210,33 @@ _JS = r'''
    divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();size(side.clientWidth+(e.key==='ArrowLeft'?-12:12))}};
   }
   function setupSlots(){
-   const panes=[...grid.querySelectorAll('.rce-pane')];
+   const panes=[...grid.querySelectorAll('.rce-pane')];let mainPane=E.planes.axial.pane;
+   function layoutMode(){return grid.dataset.layout==='tres'?'tres':grid.dataset.solo==='true'?'solo':'grande'}
    function setLayout(main){
+    mainPane=main;
     panes.filter(p=>p!==main).forEach((p,i)=>p.dataset.slot=String(i+1));main.dataset.slot='main';
     for(const p of panes){const b=p.querySelector('.rce-promote');b.textContent=p===main&&grid.dataset.solo==='true'?'⤡':'⛶';b.setAttribute('aria-pressed',String(p===main));}
-    if(main===scenePane&&!E.sceneEnabled&&E.initialReady)sceneButton.click();
+    const m=layoutMode();for(const b of layoutBox.children)b.setAttribute('aria-checked',String(b.dataset.layout===m));
+    if((main===scenePane||m==='grande')&&!E.sceneEnabled&&E.initialReady)sceneButton.click();
     requestAnimationFrame(()=>{Object.keys(E.planes).forEach(draw);E.sceneViewer?.draw();cfg.externalScene?.resize?.()});
    }
    for(const p of panes){
     const name=p.dataset.plane==='scene'?t('sceneTitle'):t(p.dataset.plane);
     const b=iconButton((window.radaiFrase?.('Ampliar')||'⛶')+' · '+name,'⛶','rce-promote');p.querySelector('header').append(b);
-    function promote(){const main=p.dataset.slot==='main';grid.dataset.solo=String(main&&grid.dataset.solo!=='true');setLayout(p)}
+    function promote(){
+     if(grid.dataset.layout==='tres'){grid.dataset.layout='grande';grid.dataset.solo='false';setLayout(p);return}
+     const main=p.dataset.slot==='main';grid.dataset.solo=String(main&&grid.dataset.solo!=='true');setLayout(p)}
     b.onclick=promote;p.addEventListener('dblclick',e=>{if(!e.target.closest('button,input,select'))promote()});
    }
-   setLayout(E.planes.axial.pane);
+   // Três planos do mesmo tamanho é o formato de partida; a vista grande traz o 3D, e maximizar fica com o plano ativo.
+   function setMode(m){
+    try{localStorage.setItem('radai.editor.layout',m)}catch(_){}
+    grid.dataset.layout=m==='tres'?'tres':'grande';grid.dataset.solo=String(m==='solo');
+    setLayout(m==='solo'?(E.planes[E.active]?.pane||mainPane):mainPane);
+   }
+   for(const b of layoutBox.children)b.onclick=()=>setMode(b.dataset.layout);
+   let saved='tres';try{saved=localStorage.getItem('radai.editor.layout')||'tres'}catch(_){}
+   E.setLayout=setMode;setMode(['tres','grande','solo'].includes(saved)?saved:'tres');
   }
   let floating=null,anchor=null;
   function closeMenu(restore){
@@ -752,7 +772,7 @@ _JS = r'''
   function pageLeft(){if(E.session&&!E.closed)navigator.sendBeacon('/api/contour-edit/close',new Blob([JSON.stringify({s:E.session.session,csrf:E.session.csrf,revision:E.session.revision})],{type:'application/json'}));}
   window.addEventListener('beforeunload',beforeLeave);window.addEventListener('pagehide',pageLeft);
   busy(true,t('loading'));load.textContent=t('loading');if(window.uiCarregando)window.uiCarregando(load,true,t('loading'));
-  E.ready=call('open',{b:cfg.b||'',source:cfg.source||'thumbnail',rs:cfg.rs||''}).then(function(r){if(E.closed){call('close',{s:r.session,csrf:r.csrf,revision:r.revision}).catch(function(){});return;}E.dirty=false;return consume(r);}).then(function(results){if(E.closed)return;if(!results||results.some(function(ok){return !ok;}))throw Error(t('failed'));E.initialReady=true;load.hidden=true;busy(false,t('ready'));setupNV();if(!E.session?.rois?.length)setTab(true);loadPlane('coronal');loadPlane('sagittal');scheduleScene();queueWarm();}).catch(function(err){if(E.closed)return;load.hidden=true;busy(false);status(err.message,true);});
+  E.ready=call('open',{b:cfg.b||'',source:cfg.source||'thumbnail',rs:cfg.rs||''}).then(function(r){if(E.closed){call('close',{s:r.session,csrf:r.csrf,revision:r.revision}).catch(function(){});return;}E.dirty=false;return consume(r);}).then(function(results){if(E.closed)return;if(!results||results.some(function(ok){return !ok;}))throw Error(t('failed'));E.initialReady=true;load.hidden=true;busy(false,t('ready'));if(grid.dataset.layout==='grande')E.sceneEnabled=true;setupNV();if(!E.session?.rois?.length)setTab(true);loadPlane('coronal');loadPlane('sagittal');scheduleScene();queueWarm();}).catch(function(err){if(E.closed)return;load.hidden=true;busy(false);status(err.message,true);});
   return Promise.resolve(E);
  }
  window.RadaiContourEditor={open:open,text:t,current:function(){return instance;},drafts:function(){return Array.from(drafts.values()).map(function(e){return {session:e.session?.session,revision:e.session?.revision,reference:{b:e.cfg.b,source:e.cfg.source||'thumbnail'},dirty:e.dirty};});}};

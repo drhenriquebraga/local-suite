@@ -49,7 +49,7 @@ def _texto(valor):
 
 def grupos_opcionais():
     return sorted({str(item["ferramenta"]) for item in catalogo()[1]
-                   if item.get("ferramenta") and item["ferramenta"] != "rocards_lad" and (item.get("opcional") or
+                   if item.get("ferramenta") and item["ferramenta"] != "prv_da" and (item.get("opcional") or
                        any(p.startswith("plugin-") for p in item.get("perfis", ())))})
 
 
@@ -57,8 +57,8 @@ def _frases_locais():
     from radai_catalogo_nomes_i18n import FRASES as nomes
     from radai_catalogo_licencas_i18n import FRASES as condicoes
     from radai_phrases import CODIGOS
-    # Carregadas apenas nas páginas que apresentam o catálogo. Nomes próprios
-    # e identificadores de licença sem tradução permanecem conforme a origem.
+
+
     dados = {"idiomas": CODIGOS, "frases": [*nomes, *condicoes]}
     texto = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return '<script type="application/json" data-radai-frases-locais>' + texto + '</script>'

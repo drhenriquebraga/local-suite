@@ -8748,7 +8748,7 @@ _CORES_PULMONARES = {
 }
 
 _CORES_EXATAS = {
-    "rocards_lad": (255, 0, 255),
+    "prv_da": (255, 0, 255),
 }
 
 _CLARO = 0.75
@@ -8923,7 +8923,7 @@ TG263 = {
     "optic_nerve_left": "OpticNrv_L", "optic_nerve_right": "OpticNrv_R",
     "thyroid_gland": "Glnd_Thyroid", "esophagus": "Esophagus", "trachea": "Trachea",
     "pericardium": "Pericardium",
-    "rocards_lad": "DA",
+    "prv_da": "PRV_DA",
     "pleural_effusion": "PleuralEff",
     "pleural_effusion_left": "PleuralEff_L",
     "pleural_effusion_right": "PleuralEff_R",
@@ -12215,8 +12215,8 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
     if derivada:
         roi.ROIGenerationDescription = "Radioterapia.AI (derivada por marco anatomico)"
     if acabamento_vaso_fino:
-        from radai_rt import PROCEDENCIA_SUBPIXEL_ROCARDS
-        roi.ROIGenerationDescription = PROCEDENCIA_SUBPIXEL_ROCARDS
+        from radai_rt import PROCEDENCIA_SUBPIXEL_PRV
+        roi.ROIGenerationDescription = PROCEDENCIA_SUBPIXEL_PRV
     if descricao:
         roi.ROIDescription = _para_dicom(descricao)[:1024]
     return recuo
@@ -12393,7 +12393,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
             desejadas["anus"] = combinado
             _aplicar_anus_nos_cortes(desejadas, int(grade.eixo_sinal("sup")[0])
                                      if grade is not None else 0)
-    chave_da = "rocards_lad"
+    chave_da = "prv_da"
     if chave_da in mapa and chave_da in ctx:
         desejadas[chave_da] = ctx[chave_da]
     medidas = {}
@@ -13175,7 +13175,7 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                    modo=None, adiar=False, nomes_do_entregue=None, contornos_subpixel=False,
                    cores_por_roi=None, cabecalhos_rt=None, perfil_contornos=None,
                    nomes_por_roi=None, comparadores=None, limites_intestinais=None, vetos_costais=None,
-                   coronaria_apos_heart=None, fast_nivel=2, detalhe_ultra=False, esforco_vertices=None,
+                   prv_da_apos_heart=None, fast_nivel=2, detalhe_ultra=False, esforco_vertices=None,
                    sobreposicao_reto_jhu=None, pelve_terminal=None, vetos_parotidas=None, ossos_juncao=None,
                    vesiculas_jhu=None):
     from radai_fast_config import nivel as _nivel
@@ -13606,17 +13606,17 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
 
 
 
-    if coronaria_apos_heart is not None and "heart" in masks and int(masks["heart"].sum()) >= 10:
-        da, descricao = coronaria_apos_heart(masks["heart"])
+    if prv_da_apos_heart is not None and "heart" in masks and int(masks["heart"].sum()) >= 10:
+        da, descricao = prv_da_apos_heart(masks)
         if da is not None:
-            masks["rocards_lad"] = MascaraCompacta.de(da)
-            origem["rocards_lad"] = "rocards"
-            observacoes["rocards_lad"] = descricao
+            masks["prv_da"] = MascaraCompacta.de(da)
+            origem["prv_da"] = "prv_da"
+            observacoes["prv_da"] = descricao
             if not cru:
-                _terminais["rocards_lad"] = masks["rocards_lad"]
-        _marca(u"inferência da coronária DA")
-    elif coronaria_apos_heart is not None and meta is not None:
-        meta["rocards_sem_heart"] = True
+                _terminais["prv_da"] = masks["prv_da"]
+        _marca(u"traçado do PRV_DA")
+    elif prv_da_apos_heart is not None and meta is not None:
+        meta["prv_da_sem_heart"] = True
 
     if _gravar is not None:
         _insumos = sorted(str(k) for k in masks
@@ -13662,7 +13662,7 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         mascara = masks[nm]
         _n_vx = int(mascara.sum() if isinstance(mascara, MascaraCompacta)
                     else _bool_seguro(mascara).sum())
-        _especial = (nm == "rocards_lad" and nm in _terminais or
+        _especial = (nm == "prv_da" and nm in _terminais or
                      nm == "great_arteries" and "arterias" in _terminais
                      or "medula" in _terminais and nm in (
                          _terminais["medula"]["chave"], CHAVE_CAUDA_EQUINA))

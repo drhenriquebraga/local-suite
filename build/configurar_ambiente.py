@@ -1125,7 +1125,7 @@ def _extrair_como_a_biblioteca(zip_path, pai, pasta):
 
 
 def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
-                     py_do_pacote=None, enxutos=None):
+                     py_do_pacote=None, enxutos=None, cache_local=None):
     try:
         import artefatos
     except ImportError:
@@ -1135,6 +1135,9 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
     pai = pesos / item["rel_path"] if item.get("rel_path") else pesos
     alvo = pai / item["pasta"]
     rot = "Dataset%s" % item["id"]
+    if cache_local is not None and not _peso_completo(alvo):
+        if cache_local.restaurar_ts(item):
+            log("  %s: conferido no bundle local" % rot)
     if _peso_completo(alvo):
         log("  %s: ja no disco (%s)" % (rot, item["pasta"]))
         return "ja"
@@ -1160,7 +1163,19 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
         log("  %s: baixando %s" % (rot, item["url"]))
         parcial = zip_.with_suffix(".zip.parcial")
         t0 = time.time()
-        _transferir(item["url"], parcial, _relogio_de_progresso(), py_recuo)
+        local = None
+        if cache_local is not None:
+            import pesos_do_preparo
+            import radai_config
+            spec = artefatos.PESOS_TS.get(item["zip"]) or {}
+            try:
+                local = pesos_do_preparo.fonte_ts(cache_local.raiz / radai_config.NOME_CONFIG, item, spec)
+            except radai_config.EnvioExternoDesligado as erro:
+                raise FaltaModeloExigido(str(erro)) from erro
+        if local is None:
+            _transferir(item["url"], parcial, _relogio_de_progresso(), py_recuo)
+        else:
+            shutil.copyfile(local, parcial)
         os.replace(str(parcial), str(zip_))
         log("  %s: %s em %ds" % (rot, mb(zip_.stat().st_size),
                                  int(time.time() - t0)))
@@ -1478,7 +1493,7 @@ def _gravar_registro_dos_pesos(oficina, registro):
 
 
 def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
-                    oficina=None):
+                    oficina=None, cache_local=None):
     tab = tabela_da_biblioteca(py, tasks, extra, env)
     log("  tabela da biblioteca (TotalSegmentator %s): %d arquivo(s), de %s"
         % (tab["versao_ts"] or "?", len(tab["itens"]), tab["base"]))
@@ -1499,8 +1514,8 @@ def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
             try:
                 instalar_peso_ts(item, pesos, cache, py_recuo=py,
                                  registro=registro, py_do_pacote=py,
-                                 enxutos=enxutos)
-            except (SemRede, DivergeDaOrigem):
+                                 enxutos=enxutos, cache_local=cache_local)
+            except (SemRede, DivergeDaOrigem, FaltaModeloExigido):
                 raise
             except Exception as e:
                 falhas[item["id"]] = u"%s" % e
@@ -1514,10 +1529,10 @@ def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
             try:
                 instalar_peso_ts(item, pesos, cache, py_recuo=py,
                                  registro=registro, py_do_pacote=py,
-                                 enxutos=enxutos)
+                                 enxutos=enxutos, cache_local=cache_local)
                 del falhas[item["id"]]
                 log("  -- Dataset%s veio na segunda tentativa" % item["id"])
-            except (SemRede, DivergeDaOrigem):
+            except (SemRede, DivergeDaOrigem, FaltaModeloExigido):
                 raise
             except Exception as e:
                 falhas[item["id"]] = u"%s" % e
@@ -1530,7 +1545,7 @@ def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
     return falhas
 
 
-def garantir_base(alvo, pesos, py, env=None, cache=None, oficina=None):
+def garantir_base(alvo, pesos, py, env=None, cache=None, oficina=None, cache_local=None):
     import radai_tasks
     def _da_base(t):
         return set(radai_tasks.datasets_necessarios(t, recorte_no_corpo=False))
@@ -1543,9 +1558,10 @@ def garantir_base(alvo, pesos, py, env=None, cache=None, oficina=None):
             continue
         log("  !! a base %s NAO baixou. Indo para a reserva %s."
             % (base, reserva))
+        opcoes_cache = {"cache_local": cache_local} if cache_local is not None else {}
         baixar_pesos_ts(py, [radai_tasks.nome_na_biblioteca(reserva)],
                         pesos, cache or Path(str(pesos)).parent / "cache",
-                        env=env, oficina=oficina)
+                        env=env, oficina=oficina, **opcoes_cache)
         if _da_base(reserva) <= set(radai_tasks.baixados(str(pesos))):
             alvo[alvo.index(base)] = reserva
             log("  -- a estacao vai rodar com a %s" % reserva)
@@ -1598,7 +1614,11 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
             d = radai_models.pasta_do_modelo(ident)
             antes = len(problemas)
             m = radai_models.MODELOS[ident]
-            arquivos_extraidos = set(radai_models.zips_a_extrair(m)) if m.get("conteudo") else set()
+            arquivos_extraidos = set(radai_models.zips_a_extrair(m))
+            if arquivos_extraidos and not m.get("conteudo"):
+                import pesos_do_preparo
+                for rel in pesos_do_preparo.validar_extraidos(d, ident, m):
+                    problemas.append(u"%s: %s nao confere com o inventario" % (ident, rel))
             for rel, sha in sorted((m.get("sha256") or {}).items()):
                 if rel in arquivos_extraidos:
                     continue
@@ -1611,9 +1631,6 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
                                      % (ident, rel))
             if len(problemas) == antes:
                 log("  %-16s pesos conferidos (alimenta o entregue)" % ident)
-                if ident == "rocards_lad":
-                    import runtime_rocards
-                    runtime_rocards.verificar(Path(bundle) / "python" / "python.exe", d / "runtime")
     finally:
         if velho is None:
             os.environ.pop("RADAI_MODELOS_DIR", None)
@@ -1631,8 +1648,18 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
     oficina = ctx.get("destino")
     enxutos = _ler_recibo_do_enxugar(oficina) if oficina else {}
     recibo_antes = dict(enxutos)
+    from contextlib import ExitStack
+    fontes = ExitStack()
+    modelos_anterior = os.environ.get("RADAI_MODELOS_DIR")
     try:
         os.environ["RADAI_MODELOS_DIR"] = str(ctx["bundle"] / "modelos")
+        cache_local = None
+        if ctx.get("instalar"):
+            import pesos_do_preparo
+            import radai_config
+            cache_local = ctx.get("cache_pesos") or pesos_do_preparo.CacheDoPreparo(ctx)
+            config = ctx["bundle"]/radai_config.NOME_CONFIG
+            fontes.enter_context(pesos_do_preparo.fontes_da_estacao(config))
         faltaram = []
         for ident, m in radai_models.MODELOS.items():
             if permitidos is not None and ident not in permitidos:
@@ -1654,6 +1681,11 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                 log("  -- %s: sem rota de download automatico, pulado" % ident)
                 continue
             try:
+                if cache_local is not None:
+                    copiados = cache_local.restaurar(ident, m)
+                    pesos_do_preparo.conferir_marcas(radai_models.pasta_do_modelo(ident), ident, m)
+                    if copiados:
+                        log("  -- %s: %d arquivo(s) do cache local, SHA-256 conferido." % (ident, copiados))
                 e = radai_models.estado_do_modelo(ident)
                 log("  -- %s (%s, %.0f MB)"
                     % (ident, m["licenca"].split("·")[-1].strip()[:46],
@@ -1722,10 +1754,17 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
     except (SemRede, FaltaModeloExigido):
         raise
     except Exception as e:
+        if exigidos:
+            raise FaltaModeloExigido("Falha ao preparar os pesos exigidos: %s" % e) from e
         log("     nenhum modelo extra baixado (%s: %s). O bundle segue "
             "valido: o TotalSegmentator e o motor padrao."
             % (type(e).__name__, e))
     finally:
+        fontes.close()
+        if modelos_anterior is None:
+            os.environ.pop("RADAI_MODELOS_DIR", None)
+        else:
+            os.environ["RADAI_MODELOS_DIR"] = modelos_anterior
         if oficina and enxutos != recibo_antes:
             _gravar_recibo_do_enxugar(oficina, enxutos)
 
@@ -1754,10 +1793,15 @@ def etapa_pesos(ctx):
             "nao consegui conferir os localizadores de recorte (%s). O pacote "
             "sairia possivelmente sem o Dataset297/300/852, e a estacao "
             "travaria offline na primeira execucao dessas tasks." % e)
+    opcoes_cache = {}
+    if ctx.get("instalar"):
+        import pesos_do_preparo
+        ctx["cache_pesos"] = pesos_do_preparo.CacheDoPreparo(ctx)
+        opcoes_cache["cache_local"] = ctx["cache_pesos"]
     falhas = baixar_pesos_ts(ctx["py"], tasks_lib, pesos, cache, extra=extra,
-                             env=env, oficina=oficina)
+                             env=env, oficina=oficina, **opcoes_cache)
     alvo = garantir_base(alvo, pesos, ctx["py"], env, cache=cache,
-                         oficina=oficina)
+                         oficina=oficina, **opcoes_cache)
 
     ainda = [n for n in radai_tasks.datasets_do_pacote(list(alvo))
              if n not in radai_tasks.baixados(str(pesos))]
@@ -1776,8 +1820,7 @@ def etapa_pesos(ctx):
     _ligar_caminho()
     import radai_models
 
-    # O acervo de pesquisa só é obtido diretamente na estação solicitante.
-    fora_por_escolha = sorted(set(ctx.get("modelos_omitidos", ())) | {"rocards_lad"})
+    fora_por_escolha = sorted(set(ctx.get("modelos_omitidos", ())))
 
     if ctx.get('profile') == 'lung-rt':
         selecionados = modelos_do_perfil(ctx)
@@ -1836,8 +1879,8 @@ if str(RAIZ / "build") not in sys.path:
 
 def _texto_entrega(projeto, versao, produto=""):
     import carimbo
-    # O SETUP publicado já tem identidade própria, inclusive quando o
-    # operador o descompacta dentro de outro repositório Git.
+
+
     carimbado = RAIZ / "entrega.txt"
     if carimbado.is_file() and not carimbo._raiz_do_git(RAIZ):
         texto = carimbado.read_text(encoding="utf-8-sig")
@@ -1876,7 +1919,7 @@ def etapa_app(ctx):
         novo = preparo / "novo"
         novo.mkdir()
         _montar_codigo(dict(ctx, bundle=novo, reutilizar_instalacao=destino))
-        # A lista nasce só dos arquivos distribuídos. O import pode gerar dados locais.
+
         arquivos = [p.relative_to(novo) for p in sorted(novo.rglob("*")) if p.is_file()]
         validar_codigo_instalado(ctx["py"], novo)
         obsoletos = [Path("data", "ajuda-tasks", n) for n in _FIGURAS_ANTIGAS]
@@ -1953,7 +1996,7 @@ def _previas_publicadas(pasta):
 
 
 def validar_codigo_instalado(py, pasta):
-    modulos = ("radai_batch", "radai_rocards_worker", "radai_rotas", "radai_pos_filho",
+    modulos = ("radai_batch", "radai_prv_da", "radai_rotas", "radai_pos_filho",
                "radai_v9_motores", "radai_fontes_v9", "radai_pacote",
                "radai_nv_click", "radai_nv_click_worker", "radai_patient_view")
     script = """import importlib, sys
@@ -2013,7 +2056,7 @@ def _montar_codigo(ctx):
         recursos += [dados / "roteiro-suite.js", dados / "roteiro-suite.css"]
         for obsoleto in _FIGURAS_ANTIGAS:
             (alvo_dados / "ajuda-tasks" / obsoleto).unlink(missing_ok=True)
-        recursos += [dados / "LICENCA-JHU-MICA.txt", dados / "requirements-rocards.txt"]
+        recursos += [dados / "LICENCA-JHU-MICA.txt"]
         recursos += [dados / "licencas_lung" / nome for nome in ("HAI-DEF-Terms.html", "HAI-DEF-Prohibited-Use-Policy.html")]
         for p in recursos:
             alvo = alvo_dados / p.relative_to(dados)
@@ -2038,6 +2081,18 @@ def _montar_codigo(ctx):
             raise RuntimeError("falta app/%s/%s" % (_rp.PASTA, nome))
         shutil.copy2(str(origem), str(alvo_porta / nome))
     log("  %s/  %d arquivo(s) da porta" % (_rp.PASTA, len(_rp.ARQUIVOS)))
+
+    # GUARDA: o PRV_DA executa o PRV LAD Coronary como script de app/prv_lad_coronary; sem esta cópia o traçado não sai na estação.
+    alvo_prv = b / "prv_lad_coronary"
+    alvo_prv.mkdir(parents=True, exist_ok=True)
+    for nome in ("da_sulco.py", "canonico.py", "pericardio_ts.py", "LICENSE"):
+        origem = RAIZ / "app" / "prv_lad_coronary" / nome
+        if not origem.is_file():
+            raise RuntimeError("falta app/prv_lad_coronary/%s" % nome)
+        shutil.copy2(str(origem), str(alvo_prv / nome))
+    log("  prv_lad_coronary/  PRV_DA (PRV LAD Coronary, Apache-2.0)")
+    import forge_fonte
+    forge_fonte.copiar(b / "forge", RAIZ, log)
 
     lancadores = b / "launchers"
     lancadores.mkdir(parents=True, exist_ok=True)
@@ -2118,7 +2173,7 @@ def _copiar_versao_publicada(ctx, b):
 
 
 _PASTAS_DE_MODELO = ("nv_segment_ct", "cads_open", "cads_558", "cubero_hn", "hnlnl",
-                     "nninteractive", "moose", "moose_ribs", "jhu_rectum", "rocards", "cranio_buti")
+                     "nninteractive", "moose", "moose_ribs", "jhu_rectum", "cranio_buti")
 
 
 def conferir_resolucoes_ct_no_perfil(ctx):
@@ -2287,7 +2342,7 @@ def _escrever_manifesto(ctx, pasta=None):
         linhas.append("-" * 78)
         linhas.append("")
         linhas.append("  Catalogo de componentes e fontes: data/licencas_suite.json")
-        linhas.append("  Finalidade da suite: ensino e pesquisa.")
+        linhas.append("  Finalidade da suite: nenhuma finalidade medica atribuida pelo autor. Nao e dispositivo medico.")
         for lic in artefatos.LICENCAS:
             marca = {True: "  [RESTRITIVA] ", False: "  [permissiva] ",
                      None: "  [não especificada] "}[lic["restritiva"]]
@@ -2438,7 +2493,7 @@ def _linha_do_enxuto(artefatos, chave, caminho, reg):
 def _avulsos_do_pacote(ctx):
     inst = RAIZ / "installer"
     leia = ctx["destino"] / "LEIA-ME.txt"
-    aviso = "LOCAL SUITE | ENSINO E PESQUISA\n\n"
+    aviso = "LOCAL SUITE | NAO E DISPOSITIVO MEDICO\n\n"
     leia.write_text(
         aviso + LEIA_ME % {"projeto": ctx["projeto"], "versao": ctx["versao"],
                    "quando": datetime.now().strftime("%d/%m/%Y %H:%M"),
@@ -2510,7 +2565,7 @@ def _avulsos_do_pacote(ctx):
              ("entrega.txt", ent),
              ("MANIFESTO.txt", manifesto),
              ("LEIA-ME.txt", leia)]
-    # Recibos pessoais permanecem com o operador. O catálogo público acompanha o payload.
+
     pares.append(("LICENCAS_DO_PACOTE.txt", RAIZ / "NOTICE"))
     faltando = [r for r, o in pares if not o.exists()]
     if faltando:
@@ -2522,6 +2577,7 @@ def _avulsos_do_pacote(ctx):
 
 
 def _privativo_da_estacao(partes):
+    # GUARDA: estação instalada antes da retirada do modelo não comercial ainda pode ter modelos/rocards; nunca entra num pacote.
     norm = tuple(parte.casefold() for parte in partes)
     return norm[:1] in (("registro",), ("plugins",)) or norm[:2] == ("modelos", "rocards")
 
@@ -2589,7 +2645,7 @@ def etapa_empacotar(ctx):
     conferir_modelos_exigidos(ctx["bundle"], exigidos=modelos_do_perfil(ctx))
 
     try:
-        levadas, achados = escrever_recibo_medido(ctx["bundle"], set(ctx.get("modelos_omitidos", ())) | {"rocards_lad"})
+        levadas, achados = escrever_recibo_medido(ctx["bundle"], set(ctx.get("modelos_omitidos", ())))
         log("  recibo: %d task(s) com peso completo no pacote" % len(levadas))
         log("  recibo: %d modelo(s) com peso no pacote" % len(achados))
         _faltam = [t for t in tasks_do_perfil(ctx) if t not in set(levadas)]
@@ -3051,6 +3107,7 @@ def main(argv=None):
            "instalar": str(no_lugar) if no_lugar else ""}
     ctx['profile'] = perfil_do_destino(a.profile, ctx['bundle'])
     ctx['modelos_omitidos'] = set(omitidos)
+    ctx['cache_portatil'] = a.cache_portatil
     if a.preparo and not a.etapas and not a.so_cpu and a.cuda == "cu121":
         import bundle_portatil
         try:
@@ -3068,8 +3125,8 @@ def main(argv=None):
         _gravar_selecao_modelos(ctx, ctx["bundle"])
 
     escolhidas = set(int(x) for x in a.etapas.replace(" ", "").split(",") if x) if a.etapas else None
-    # Também atende o comando --etapas 5 indicado pela 8.30 após a falha do worker.
-    # A publicação direta de versão depende de validar o ambiente, copiar o app e validar a cópia.
+
+
     if no_lugar and escolhidas and escolhidas.intersection((5, 6, 7)):
         escolhidas.update((5, 6, 7))
 

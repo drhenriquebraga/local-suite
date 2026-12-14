@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.6"
-DATA_DOCS = "2026-12-10"
+VERSAO_DOCS = "3.7"
+DATA_DOCS = "2026-12-14"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.7": "29460b047b32d99932da47f9c966abbdd5ab3c07e1897490a5fbab7b083a39d8",
     "3.6": "146d9720d3fc36de43bc77f9eeab975eeae855fe3e08209abc28507b5b44acc4",
     "3.5": "6c6b35936c952e196729ee9124a7208b72aa75d4b9450341040a9d5e3bf945fc",
     "3.4": "49c6094ba2d2b6fc7672f8e20f99c79f0ed235379419dd2a6b3b4a67bf67f69e",
@@ -46,7 +47,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -178,7 +179,7 @@ def aceite():
 def aceito():
     try:
         a = aceite()
-        if (a.get("versao") != VERSAO_DOCS or a.get("ensino_pesquisa") is not True
+        if (a.get("versao") != VERSAO_DOCS or a.get("sem_finalidade_medica") is not True
                 or set(a.get("itens") or ()) != {p[0] for p in PONTOS}
                 or set(a.get("ferramentas_opcionais") or ()) != set(catalogo_termos.grupos_opcionais())):
             return False
@@ -195,12 +196,12 @@ def ferramenta_autorizada(grupo):
             and grupo in (aceite().get("ferramentas_opcionais") or ()))
 
 
-def montar_registro(quem="", itens=None, catalogo_sha256=None, ensino_pesquisa=False, ferramentas=()):
+def montar_registro(quem="", itens=None, catalogo_sha256=None, sem_finalidade_medica=False, ferramentas=()):
     return {"versao": VERSAO_DOCS, "data_documentos": DATA_DOCS,
             "impressao": impressao_dos_documentos(),
             "quando": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "quem": str(quem or "")[:80],
-            "maquina": _maquina(), "ensino_pesquisa": ensino_pesquisa is True,
+            "maquina": _maquina(), "sem_finalidade_medica": sem_finalidade_medica is True,
             "catalogo_sha256": catalogo_sha256,
             "ferramentas_opcionais": sorted(set(ferramentas or ())),
             "itens": list(itens or [])}
@@ -236,14 +237,14 @@ def _guardar_recibo_anterior(caminho):
             os.unlink(temporario)
 
 
-def registrar_aceite(quem="", itens=None, catalogo_sha256=None, ensino_pesquisa=False, ferramentas=()):
-    if ensino_pesquisa is not True or catalogo_sha256 != catalogo_termos.catalogo()[0]:
-        raise ValueError("Confira o catálogo vigente e confirme o uso para ensino e pesquisa.")
+def registrar_aceite(quem="", itens=None, catalogo_sha256=None, sem_finalidade_medica=False, ferramentas=()):
+    if sem_finalidade_medica is not True or catalogo_sha256 != catalogo_termos.catalogo()[0]:
+        raise ValueError("Confira o catálogo vigente e confirme o aceite dos termos.")
     if not isinstance(itens, list) or set(itens) != {k for k, _, _ in PONTOS}:
         raise ValueError("Falta a confirmação dos termos de uso da suíte.")
     if not isinstance(ferramentas, (list, tuple)) or set(ferramentas) != set(catalogo_termos.grupos_opcionais()):
-        raise ValueError("Confira o catálogo vigente e confirme o uso para ensino e pesquisa.")
-    d = montar_registro(quem, itens, catalogo_sha256, ensino_pesquisa, ferramentas)
+        raise ValueError("Confira o catálogo vigente e confirme o aceite dos termos.")
+    d = montar_registro(quem, itens, catalogo_sha256, sem_finalidade_medica, ferramentas)
     caminho = _caminho()
     caminho.parent.mkdir(parents=True, exist_ok=True)
     _guardar_recibo_anterior(caminho)
@@ -263,9 +264,9 @@ def registrar_aceite(quem="", itens=None, catalogo_sha256=None, ensino_pesquisa=
 
 
 PONTOS = [
-    ("uso_estudo",
-     u"A Local Suite destina-se ao ensino e à pesquisa.",
-     u"Os autores de cada modelo definem as condições de uso do código e dos pesos. Consulte as licenças na ficha do componente."),
+    ("finalidade",
+     u"O autor não atribui finalidade médica à Local Suite. Ela não é dispositivo médico.",
+     u"Ela não tem registro na ANVISA, marcação CE nem autorização da FDA e não foi validada para uso clínico. A clínica que compila e usa um build interno responde por ele, e quem reempacota, registra ou vende um produto derivado responde por ele como fabricante. Os autores de cada modelo definem as condições de uso do código e dos pesos. Consulte as licenças na ficha do componente."),
     ("unapproved",
      u"Nenhuma estrutura gerada aqui pode ser usada para tratar.",
      u"Toda estrutura é uma sugestão de IA não aprovada (ApprovalStatus = UNAPPROVED). Os comparadores identificam o modelo no nome da ROI dentro do RTSTRUCT escolhido. Com nomes próprios da estação, a descrição conserva o nome padrão e a indicação de sugestão não aprovada. A aprovação médica ocorre no sistema de planejamento."),
@@ -780,7 +781,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  4.3).</li>
  <li><b>Recibo do instalador.</b> Ao aceitar os termos de componentes, o instalador
  grava o identificador de segurança (SID) da conta Windows, o nome do computador, a data e a hora
- UTC, o perfil de instalação, a finalidade de ensino e pesquisa e sua revisão. O recibo
+ UTC, o perfil de instalação, a declaração de que o programa não tem finalidade médica e sua revisão. O recibo
  identifica o catálogo e as condições aceitas por suas impressões SHA-256 e lista os
  componentes opcionais omitidos. Esses dados permitem conferir se o mesmo operador
  já aceitou as condições aplicáveis naquela estação. O arquivo fica em
@@ -880,7 +881,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
 <p>Na primeira abertura, o programa pergunta se esta estação pode fazer conexões externas. Sem o sim — inclusive quando a pergunta é fechada —, a verificação de atualizações, o espelho de atualização, a instalação de plugins pela internet e os downloads ficam desligados. A escolha muda em Configurações › Geral, é desta máquina e não vai na exportação das configurações.</p>
 <h3>Quando você escolhe Verificar atualizações em Configurações</h3>
 <p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho oficial em <code>drhenriquebraga.com.br</code>. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a porta de entrada pode indicá-la com um aviso e um ponto na engrenagem. A instalação começa quando você pede a atualização.</p>
-<p>As informações dos plugins NEURO RT, LUNG RT e Coronárias disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
+<p>As informações dos plugins NEURO RT e LUNG RT disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
 <p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. No Overnight Run, a tela de frota lê arquivos da subpasta <code>.radai-status</code> de cada origem elegível do turno. Fora do turno, usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. A descoberta da frota não envia anúncios UDP. Os campos desse compartilhamento estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
 <p><b>A estatística de uso do TotalSegmentator fica desligada.</b> De fábrica,
 a biblioteca envia a <code>stats.totalsegmentator.com</code> um relatório de
@@ -919,10 +920,6 @@ Nada da estação e nenhum dado de paciente sobe.</p>
 
 <h3>Outras conexões iniciadas por você</h3>
 <ul>
- <li><b>Coronárias (ROCardS)</b>. Ativar pela internet ou preparar o pacote
- portátil de pesquisa pode baixar os pesos do repositório AIM-Harvard no GitHub
- e as bibliotecas do PyPI. Esses downloads não enviam imagens. A opção
- «Importar de um pacote» confere e instala os recursos na estação, sem rede.</li>
  <li><b>Os links</b> das telas e destes documentos (artigos, licenças, a
  página de versões, o instalador mais recente, a página do projeto e o relato
  de vulnerabilidade) abrem no seu navegador, como qualquer link.</li>
@@ -1282,7 +1279,7 @@ TERMOS = u"""<!doctype html><html><head><meta charset="utf-8">
 <p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
-<h3>Uso em ensino e pesquisa</h3>
+<h3>Sem finalidade médica</h3>
 <p data-radai-frase>Os contornos automáticos e as sugestões por clique exigem revisão médica. No STUDY, um órgão pode combinar resultados de vários modelos. O FULL inclui as estruturas das tarefas selecionadas. Consulte as fontes e licenças na bibliografia.</p>
 <p data-radai-frase>Os protocolos de cabeça e pescoço usam Cubero e CADS 558. A laringe combina as estruturas da suíte com glote, supraglote e aritenoides da CADS. A mandíbula da CADS serve de base às duas articulações temporomandibulares.</p>
 <p>Na junção entre tronco encefálico e medula espinhal, a suíte pode reconstruir
@@ -1296,10 +1293,24 @@ reúne os componentes preparados localmente para instalação offline. O aceite 
 de cada titular.
 <a href="/licencas-ferramentas">Consultar finalidade, autoria, licenças e fontes de todos os componentes.</a></p>
 
-<p>Este programa é uma <b>ferramenta de estudo e comparação de modelos de
-auto-contorno</b>. <b>Não é dispositivo médico</b>, não possui registro na
-ANVISA, marcação CE ou autorização da FDA, e <b>não deve ser usado como
-ferramenta clínica de produção</b>.</p>
+<p>Este programa executa e compara modelos de segmentação de terceiros.
+<b>O autor não lhe atribui finalidade médica.</b> <b>Não é dispositivo
+médico</b>, não possui registro na ANVISA, marcação CE ou autorização da FDA,
+não foi validado para uso clínico, e toda saída é <b>rascunho sujeito a
+revisão médica</b>.</p>
+
+<p><b>Três regimes, conforme quem implanta e para quê.</b> O código publicado
+é distribuído sob a licença Apache-2.0, sem garantia, e quem o baixa, modifica
+e usa responde pelo próprio build. O build que uma clínica compila e usa só no
+próprio serviço é software desenvolvido internamente, sob a responsabilidade
+dela (no Brasil, RDC ANVISA 657/2022, Art. 5º; em outro país, a regra de lá).
+Quem reempacota, registra ou vende um produto derivado torna-se o fabricante
+legal desse produto e responde pela validação, pelo sistema de gestão da
+qualidade (ISO 13485, IEC 62304, ISO 14971), pelo registro e pela vigilância
+pós-mercado. Nenhum teste, métrica ou publicação deste projeto valida o
+produto de terceiro nem constitui endosso. Os nomes Local Suite,
+Radioterapia.AI e The Forge, e o nome do autor, não podem sugerir origem,
+aprovação ou endosso de um build derivado (arquivo TRADEMARK.md do repositório).</p>
 
 <p>As estruturas geradas saem como <b>sugestão não aprovada</b>
 (<code>ApprovalStatus = UNAPPROVED</code>), com sufixo de procedência no nome
@@ -1337,7 +1348,7 @@ aprovado</b>, e decidir o que um plano pode usar é ato do físico.</p>
 <p>Um aplicativo de <b>pós-processamento</b> e <b>compilação de modelos de
 segmentação que já existem</b>: ele executa mais de um modelo de terceiros sobre
 a mesma imagem, pós-processa a saída de cada um e deixa comparar os
-resultados. A finalidade é <b>ensino e pesquisa</b>. A suíte traz também um
+resultados. O autor não lhe atribui finalidade médica. A suíte traz também um
 módulo que não contorna nada — o <b>3D Printed Bolus</b>, que desenha um bólus
 sobre a pele e o entrega, e um molde para ele, como arquivo de impressão 3D,
 e desenha também um aplicador de superfície para braquiterapia
@@ -1872,14 +1883,14 @@ exportar das configurações (seção 4.3).</p>
 </ul>
 
 <p><b>O que ele é, então.</b> Um <b>pós-processamento geométrico</b> da saída de
-modelos de terceiros e um <b>comparador</b> entre eles, com finalidade de
-<b>ensino e pesquisa</b>. O pós-processamento aplica regras sobre o que o
+modelos de terceiros e um <b>comparador</b> entre eles, sem finalidade
+médica atribuída pelo autor. O pós-processamento aplica regras sobre o que o
 modelo já entregou: parte delas vem de diretriz publicada, e a tela de
 Procedência diz qual; parte são parâmetros nossos, declarados como nossos.
 Nenhuma é um modelo treinado aqui. O código é aberto, sob a licença
 Apache-2.0, e quem o usa é convidado a copiá-lo e modificá-lo; para uso
 clínico, cabe a quem instala e modifica validá-lo e buscar aprovação na agência
-sanitária do país dele.</p>
+sanitária do país dele, conforme os três regimes do início destes termos.</p>
 
 <p><b>E o que ele faz com detecção.</b> Os modelos de terceiros que ele executa
 trazem tarefas e classes que <b>procuram achado</b> — nódulo pulmonar,
@@ -1969,12 +1980,11 @@ estação de radioterapia.</p>
  Open Model License</b>, que <b>permite uso comercial</b>. O cartão do modelo
  diz que ele é para pesquisa e não para uso clínico, e essa frase é do autor
  do modelo, não da licença.</li>
- <li><b>ROCardS</b> — os autores destinam o código e os pesos à pesquisa
- não comercial sob CC BY-NC 4.0. A tarefa começa desativada. O aceite do instalador
- e o aceite geral da suíte não a ativam. Em Configurações → Plugins → Coronárias,
- o operador pode aceitar os termos específicos e destinar esta estação ao ensino
- vinculado à pesquisa e à pesquisa não comercial. <a href="https://github.com/AIM-Harvard/ROCardS#license"
- target="_blank" rel="noopener noreferrer">Projeto e termos dos autores</a>.</li>
+ <li><b>PRV_DA (PRV LAD Coronary)</b> — código do Dr. Henrique Braga, Apache-2.0, sem
+ pesos treinados. Traça o PRV da descendente anterior por regras anatômicas
+ sobre as câmaras do MOOSE (pesos CC BY 4.0, uso comercial permitido) e o
+ pericárdio da task aberta <code>trunk_cavities</code> do TotalSegmentator. O
+ PRV_DA é rascunho sujeito a revisão médica, como qualquer contorno da suíte.</li>
  <li><b>TotalSegmentator</b> — o código tem licença Apache-2.0. A ficha
  de cada tarefa no <a href="/licencas-ferramentas">catálogo de ferramentas</a>
  identifica as condições dos respectivos pesos e a fonte dos autores. Ele roda com o
@@ -2001,7 +2011,7 @@ a byte, cada arquivo leva dentro o aviso da modificação, e o
 <code>NOTICE</code> a declara, como pedem a CC BY e a CC BY-SA. A estação
 aceita, de cada um, o arquivo da origem ou o enxuto.</p>
 <p>Com encéfalo no campo, o Buti fornece o quiasma nos protocolos de cabeça e pescoço. No protocolo Crânio, fornece também o tronco encefálico. Na TC restrita ao pescoço, essa tarefa é dispensada.</p>
-<p><b>Editor de contornos com NV-Segment-CT.</b> Na TC, o operador pode indicar uma estrutura anatômica por pontos e pedir uma prévia. A identificação pode usar um rótulo local em cache. Em uma CPU lenta, a prévia pode levar vários minutos por clique. A tela permite cancelar a prévia. Aplicar a prévia altera o rascunho. Salvar cria uma cópia marcada <code>UNAPPROVED</code>, com procedência semiautomática. A finalidade de ensino e pesquisa e a revisão médica se aplicam também à segmentação interativa. A suavização do editor arredonda a superfície da estrutura em até 10 mm e pode ser desfeita. A sugestão aceita entra como estrutura nova, sem substituir uma existente; um nome repetido recebe um número entre parênteses.</p>
+<p><b>Editor de contornos com NV-Segment-CT.</b> Na TC, o operador pode indicar uma estrutura anatômica por pontos e pedir uma prévia. A identificação pode usar um rótulo local em cache. Em uma CPU lenta, a prévia pode levar vários minutos por clique. A tela permite cancelar a prévia. Aplicar a prévia altera o rascunho. Salvar cria uma cópia marcada <code>UNAPPROVED</code>, com procedência semiautomática. A ausência de finalidade médica e a revisão médica valem também para a segmentação interativa. A suavização do editor arredonda a superfície da estrutura em até 10 mm e pode ser desfeita. A sugestão aceita entra como estrutura nova, sem substituir uma existente; um nome repetido recebe um número entre parênteses.</p>
 <p>As comparações de NV-Segment-CT, CADS e MOOSE podem ser solicitadas no PERSONALIZADO. De forma independente, os protocolos usam as tarefas anatômicas identificadas na seção 1.2. Os níveis
 cervicais rodam no AUTO — no vigia e no «Rodar agora» — quando o pescoço é
 detectado (as vértebras cervicais C2, C3 e C4, com 5 cm³ cada, na base, e a
@@ -2501,7 +2511,7 @@ def montar(app):
                 return {"erro": "Os documentos mudaram. Recarregue a página."}
             return await radai_web.no_threadpool(
                 registrar_aceite, c.get("quem", ""), c.get("itens"),
-                c.get("catalogo_sha256"), c.get("ensino_pesquisa"), c.get("ferramentas_opcionais", []))
+                c.get("catalogo_sha256"), c.get("sem_finalidade_medica"), c.get("ferramentas_opcionais", []))
         except Exception as e:
             return {"erro": "%s: %s" % (type(e).__name__, e)}
 
@@ -2608,7 +2618,7 @@ PAGINA_ACEITE = u"""<!doctype html><html><head><meta charset="utf-8">
 <div class="rot" data-radai-frase>Bem-vindo</div>
 <h1>Radioterapia.<b>AI</b> Local Suite</h1>
 
-<p class="pp">A Local Suite integra modelos de terceiros para ensino e pesquisa. Os componentes são baixados das fontes dos autores e executados localmente. Os contornos gerados são sugestões experimentais.</p>
+<p class="pp">A Local Suite integra modelos de terceiros. O autor da suíte não lhe atribui finalidade médica, e ela não é dispositivo médico. Os componentes são baixados das fontes dos autores e executados localmente. Os contornos gerados são rascunhos sujeitos a revisão médica.</p>
 <p class="pp">Quando os autores publicam um peso sem indicar licença própria, essa condição aparece
 na ficha. Para usos que dependem de autorização adicional, consulte o titular nos links da ficha.</p>
 <details id="ac_catalogo" data-impressao="@CATALOGO_SHA@" data-documentos="@DOC_SHA@"><summary>Consultar todos os modelos, ferramentas e licenças</summary>
@@ -2622,7 +2632,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.6 e aceito as condições de uso para ensino e pesquisa. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.7 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2634,7 +2644,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.6</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.7</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data
@@ -2721,7 +2731,7 @@ function acEntrar(){
  acMsg('registrando…');
  fetch('/api/aceite', {method:'POST', headers:{'Content-Type':'application/json'},
   body: JSON.stringify({quem: '',
-                        itens: AC_PONTOS, ensino_pesquisa:true, catalogo_sha256:AC_CATALOGO,
+                        itens: AC_PONTOS, sem_finalidade_medica:true, catalogo_sha256:AC_CATALOGO,
                         impressao:AC_DOCUMENTOS, ferramentas_opcionais:AC_FERRAMENTAS})})
  .then(function(r){return r.json()}).then(function(d){
   if(d.erro){ acFalhou(d.erro); return }
@@ -2813,11 +2823,10 @@ def montar_portao(app):
 
 
             if request.method == "POST" and caminho in (
-                    "/api/plugins/coronarias/ativar", "/api/plugins/coronarias/importar",
                     "/api/vigia/ligar", "/api/overnight/iniciar", "/api/pipeline/iniciar",
                     "/api/lote/enfileirar", "/api/lote/refazer_pos", "/api/lote/iniciar"):
                 if not aceito():
-                    return JSONResponse({"erro":"Aceite os termos de ensino e pesquisa antes de iniciar.",
+                    return JSONResponse({"erro":"Aceite os termos de uso antes de iniciar.",
                                          "aceite":"/aceite"}, status_code=409)
             if caminho.startswith("/api/") or caminho in LIVRES:
                 return await call_next(request)

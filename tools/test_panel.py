@@ -1471,8 +1471,8 @@ def teste_a_linha_clinica_do_contourlab_no_rodape():
 def teste_a_config_tem_cartoes_de_funcao():
     secao(u"config: cartoes de funcao no topo, opcoes recolhidas abaixo")
     import re as _re
-    import radai_coronarias_ui
-    pag = radai_coronarias_ui.config_page(radai_panel.PAGINA_CONFIG)
+    import radai_plugins_ui
+    pag = radai_plugins_ui.config_page(radai_panel.PAGINA_CONFIG)
     corpo = _re.sub(r"(?s)<script.*?</script>|<style.*?</style>|<!--.*?-->",
                     u"", pag)
     alvos = _re.findall(r'<a class="cfg-card[^"]*" href="#([\w]+)" '

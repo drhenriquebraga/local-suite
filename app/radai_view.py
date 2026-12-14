@@ -370,7 +370,7 @@ function vrAbrirSerie(lista, i){
    const active=window.RadaiContourEditor.current();
    if(active){if(active.dirty&&!window.confirm(window.RadaiContourEditor.text('discard')))return;active.close(true);if(window.RadaiContourEditor.current())return;}
    window.uiLado?.('0');window.uiDireita?.('1',false);
-   window.RadaiContourEditor.open({inlineRoot:editor,b:s.b,source:'thumbnail',rs:(s.rs||[]).find(r=>r.arquivo&&r.arquivo!=='@rotulos')?.arquivo||''});return;
+   window.RadaiContourEditor.open({inlineRoot:editor,nvFirst:true,b:s.b,source:'thumbnail',rs:(s.rs||[]).find(r=>r.arquivo&&r.arquivo!=='@rotulos')?.arquivo||''});return;
  }
  vrImportar(true);
  vrCarregandoVisor(false);
@@ -426,8 +426,8 @@ def _cartao_editor(radai_ui):
             u'href="/contourlab/editor" %s>'
             u'<span class="ui-cartao-ic" aria-hidden="true">%s</span>'
             u'<span class="ui-cartao-tx"><span class="ui-cartao-tit" '
-            u'data-radai-frase>Editor de contornos</span>'
-            u'<span class="ui-cartao-rot" data-radai-frase>Edite e salve um novo '
+            u'data-radai-frase>Click AI Segmentation</span>'
+            u'<span class="ui-cartao-rot" data-radai-frase>Segmente com a IA e salve um novo '
             u'RTSTRUCT</span></span>'
             u'<span class="ui-cartao-seta" aria-hidden="true">%s</span></a>'
             % (_estilo_do_cartao(), radai_ui.icone(u"contornos"),
@@ -455,13 +455,13 @@ def _pagina(editor=False):
     import radai_rt_importar
     pagina = PAGINA
     if editor:
-        pagina=pagina.replace('<title>Ver segmentação','<title>Editor de contornos').replace(
+        pagina=pagina.replace('<title>Ver segmentação','<title>Click AI Segmentation').replace(
             '@CABECA@','<div class="rce-entry">@CABECA@<div id="cx_vr0">@CARTAO@</div></div>').replace(
             '<div class="vr-serie" id="cx_vr0">@CARTAO@</div>','')
-        cabeca=radai_ui.cabeca_de_funcao(ICONE,u"Editor de contornos",u"",radai_ui.ajuda(u"Edite as estruturas e salve um novo RTSTRUCT."),u"autocontorno")
+        cabeca=radai_ui.cabeca_de_funcao(ICONE,u"Click AI Segmentation",u"",radai_ui.ajuda(u"Clique em cada estrutura e a IA contorna; edite o que precisar e salve um novo RTSTRUCT."),u"autocontorno")
         cabeca=cabeca.replace('</p></span></span>', '</p><p data-rce-help></p></span></span>', 1)
         bloco='<div id="editor_conteudo"></div>'
-        alerta=''  # The editor footer already carries the local research notice.
+        alerta=''
     else:
         bloco += '<section id="vr_revisao" hidden></section>'
         cartao = (u'<div class="ui-cartoes vr-cartoes">' + cartao

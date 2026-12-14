@@ -284,15 +284,6 @@
    "sha256_conferidos": 3
   },
   {
-   "id": "rocards_lad",
-   "nome": "ROCardS — coronária descendente anterior",
-   "licenca": "CC BY-NC 4.0. Os autores reservam código e pesos à pesquisa não comercial.",
-   "nucleo": false,
-   "gpu_min_gb": null,
-   "mb": 117,
-   "sha256_conferidos": 29
-  },
-  {
    "id": "totalsegmentator",
    "nome": "TotalSegmentator (o que já roda)",
    "licenca": "Apache 2.0 (código) · pesos do TotalSegmentator, uso livre",

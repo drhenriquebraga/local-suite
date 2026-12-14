@@ -80,11 +80,11 @@ PowerShell. Os tres cenarios, do mais comum ao mais restrito:
 TERMOS DOS COMPONENTES
 
 A suite destina-se ao ensino e a pesquisa. O catalogo apresenta autoria,
-finalidade, licencas de codigo e pesos, e fontes de cada componente. O ROCardS
-tem uso restrito a pesquisa nao comercial (CC BY-NC 4.0). No JHU pelvico,
+finalidade, licencas de codigo e pesos, e fontes de cada componente. O PRV_DA
+e codigo da suite (PRV LAD Coronary, Dr. Henrique Braga, Apache-2.0), sem pesos
+treinados, sobre as camaras do MOOSE (CC BY 4.0). No JHU pelvico,
 a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
 licenca separada para os pesos. Os termos originais ficam em:
-  https://github.com/AIM-Harvard/ROCardS#license
   https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
 
 Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais

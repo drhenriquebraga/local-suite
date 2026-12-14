@@ -3442,9 +3442,9 @@ def process_series(s):
             import radai_batch as _batch
             from radai_velocidade_tc import base_para_o_esforco, mm_da_escolha
             escolha = _batch.escolha_da_serie(dict(s, modo="auto", modalidade=info["modalidade"]))
-            coronaria = _batch.coronaria_solicitada(escolha)
+            prv_pedido = _batch.prv_da_solicitado(escolha)
             engine.configurar_cache_entrega(jid, modo='auto', modalidade=info['modalidade'],
-                                           coronaria_rocards=coronaria,
+                                           prv_da=prv_pedido,
                                            tasks=sorted(info.get('tarefas') or ()))
             parar_dren = threading.Event()
             drenador = threading.Thread(target=_drenar_log_motor,
@@ -3753,8 +3753,7 @@ def process_series(s):
                 _t_entrega = time.time()
                 opcoes = {"regioes": info.get("regioes", ()), "dispositivo_modelos": dev,
                           "esforco": escolha["esforco"], "base_tc_mm": base_tc_mm,
-                          "coronaria_rocards": coronaria,
-                          "dispositivo_rocards": CFG["DEVICE"] or "auto", "python_modelos": sys.executable}
+                          "prv_da": prv_pedido, "python_modelos": sys.executable}
                 if _batch._snc_pedido(escolha, info.get("regioes", ())):
                     opcoes["snc"] = _batch._segmentar_snc(stage, uid, (), wlog)
                 sd.uid_execucao = ("vigia", curto)
@@ -6579,16 +6578,6 @@ class PortaoDoHost(object):
             "/api/plugins/neuro-rt/local/upload": ("neuro_plugin_entry", "x-neuro-plugin-token"),
             "/api/plugins/lung-rt/local/upload": ("lung_plugin_entry", "x-lung-plugin-token"),
         }
-        if scope.get("path") == "/api/plugins/coronarias/importar" and scope.get("method") == "POST":
-            import radai_plugin_coronarias as policy
-            origin = scope.get("scheme", "http") + "://" + cab.get("host", "")
-            if ((scope.get("client") or ("",))[0] in ("127.0.0.1", "::1")
-                    and cab.get("origin") == origin and cab.get("sec-fetch-site") != "cross-site"
-                    and cab.get("content-type", "").split(";")[0].strip().lower() == "application/zip"
-                    and cab.get("x-radai-aceito") == "1" and cab.get("x-radai-termos-versao") == policy.VERSAO
-                    and cab.get("x-radai-termos-sha256") == policy.IMPRESSAO):
-                return policy.MAX_PACOTE
-            return self.teto
         config = uploads.get(scope.get("path"))
         if not config or scope.get("method") != "POST":
             return self.teto
@@ -8492,12 +8481,6 @@ if radai_panel is not None:
                                     afastar_marcador_sem_rtstruct,
                                 "tirar_sem_rtstruct":
                                     _tirar_o_marcador_sem_rtstruct}}})
-
-    try:
-        from radai_plugin_coronarias import montar_rotas
-        montar_rotas(app)
-    except Exception as _e:
-        wlog("plugin de coronárias indisponível: %s" % _e)
 
     try:
         import radai_shutdown

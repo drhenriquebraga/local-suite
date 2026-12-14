@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([ValidateSet('full','lung-rt','plugin-neuro','plugin-lung','plugin-coronarias')][string]$Perfil = 'full')
+param([ValidateSet('full','lung-rt','plugin-neuro','plugin-lung')][string]$Perfil = 'full')
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'TERMOS_SUITE.ps1')
 $catalogo=Join-Path (Split-Path -Parent $PSScriptRoot) 'app/data/licencas_suite.json'

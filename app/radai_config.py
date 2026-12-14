@@ -857,7 +857,7 @@ def conferir_protocolo(bruto, linhas, nomes=None, outros=(), achados=None):
     nomes = _limpar_nomes(nomes)
     usados = dict(((nomes.get(e) or e).casefold(), e) for e in p["estruturas"])
     por_chave = {l.get("chave_anatomica"): l.get("nome_padrao") for l in validas}
-    nome_da = por_chave.get("rocards_lad")
+    nome_da = por_chave.get("prv_da")
     if (p["modalidade"] == "CT" and p.get("da_com_coracao") is not False
             and por_chave.get("heart") in p["estruturas"] and nome_da):
         usados[(nomes.get(nome_da) or nome_da).casefold()] = nome_da

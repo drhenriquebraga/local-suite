@@ -46,11 +46,11 @@ PORTA_JS_APROVADO = u"0e51fd9dc1d028d337d96b365d6c99627d6541a2b90e27d1d49ccd4969
 ORDEM = ((u"bridge", u"/bridge", u"DicomBridge"),
          (u"autocontorno", u"/autocontorno", u"ContourLab"),
          (u"recon3d", u"/recon3d", u"Reconstruções 3D"),
-         (u"nidus", u"/nidus", u"Nidus RT"),
-         (u"elastic", u"/elastic", u"Elastic RT"),
+         (u"neuro", u"/neuro", u"NEURO RT"),
+         (u"lung", u"/lung", u"LUNG RT"),
          (u"bolus", u"/bolus", u"3D Printed Bolus"))
-VIDRO = {u"bridge": 0, u"autocontorno": 1, u"recon3d": 2, u"nidus": 3,
-         u"elastic": 4, u"bolus": 5}
+VIDRO = {u"bridge": 0, u"autocontorno": 1, u"recon3d": 2, u"neuro": 3,
+         u"lung": 4, u"bolus": 5}
 
 PROIBIDOS_NO_SCRIPT = (u"8777", u"8788", u"127.0.0.1", u"module-dialog",
                        u"settings-dialog", u"motion-toggle", u"/api/encerrar",
@@ -405,7 +405,7 @@ def teste_a_pagina():
     checar(u"os seis href na ordem aprovada",
            hrefs == [r for _k, r, _n in ORDEM], repr(hrefs))
     tools = [re.search(r'data-tool="(\d+)"', a).group(1) for _t, a, _c in cs]
-    checar(u"data-tool 0..5", tools == [str(i) for i in range(6)], repr(tools))
+    checar(u"data-tool 0..6", tools == [str(i) for i in range(len(ORDEM))], repr(tools))
     nomes = [_texto(re.search(r'(?s)<span class="ls-nome tool-name"[^>]*>(.*?)</span>',
                               c).group(1)) for _t, _a, c in cs]
     checar(u"os nomes são os da trilha", nomes == [n for _k, _r, n in ORDEM],

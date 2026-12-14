@@ -338,7 +338,11 @@ def teste_lista_de_cliques(pagina, back):
     nomes = cartoes.all_inner_texts()
     checar("os cartoes seguem o protocolo", [n.strip() for n in nomes] == ["Coração", "Pulmão direito", "Medula"], nomes)
     atual = lambda: pagina.evaluate("[...document.querySelectorAll('.rce-nv-card')].findIndex(c=>c.getAttribute('aria-current')==='step')")
-    checar("o primeiro cartao comeca realcado", atual() == 0, atual())
+    checar("a lista carregada fica armada, sem cartao ativo", atual() == -1
+           and pagina.evaluate("document.querySelector('.rce-nv-bar').dataset.armed") == "true", atual())
+    checar("o aviso manda apertar o Fast Click", "Fast Click" in pagina.locator(".rce-nv-banner").inner_text())
+    pagina.locator(".rce-nv-fast").click()
+    checar("o Fast Click realca o primeiro cartao", atual() == 0, atual())
     checar("o aviso pede o primeiro", "Coração" in pagina.locator(".rce-nv-banner").inner_text())
     checar("o seletor de uma estrutura sai de cena", not pagina.locator(".rce-nv-pick").is_visible())
     for i, (fx, fy) in enumerate(((.5, .55), (.3, .45), (.5, .8))):
@@ -365,6 +369,20 @@ def teste_lista_de_cliques(pagina, back):
     pagina.locator(".rce-nv-queue-head button").click()
     checar("limpar a lista volta ao modo de uma estrutura",
            not pagina.locator(".rce-nv-queue").is_visible() and pagina.locator(".rce-nv-pick").is_visible())
+    pagina.locator(".rce-nv-tpl select").select_option("padrao:torax_mama")
+    pagina.locator(".rce-nv-fast").click()
+    pagina.locator(".rce-nv-skip").click()
+    checar("pular passa para o segundo e marca o primeiro", atual() == 1
+           and pagina.evaluate("document.querySelectorAll('.rce-nv-card')[0].dataset.state") == "skipped", atual())
+    pagina.keyboard.press("Escape")
+    checar("Esc tambem pula, sem fechar a barra", atual() == 2
+           and pagina.evaluate("document.querySelector('.rce-nv-bar').dataset.open") == "true", atual())
+    checar("o contador mostra as puladas", "2 pulada" in pagina.locator(".rce-nv-queue-count").inner_text(),
+           pagina.locator(".rce-nv-queue-count").inner_text())
+    pagina.locator(".rce-nv-card").nth(0).click()
+    checar("clicar no cartao pulado volta a ele", atual() == 0, atual())
+    checar("o Fast Click nao repete pedido ao pular", len([n for n, _ in back.pedidos if n == "nv-queue"]) == 3)
+    pagina.locator(".rce-nv-queue-head button").click()
     pagina.keyboard.press("Escape")
 
 

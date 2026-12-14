@@ -66,7 +66,6 @@ def _versoes(raiz):
     if not m:
         return u"", {}
     pares = dict(re.findall(r'"([^"]+)"\s*:\s*"([^"]*)"', m.group(1)))
-    pares = {k:v for k,v in pares.items() if not k.endswith("_rocards")}
     return u"\n".join(u"%s=%s" % (k, pares[k]) for k in sorted(pares)), pares
 
 
@@ -81,8 +80,6 @@ def _modelos_do_registro(raiz):
             modelos = ast.literal_eval(no.value)
             linhas = []
             for ident in sorted(modelos):
-                if ident == "rocards_lad":
-                    continue
                 m = modelos[ident] or {}
                 arqs = sorted(u"%s:%s" % (r, t_) for r, t_ in
                               (m.get(u"arquivos") or ()))
