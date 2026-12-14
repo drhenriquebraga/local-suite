@@ -16,9 +16,16 @@ def _pagina_ferramentas(renderer, availability=None):
         raise RuntimeError('O contrato de ferramentas NEURO RT do host não corresponde ao plugin.')
     page = renderer.pagina_completa('neuro')
     color = renderer.CORES.get('neuro', ('--accent', '--accent-fraco'))[0]
+    removed = ('neuro_glioma', 'neuro_metastasis', 'neuro_meningioma')
+    # GUARDA: o host escolhe as colunas pelo total de cards; os removidos aqui não podem contar.
+    columns = lambda n: '<div class="md-pg md-n%d"' % max(1, min(3, n))
+    kept = sum(1 for card in cards if card[0] not in removed)
+    if page.count(columns(len(cards))) != 1:
+        raise RuntimeError('O renderer de ferramentas NEURO RT do host mudou.')
+    page = page.replace(columns(len(cards)), columns(kept), 1)
     for card in cards:
 
-        if card[0] in ('neuro_glioma', 'neuro_metastasis', 'neuro_meningioma'):
+        if card[0] in removed:
             page = page.replace(renderer._cartao(card, color), '', 1)
             continue
         tool = tools[card[0]]
@@ -62,10 +69,8 @@ def pagina_neuro(host_services, plugin_status):
     from neuro_rt import plugin_consent
 
     availability = plugin_status.get('tools')
+    # GUARDA: nenhum link solto acima da grade; o card sem modelos já leva a /config#ps_neuro.
     page = _pagina_ferramentas(radai_modules, availability)
-    if availability and any(not tool['enabled'] for tool in availability):
-        prepare = '<p><a class="ui-bt" href="/config#ps_neuro" data-radai-frase>Preparar modelos</a></p>'
-        page = page.replace('<div class="md-grade"', prepare + '<div class="md-grade"', 1)
     help_html = radai_modules.ajuda_do_modulo('neuro')
     if help_html and help_html in page:
         policy = plugin_consent.policy()

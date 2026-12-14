@@ -24,9 +24,9 @@ ITENS = [
     ("config",      "/config",      u"engrenagem",      u"Configurações", u"o vigia, os modelos e o diagnóstico"),
 ]
 
-# GUARDA: a home tem seis cartões e o trilho, o mesmo conjunto. A The Forge abre por Configurações.
-MODULOS_HOME = ("bridge", "autocontorno", "recon3d", "neuro", "lung",
-                "bolus")
+# GUARDA: a home tem seis cartões e o trilho, o mesmo conjunto. As Reconstruções 3D abrem pelo ContourLab.
+MODULOS_HOME = ("bridge", "autocontorno", "neuro", "lung", "bolus",
+                "forge")
 
 SEM_ITEM_NO_MENU = ("diagnostico",)
 
@@ -152,7 +152,7 @@ ALIAS = {
     "termos": "bibliografia",
 }
 
-MODULOS = ("bridge", "autocontorno", "recon3d", "neuro", "lung", "bolus")
+MODULOS = ("bridge", "autocontorno", "neuro", "lung", "bolus", "forge")
 NO_PE = ("config",)
 
 GRUPOS = [(u"", MODULOS), (u"", NO_PE)]

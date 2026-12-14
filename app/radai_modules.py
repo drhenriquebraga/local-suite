@@ -26,10 +26,10 @@ MODULOS = {
         "titulo": u"Contour", "destaque": u"Lab",
         "frase": (u"Vários modelos sobre o mesmo exame, lado a lado — para "
                   u"ver no que eles concordam, e onde discordam."),
-        # GUARDA: a linha diz só "material de estudo" e o local; a frase de
+        # GUARDA: a linha diz só "não é dispositivo médico" e o local; a frase de
         # não-aprovação mora no `?` do título e no aviso do INICIAR
         # (`radai_review`), e `tools/test_credits.py` cobra os dois lugares.
-        "linha": (u"Material de estudo &mdash; <b>100% local</b>. Nenhuma imagem "
+        "linha": (u"Não é dispositivo médico &mdash; <b>100% local</b>. Nenhuma imagem "
                   u"sai desta rede"),
     },
     "recon3d": {
@@ -41,7 +41,7 @@ MODULOS = {
     "neuro": {
         "icone": u"cruzamento", "titulo": u"NEURO ", "destaque": u"RT",
         "frase": u"Processe as segmentações do sistema nervoso central em TC e RM.",
-        "linha": u"Material de estudo — processamento local; estruturas não aprovadas.",
+        "linha": u"Não é dispositivo médico — processamento local; estruturas não aprovadas.",
     },
     "nidus": {
         "icone": u"cruzamento",
@@ -122,6 +122,9 @@ FERRAMENTAS = {
         ("editor_contornos", u"contornos", u"Click AI Segmentation", "/contourlab/editor",
          u"Clique em cada estrutura e a IA contorna, uma após a outra. A edição manual fica para os ajustes.", u"",
          (u"NV-Segment-CT", u"RTSTRUCT")),
+        ("recon3d", u"cubo", u"Reconstruções 3D", "/recon3d",
+         u"Avalie os resultados de segmentação nos três planos e em 3D.", u"",
+         (u"3D", u"MIP", u"MinIP")),
     ],
     "lung": [
         ("lung_nodulos", u"olho", u"Contorno de Nódulo Pulmonar", "/lung/nodulos",
@@ -184,7 +187,7 @@ AJUDA = {
             u"Não contorna paciente nem entrega RTSTRUCT ao TPS: é a bancada de coortes, desenho de estruturas e treino. Toda saída de IA é rascunho sujeito a revisão médica.",
             u"Não baixa TC sem rede: as TCs públicas vêm só online, pelo app, direto dos repositórios. Para uma estação sem Internet, monte o bundle offline em Configurações."),
         u"Componentes de terceiros": (
-            u"TCs públicas: TotalSegmentator CT v2.0.1 e COVID-19-20 (CC BY 4.0), Lung CT Segmentation Challenge 2017 e atlas cardíaco aberto (CC BY 3.0).",
+            u"TCs públicas: TotalSegmentator CT v2.0.1 e COVID-19-20 (CC BY 4.0), Lung CT Segmentation Challenge 2017 e os 6 casos LCTSC do atlas cardíaco aberto (CC BY 3.0).",
             u"PRV LAD Coronary — Dr. Henrique Braga, Apache-2.0, sobre o MOOSE (pesos CC BY 4.0) e o TotalSegmentator (Apache-2.0)."),
     },
     "home": {

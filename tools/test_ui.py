@@ -363,7 +363,7 @@ def teste_a_barra_lateral():
 
     checar(u"a engrenagem fica no PÉ, separada",
            u'<div class="pe">' in nav
-           and nav.index(u'<div class="pe">') > nav.index(u'data-mod="recon3d"'),
+           and nav.index(u'<div class="pe">') > nav.index(u'data-mod="forge"'),
            u"ela não é um módulo: é a estação")
 
     checar(u"todo item tem title", nav.count(u"title=") >= 4,

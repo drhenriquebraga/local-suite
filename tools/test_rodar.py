@@ -77,7 +77,7 @@ FRASE = (u"Utilize esta ferramenta de segmentação para iniciar os estudos dent
          u"do aplicativo (alimenta os módulos de comparação de segmentações e de "
          u"reconstruções 3D).")
 CARD_ADD = u"Carregue imagens a partir de uma pasta e adicione à fila segmentações"
-ALERTA = u"Material de estudo — 100% local. Nenhuma imagem sai desta rede"
+ALERTA = u"Não é dispositivo médico — 100% local. Nenhuma imagem sai desta rede"
 FRONTEIRA = (u"Tudo o que é gravado se mantém com sugestão não aprovada "
              u"(ApprovalStatus = UNAPPROVED). Revisar é ato médico — utilize as "
              u"ferramentas de Ver Segmentação e Reconstrução 3D para estudo. Não "

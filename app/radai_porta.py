@@ -104,6 +104,10 @@ ICONES = {
     u"elastic": (u"", u".85", u"", _malha_do_elastic()),
     u"lung": (u"", u"1.2", u' stroke-linecap="round"',
               u'<path d="M42 11v29M42 33 31 45m11-12 11 12M34 26C24 18 15 33 11 50S8 75 19 75c6 0 16-5 16-11V33m15-7c10-8 19 7 23 24s3 25-8 25c-6 0-16-5-16-11V33"/>'),
+    u"forge": (u"", u"1.2", u' stroke-linejoin="round" stroke-linecap="round"',
+               u'<path d="M8 28h48l18-10v12c-4 6-11 9-18 9h-4v9c0 5 3 8 8 9v8H24v-8c5-1 8-4 8-9v-9h-8c-9 0-16-5-16-11Z"/>'
+               u'<path d="M16 73h52"/>'
+               u'<path d="m31 19-4-8m12 6V7m9 10 5-8" opacity=".55"/>'),
     u"bolus": (u"", u"1.15", u"",
                u'<path d="M13 56q-3 10 6 13l25 9q4 2 9-1l19-12q4-3 1-9L43 37Z"/>'
                u'<path d="M13 48q-3 10 6 13l25 9q4 2 9-1l19-12q4-3 1-9L43 29Z"/>'
@@ -183,8 +187,8 @@ def ordem():
         import radai_menu
         return tuple(radai_menu.MODULOS_HOME)
     except Exception:
-        return (u"bridge", u"autocontorno", u"recon3d", u"neuro", u"lung",
-                u"bolus")
+        return (u"bridge", u"autocontorno", u"neuro", u"lung", u"bolus",
+                u"forge")
 
 
 def _nome_da_raiz():

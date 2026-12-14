@@ -5,7 +5,7 @@ ARVORE = {
 
     "bridge":       (u"DicomBridge",           "/bridge",        "inicio"),
     "autocontorno": (u"ContourLab",            "/autocontorno",  "inicio"),
-    "recon3d":      (u"Reconstruções 3D",      "/recon3d",       "inicio"),
+    "recon3d":      (u"Reconstruções 3D",      "/recon3d",       "autocontorno"),
     "neuro":        (u"NEURO RT",              "/neuro",         "inicio"),
     "nidus":        (u"Nidus RT",              "/neuro/nidus",   "neuro"),
     "neuro_glioma": (u"Glioma RT",             "/neuro/glioma",  "neuro"),

@@ -322,8 +322,8 @@ def teste_pagina_tem_o_essencial():
     p = radai_panel.pagina_inicial()
     pp = plano(p)
     checar(u"o marcador dos cartoes foi substituido", u"@CARDS@" not in p)
-    checar(u"a mini-pagina diz que e material de estudo, 100% local",
-           u"material de estudo" in pp and u"100% local" in pp)
+    checar(u"a mini-pagina diz que não é dispositivo médico e é 100% local",
+           u"não é dispositivo médico" in pp and u"100% local" in pp)
     checar(u"e o `?` dela diz que nada e aprovado (UNAPPROVED)",
            u"unapproved" in pp)
     for rotulo in (u"O que não faz", u"Componentes de terceiros"):
@@ -1440,8 +1440,8 @@ def teste_a_linha_clinica_do_contourlab_no_rodape():
     checar(u"  depois da grade de ferramentas", i_grade >= 0 and i_clin > i_grade,
            u"grade=%d clin=%d" % (i_grade, i_clin))
     checar(u"  e e a unica nota do pe", notas == 0, str(notas))
-    checar(u"  com o texto do autor (material de estudo, 100% local)",
-           u"Material de estudo" in linha and u"100% local" in linha, linha[:160])
+    checar(u"  com o texto do autor (não é dispositivo médico, 100% local)",
+           u"Não é dispositivo médico" in linha and u"100% local" in linha, linha[:160])
     checar(u"  fora de balao e com o marcador de traducao",
            u"ui-balao" not in linha and u"data-radai-frase" in linha)
     import radai_ui

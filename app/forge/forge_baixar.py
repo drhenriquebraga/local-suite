@@ -4,7 +4,7 @@ Só roda com internet: as fontes não entram no instalador. Numa estação sem i
 offline (Forge-Offline.ps1), montado numa estação que baixou.
 
 - Fontes do tipo zenodo: baixa os arquivos do registro, retoma download interrompido, confere o MD5 do Zenodo,
-  extrai, registra em <dados>/acervo/acervos.json e reindexa.
+  extrai (com extrair_so, só os membros que casam com os padrões), registra em <dados>/acervo/acervos.json e reindexa.
 - Fontes do tipo manual: não baixa; a pessoa baixa no navegador e importa a pasta.
 - O progresso vai para <dados>/acervo/download.json, que a tela lê.
 
@@ -15,6 +15,7 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8")
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import shutil
@@ -118,15 +119,19 @@ def baixar_arquivo(arq, pasta, prog, fid, ja, total):
     return final
 
 
-def extrair(zip_path, destino):
-    """Extrai sem deixar entrada sair da pasta (nome absoluto ou com ..)."""
+def _quer(nome, padroes):
+    return not padroes or any(fnmatch.fnmatch(nome, p) or fnmatch.fnmatch(nome, p + "/*") for p in padroes)
+
+
+def extrair(zip_path, destino, so=None):
+    """Extrai sem deixar entrada sair da pasta (nome absoluto ou com ..). Com so, só os membros que casam."""
     raiz = destino.resolve()
     with zipfile.ZipFile(zip_path) as z:
         for info in z.infolist():
             alvo = (destino / info.filename).resolve()
             if raiz != alvo and raiz not in alvo.parents:
                 raise RuntimeError(f"{zip_path.name}: entrada fora da pasta, extração recusada.")
-        z.extractall(destino)
+        z.extractall(destino, [i for i in z.infolist() if _quer(i.filename, so)])
 
 
 def registrar(dados, fonte, raiz):
@@ -172,7 +177,7 @@ def main(a):
                 ja += arq["tamanho"]
                 if caminho.suffix.lower() == ".zip":
                     prog.fonte(f["id"], estado="extraindo", arquivo=arq["nome"])
-                    extrair(caminho, pasta)
+                    extrair(caminho, pasta, f.get("extrair_so"))
                     if not a.manter_zip:
                         caminho.unlink()
             raiz = pasta

@@ -45,12 +45,12 @@ PORTA_JS_APROVADO = u"0e51fd9dc1d028d337d96b365d6c99627d6541a2b90e27d1d49ccd4969
 
 ORDEM = ((u"bridge", u"/bridge", u"DicomBridge"),
          (u"autocontorno", u"/autocontorno", u"ContourLab"),
-         (u"recon3d", u"/recon3d", u"Reconstruções 3D"),
          (u"neuro", u"/neuro", u"NEURO RT"),
          (u"lung", u"/lung", u"LUNG RT"),
-         (u"bolus", u"/bolus", u"3D Printed Bolus"))
-VIDRO = {u"bridge": 0, u"autocontorno": 1, u"recon3d": 2, u"neuro": 3,
-         u"lung": 4, u"bolus": 5}
+         (u"bolus", u"/bolus", u"3D Printed Bolus"),
+         (u"forge", u"/forge", u"The Forge"))
+VIDRO = {u"bridge": 0, u"autocontorno": 1, u"neuro": 2, u"lung": 3,
+         u"bolus": 4, u"forge": 5}
 
 PROIBIDOS_NO_SCRIPT = (u"8777", u"8788", u"127.0.0.1", u"module-dialog",
                        u"settings-dialog", u"motion-toggle", u"/api/encerrar",
@@ -422,8 +422,8 @@ def teste_a_pagina():
     checar(u"P.cartao: chave inexistente devolve vazio", P.cartao(u"xyz", 0) == u"")
     orig = radai_menu.MODULOS_HOME
     try:
-        radai_menu.MODULOS_HOME = (u"autocontorno", u"bridge", u"recon3d",
-                                   u"nidus", u"elastic", u"bolus")
+        radai_menu.MODULOS_HOME = (u"autocontorno", u"bridge", u"neuro",
+                                   u"lung", u"forge", u"bolus")
         h_isca = [re.search(r'href="([^"]*)"', a).group(1)
                   for _t, a, _c in _cartoes_da_porta(P.pagina())]
     finally:
@@ -1118,11 +1118,11 @@ def teste_o_final_do_nome_sobrevive_a_traducao():
     secao(u"a traducao conserva os nomes da home sem inserir gradiente")
     def f(nav):
         p = _porta()
-        for idioma, esperado in ((u"en",u"3D reconstructions"),(u"de",u"3D-Rekonstruktionen"),(u"zh-CN",u"三维重建")):
+        for idioma, esperado in ((u"en",u"The Forge"),(u"de",u"The Forge"),(u"zh-CN",u"The Forge")):
             ctx = _ctx(nav,{u"/":p},{},idioma=idioma)
             try:
                 pg = _abrir(ctx,espera=500)
-                resultado = pg.evaluate("""(function(){var n=document.querySelector('.ls-card[data-mod="recon3d"] .ls-nome');return [n.textContent,!!n.querySelector('.ls-fim')]})()""")
+                resultado = pg.evaluate("""(function(){var n=document.querySelector('.ls-card[data-mod="forge"] .ls-nome');return [n.textContent,!!n.querySelector('.ls-fim')]})()""")
                 checar(u"[%s] nome traduzido inteiro e sem gradiente" % idioma,
                        resultado == [esperado,False],repr(resultado))
             finally: ctx.close()
@@ -1211,11 +1211,11 @@ def _medir_movimento(nav, porta, reduzir):
                         u"+document.querySelector('#scene').dataset.beamTick]")
         pg.wait_for_timeout(600)
         b = pg.evaluate(u"+document.querySelector('#scene').dataset.beamTick")
-        pg.focus(u'.ls-card[data-mod="recon3d"]')
+        pg.focus(u'.ls-card[data-mod="neuro"]')
         pg.wait_for_timeout(200)
         foco = pg.evaluate(u"""(function(){
           var g=document.querySelector('[data-glass="2"]');
-          var c=document.querySelector('.ls-card[data-mod="recon3d"]');
+          var c=document.querySelector('.ls-card[data-mod="neuro"]');
           return [parseFloat(getComputedStyle(g).opacity),
                   getComputedStyle(c).transform]})()""")
     finally:

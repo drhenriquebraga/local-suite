@@ -78,8 +78,8 @@ def teste_itens():
            set(M.MODULOS) == set(M.MODULOS_HOME),
            str(sorted(set(M.MODULOS) ^ set(M.MODULOS_HOME))))
     checar("a porta tem a ordem aprovada (DicomBridge primeiro)",
-           tuple(M.MODULOS_HOME) == ("bridge", "autocontorno", "recon3d",
-                                     "neuro", "lung", "bolus"),
+           tuple(M.MODULOS_HOME) == ("bridge", "autocontorno", "neuro",
+                                     "lung", "bolus", "forge"),
            repr(M.MODULOS_HOME))
     checar("a Estacao FECHA o pe", M.NO_PE[-1] == "config", str(M.NO_PE))
     checar("e nenhum item do pe esta entre os modulos",

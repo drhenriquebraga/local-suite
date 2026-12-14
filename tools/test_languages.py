@@ -211,7 +211,7 @@ CHAVES_OPCIONAIS_NEURO = frozenset((
 ))
 
 
-CHAVES_OPCIONAIS_NEURO = CHAVES_OPCIONAIS_NEURO | frozenset(('Resolução da projeção', 'A resolução da projeção muda a amostragem da imagem. As marcações mantêm a mesma posição física.', 'A sugestão geométrica exige revisão.', 'Material de estudo · 100% local. Nenhuma imagem sai desta rede.'))
+CHAVES_OPCIONAIS_NEURO = CHAVES_OPCIONAIS_NEURO | frozenset(('Resolução da projeção', 'A resolução da projeção muda a amostragem da imagem. As marcações mantêm a mesma posição física.', 'A sugestão geométrica exige revisão.', 'Não é dispositivo médico · 100% local. Nenhuma imagem sai desta rede.'))
 CHAVES_OPCIONAIS_LUNG = frozenset(('Rastreio populacional de nódulos', 'Processamento local · revisão humana', 'O modelo local int4 pode omitir ou inventar achados. A quantização reduz o tamanho e pode alterar o texto. Versões menos comprimidas existem; superioridade clínica não foi medida aqui.', 'GPU com pelo menos 6 GB e WebGPU são requisitos do piloto. Sem nuvem nem fallback CPU. Cada tentativa termina em até uma hora; pode falhar ou ser truncada.', 'Os arquivos são rascunhos novos: PDF DICOM e SR PRELIMINARY/UNVERIFIED. Os contornos continuam UNAPPROVED. O NLP lê somente o próprio rascunho.', 'Pré-laudo experimental — exige revisão médica.'))
 
 CHAVES_OPCIONAIS_APLICADOR = frozenset((

@@ -50,10 +50,10 @@ def _texto(p):
 ALERTA_DA_PORTA = u"Ferramenta de apoio, não validada para uso clínico"
 
 ALERTAS = {
-    u"autocontorno": u"Material de estudo — 100% local. Nenhuma imagem sai desta rede",
+    u"autocontorno": u"Não é dispositivo médico — 100% local. Nenhuma imagem sai desta rede",
     u"bridge": u"Processamento 100% local",
     u"recon3d": u"Uso próprio dentro do app",
-    u"neuro": u"Material de estudo — processamento local; estruturas não aprovadas.",
+    u"neuro": u"Não é dispositivo médico — processamento local; estruturas não aprovadas.",
     u"bolus": (u"O STL sai por ato declarado, como rascunho sujeito a revisão "
                u"física e médica — a dosimetria do material é obrigatória"),
 }
@@ -645,7 +645,7 @@ def teste_a_porta():
     checar(u"  com os seis módulos", n == 6, str(n))
     import radai_menu
     checar(u"a porta inclui NEURO RT e LUNG RT",
-           radai_menu.MODULOS_HOME == ("bridge", "autocontorno", "recon3d", "neuro", "lung", "bolus")
+           radai_menu.MODULOS_HOME == ("bridge", "autocontorno", "neuro", "lung", "bolus", "forge")
            and u'href="/neuro"' in m and u'href="/lung"' in m)
     t = u" ".join(_texto(p).split())
     checar(u"o rodapé traz a fronteira do autor, com «sugestão não aprovada»",

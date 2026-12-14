@@ -18,14 +18,15 @@
     },
     {
       "id": "atlas_cardiaco_aberto",
-      "nome": "Open cardiac sub-structure atlas",
+      "nome": "Open cardiac sub-structure atlas (casos LCTSC)",
       "tipo": "zenodo",
       "registro": "6592437",
       "formato": "so_baixar",
+      "extrair_so": ["test_atlas/LCTSC-*"],
       "licenca": "CC BY 3.0",
-      "atribuicao": "Finnegan R., Chlap P. et al., Open cardiac sub-structure atlas. Zenodo 6592437.",
+      "atribuicao": "Finnegan R., Chlap P. et al., Open cardiac sub-structure atlas. Zenodo 6592437. TCs da coleção LCTSC (Yang J. et al., TCIA), CC BY 3.0.",
       "fonte": "https://zenodo.org/records/6592437",
-      "descricao": "Máscaras de subestruturas cardíacas, inclusive a DA. As TCs são da coleção LCTSC do TCIA, que se baixa à parte. Fica baixado, sem entrar no índice."
+      "descricao": "Máscaras de subestruturas cardíacas, inclusive a DA, com as TCs dos 6 casos da coleção LCTSC. O registro do Zenodo traz 20 casos; os 14 da coleção LUNG1 (NSCLC-Radiomics) são de uso não comercial e não são extraídos, e o zip é apagado depois da extração. Fica baixado, sem entrar no índice."
     },
     {
       "id": "covid19_20",

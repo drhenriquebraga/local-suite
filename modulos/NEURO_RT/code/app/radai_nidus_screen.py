@@ -339,8 +339,8 @@ CSS = u"""
  background:var(--panel-2);color:var(--text);cursor:pointer}
 .nd-it:hover{border-color:var(--mod-nidus,#E39B4F)}
 .nd-it:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#nd_rodape .ui-alerta{margin:4px 0 0;padding:8px 0 0}
-.nd-privacidade{margin:0 0 6px;text-align:center;color:var(--text-dim)}
+#nd_rodape .ui-alerta{margin:4px 0 0;padding:8px 0 6px;flex-wrap:wrap;row-gap:2px}
+.nd-alerta-sep{color:var(--text-dim)}
 @media (max-width:1100px){
  .nd-trabalho{flex-direction:column}
  .nd-cima{flex-direction:column}
@@ -2792,7 +2792,15 @@ def _cabeca():
 
 def _alerta():
     import radai_ui
-    return radai_ui.alerta(u"A sugestão geométrica exige revisão.")
+    # GUARDA: aviso e privacidade numa linha só, na fonte do alerta das outras telas.
+    aviso = radai_ui.alerta(u"A sugestão geométrica exige revisão.")
+    fim = u"</div>"
+    if not aviso.endswith(fim):
+        raise RuntimeError(u"O alerta do host mudou de forma.")
+    return (aviso[:-len(fim)]
+            + u'<span class="nd-alerta-sep" aria-hidden="true">·</span>'
+            + u'<span class="nd-privacidade" data-radai-frase>Não é dispositivo médico · 100% local. '
+              u'Nenhuma imagem sai desta rede.</span>' + fim)
 
 
 def _icones(p, nomes):
@@ -3080,7 +3088,6 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
 
 <footer id="nd_rodape">
  @ALERTA@
- <p class="nd-privacidade" data-radai-frase>Material de estudo · 100% local. Nenhuma imagem sai desta rede.</p>
 </footer>
 
 @ESCOLHA@

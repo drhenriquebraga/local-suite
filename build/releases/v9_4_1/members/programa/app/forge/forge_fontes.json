@@ -1,0 +1,52 @@
+{
+  "_leia_me": "Fontes de TC de uso livre que a The Forge conhece. tipo zenodo: o app baixa sozinho, online. tipo manual: exige conta, aceite de termos ou conversão; a pessoa baixa no navegador e importa a pasta. Nenhuma fonte entra no instalador: o acervo é baixado na estação com internet e levado offline pelo bundle.",
+  "fontes": [
+    {
+      "id": "totalsegmentator_v201",
+      "nome": "TotalSegmentator CT v2.0.1",
+      "tipo": "zenodo",
+      "registro": "10047292",
+      "formato": "totalsegmentator",
+      "marca": "meta.csv",
+      "tc": "{id}/ct.nii.gz",
+      "pasta_caso": "{id}",
+      "licenca": "CC BY 4.0",
+      "atribuicao": "Wasserthal J. et al., Radiology: Artificial Intelligence 2023. Zenodo 10047292.",
+      "fonte": "https://zenodo.org/records/10047292",
+      "segmentacao": "117 estruturas, CC BY 4.0",
+      "descricao": "1228 TCs de corpo, de rotina clínica, com 117 estruturas segmentadas. É o acervo principal da The Forge."
+    },
+    {
+      "id": "atlas_cardiaco_aberto",
+      "nome": "Open cardiac sub-structure atlas (casos LCTSC)",
+      "tipo": "zenodo",
+      "registro": "6592437",
+      "formato": "so_baixar",
+      "extrair_so": ["test_atlas/LCTSC-*"],
+      "licenca": "CC BY 3.0",
+      "atribuicao": "Finnegan R., Chlap P. et al., Open cardiac sub-structure atlas. Zenodo 6592437. TCs da coleção LCTSC (Yang J. et al., TCIA), CC BY 3.0.",
+      "fonte": "https://zenodo.org/records/6592437",
+      "descricao": "Máscaras de subestruturas cardíacas, inclusive a DA, com as TCs dos 6 casos da coleção LCTSC. O registro do Zenodo traz 20 casos; os 14 da coleção LUNG1 (NSCLC-Radiomics) são de uso não comercial e não são extraídos, e o zip é apagado depois da extração. Fica baixado, sem entrar no índice."
+    },
+    {
+      "id": "covid19_20",
+      "nome": "COVID-19-20",
+      "tipo": "manual",
+      "formato": "lista",
+      "licenca": "CC BY 4.0",
+      "atribuicao": "Roth et al., Med Image Anal 2022; Harmon et al.; Desai et al. TCIA.",
+      "fonte": "https://covid-segmentation.grand-challenge.org/Data/",
+      "descricao": "TCs de tórax. Exige conta no grand-challenge e aceite dos termos: baixe no navegador e importe a pasta."
+    },
+    {
+      "id": "lctsc",
+      "nome": "Lung CT Segmentation Challenge 2017",
+      "tipo": "manual",
+      "formato": "dicom",
+      "licenca": "CC BY 3.0",
+      "atribuicao": "Yang J. et al., Lung CT Segmentation Challenge, TCIA, versão 3.",
+      "fonte": "https://www.cancerimagingarchive.net/collection/lctsc/",
+      "descricao": "TCs de planejamento de radioterapia de tórax, em DICOM. Baixe pelo NBIA Data Retriever e converta para NIfTI antes de importar."
+    }
+  ]
+}

@@ -399,8 +399,8 @@ def teste_declaracao_de_apoio_esta_visivel():
     checar("  isca: um `?` sem a nao-aprovacao reprova",
            not _nao_aprova({u"O que não faz": (u"Não manda imagem para a nuvem.",)}))
     mini = plano(radai_panel.pagina_inicial())
-    checar("a mini-pagina do ContourLab diz o material de estudo, 100% local",
-           "material de estudo" in mini and "100% local" in mini)
+    checar("a mini-pagina do ContourLab diz que nao e dispositivo medico, 100% local",
+           "não é dispositivo médico" in mini and "100% local" in mini)
 
     cfg = radai_panel.PAGINA_CONFIG
     checar("e o caminho para os termos", 'href="/termos"' in cfg)

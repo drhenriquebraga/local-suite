@@ -7330,7 +7330,7 @@ AJUDA_DA_TELA = (
     u"O RTSTRUCT é gravado na pasta de cada série, ao lado dos DICOMs — ele "
     u"acompanha a pasta quando ela é copiada ou importada.",
 )
-ALERTA_DA_TELA = (u"Material de estudo — <b>100% local</b>. Nenhuma imagem "
+ALERTA_DA_TELA = (u"Não é dispositivo médico — <b>100% local</b>. Nenhuma imagem "
                   u"sai desta rede")
 def _cabeca_da_tela():
     import radai_ui
