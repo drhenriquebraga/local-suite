@@ -162,11 +162,27 @@ if ((EscolherDesinstalador $ps ($novo + '.ausente') '8.30.18' '8.30.19') -ne $ps
     @unittest.skipUnless(os.name == "nt", "atualizador Windows")
     def test_atualizacao_de_codigo_preserva_preferencias_e_atualiza_desinstalador(self):
         pacote = Path(__file__).resolve().parents[1]
+        if not (pacote / "app/forge").is_dir():
+            orig = pacote
+            pacote = self.raiz / "pacote"
+            for pasta in ("build", "installer", "packager", "app", "tools"):
+                shutil.copytree(orig / pasta, pacote / pasta, ignore=shutil.ignore_patterns("__pycache__", "*.log"))
+            for nome in ("entrega.txt", "_requisitos.json", "VERSION.txt", "NOTICE", "LICENSE"):
+                shutil.copy2(orig / nome, pacote / nome)
+            sys.path.insert(0, str(orig / "build"))
+            try:
+                import forge_fonte
+                with patch.dict(os.environ, RADAI_FORGE_FONTE=str(orig / "forge/app")):
+                    forge_fonte.copiar(pacote / "app/forge", orig, log=lambda _: None)
+            finally:
+                sys.path.pop(0)
         estacao = self.raiz / "estacao" / "LOCAL_SUITE"
         (estacao / "maintenance").mkdir(parents=True)
         (estacao / "python").mkdir()
         shutil.copy2(sys.executable, estacao / "python/python.exe")
         (estacao / "radai_watcher.py").write_text("# versao anterior")
+        (estacao / "forge/web").mkdir(parents=True)
+        (estacao / "forge/web/index.html").write_text('<link rel="stylesheet" href="forge.css">')
         (estacao / "entrega.txt").write_text("PROJETO=LOCAL_SUITE\nVERSAO=8.30.18\n")
         (estacao / "maintenance/UNINSTALL.ps1").write_text("# anterior")
         (estacao / "UNINSTALL.cmd").write_text("@rem entrada legada")
@@ -217,6 +233,14 @@ exit $LASTEXITCODE
             env={**amb, "QA_ESTACAO": str(estacao), "QA_PYTHON": sys.executable}, capture_output=True, timeout=165)
         self.assertEqual(resultado.returncode, 0, (resultado.stdout + resultado.stderr)[-2600:].decode(errors="replace"))
         self.assertEqual((estacao / "entrega.txt").read_bytes(), (pacote / "entrega.txt").read_bytes())
+        import hashlib
+        arquivos = json.loads((estacao / "forge/VERSAO.json").read_bytes())["arquivos"]
+        self.assertTrue({"web/index.html", "web/portal.css", "web/portal.js", "web/validacao.js",
+                         "docs/GPU_NA_NUVEM.md", "Forge-Offline.ps1"} <= arquivos.keys())
+        for rel, digest in arquivos.items():
+            instalado = (estacao / "forge" / rel).read_bytes()
+            self.assertEqual(instalado, (pacote / "app/forge" / rel).read_bytes(), rel)
+            self.assertEqual(hashlib.sha256(instalado).hexdigest(), digest, rel)
         for nome in ("UNINSTALL.cmd", "UNINSTALL.ps1"):
             fonte = (pacote / "installer" / nome).read_bytes()
             self.assertEqual((estacao / "maintenance" / nome).read_bytes(), fonte)

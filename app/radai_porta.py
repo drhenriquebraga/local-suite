@@ -222,7 +222,6 @@ html @S{margin:0;padding-top:0!important;width:100%;min-height:100%;overflow-x:h
 @media(max-width:800px){@S .ls-topo:has(.ls-origem){align-items:end}@S .ls-origem{max-width:88vw;font-size:11px}}
 @S .ls-local,@S .ls-origem{color:#eff3fb}
 @supports (background-clip:text){@S .ls-local,@S .ls-origem{background:linear-gradient(175deg,#fff 15%,#e8edf5 53%,#abb9cf 100%);background-clip:text;color:transparent}}
-@media(min-width:801px){@S .ls-autor{margin-inline-start:auto}}
 @S .ls-grad{color:var(--ls-azul);background:linear-gradient(95deg,#21bbf4 3%,#3c88ff 42%,#a581f4 84%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 @S .ls-controles{position:absolute;top:clamp(17px,3.2vh,30px);right:clamp(20px,2.4vw,42px);display:flex;align-items:center;gap:13px}
 @S .ls-ctl{position:relative}
