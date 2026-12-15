@@ -637,7 +637,15 @@ import json, os, sys
 sys.path.insert(0, sys.argv[1])
 import requisitos as R
 pode, motivos = R.comparar_estacao(sys.argv[2], sys.argv[3])
-print(json.dumps({"pode": pode, "motivos": motivos}, ensure_ascii=False))
+forge = None
+pasta = os.path.join(sys.argv[2], "app", "forge")
+if os.path.isdir(pasta) or os.path.isfile(os.path.join(sys.argv[1], "forge_fonte.py")):
+    from forge_fonte import carimbo
+    os.environ["RADAI_FORGE_FONTE"] = pasta
+    if not os.path.isfile(os.path.join(pasta, "web", "index.html")):
+        raise RuntimeError("THE FORGE incompleta: falta web/index.html")
+    forge = carimbo(sys.argv[2])
+print(json.dumps({"pode": pode, "motivos": motivos, "forge": forge}, ensure_ascii=False))
 '@
 $tmp = Join-Path $env:TEMP ("radai_decidir_" + (Get-Random) + ".py")
 [System.IO.File]::WriteAllText($tmp, $script, (New-Object System.Text.UTF8Encoding($false)))
@@ -665,6 +673,16 @@ try {
     $motivos = @($j.motivos)
 } catch {
     Pare ("A resposta do decisor nao e JSON valido:" + [char]10 + $linha)
+}
+
+# GUARDA: o mesmo manifesto da instalação completa seleciona a interface inteira, inclusive o HTML que carrega os estilos e scripts.
+$arquivosForge = @{}
+$manifestoForge = $j.forge
+if ($manifestoForge) {
+    foreach ($entrada in $manifestoForge.arquivos.PSObject.Properties) {
+        $arquivosForge['forge\' + $entrada.Name.Replace('/', '\')] = $entrada.Value
+    }
+    if (-not $arquivosForge.ContainsKey('forge\web\index.html')) { Pare "Manifesto da THE FORGE incompleto." }
 }
 
 if ($SoDecidir) {
@@ -727,6 +745,10 @@ function _Relativos($de, $so) {
         if ($rel -in @("bundle-origem.json", "pacote.json", "LICENCAS_COMPONENTES.json", "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
                     ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
                     ".suite-config-anterior.json", "local-suite-dicas-vistas.json")) { continue }
+        if ($so -contains '.py' -and $rel.StartsWith('forge\', [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $de) -ieq 'app') {
+            if ($arquivosForge.ContainsKey($rel)) { $fora += @{ f = $f; rel = $rel } }
+            continue
+        }
         $iniciadorPlugin = ($rel -in @('maintenance\PLUGIN_INSTALL.ps1','maintenance\TERMOS_SUITE.ps1') -and $so -contains '.cmd')
         $coletor = ($rel -ieq 'Diagnostico-Local-Suite.ps1' -and (Split-Path -Leaf $de) -ieq 'tools')
         $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt','data\licencas_lung\HAI-DEF-Terms.html','data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html') -and $so -contains '.py')
@@ -775,6 +797,24 @@ function ContarAvulsos($de, $para, $nomes) {
     return @($n, $t)
 }
 
+function HashArquivoAtualizacao([string]$arquivo) {
+    $algoritmo = [Security.Cryptography.SHA256]::Create()
+    $leitor = [IO.File]::OpenRead($arquivo)
+    try { return ([BitConverter]::ToString($algoritmo.ComputeHash($leitor))).Replace('-', '').ToLowerInvariant() }
+    finally { $leitor.Dispose(); $algoritmo.Dispose() }
+}
+if ($arquivosForge.Count) {
+    foreach ($rel in @($arquivosForge.Keys) + @('forge\VERSAO.json')) {
+        $p = $INST
+        foreach ($parte in $rel.Split('\')) {
+            $p = Join-Path $p $parte
+            $entrada = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+            if ($entrada -and ($entrada.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Pare "Destino da THE FORGE aponta para um link. Nenhum arquivo foi trocado."
+            }
+        }
+    }
+}
 $r1 = Copiar (Join-Path $PACOTE "app") $INST $EXT_APP
 $r2 = Copiar (Join-Path $PACOTE "tools") (Join-Path $INST "tools") $EXT_TOOLS
 $r3 = ContarAvulsos $PACOTE $INST $DOCUMENTOS
@@ -948,6 +988,18 @@ if (-not $adiarGaleria) {
 Aplicar (Join-Path $PACOTE "app") $INST $EXT_APP
 Aplicar (Join-Path $PACOTE "tools") (Join-Path $INST "tools") $EXT_TOOLS
 
+if ($arquivosForge.Count) {
+    foreach ($rel in $arquivosForge.Keys) {
+        $arquivo = Join-Path $INST $rel
+        if (-not (Test-Path -LiteralPath $arquivo -PathType Leaf) -or
+            (HashArquivoAtualizacao $arquivo) -ne $arquivosForge[$rel]) {
+            Pare "Arquivo da THE FORGE divergente apos a copia: $rel. Execute novamente a atualizacao."
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $INST 'forge\VERSAO.json'), ($manifestoForge | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    Diga ("  THE FORGE: " + $arquivosForge.Count + " arquivos conferidos por SHA-256.")
+}
+
 Diga "  Limpando somente os caches dos arquivos de codigo atualizados..."
 foreach ($cacheCodigo in $script:CachesDoCodigo.Keys) {
     $cacheNormal = [IO.Path]::GetFullPath($cacheCodigo)
@@ -955,23 +1007,17 @@ foreach ($cacheCodigo in $script:CachesDoCodigo.Keys) {
     if (Test-Path -LiteralPath $cacheNormal -PathType Container) { Remove-Item -LiteralPath $cacheNormal -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-function HashCodigoNeuroLegado([string]$arquivo) {
-    $algoritmo = [Security.Cryptography.SHA256]::Create()
-    $leitor = [IO.File]::OpenRead($arquivo)
-    try { return ([BitConverter]::ToString($algoritmo.ComputeHash($leitor))).Replace('-', '').ToLowerInvariant() }
-    finally { $leitor.Dispose(); $algoritmo.Dispose() }
-}
 foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
     $fonteNeuroLegado = Join-Path $INST $nomeNeuroLegado
     if (Test-Path -LiteralPath $fonteNeuroLegado -PathType Leaf) {
-        $hashNeuroLegado = (HashCodigoNeuroLegado $fonteNeuroLegado)
+        $hashNeuroLegado = (HashArquivoAtualizacao $fonteNeuroLegado)
         $pastaNeuroBackup = Join-Path $INST ".migration-backups\neuro-rt-v1"
         New-Item -ItemType Directory -Path $pastaNeuroBackup -Force | Out-Null
         $arquivoNeuroBackup = Join-Path $pastaNeuroBackup ($hashNeuroLegado + "-" + $nomeNeuroLegado)
         if (-not (Test-Path -LiteralPath $arquivoNeuroBackup)) {
             Copy-Item -LiteralPath $fonteNeuroLegado -Destination $arquivoNeuroBackup -ErrorAction Stop
         }
-        if ((HashCodigoNeuroLegado $arquivoNeuroBackup) -ne $hashNeuroLegado) {
+        if ((HashArquivoAtualizacao $arquivoNeuroBackup) -ne $hashNeuroLegado) {
             throw "Backup do modulo legado Nidus nao confere; remocao interrompida."
         }
     }
