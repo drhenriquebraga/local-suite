@@ -19,7 +19,7 @@ _MONTAGEM = {}
 # GUARDA: TPS_DESTINO tem tela propria (o primeiro uso, /primeiro-uso); caixa
 # de texto aqui aceitaria qualquer valor e seria uma segunda porta.
 FORA_DA_TELA = ("DRY_RUN", "SUAVIZAR_MM", "RECORTE_NO_CORPO", "IDIOMA",
-                "TASKS", "TPS_DESTINO", "GUIA_VISTO", "DICAS_AO_INICIAR")
+                "TASKS", "TPS_DESTINO", "IN_HOUSE_REBUILD", "CLINICA_REBUILD", "GUIA_VISTO", "DICAS_AO_INICIAR")
 
 
 def _tem_modulo(nome):
@@ -130,7 +130,7 @@ CSS_REGISTRO = u"""
 
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>AutoContorno RT · Radioterapia.AI</title>
+<title>AutoContorno RT · Local Suite</title>
 <style>
 :root{
  --bg-0:var(--bg-0,#060d1a); --bg-1:var(--bg-1,#0a1120); --panel:var(--panel,#0c1322); --panel-2:var(--panel-2,#0f1729);
@@ -247,7 +247,7 @@ span.btn.off{background:transparent;border:1px dashed var(--line-strong);color:v
 </style></head><body><div class="wrap">
 
 <header class="rc-topo">
- <a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a>
+ <a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a>
  <span class="rc-seta">&#8594;</span>
  <span class="rc-tela" data-radai-frase>Início</span>
  <div class="dir">
@@ -438,7 +438,7 @@ def pagina_inicial():
 
 PAGINA_CONFIG = u"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Configurações · Radioterapia.AI</title><style>
+<title>Configurações · Local Suite</title><style>
 @CSS_REGISTRO@
 .proc-laudo{border:1px solid var(--line);border-radius:8px;padding:10px 12px;
  margin-top:10px;background:rgba(255,255,255,.02)}
@@ -639,14 +639,14 @@ a.cfg-card.perigo:hover{border-color:rgba(233,106,92,.55)}
 a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  background:var(--panel-2,#0f1729)}
 @media (prefers-reduced-motion:reduce){a.cfg-card{transition:none}}
-.cabecalho{align-items:center}.cabecalho .rc-capa{flex:1 1 auto}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap}.cfg-author img{border-radius:50%;object-fit:cover}.cfg-author>div{flex:1 1 280px}.cfg-docs a{padding:6px 2px;font-weight:650}
+.cabecalho{align-items:center}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap}.cfg-author img{border-radius:50%;object-fit:cover}.cfg-author>div{flex:1 1 280px}.cfg-docs a{padding:6px 2px;font-weight:650}
 @CSS_ESTACAO@
 </style></head><body>
 <div class="topo">
  <div class="cabecalho">
-<header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Configurações</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Configurações</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 
-  <div class="rc-capa rc-compacta">
+  <div class="rc-capa rc-compacta rc-estacao">
    <h1 class="ui-fn-tag" data-radai-frase>Configurações da estação</h1>
    <p class="rc-frase" data-radai-frase>o que vale para esta máquina: a aparência, o processamento, o ritmo da automação e as ferramentas</p>
    <p class="rc-frase rc-tec">arquivo: <code id="arq">—</code></p></div>
@@ -769,7 +769,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 <section class="ps-cx fechado" id="ps_atualizar" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numAtu">6</span>
   <span data-radai-frase>Atualizar o programa</span>
-  <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Verificar atualizações</p><p data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p></span></span>
+  <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p data-radai-frase>Verificar atualizações consulta a versão publicada. Se houver uma versão nova, clique em Atualizar agora para baixar e conferir o instalador.</p><p data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
   <p class="sub" style="margin:0 0 10px" data-radai-frase>Esta estação está na
@@ -834,7 +834,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
    <button type="button" id="exi_importar" data-radai-frase>Importar configurações</button>
    <button type="button" id="cfg_desfazer" hidden data-radai-frase>Desfazer importação</button>
 </div></div></section>
-<section class="ps-cx fechado" id="ps_sobre" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">11</span><span data-radai-frase>Sobre</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo"><div class="cfg-author"><img src="/porta/henrique-braga.jpg" width="96" height="96" alt="Henrique Braga"><div><strong>Dr. Henrique Braga</strong><p data-radai-frase>A Local Suite foi desenvolvida pelo médico radioterapeuta Henrique Braga, idealizador do radioterapia.ai. Graduado em Medicina pela USP, fez residências em Clínica Médica e Radioterapia na USP.</p><p><span data-radai-frase>Versão instalada</span> <b id="cfgBuild"></b></p><nav aria-label="Henrique Braga"><a href="https://radioterapia.ai/" target="_blank" rel="noopener noreferrer">radioterapia.ai</a> · <a href="https://github.com/drhenriquebraga" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://br.linkedin.com/in/henriquefbraga" target="_blank" rel="noopener noreferrer">LinkedIn</a> · <a href="https://www.instagram.com/radioterapia.ai/" target="_blank" rel="noopener noreferrer">Instagram · radioterapia.ai</a></nav><p><a href="/bibliografia" data-radai-frase>Referências e licenças</a></p></div></div></div></section>
+<section class="ps-cx fechado" id="ps_sobre" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">11</span><span data-radai-frase>Sobre</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo"><div class="cfg-author"><img src="/porta/henrique-braga.jpg" width="96" height="96" alt="Henrique Braga"><div><strong>Dr. Henrique Braga</strong><p data-radai-frase>A Local Suite foi desenvolvida pelo médico radioterapeuta Henrique Braga. Graduado em Medicina pela USP, fez residências em Clínica Médica e Radioterapia na USP.</p><p><span data-radai-frase>Versão instalada</span> <b id="cfgBuild"></b></p><p><a href="/primeiro-uso?de=/config#rebuild" data-radai-frase>Identificação da instalação</a></p><nav aria-label="Henrique Braga"><a href="https://github.com/drhenriquebraga" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://br.linkedin.com/in/henriquefbraga" target="_blank" rel="noopener noreferrer">LinkedIn</a></nav><p><a href="/bibliografia" data-radai-frase>Referências e licenças</a></p></div></div></div></section>
 <section class="ps-cx fechado" id="secDesinst" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numFerr">12</span>
   <span data-radai-frase>Desinstalar</span>
@@ -1408,7 +1408,7 @@ PAGINA_CONFIG = _com_ajustes_fast(PAGINA_CONFIG)
 
 
 PAGINA_LOG = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Diagnóstico · Radioterapia.AI</title><style>
+<title>Diagnóstico · Local Suite</title><style>
 :root{--bg-0:var(--bg-0,#060d1a);--bg-1:var(--bg-1,#0a1120);--panel:var(--panel,#0c1322);--panel-2:var(--panel-2,#0f1729);--line:var(--line,#1e293b);
 --line-strong:var(--line-strong,#2a3a55);--text:var(--text,#e6edf7);--text-muted:var(--text-muted,#a3b1c6);--text-dim:var(--text-dim,#72829b);
 --accent:var(--accent,#4DA3FF);--success:#5BC57F;--warn:#E1B23B;--error:var(--perigo,#E96A5C);--r-md:10px;
@@ -1446,12 +1446,12 @@ border-radius:var(--r-md);padding:7px 12px;font-size:12px;cursor:pointer}
 label.chk{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:5px}
 </style></head><body><div class="wrap">
 <div class="rt-topbar">
- <div class="rt-logo">&#9762; radioterapia<span class="ai">.ai</span> · <span data-radai-frase>Diagnóstico</span></div>
+ <div class="rt-logo">Local <span class="ai">Suite</span> · <span data-radai-frase>Diagnóstico</span></div>
  <div><a class="rt-gear" href="/config">&#9881; Configurações</a>
   <a class="rt-gear" href="/">&#8592; Menu</a></div>
 </div>
 
-<header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Diagnóstico</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Diagnóstico</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="rc-capa rc-compacta">
  <span class="rc-chip"><i>@ICO_DUVIDA@</i> <span data-radai-frase>Suporte</span></span>
  <h1>Diagnóstico</h1>

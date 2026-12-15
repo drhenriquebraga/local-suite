@@ -158,7 +158,7 @@ class Indice:
         atingidos, grupos, completos = set(), set(), {}
         with conectar(self.arquivo) as db:
             for p in removidas:
-                # 'p' e seu subdiretório têm chaves contíguas na ordem binária.
+
                 prefixo = chave(p).rstrip(os.sep) + os.sep
                 limite = prefixo[:-1] + chr(ord(os.sep) + 1)
                 filtro = "pasta=? OR (pasta>=? AND pasta<?)"
@@ -332,7 +332,7 @@ class Avisos:
                                 self.marcas[(p, uid, tipo)] = None
                         elif not any(self.ignorar(x) for x in partes):
                             p = os.path.join(raiz, *partes)
-                            # Ação 3 pode ser escrita de um arquivo recém-criado.
+
                             anterior = self.pendentes.get(p)
                             if anterior and acao == 3:
                                 acao = anterior[0]
@@ -344,7 +344,7 @@ class Avisos:
                             self.ressincronizar.update(self.raizes)
                             break
                     if not acordar and not self.ressincronizar:
-                        return  # um marcador não acorda a estação nem abre imagens
+                        return
                 else:
                     self.modos[raiz] = (estado, time.monotonic()+self.RETENTATIVA, token)
                     self.log("Vigia: avisos da pasta %s (%s). Usando a varredura de segurança." % (raiz, estado))
@@ -380,8 +380,8 @@ class Avisos:
                 self.no_intervalo.clear()
             varrer = self.ressincronizar | recuos
             self.ressincronizar = set()
-            # Um segundo arquivo reinicia QUIET para a série inteira. Uma pasta
-            # recém-movida também espera os últimos avisos de seus descendentes.
+
+
             ultimos = {}
             for p, (_, quando) in self.pendentes.items():
                 pai = os.path.dirname(p)
@@ -403,8 +403,19 @@ class Avisos:
 
     def aguarda(self, dirs):
         with self.trava:
-            return any(abaixo(chave(p), chave(d)) or abaixo(chave(d), chave(p))
-                       for p in self.pendentes for d in dirs)
+
+
+
+            pastas = tuple(chave(d) for d in dirs)
+            for p, (acao, _) in self.pendentes.items():
+                evento = chave(p)
+                for pasta in pastas:
+                    if abaixo(pasta, evento):
+                        if acao != 3:
+                            return True
+                    elif abaixo(evento, pasta):
+                        return True
+            return False
 
     def esperar(self, segundos):
         with self.trava:

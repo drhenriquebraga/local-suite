@@ -1167,7 +1167,7 @@ def teste_o_atualizador_decide_espera_e_reabre():
         checar(u"  e atualiza", u"versao 8.8" in io.open(
             os.path.join(inst, "engine.py")).read())
         for sub in (u"_atalhos_desktop", u"_atalhos_menu"):
-            lnk = os.path.join(raiz, sub, u"Radioterapia.ai Local Suite.lnk")
+            lnk = os.path.join(raiz, sub, u"Local Suite.lnk")
             checar(u"  refaz o atalho que faltava (%s)" % sub, os.path.isfile(lnk),
                    lnk)
         fim = time.time() + 15
@@ -1629,8 +1629,8 @@ def teste_o_instalador_ve_se_o_app_processa():
                                         u"--user-data-dir=" + os.path.join(base, nome),
                                         u"--no-first-run", u"--no-default-browser-check"]))
         time.sleep(5)
-        # O preparador delega à mesma rota com o Python instalado. O teste
-        # real deve reconhecer somente o TEMP do perfil de prova.
+
+
         env_teste = dict(os.environ, TEMP=base, RADAI_TEMP_DO_USUARIO=base,
                          LOCALAPPDATA=os.path.join(base, "local"))
         resposta = subprocess.run([sys.executable, os.path.join(APP, "radai_janela.py"),

@@ -328,9 +328,8 @@ def teste_pagina_tem_o_essencial():
            u"unapproved" in pp)
     for rotulo in (u"O que não faz", u"Componentes de terceiros"):
         checar(u"a mini-pagina tem o balao `%s`" % rotulo, rotulo in p)
-    checar(u"o balao diz que achado nao roda por omissao",
-           any(m in pp for m in (u"por omissão", u"não vem ligada",
-                                 u"ato declarado", u"escolha declarada")),
+    checar(u"o balao distingue nodulos da anatomia toracica e a pesquisa opcional do Vigia",
+           u"anatomia torácica inclui nódulos" in pp and u"no vigia, a pesquisa de nódulos vem em não" in pp,
            u"o balao tem de responder «esta serie foi varrida procurando "
            u"achado?» sem o operador abrir o config")
     import radai_models as _mdl
@@ -373,19 +372,18 @@ def teste_pagina_tem_o_essencial():
                         ("/compilador", u"compilador")):
         checar(u"as configuracoes NAO levam mais ao %s" % _rot,
                (u'href="%s"' % _rota) not in cfg, _rota)
-    checar(u"e ha o botao de atualizar o programa", u'id="lkAtu"' in cfg)
-    checar(u"e o endereco dele vem de fora do codigo",
-           u"@URL_VERSOES@" in cfg and u"drive.google.com" not in cfg)
+    checar(u"o cartao permite consultar a versao publicada", u'id="btConsultarVersao"' in cfg and "window.radaiConsultarVersao()" in cfg)
+    checar(u"sem endereco de download fixado na tela", "drive.google.com" not in cfg and "releases/latest/download" not in cfg)
     checar(u"e o subtitulo do cartao tem quem o preencha",
            u"@SUB_ATU@" in cfg)
-    checar(u"e ele abre em outra aba, sem baixar nada",
-           u'target="_blank"' in cfg and u'rel="noopener"' in cfg)
+    checar(u"o SETUP offline pode ser selecionado explicitamente", 'id="btSetupOffline"' in cfg and 'id="setupOfflineFile"' in cfg)
     checar(u"com caminho para os termos", u'href="/termos"' in cfg)
     checar(u"e para a politica de privacidade",
            u'href="/politica-privacidade"' in cfg)
-    checar(u"e para os creditos de terceiros", u'href="/creditos"' in cfg)
-    checar(u"e para a procedencia das estruturas",
-           u'href="/procedencia"' in cfg)
+    checar(u"e para os creditos e licencas de terceiros", u'href="/bibliografia"' in cfg)
+    import radai_bibliography
+    checar(u"a bibliografia leva a procedencia das estruturas",
+           'href="/procedencia"' in io.open(radai_bibliography.__file__,encoding="utf-8").read())
 
     try:
         import radai_consent
@@ -738,8 +736,12 @@ def aceitar_no_acervo(acervo):
     import radai_consent as CS
     os.makedirs(acervo, exist_ok=True)
     reg = CS.montar_registro(u"bateria", **confirmacoes(CS))
+    import hashlib
     reg["maquina"] = "PC_TESTE"
-    with open(os.path.join(acervo, CS.ARQUIVO_ACEITE), "w",
+    chave = hashlib.sha256(reg["maquina"].casefold().encode("utf-8")).hexdigest()
+    pasta = os.path.join(acervo, "aceites", chave)
+    os.makedirs(pasta, exist_ok=True)
+    with open(os.path.join(pasta, CS.ARQUIVO_ACEITE), "w",
               encoding="utf-8") as f:
         json.dump(reg, f)
 
@@ -751,7 +753,7 @@ def conferir_portao(pegar, rotas):
         except Exception as e:
             corpo = "ERRO %s" % e
         checar(u"sem aceite, `%s` cai no /aceite" % rota,
-               u'id="ac_ok"' in corpo, corpo[:70])
+               u'id="ac_bt" disabled' in corpo and u'id="ac_catalogo"' in corpo, corpo[:70])
     try:
         d = json.loads(pegar("/api/painel"))
     except Exception as e:
@@ -781,7 +783,7 @@ def teste_landing_no_ar():
     with open(cfg, "w", encoding="utf-8") as f:
         f.write("ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
                 % (root, porta, os.path.join(base, "log")))
-    env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="PC_LANDING",
+    env = dict(os.environ, RADAI_CONFIG=cfg, COMPUTERNAME="PC_TESTE", RADAI_MACHINE="PC_LANDING",
                RADAI_CALIB_DIR=acervo, LOCALAPPDATA=os.path.join(base, "ad"),
                RADAI_REGISTRO_DIR=os.path.join(base, "registro"),
                PYTHONIOENCODING="utf-8:replace")
@@ -937,7 +939,7 @@ def teste_tela_de_config_no_ar():
         f.write("# Pasta-raiz no servidor.\n# Preencha so depois de combinar com o TI.\n"
                 "ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
                 % (porta, os.path.join(base, "log")))
-    env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="PC_TELA",
+    env = dict(os.environ, RADAI_CONFIG=cfg, COMPUTERNAME="PC_TESTE", RADAI_MACHINE="PC_TELA",
                RADAI_CALIB_DIR=os.path.join(base, "calibracao"),
                RADAI_REGISTRO_DIR=os.path.join(base, "registro"),
                LOCALAPPDATA=os.path.join(base, "ad"), PYTHONIOENCODING="utf-8:replace")
@@ -1065,7 +1067,8 @@ def teste_reiniciar_aplica_sem_fechar_o_programa():
     with open(cfg, "w", encoding="utf-8") as f:
         f.write("ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nSCAN_EVERY_MIN=1\n"
                 "PORT=%d\nLOG_DIR=%s\n" % (porta, os.path.join(base, "log")))
-    env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="PC_REC",
+    aceitar_no_acervo(os.path.join(base, "calibracao"))
+    env = dict(os.environ, RADAI_CONFIG=cfg, COMPUTERNAME="PC_TESTE", RADAI_MACHINE="PC_REC",
                RADAI_CALIB_DIR=os.path.join(base, "calibracao"),
                RADAI_REGISTRO_DIR=os.path.join(base, "registro"),
                LOCALAPPDATA=os.path.join(base, "ad"), PYTHONIOENCODING="utf-8:replace")
@@ -1277,6 +1280,9 @@ def teste_a_porta_e_so_a_porta():
         rota = (_rt.ARVORE.get(_m) or (None, "", None))[1]
         _est = (_md.MODULOS.get(_m) or {}).get("estado") or u""
         _em_obra = _md.nao_navega(_est)
+        if _m == "forge":
+            checar(u"a rota direta da Forge continua sem transicao", rota == "/forge")
+            rota += "?origem=home"
         _leva = bool(rota) and rota != "/" and (u'href="%s"' % rota) in p
         _anuncia = _em_obra and _est in p
         checar(u"e uma delas leva a `%s` (ou diz que nao abriu)" % rota,
@@ -1331,7 +1337,7 @@ def teste_a_porta_e_so_a_porta():
     import radai_porta as _rp
     checar(u"a arte da porta tem seis vidros: anuncio novo espera decisao de "
            u"desenho", not _md2.ANUNCIOS
-           and len(_rm.MODULOS_HOME) == len(_rp.ICONES) == 6,
+           and len(_rm.MODULOS_HOME) == 6 and set(_rm.MODULOS_HOME) <= set(_rp.ICONES),
            u"%d anuncios, %d modulos" % (len(_md2.ANUNCIOS), len(_rm.MODULOS_HOME)))
 
 
@@ -1352,7 +1358,7 @@ def teste_a_porta_de_reserva_lista_todo_modulo():
         else:
             sys.modules["radai_porta"] = guardado
     checar(u"sem `radai_porta`, a porta ainda abre",
-           u"radioterapia.ai" in p and u"<a href=" in p)
+           u"Local Suite" in p and u"radioterapia.ai" not in p and u"<a href=" in p)
     checar(u"  e e' a reserva, e nao a porta normal",
            u"ls-card" not in p, u"o import falhado nao chegou a pagina()")
     links = [l for l in re.findall(r'<a href="([^"]+)"', p) if l != u"/config"]
@@ -1780,10 +1786,8 @@ def teste_o_primeiro_uso_aponta_o_que_existe():
     for k, bloco in enumerate(re.findall(r"PRIMEIRO USO(.*?)\"@", prep,
                                          re.S)):
         textos.append((u"prepare.ps1, tela 4 (%d)" % (k + 1), bloco))
-    checar("achei os cinco textos de primeiro uso (o INSTALL, o LEIA-ME e as "
-           "tres conclusoes que instalam: estacao, modo 3 e instalacao direta)",
-           len(textos) == 5 and all(t for _n, t in textos),
-           [n for n, t in textos])
+    checar("o instalador e o LEIA-ME mantem o roteiro completo de primeiro uso",
+           len(textos) >= 2 and all(t for _n,t in textos), [n for n,t in textos])
     for nome, t in textos:
         div = _primeiro_uso_divergente(t, ferramentas, atalho)
         checar("%s aponta o card Overnight Run · Vigia no ContourLab" % nome,
@@ -1801,15 +1805,16 @@ def teste_o_primeiro_uso_aponta_o_que_existe():
     with io.open(os.path.join(raiz, "packager", "languages.json"),
                  encoding="utf-8-sig") as arq:
         idiomas = json.load(arq)
-    m = re.search(r'\(T @"\n(  Sem pacote e sem descompactar:.*?)\n"@\)', prep, re.S)
-    traducoes = idiomas["frases"].get(m.group(1).strip(), {}) if m else {}
+    conclusao = prep.split("function AtualizarConclusao {", 1)[1].split("\n}",1)[0]
+    titulos = ("Instalação concluída", "Atualização concluída", "Pacote pronto para levar", "Instalador v{0}")
     esperados = set(idiomas["codigos"]) - {idiomas["padrao"]}
-    checar("a conclusao de instalacao direta encontra a chave e os 11 idiomas",
-           len(esperados) == 11 and set(traducoes) == esperados, sorted(traducoes))
+    checar("as conclusoes do instalador tem chave para todos os 11 idiomas",
+           len(esperados) == 11 and all(("T '" + k + "'") in conclusao and
+               set(idiomas["frases"].get(k, {})) == esperados for k in titulos))
     for idioma in sorted(esperados):
-        texto = traducoes.get(idioma, "")
-        checar("%s aponta o mesmo card do ContourLab" % idioma,
-               "ContourLab" in texto and _CARTAO_OVERNIGHT in texto)
+        frases = [idiomas["frases"].get(k, {}).get(idioma, "") for k in titulos]
+        checar("%s preserva o resultado e a versao do instalador" % idioma,
+               all(s.strip() for s in frases) and len(set(frases[:3])) == 3 and "{0}" in frases[3])
     import radai_primeiro_uso as _pu
     consent = io.open(_componentes.fonte("app/radai_consent.py"), encoding="utf-8").read()
     checar("e a tela que o texto promete existe: o aceite leva a /primeiro-uso",
@@ -1941,15 +1946,15 @@ def teste_nomes_do_bridge_batem_cartao_trilha_h1():
     cliente = TestClient(app, raise_server_exceptions=False)
 
     cartoes = {f[0]: f[2] for f in _M.FERRAMENTAS[u"bridge"]}
-    rota_de = {u"bridge_laudo": u"/bridge/laudo"}
-    checar(u"o DicomBridge tem UM cartão, o pipeline (a conversão de imagens mora nele)",
+    rota_de = {u"bridge_laudo": u"/bridge/laudo", u"elastic_fusao": u"/bridge/elastic"}
+    checar(u"o DicomBridge reúne o pipeline e a fusão elástica",
            sorted(cartoes) == sorted(rota_de), sorted(cartoes))
     checar(u"  e o cartão leva à rota da tela",
            all(f[3] == rota_de.get(f[0]) for f in _M.FERRAMENTAS[u"bridge"]),
            [(f[0], f[3]) for f in _M.FERRAMENTAS[u"bridge"]])
     checar(u"  com o ícone por nome (exportar)",
            dict((f[0], f[1]) for f in _M.FERRAMENTAS[u"bridge"])
-           == {u"bridge_laudo": u"exportar"})
+           == {u"bridge_laudo": u"exportar", u"elastic_fusao": u"malha"})
     checar(u"os passos antigos `bridge_tps` e `bridge_imagem` saíram da trilha",
            u"bridge_tps" not in _bc.ARVORE and u"bridge_imagem" not in _bc.ARVORE)
     for antiga in (u"/bridge/tps", u"/bridge/imagem"):
@@ -1984,7 +1989,7 @@ def teste_nomes_do_bridge_batem_cartao_trilha_h1():
 
 
 def teste_o_icone_do_produto_chega_a_tela():
-    print(u"  -- o icone `.ai` e servido, apontado e embarcado --")
+    print(u"  -- o icone .ai e servido, apontado e embarcado --")
     import io as _io
     import os as _os
 
@@ -1998,6 +2003,8 @@ def teste_o_icone_do_produto_chega_a_tela():
         checar(u"app/%s existe e tem conteudo" % nome, tam > 500,
                u"%d bytes" % tam)
 
+    with _io.open(_os.path.join(APP, "favicon.svg"), encoding="utf-8") as f:
+        checar(u"o desenho do produto usa a marca .ai", 'aria-label=".ai"' in f.read())
     ico = _os.path.join(APP, "favicon.ico")
     try:
         import struct
@@ -2143,14 +2150,14 @@ def teste_a_suavizacao_nao_se_grava_pela_tela():
     import re as _re
     codigo = _re.sub(r"(?s)<!--.*?-->|/\*.*?\*/", u"", p)
     codigo = _re.sub(r"(?m)^\s*//.*$", u"", codigo)
-    checar(u"a pagina nao tem mais cursor", u'type="range"' not in codigo
+    checar(u"a configuracao nao expoe o cursor de suavizacao", u"SUAVIZAR_MM" not in codigo
            and u"CURSORES" not in codigo and u"curMudou" not in codigo)
     import radai_provenance_screen as _PS
     checar(u"a Procedencia diz onde a suavizacao mora (SUAVIZAR_MM, no arquivo)",
            u"SUAVIZAR_MM" in _PS.PAGINA
            and u"arquivo de configura" in _PS.PAGINA)
-    checar(u"  e a /config continua levando a ela, no pe",
-           u'href="/procedencia"' in p[p.index(u'<footer class="cfg-docs">'):])
+    checar(u"  e a /config leva a bibliografia, no pe",
+           u'href="/bibliografia"' in p[p.index(u'<footer class="cfg-docs">'):])
 
 
 MODOS_QUE_SAIRAM = (u"modo completo", u"escolha o completo", u"modo padrao",
@@ -2424,7 +2431,7 @@ def teste_o_registro_de_casos_e_secao_e_nao_dialogo():
     checar(u"o diagnóstico fica numa seção fora do topo",
            arv.dentro_de("btDiag", "ps-cx") and not arv.dentro_de("btDiag", "topo"))
     checar(u"o diagnóstico tem um botão e uma mensagem de resultado",
-           section.count("<button") == 1 and 'id="diagStatus"' in section and
+           section.count('id="btDiag"') == 1 and 'id="diagStatus"' in section and 'id="rotasEsquecer" hidden' in section and
            '<select' not in section and '<input' not in section)
     checar(u"o controle da fila continua disponível no ritmo da automação",
            'id="fila_liberar_bt"' in pg.split('id="ps_ritmo" hidden>', 1)[1].split('</section>',1)[0])
@@ -3099,8 +3106,8 @@ def teste_o_cartao_de_atualizar_da_o_link_permanente():
     checar(u"o link e o permanente (`/releases/latest/download/`)",
            u"/releases/latest/download/" in link
            and link.endswith(u"_SETUP_LATEST.zip"), link)
-    checar(u"  e a pagina o serve, no botao `lkInst`",
-           (u'id="lkInst"' in t) and (u'href="%s"' % link) in t, link)
+    checar(u"  a pagina permite conferir a versao sem baixar o SETUP no carregamento",
+           'id="btConsultarVersao"' in t and link not in t)
     checar(u"  e sem o aviso de repositorio privado: o repositorio e "
            u"publico, e o link baixa sem conta",
            u"Enquanto o repositório for privado" not in t)
@@ -3124,7 +3131,7 @@ def teste_o_cartao_de_atualizar_da_o_link_permanente():
                  no_config=gh)
     checar(u"  isca: o `URL_VERSOES` do config nao manda no cartao",
            u'id="lkInst"' not in t4
-           and u'href="https://espelho.hospital.local/radai/versoes"' in t4,
+           and gh not in t4 and u'id="btConsultarVersao"' in t4,
            str(_sobra(t4)))
     real = RV.para_a_tela
     try:
@@ -3141,15 +3148,13 @@ def teste_o_cartao_de_atualizar_da_o_link_permanente():
            u"atualizacao com um clique", u'id="btAtuAgora"' in t5
            and u"window.radaiAtualizarAgora()" in t5 and not _sobra(t5),
            str(_sobra(t5)))
-    checar(u"  e o instalador vira o caminho a mao, em botao secundario",
-           u'class="bt sec" id="lkInst"' in t5)
-    checar(u"  (isca) sem versao nova o «Atualizar agora» nao aparece, e o "
-           u"instalador continua o principal", u'id="btAtuAgora"' not in t6
-           and u'class="bt pri" id="lkInst"' in t6)
-    checar(u"o balao diz que «Atualizar agora» baixa e reabre por ato, e nao "
-           u"que a pessoa baixa e roda o instalador sozinha",
-           u"baixa e roda o instalador quando voc&ecirc; clica" in t5
-           and u"Voc&ecirc; escolhe, baixa e roda" not in t5)
+    import radai_atualizar as atu
+    checar(u"a consulta so oferece atualizar ao encontrar versao nova",
+           "agora.hidden=!d.nova" in atu.JS and "pedir('consultar').then(mostrar)" in atu.JS)
+    checar(u"antes de consultar a versao, o botao fica oculto e o SETUP offline continua disponivel",
+           'id="btAtuAgora" hidden' in t6 and 'id="btSetupOffline"' in t6)
+    checar(u"a ajuda distingue a consulta e o download apos o clique",
+           "clique em Atualizar agora para baixar e conferir o instalador" in t5)
 
 
 def teste_o_primeiro_uso_grava_tps_e_pasta():

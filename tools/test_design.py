@@ -61,8 +61,7 @@ ALERTAS = {
 FRASES = {
     u"bridge": (u"Diagnostica e transforma arquivos para a travessia do exame "
                 u"externo ao sistema de planejamento"),
-    u"recon3d": (u"Carregue os casos segmentados pelo módulo ContourLab para "
-                 u"análise tridimensional"),
+    u"recon3d": u"Avalie os resultados de segmentação nos três planos e em 3D.",
 }
 
 CARTOES = {
@@ -77,13 +76,7 @@ CARTOES = {
         u"TPS não lê o exame externo? Carregue o estudo, escolha as séries e a "
         u"segmentação de cada uma, veja o diagnóstico e receba a série DICOM "
         u"pronta numa pasta nova."),
-    (u"recon3d", u"Anatomia geral"): (
-        u"Visualize cada órgão, com ajuste de transparências no visor 3D, além "
-        u"da segmentação nos 3 planos (axial, sagital e coronal) e MIP e MinIP "
-        u"com laje ajustável."),
-    (u"recon3d", u"Vascular"): (
-        u"Superfície, trajeto dos vasos e projeções bidimensionais sintéticas a "
-        u"partir da segmentação de vasos"),
+    (u"recon3d", u"Anatomia e vasos"): u"Visualize cada órgão, com ajuste de transparências no visor 3D, além da segmentação nos 3 planos (axial, sagital e coronal) e MIP e MinIP com laje ajustável.",
     (u"bolus", u"Bólus e caixa"): (
         u"Defina um volume sobre a superfície e defina a região do bólus. "
         u"Ajuste para espessura anatômica, bloco em caixa projetado ou molde "
@@ -644,7 +637,7 @@ def teste_a_porta():
     n = len(re.findall(r'class="ls-card tool-card', m))
     checar(u"  com os seis módulos", n == 6, str(n))
     import radai_menu
-    checar(u"a porta inclui NEURO RT e LUNG RT",
+    checar(u"a porta inclui NEURO RT e Rastreio Pulmonar",
            radai_menu.MODULOS_HOME == ("bridge", "autocontorno", "neuro", "lung", "bolus", "forge")
            and u'href="/neuro"' in m and u'href="/lung"' in m)
     t = u" ".join(_texto(p).split())
@@ -733,9 +726,9 @@ def teste_as_mini_paginas():
                            achou[0][2] == TAGS_DOS_CARTOES[(mod, nome)], repr(achou[0][2]))
         for nome in SAIRAM.get(chave, ()):
             checar(u"  o cartão «%s» saiu" % nome, nome not in nomes, repr(nomes))
-    checar(u"a anatomia torácica pertence ao Recon3D e tem atalho LUNG RT",
-           u"Anatomia torácica" in [c[0] for c in _cartoes(_mini(u"lung"))]
-           and u"Anatomia torácica" in [c[0] for c in _cartoes(_mini(u"recon3d"))])
+    checar(u"o ContourLab abre Reconstruções 3D e o Rastreio Pulmonar reúne nódulos e TC 4D",
+           u"Reconstruções 3D" in [c[0] for c in _cartoes(_mini(u"autocontorno"))]
+           and {u"Contorno de Nódulo Pulmonar", u"4D CT & ITV"} <= {c[0] for c in _cartoes(_mini(u"lung"))})
     checar(u"o primeiro cartão do DicomBridge é a conversão",
            M.FERRAMENTAS[u"bridge"][0][2] == u"Converter imagens para o TPS")
     bol = [f for f in M.FERRAMENTAS[u"bolus"] if f[0] == u"bolus_gerar"][0]

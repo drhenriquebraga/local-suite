@@ -104,10 +104,12 @@ ICONES = {
     u"elastic": (u"", u".85", u"", _malha_do_elastic()),
     u"lung": (u"", u"1.2", u' stroke-linecap="round"',
               u'<path d="M42 11v29M42 33 31 45m11-12 11 12M34 26C24 18 15 33 11 50S8 75 19 75c6 0 16-5 16-11V33m15-7c10-8 19 7 23 24s3 25-8 25c-6 0-16-5-16-11V33"/>'),
-    u"forge": (u"", u"1.2", u' stroke-linejoin="round" stroke-linecap="round"',
-               u'<path d="M8 28h48l18-10v12c-4 6-11 9-18 9h-4v9c0 5 3 8 8 9v8H24v-8c5-1 8-4 8-9v-9h-8c-9 0-16-5-16-11Z"/>'
-               u'<path d="M16 73h52"/>'
-               u'<path d="m31 19-4-8m12 6V7m9 10 5-8" opacity=".55"/>'),
+    u"forge": (u"", u"1.15", u' stroke-linecap="round" stroke-linejoin="round"',
+               u'<path d="M7 46H27V42H70V51H63Q49 52 49 61Q49 66 60 68V73H21V68Q31 66 31 61Q31 57 28 56C18 56 12 53 7 46Z"/>'
+               u'<path d="M18 73H63V77H18Z M27 46H61 M35 54H50"/>'
+               u'<g transform="rotate(-32 40 26)"><path d="M39 22H76Q80 22 80 26Q80 30 76 30L39 28Z"/>'
+               u'<path d="M26 9H40V13H39V32L42 34V39H24V34L27 32V13H26Z M27 13H39 M24 34H42"/></g>'
+               u'<path d="M25 39L20 34M16 41L10 40M51 37L57 33"/>'),
     u"bolus": (u"", u"1.15", u"",
                u'<path d="M13 56q-3 10 6 13l25 9q4 2 9-1l19-12q4-3 1-9L43 37Z"/>'
                u'<path d="M13 48q-3 10 6 13l25 9q4 2 9-1l19-12q4-3 1-9L43 29Z"/>'
@@ -169,6 +171,8 @@ def cartao(chave, i):
     nome, rota = entrada[0], entrada[1]
     if not rota or rota == u"/":
         return u""
+    if chave == u"forge":
+        rota += u"?origem=home"
     miolo = u'%s%s' % (icone(chave), nome_com_fim(chave, nome))
     estado = _estado(chave)
     if estado:
@@ -196,7 +200,7 @@ def _nome_da_raiz():
         import radai_breadcrumb
         return radai_breadcrumb.rotulo(radai_breadcrumb.RAIZ)
     except Exception:
-        return u"Radioterapia.AI Local"
+        return u"Local Suite"
 
 
 CSS = u"""
@@ -211,8 +215,14 @@ html @S{margin:0;padding-top:0!important;width:100%;min-height:100%;overflow-x:h
 @S .ls-suite h1,@S .ls-suite p{margin:0}
 @S .ls-suite a:focus-visible,@S .ls-suite summary:focus-visible{outline:2px solid var(--ls-ouro);outline-offset:5px}
 @S .ls-topo{grid-row:1;background:transparent;display:flex;align-items:center;justify-content:center;position:relative;z-index:6;padding-top:8px}
-@S .ls-titulo{font:400 clamp(54px,6.5vw,116px)/1.04 Anton,'Arial Narrow',Impact,sans-serif;letter-spacing:-.012em;white-space:nowrap;text-align:center;user-select:none;color:#fafcff}
-@S .ls-local{color:#fafcff}
+@S .ls-titulo{margin:0;text-transform:uppercase;font:400 clamp(54px,6.5vw,116px)/1.04 Anton,'Arial Narrow',Impact,sans-serif;letter-spacing:-.012em;white-space:nowrap;text-align:center;user-select:none;color:#fafcff}
+@S .ls-identidade{max-width:100%;text-align:center}
+@S .ls-identidade:has(.ls-origem) .ls-titulo{font-size:clamp(34px,min(6.1vw,9vh),106px);text-transform:uppercase}
+@S .ls-origem{display:block;margin:2px auto 0;max-width:min(70vw,970px);font:400 clamp(10px,min(.94vw,1.65vh),16px)/1.18 Anton,'Arial Narrow',sans-serif;letter-spacing:.056em;text-transform:uppercase;overflow-wrap:anywhere;text-wrap:balance}
+@media(max-width:800px){@S .ls-topo:has(.ls-origem){align-items:end}@S .ls-origem{max-width:88vw;font-size:11px}}
+@S .ls-local,@S .ls-origem{color:#eff3fb}
+@supports (background-clip:text){@S .ls-local,@S .ls-origem{background:linear-gradient(175deg,#fff 15%,#e8edf5 53%,#abb9cf 100%);background-clip:text;color:transparent}}
+@media(min-width:801px){@S .ls-autor{margin-inline-start:auto}}
 @S .ls-grad{color:var(--ls-azul);background:linear-gradient(95deg,#21bbf4 3%,#3c88ff 42%,#a581f4 84%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 @S .ls-controles{position:absolute;top:clamp(17px,3.2vh,30px);right:clamp(20px,2.4vw,42px);display:flex;align-items:center;gap:13px}
 @S .ls-ctl{position:relative}
@@ -274,6 +284,10 @@ html @S{margin:0;padding-top:0!important;width:100%;min-height:100%;overflow-x:h
 @media(max-width:1100px) and (min-width:801px){@S .ls-cards{padding-left:5vw;padding-right:5vw}@S .ls-card{gap:16px;padding-left:19px;padding-right:19px}@S .ls-icone{width:48px;height:48px}@S .ls-nome{font-size:17px}@S .ls-rodape{gap:20px;padding-left:0;padding-right:0;font-size:10.5px}@S .ls-autor{padding-inline-start:20px}}
 @media(max-width:800px){@S .ls-suite{grid-template-rows:16dvh 35dvh 36dvh minmax(13dvh,auto)}@S .ls-titulo{font-size:clamp(52px,9.5vw,76px)}@S .ls-controles{top:16px;right:19px;gap:8px}@S .ls-ctl>summary{width:32px;height:32px}@S .ls-ctl>summary svg{width:19px;height:19px}@S .ls-cards{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));padding:0 5vw 16px;gap:12px}@S .ls-card{gap:11px;border-radius:12px;padding:12px}@S .ls-icone{width:38px;height:38px}@S .ls-nome{font-size:clamp(12px,2.15vw,16px)}@S .ls-seta{width:24px;height:24px}@S .ls-seta svg{width:15px;height:15px}@S .ls-rodape{margin:0 5vw;padding:10px 0;flex-direction:column;justify-content:center;gap:8px;font-size:11px}@S .ls-autor{border:0;padding:0;font-size:11px}}
 @media(max-width:420px){@S .ls-icone{width:30px;height:30px}@S .ls-card{gap:8px;padding:9px}@S .ls-nome{font-size:12px}@S .ls-seta{width:21px;height:21px}@S .ls-cards{gap:10px}@S .ls-titulo{font-size:56px}@S .ls-controles{top:21px;right:12px;gap:4px}@S .ls-ctl>summary{width:29px;height:29px}@S .ls-ctl>summary svg{width:18px;height:18px}@S .ls-rodape{font-size:10.5px}}
+@S .ls-card[data-mod="lung"] .ls-nome{text-wrap:balance;overflow-wrap:anywhere;hyphens:auto}
+@media(max-width:1200px){@S .ls-card[data-mod="lung"]{gap:clamp(8px,1vw,12px);padding-inline:clamp(9px,1.3vw,16px)}}
+@media(max-width:520px){@S .ls-card .ls-seta{display:none}@S .ls-card{gap:8px;padding-inline:8px}}
+@media(max-height:680px){@S .ls-cards{grid-auto-rows:minmax(62px,auto);grid-template-rows:none}@S .ls-suite{grid-template-rows:16dvh 1fr auto auto}}
 @media(prefers-reduced-motion:reduce){@S .ls-ctl[open]>.ls-menu{animation:none}@S .ls-card,@S .ls-ctl>summary,@S .ls-seta{transition:color 160ms ease,border-color 160ms ease,background 160ms ease}@S .ls-drift,@S .ls-icone,@S .ls-card{transform:none!important}@S .ls-luz{transition:none}}
 """.replace(u"@S", ESCOPO)
 
@@ -337,14 +351,14 @@ JS = u"""<script id="radai-porta-menu">
 PAGINA = u"""<!doctype html><html lang="pt-BR" data-tema-fixo="escuro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#020917">
-<title>Local Suite</title>
+<title>Local Suite@TITULO_LOCAL@</title>
 <link rel="preload" href="/porta/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="/porta/local-suite-vidros-v2.png" as="image">
 <style id="radai-porta-css">@CSS@</style>
 </head><body>
 <main class="ls-suite" id="suite">
 <header class="ls-topo" data-radai-tela="@RAIZ@">
-<h1 class="ls-titulo"><span class="ls-local">Local</span> <span class="ls-grad">Suite</span></h1>
+<div class="ls-identidade"><h1 class="ls-titulo"><span class="ls-local">Local</span> <span class="ls-grad">Suite</span></h1>@REBUILD@</div>
 <div class="ls-controles">
 <details class="ls-ctl" data-radai-minimizar hidden>
 <summary>@MINIMIZAR@<span class="ls-rot" data-radai-frase>Minimizar</span></summary>
@@ -400,6 +414,10 @@ PAGINA = u"""<!doctype html><html lang="pt-BR" data-tema-fixo="escuro"><head><me
 
 
 def pagina():
+    import radai_config
+    _cfg, valores = radai_config.ler_arquivo(radai_config.caminho_padrao())
+    origem = _esc(radai_config.identificacao_local(valores)["titulo"])
+    linha = (u'<span class="ls-origem" translate="no" dir="auto">%s</span>' % origem) if origem else u""
     cartoes = u"\n".join(c for c in (cartao(k, i) for i, k in enumerate(ordem()))
                          if c)
     return (PAGINA.replace(u"@CSS@", CSS)
@@ -411,4 +429,6 @@ def pagina():
             .replace(u"@CARTOES@", cartoes)
             .replace(u"@FRONTEIRA@", FRONTEIRA)
             .replace(u"@AUTOR@", _esc(AUTOR))
-            .replace(u"@JS@", JS))
+            .replace(u"@JS@", JS)
+            .replace(u"@TITULO_LOCAL@", (u" · " + origem) if origem else u"")
+            .replace(u"@REBUILD@", linha))

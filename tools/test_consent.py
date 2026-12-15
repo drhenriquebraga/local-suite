@@ -7670,10 +7670,10 @@ def teste_o_que_a_v85_muda_na_18():
                                (u"Termos", CS.TERMOS),
                                (u"aceite", CS.PAGINA_ACEITE)),
                               v_ver.get("URL_VERSOES"), CS.VERSAO_DOCS)
-    checar(u"o contato dos documentos e o canal publicado (radioterapia.ai e "
+    checar(u"o contato dos documentos e o canal publicado (página no GitHub e "
            u"o relato privado do repositorio de %s), sem e-mail"
            % v_ver.get("URL_VERSOES"), not div, u" | ".join(div))
-    doc_antes = (u'<a href="https://radioterapia.ai">x</a> '
+    doc_antes = (u'<a href="https://github.com/drhenriquebraga/local-suite">x</a> '
                  u'<a href="%s/security">x</a>' % _DONO_RENOMEADO["antes"])
     url_depois = _DONO_RENOMEADO["depois"] + u"/releases"
     checar(u"  isca: o link do dono anterior com os documentos da versao "
@@ -8283,7 +8283,7 @@ def _contato_divergente(docs, url_versoes, versao_docs=None):
             fora.append(u"%s traz um e-mail (%s…)" % (nome, e[:3]))
         if nome == u"aceite":
             continue
-        if u'href="https://radioterapia.ai"' not in (html or u""):
+        if u'href="https://github.com/drhenriquebraga/local-suite"' not in (html or u""):
             fora.append(u"%s nao aponta a pagina do projeto" % nome)
         if not repo or not any((u'href="%s/security"' % r) in (html or u"")
                                for r in aceitos):
@@ -9070,8 +9070,8 @@ def teste_o_que_a_v87_muda_na_20():
           u"Otimizar que saiu, o primeiro acesso, a janela, a atualizacao "
           u"com um clique, a varredura, o motor, o Nidus RT e o pacote)")
     import radai_consent as CS
-    checar(u"a edição documental é 3.7, de 14/12/2026",
-           CS.VERSAO_DOCS == u"3.7" and CS.DATA_DOCS == u"2026-12-14",
+    checar(u"a edição documental é 3.8, de 14/12/2026",
+           CS.VERSAO_DOCS == u"3.8" and CS.DATA_DOCS == u"2026-12-14",
            u"%s %s" % (CS.VERSAO_DOCS, CS.DATA_DOCS))
     checar(u"  e a 1.9 continua em IMPRESSOES_PUBLICADAS como foi publicada",
            CS.IMPRESSOES_PUBLICADAS.get(u"1.9", u"").startswith(u"087a47ba")
@@ -9897,8 +9897,8 @@ def _divergencias_da_22(fatos, termos, politica):
 def teste_o_que_a_v89_muda_na_22():
     secao(u"documentos 2.2: regras da 8.9 e tabelas publicadas ate 2.1 intactas")
     import radai_consent as CS
-    checar(u"versão 3.7 exige o aceite integral em 14/12/2026",
-           CS.VERSAO_DOCS == "3.7" and CS.DATA_DOCS == "2026-12-14")
+    checar(u"versão 3.8 exige o aceite integral em 14/12/2026",
+           CS.VERSAO_DOCS == "3.8" and CS.DATA_DOCS == "2026-12-14")
     for nome, esperado in sorted(_HASHES_DAS_TABELAS_ATE_21.items()):
         tabela = getattr(CS, nome)
         checar(u"%s: todas as entradas publicadas ate 2.1 permanecem intactas" % nome,

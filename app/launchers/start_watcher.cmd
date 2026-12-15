@@ -31,7 +31,7 @@ if defined PORTA for /f "delims=0123456789" %%X in ("%PORTA%") do set "PORTA="
 if defined PORTA set "URL=http://127.0.0.1:%PORTA%/"
 
 echo ============================================================
-echo  Radioterapia.AI Local Suite
+echo  Local Suite
 echo  Start:  %URL%       (all modules)
 echo  Queue:  %URL%lote   (queue, log and controls)
 echo  Log:    the Log tab in the panel, and Settings ^> Diagnostics

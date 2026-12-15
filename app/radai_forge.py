@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""The Forge na Local Suite: abre o servidor local da Forge e chama o download e o bundle offline dela.
+"""THE FORGE na Local Suite: abre o servidor local da Forge e chama o download e o bundle offline dela.
 
-A The Forge é um app próprio, servido em 127.0.0.1 pelo Python da suíte. A suíte só o encontra,
+A THE FORGE é um app próprio, servido em 127.0.0.1 pelo Python da suíte. A suíte só o encontra,
 sobe o servidor quando preciso e repassa dois pedidos: baixar acervos de TC e montar o bundle
 para levar a uma estação sem internet. Os dados ficam na raiz FORGE_RT_DADOS, ao lado da suíte.
 """
@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+import threading
 import urllib.request
 from html import escape
 from pathlib import Path
@@ -19,13 +20,13 @@ from pathlib import Path
 PORTA = 8765
 PASTA = "forge"
 MARCA = "forge_servidor.py"
-NOME = u"The Forge"
+NOME = u"THE FORGE"
 FRASE = (u"Monte coortes de TC, desenhe estruturas com guias de modelos abertos e prepare o "
          u"treino de modelos de contorno. Importe TCs locais ou baixe acervos públicos.")
 AVISO = u"Toda saída de IA é rascunho sujeito a revisão médica."
 TAMANHOS = (u"Tamanhos: o TotalSegmentator inteiro tem 23,6 GB em zip; o atlas cardíaco "
             u"aberto, 70 MB.")
-SO_ONLINE = (u"As TCs da The Forge baixam só online, pelo app, direto dos repositórios. "
+SO_ONLINE = (u"As TCs da THE FORGE baixam só online, pelo app, direto dos repositórios. "
              u"Para uma estação sem internet, monte o bundle aqui e leve.")
 ARTES = {"forge-hero.png": "image/png", "icone.svg": "image/svg+xml"}
 
@@ -37,8 +38,9 @@ class ForgeIndisponivel(RuntimeError):
 
 
 def pasta_app():
-    """A pasta da The Forge, pela marca forge_servidor.py: RADAI_FORGE_APP ou a subpasta forge/ da suíte."""
-    for candidata in (os.environ.get("RADAI_FORGE_APP"), _APP / PASTA):
+    """A pasta da THE FORGE, pela marca forge_servidor.py: RADAI_FORGE_APP ou a subpasta forge/ da suíte."""
+    oficina = _APP.parent / "forge/app" if _APP.name.lower() == "app" else None
+    for candidata in (os.environ.get("RADAI_FORGE_APP"), _APP / PASTA, oficina):
         if candidata and (Path(candidata) / MARCA).is_file() and (Path(candidata) / "web" / "index.html").is_file():
             return Path(candidata)
     return None
@@ -85,8 +87,11 @@ def _estado(url, timeout=1.5):
         return None
 
 
+_ABERTURA = threading.Lock()
+
+
 def endereco():
-    """O endereço da The Forge que responde agora, ou vazio."""
+    """O endereço da THE FORGE que responde agora, ou vazio."""
     candidatas = []
     try:
         candidatas.append(_arquivo_da_porta().read_text(encoding="utf-8").strip())
@@ -94,22 +99,34 @@ def endereco():
         pass
     candidatas.append("http://127.0.0.1:%d/" % PORTA)
     for url in candidatas:
-        if re.match(r"^http://127\.0\.0\.1:\d+/?$", url or "") and _estado(url):
-            return url.rstrip("/") + "/"
+        if re.match(r"^http://127\.0\.0\.1:\d+/?$", url or ""):
+            estado = _estado(url)
+            if (estado and estado.get("versao") == versao() and estado.get("dados") and raiz_dados()
+                    and Path(estado["dados"]).resolve() == raiz_dados().resolve()):
+                return url.rstrip("/") + "/"
     return u""
 
 
 def garantir(espera=25.0):
-    """Devolve o endereço da The Forge, subindo o servidor com o Python da suíte se ele não estiver no ar."""
+    """Devolve o endereço da THE FORGE, subindo o servidor com o Python da suíte se ele não estiver no ar."""
+    with _ABERTURA:
+        return _garantir(espera)
+
+
+def _garantir(espera):
     url = endereco()
     if url:
         return url
     app = pasta_app()
     if app is None:
-        raise ForgeIndisponivel(u"A The Forge não está instalada nesta estação.")
+        raise ForgeIndisponivel(u"A THE FORGE não está instalada nesta estação.")
     dados = raiz_dados()
     if dados is None:
-        raise ForgeIndisponivel(u"Sem raiz de dados da The Forge. Informe FORGE_DADOS.")
+        raise ForgeIndisponivel(u"Sem raiz de dados da THE FORGE. Informe FORGE_DADOS.")
+    dados = dados.resolve()
+    if any(p.lower().startswith(("ai_projetos", "ai_bundles", "onedrive", "dropbox", "google drive",
+                                 "googledrive", "icloud", "meu drive", "my drive")) for p in dados.parts):
+        raise ForgeIndisponivel("Use uma pasta local fora de áreas sincronizadas.")
     (dados / "acervo").mkdir(parents=True, exist_ok=True)
     ambiente = dict(os.environ, FORGE_DADOS=str(dados), PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
     log = open(dados / "forge_servidor.log", "a", encoding="utf-8")
@@ -125,7 +142,7 @@ def garantir(espera=25.0):
         if url:
             return url
         time.sleep(0.4)
-    raise ForgeIndisponivel(u"A The Forge não respondeu. Veja forge_servidor.log na pasta de dados dela.")
+    raise ForgeIndisponivel(u"A THE FORGE não respondeu. Veja forge_servidor.log na pasta de dados dela.")
 
 
 def _pedir(url, rota, corpo):
@@ -139,11 +156,11 @@ def _pedir(url, rota, corpo):
             erro = json.loads(e.read().decode("utf-8")).get("erro")
         except ValueError:
             erro = None
-        raise ForgeIndisponivel(erro or (u"A The Forge recusou o pedido (HTTP %d)." % e.code))
+        raise ForgeIndisponivel(erro or (u"A THE FORGE recusou o pedido (HTTP %d)." % e.code))
 
 
 def bundle_offline(destino=u""):
-    """Abre o Forge-Offline.ps1 -Montar pela própria The Forge, que confere destino e acervos."""
+    """Solicita a montagem pela THE FORGE e acompanha o resultado em Acervos Públicos."""
     url = garantir()
     corpo = {"destino": destino} if destino else {}
     return _pedir(url, "/api/acervo/bundle_offline", corpo)
@@ -156,18 +173,19 @@ def _frase(texto):
 
 
 def controls():
-    """Painel da The Forge em Configurações > Plugins e bundles."""
+    """Painel da THE FORGE em Configurações > Plugins e bundles."""
     if not instalada():
-        return u'<p class="pi-muted">' + _frase(u"A The Forge não está instalada nesta estação.") + u'</p>'
+        return u'<p class="pi-muted">' + _frase(u"A THE FORGE não está instalada nesta estação.") + u'</p>'
     return (u'<p>' + _frase(SO_ONLINE) + u'</p><p class="pi-muted">' + _frase(TAMANHOS) + u'</p>'
             u'<div class="pi-actions">'
-            u'<button type="button" class="ui-bt pri" id="forge-baixar">' + _frase(u"Baixar TCs na The Forge") + u'</button>'
-            u'<a class="ui-bt" href="/forge">' + _frase(u"Abrir a The Forge") + u'</a>'
+            u'<button type="button" class="ui-bt pri" id="forge-baixar">' + _frase(u"Baixar TCs na THE FORGE") + u'</button>'
+            u'<a class="ui-bt" href="/forge">' + _frase(u"Abrir a THE FORGE") + u'</a>'
             u'</div>'
             u'<label class="forge-destino"><span>' + _frase(u"Destino do bundle offline (de preferência um disco externo)") +
             u'</span><input type="text" id="forge-destino" spellcheck="false" autocomplete="off"></label>'
             u'<div class="pi-actions"><button type="button" class="ui-bt" id="forge-montar">' +
-            _frase(u"Montar bundle para levar offline") + u'</button></div>'
+            _frase(u"Montar bundle para levar offline") + u'</button>'
+            u'<a class="ui-bt" href="/forge#/publicos">' + _frase(u"Importar pacote offline") + u'</a></div>'
             u'<p class="pi-feedback" id="forge-retorno" role="status" hidden></p>')
 
 
@@ -186,10 +204,8 @@ def scripts():
    if (!r.ok || !d.ok) throw new Error(d.erro || ('HTTP ' + r.status));
    return d;
  }
- document.getElementById('forge-baixar').addEventListener('click', async () => {
-   avisar('…');
-   try { const d = await pedir('/api/forge/abrir'); window.open(d.url + '#/acervo', '_blank', 'noopener'); retorno.hidden = true; }
-   catch (e) { avisar(e.message); }
+ document.getElementById('forge-baixar').addEventListener('click', () => {
+   location.assign('/forge#/publicos');
  });
  document.getElementById('forge-montar').addEventListener('click', async () => {
    avisar('…');
@@ -201,55 +217,110 @@ def scripts():
 
 
 def pagina():
-    import radai_menu
+    """O host só inicia a Forge local. O editor e os dados continuam na origem do servidor da Forge."""
     import radai_ui
-    v = versao()
-    corpo = (u'<figure class="forge-hero"><img src="/forge/arte/forge-hero.png" alt="" decoding="async"></figure>'
-             + radai_ui.alerta(_frase(AVISO))
-             + (u'<div class="pi-actions forge-acoes"><button type="button" class="ui-bt pri" id="forge-abrir">' +
-                _frase(u"Abrir a The Forge") + u'</button>'
-                u'<a class="ui-bt" href="/config#ps_forge">' + _frase(u"Baixar TCs e montar bundle offline") + u'</a></div>'
-                u'<p class="pi-feedback" id="forge-retorno" role="status" hidden></p>'
-                if instalada() else
-                u'<p class="pi-muted">' + _frase(u"A The Forge não está instalada nesta estação.") + u'</p>')
-             + (u'<p class="forge-versao">The Forge %s</p>' % escape(v) if v else u""))
-    import radai_modules
-    cabeca = radai_ui.cabeca_de_funcao(radai_ui.icone(u"obra"), NOME, FRASE,
-                                       radai_modules.ajuda_do_modulo(u"forge"), u"forge")
-    pag = (u'<!doctype html><html><head><meta charset="utf-8">'
-           u'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           u'<title>The Forge · Local Suite</title><style>' + CSS + u'</style></head><body>'
-           u'<main class="forge-pg">' + cabeca + corpo + u'</main>' + SCRIPT_PAGINA + u'</body></html>')
-    return radai_ui.com_portao(radai_menu.aplicar(pag, u"forge"))
+    import radai_carregando
+    return radai_ui.com_portao(PORTAL.replace("@CSS_ABERTURA@", radai_carregando.css_abertura()))
 
 
-CSS = u'''
-.forge-pg{max-width:1100px;margin:0 auto;padding:0 24px 40px}
-.forge-hero{margin:18px 0;border-radius:16px;overflow:hidden;border:1px solid var(--line,#2a3a55);aspect-ratio:16/7;background:#05070c}
-.forge-hero img{display:block;width:100%;height:100%;object-fit:cover}
-.forge-acoes{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
-.forge-versao{color:var(--text-muted,#9aa8bd);font-size:.85em}
-'''
-
-SCRIPT_PAGINA = u'''<script>
+PORTAL = r"""<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE FORGE · Local Suite</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+@CSS_ABERTURA@
+iframe{display:block;position:fixed;inset:0;width:100%;height:100%;border:0;background:#020917}
+[hidden]{display:none!important}
+a{font:inherit;color:var(--muted)}
+a:hover,a:focus-visible{color:var(--text)}
+</style></head><body>
+<div class="cg-fundo" hidden aria-hidden="true"></div>
+<main hidden>
+ <img class="cg-marca" src="/favicon.svg" width="76" height="76" alt="" hidden>
+ <h1 class="cg-nome" translate="no" hidden>THE FORGE</h1>
+ <div class="cg-linha"><div class="cg-st" role="status" aria-live="polite">Abrindo a THE FORGE…</div></div>
+ <button type="button" class="cg-tentar" hidden>Tentar de novo</button>
+ <a href="/" hidden>Voltar à Local Suite</a>
+</main>
+<iframe title="THE FORGE" hidden referrerpolicy="origin"></iframe>
+<script>
 (() => {
- 'use strict';
- const b = document.getElementById('forge-abrir'), retorno = document.getElementById('forge-retorno');
- if (!b) return;
- b.addEventListener('click', async () => {
-   b.disabled = true; retorno.hidden = false; retorno.textContent = '…';
-   try {
-     const r = await fetch('/api/forge/abrir', {method:'POST', mode:'same-origin', credentials:'same-origin',
-       cache:'no-store', headers:{'Content-Type':'application/json','X-Radai-Forge':'1'}, body:'{}'});
-     const d = await r.json().catch(() => ({}));
-     if (!r.ok || !d.ok) throw new Error(d.erro || ('HTTP ' + r.status));
-     window.open(d.url, '_blank', 'noopener'); retorno.hidden = true;
-   } catch (e) { retorno.textContent = e.message; }
-   finally { b.disabled = false; }
+ const quadro = document.querySelector('iframe'), status = document.querySelector('[role=status]');
+ const repetir = document.querySelector('button'), voltar = document.querySelector('a');
+ const abertura = document.querySelector('main'), fundo = document.querySelector('.cg-fundo');
+ const raiz = document.documentElement, endereco = new URL(location.href);
+ const chave = 'suite.forge.abertura';
+ let primeira = endereco.searchParams.get('origem') === 'home' && !location.hash;
+ if (endereco.searchParams.has('origem')) {
+   endereco.searchParams.delete('origem');
+   history.replaceState(history.state, '', endereco);
+ }
+ try { primeira = primeira && !sessionStorage.getItem(chave); }
+ catch (_) { primeira = false; }
+ let origem = '', limite, espera, revelar, inicio, pronta = false;
+ function limpar() {
+   clearTimeout(limite); clearTimeout(espera); clearTimeout(revelar);
+ }
+ function mostrarEspera() {
+   abertura.hidden = voltar.hidden = false;
+   status.textContent = 'Aguardando o servidor local da THE FORGE…';
+ }
+ function falha(texto) {
+   limpar();
+   origem = ''; quadro.hidden = true; quadro.removeAttribute('src');
+   abertura.hidden = repetir.hidden = voltar.hidden = false;
+   raiz.classList.add('parou','pode-tentar');
+   status.textContent = texto; repetir.focus();
+ }
+ function entrar() {
+   limpar();
+   if (primeira) {
+     try { sessionStorage.setItem(chave, '1'); } catch (_) {}
+     primeira = false;
+   }
+   abertura.hidden = fundo.hidden = true;
+   quadro.hidden = false;
+ }
+ // Só a janela que acabamos de abrir pode sinalizar prontidão e retorno. Não trafegam casos aqui.
+ window.addEventListener('message', e => {
+   if (!origem || e.origin !== origem || e.source !== quadro.contentWindow) return;
+   if (e.data === 'forge:inicio') location.assign('/');
+   if (e.data === 'forge:pronta' && !pronta) {
+     pronta = true;
+     limpar();
+     const restante = primeira ? 1500 - (performance.now() - inicio) : 0;
+     if (restante > 0) revelar = setTimeout(entrar, Math.ceil(restante));
+     else entrar();
+   }
  });
-})();</script>'''
-
-
+ async function abrir() {
+   limpar();
+   pronta = false;
+   inicio = performance.now();
+   raiz.classList.remove('parou','pode-tentar');
+   repetir.hidden = voltar.hidden = true;
+   fundo.hidden = abertura.hidden = !primeira;
+   abertura.className = primeira ? 'cg-cx' : '';
+   abertura.querySelector('img').hidden = abertura.querySelector('h1').hidden = !primeira;
+   status.textContent = 'Abrindo a THE FORGE…';
+   espera = setTimeout(mostrarEspera, primeira ? 1500 : 650);
+   try {
+     const r = await fetch('/api/forge/abrir', {method:'POST', mode:'same-origin', cache:'no-store',
+       headers:{'X-Radai-Forge':'1'},signal:AbortSignal.timeout(35000)});
+     const d = await r.json();
+     if(!r.ok || !d.ok) throw new Error(d.erro || 'O servidor da THE FORGE não respondeu.');
+     if(!/^http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]?$/.test(d.url)) throw new Error('Endereço local inválido.');
+     const u = new URL(d.url);
+     origem = u.origin; u.searchParams.set('janela','suite');
+     u.hash = ['#/novo','#/projetos','#/banco','#/publicos','#/acervo','#/gpu'].includes(location.hash) ? location.hash : '#/';
+     limite = setTimeout(() => falha('A página não respondeu. Confira o serviço da THE FORGE.'), 25000);
+     quadro.src = u.href;
+   } catch(e) { falha(e.message); }
+ }
+ repetir.addEventListener('click', abrir); abrir();
+})();
+</script></body></html>"""
 
 
 def montar(app):

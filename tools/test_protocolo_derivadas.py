@@ -135,7 +135,7 @@ def teste_a_entrega():
                and desc.get("Heart_5", "").endswith("Sugestao nao aprovada.")
                and "Anel de +0 a +10 mm" in desc.get("Anel_P", ""), (desc.get("Heart_5"), desc.get("Anel_P")))
         checar(u"  com a procedência da derivada do protocolo",
-               ger.get("Heart_5") == "Radioterapia.AI (expansao/anel, protocolo proprio)")
+               ger.get("Heart_5") == "Local Suite (expansao/anel, protocolo proprio)")
         checar(u"as vazias saem sem contorno, MANUAL, com a descrição da vazia",
                all(cont.get(num.get(n), 0) == 0 and alg.get(n) == "MANUAL"
                    and desc.get(n) == E.DESCRICAO_DA_VAZIA for n in ("PTV_boost", "Bolus")),

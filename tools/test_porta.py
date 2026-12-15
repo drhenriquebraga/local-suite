@@ -37,18 +37,18 @@ APROVADOS = {
     u"local-suite-vidros-v2.png":
         u"f0c5df68106b9f84321bd6350706cd9ffab1b7fbfad900353ca36894fe7c4e10",
 }
-RENDERER_APROVADO = u"62ee9cc24715d0ff933e832c6c78facba184a56863754609dea76398dc50f8a0"
+RENDERER_APROVADO = u"22dcdf755971bdd9e29d057798dbf2668b08ae59122a6eae052c81ab78bda00e"
 LOCKFILE_APROVADO = u"d6419887d9d9ef944a9289f9b979a49e999709bf14cebd72f797fe7a7617143c"
 # GUARDA: o porta.js aprovado, fixo aqui; sem node o rebuild pula, e e' este
 # hash (e nao o carimbo, que se regrava junto) que prova o arquivo servido.
-PORTA_JS_APROVADO = u"0e51fd9dc1d028d337d96b365d6c99627d6541a2b90e27d1d49ccd496921d673"
+PORTA_JS_APROVADO = u"064e95b52b89f86fb57c16a49401a6ff3613673039bb95503eb9bfc8ea67eebf"
 
 ORDEM = ((u"bridge", u"/bridge", u"DicomBridge"),
          (u"autocontorno", u"/autocontorno", u"ContourLab"),
          (u"neuro", u"/neuro", u"NEURO RT"),
-         (u"lung", u"/lung", u"LUNG RT"),
+         (u"lung", u"/lung", u"Rastreio Pulmonar"),
          (u"bolus", u"/bolus", u"3D Printed Bolus"),
-         (u"forge", u"/forge", u"The Forge"))
+         (u"forge", u"/forge", u"THE FORGE"))
 VIDRO = {u"bridge": 0, u"autocontorno": 1, u"neuro": 2, u"lung": 3,
          u"bolus": 4, u"forge": 5}
 
@@ -247,7 +247,7 @@ def teste_o_git_guarda_os_bytes():
         checar(u"build/porta/node_modules é ignorado", ign)
         checar(u"app/porta/porta.js tem text unset", att)
         for n, linhas in ((".gitignore", (u"node_modules/",)),
-                          (".gitattributes", (u"app/porta/** -text",
+                          (".gitattributes", (u"* -text", u"app/porta/** -text",
                                               u"build/porta/** -text"))):
             with io.open(os.path.join(RAIZ, n), encoding="utf-8") as f:
                 t = f.read()
@@ -403,7 +403,7 @@ def teste_a_pagina():
     hrefs = [re.search(r'href="([^"]*)"', a).group(1) if u"href=" in a else u""
              for _t, a, _c in cs]
     checar(u"os seis href na ordem aprovada",
-           hrefs == [r for _k, r, _n in ORDEM], repr(hrefs))
+           hrefs == [r + (u"?origem=home" if k == "forge" else u"") for k, r, _n in ORDEM], repr(hrefs))
     tools = [re.search(r'data-tool="(\d+)"', a).group(1) for _t, a, _c in cs]
     checar(u"data-tool 0..6", tools == [str(i) for i in range(len(ORDEM))], repr(tools))
     nomes = [_texto(re.search(r'(?s)<span class="ls-nome tool-name"[^>]*>(.*?)</span>',
@@ -419,6 +419,10 @@ def teste_a_pagina():
     checar(u"MODULOS_HOME tem a ordem aprovada",
            tuple(radai_menu.MODULOS_HOME) == tuple(k for k, _r, _n in ORDEM),
            repr(radai_menu.MODULOS_HOME))
+    desenho = P.icone(u"forge")
+    checar(u"a bigorna e o martelo herdam a cor e usam somente contornos",
+           'stroke-width="1.15"' in desenho and 'stroke="currentColor"' in desenho
+           and 'fill="none"' in desenho and 'fill="currentColor"' not in desenho)
     checar(u"P.cartao: chave inexistente devolve vazio", P.cartao(u"xyz", 0) == u"")
     orig = radai_menu.MODULOS_HOME
     try:
@@ -433,13 +437,13 @@ def teste_a_pagina():
            any(u"target" in a for _t, a, _c in _cartoes_da_porta(
                p.replace(u'<a class="ls-card tool-card" href="/bridge"',
                          u'<a class="ls-card tool-card" target="_blank" href="/bridge"'))))
-    travado = dict(radai_modules.MODULOS[u"nidus"], estado=u"EM BREVE")
-    origm = radai_modules.MODULOS[u"nidus"]
+    travado = dict(radai_modules.MODULOS[u"lung"], estado=u"EM BREVE")
+    origm = radai_modules.MODULOS[u"lung"]
     try:
-        radai_modules.MODULOS[u"nidus"] = travado
-        t = P.cartao(u"nidus", 3)
+        radai_modules.MODULOS[u"lung"] = travado
+        t = P.cartao(u"lung", 3)
     finally:
-        radai_modules.MODULOS[u"nidus"] = origm
+        radai_modules.MODULOS[u"lung"] = origm
     checar(u"módulo que não navega sai sem href, com o estado escrito",
            u"href=" not in t and u"EM BREVE" in t and u'data-tool="3"' in t, t[:160])
 
@@ -463,7 +467,7 @@ def teste_a_pagina():
           u"cada um com uma ação")
     topo = re.search(r'(?s)<header class="ls-topo"[^>]*>(.*?)</header>', m)
     checar(u"o cabeçalho tem o nome da raiz para a pilha do Voltar",
-           u'<header class="ls-topo" data-radai-tela="Radioterapia.AI Local">' in m)
+           u'<header class="ls-topo" data-radai-tela="Local Suite">' in m)
     topo = topo.group(1) if topo else u""
     ctl = _controles(m)
     checar(u"três <details> no grupo, na ordem minimizar, configurações, power",
@@ -516,20 +520,20 @@ def teste_a_pagina():
                u"data-ls-fim" not in c and u"ls-fim" not in c)
         checar(u"nome continua igual ao da trilha",
                re.sub(r"<[^>]+>", u"", nome) == dict((x,n) for x,_r,n in ORDEM)[k])
-    orig = radai_modules.MODULOS[u"nidus"]
+    orig = radai_modules.MODULOS[u"lung"]
     try:
-        radai_modules.MODULOS[u"nidus"] = dict(orig, titulo=u"Neuro ")
-        t = P.cartao(u"nidus", 3)
+        radai_modules.MODULOS[u"lung"] = dict(orig, titulo=u"Neuro ")
+        t = P.cartao(u"lung", 3)
     finally:
-        radai_modules.MODULOS[u"nidus"] = orig
+        radai_modules.MODULOS[u"lung"] = orig
     checar(u"  (isca) registro que não monta o nome da trilha não parte o nome",
-           u"ls-fim" not in t and u">Nidus RT</span>" in t, t[-200:])
+           u"ls-fim" not in t and u">Rastreio Pulmonar</span>" in t, t[-200:])
 
     secao(u"LND-21/22: o ícone do Elastic pronto e a cena decorativa")
-    el = [c for _t, a, c in cs if u'data-mod="elastic"' in a]
+    el = [c for _t, a, c in cs if u'data-mod="lung"' in a]
     svg = re.search(r'(?s)<svg class="ls-icone.*?</svg>', el[0]) if el else None
-    checar(u"o SVG do Elastic tem 20 <path> no HTML servido",
-           bool(svg) and svg.group(0).count(u"<path") == 20)
+    checar(u"o ícone do Rastreio Pulmonar aparece no cartão e o SVG do Elastic está íntegro",
+           bool(svg) and svg.group(0) == P.icone(u"lung") and P.icone(u"elastic").count(u"<path") == 20)
     checar(u"  (isca) o grupo vazio reprova",
            P.icone(u"bridge").count(u"<path") != 20)
     checar(u"a cena é aria-hidden e sem aria-label",
@@ -733,12 +737,14 @@ def _medir_navegacao(nav, paginas):
 
 
 def teste_os_cartoes_navegam():
-    secao(u"LND-07: clicar cada cartão abre a mini-página na mesma aba")
+    secao(u"LND-07: clicar cada cartão abre o destino na mesma aba")
 
     def f(nav):
         pgs = _paginas()
         for k, url, cresceu in _medir_navegacao(nav, pgs):
             rota = dict((a, b) for a, b, _c in ORDEM)[k]
+            if k == "forge":
+                rota += u"?origem=home"
             checar(u"[%s] leva a %s e entra no histórico" % (k, rota),
                    url == rota and cresceu, u"%s %s" % (url, cresceu))
         isca = dict(pgs)
@@ -969,7 +975,7 @@ def teste_a_engrenagem_e_o_fechar():
                    st == [False, False], repr(st))
             for k, _r, _n in ORDEM:
                 pg.hover(u'.ls-card[data-mod="%s"]' % k)
-            pg.click(u'.ls-card[data-mod="nidus"]')
+            pg.click(u'.ls-card[data-mod="lung"]')
             pg.wait_for_load_state("networkidle")
             pg.go_back(wait_until="networkidle")
             pg.reload(wait_until="networkidle")
@@ -1118,7 +1124,7 @@ def teste_o_final_do_nome_sobrevive_a_traducao():
     secao(u"a traducao conserva os nomes da home sem inserir gradiente")
     def f(nav):
         p = _porta()
-        for idioma, esperado in ((u"en",u"The Forge"),(u"de",u"The Forge"),(u"zh-CN",u"The Forge")):
+        for idioma, esperado in ((u"en",u"THE FORGE"),(u"de",u"THE FORGE"),(u"zh-CN",u"THE FORGE")):
             ctx = _ctx(nav,{u"/":p},{},idioma=idioma)
             try:
                 pg = _abrir(ctx,espera=500)
@@ -1293,7 +1299,7 @@ def _sem_o_script(nav, porta):
         menu.append(pg.evaluate(u"!!document.querySelector('[data-radai-power] .rx-fechar')"))
         pg.keyboard.press(u"Escape")
         pg.click(u"[data-radai-power] summary")
-        pg.click(u'.ls-card[data-mod="elastic"]')
+        pg.click(u'.ls-card[data-mod="lung"]')
         pg.wait_for_load_state("networkidle")
         url = pg.url.replace(_BASE, u"")
     finally:
@@ -1311,7 +1317,7 @@ def teste_a_porta_sem_o_script():
         checar(u"o rodapé à vista", r["p"] and r["a"], repr(r))
         checar(u"a engrenagem abre o menu e o Fechar nasce", menu == [True, True],
                repr(menu))
-        checar(u"o clique no cartão navega", url == u"/elastic", url)
+        checar(u"o clique no cartão navega", url == u"/lung", url)
         r, n, menu, url = _sem_o_script(nav, _como_botoes(p))
         checar(u"  (isca) cartões como <button> não navegam sem o script",
                url == u"/", url)

@@ -124,7 +124,7 @@ from radai_memory_history import phase as _memory_phase
 
 CFG_PATH = Path(radai_config.caminho_padrao())
 
-DEFAULT_CFG = u"""# ─── Radioterapia.AI · Vigia de Auto-Contorno ───────────────────────────
+DEFAULT_CFG = u"""# ─── Local Suite · Vigia de Auto-Contorno ───────────────────────────
 # Pasta-raiz no servidor com as pastas dos pacientes.
 # VAZIO = o vigia sobe o painel e NAO faz nada (proposital: ninguem varre
 # producao por acidente). Preencha quando combinar com o TI.
@@ -377,6 +377,8 @@ def load_cfg():
                 continue
             k, v = linha.split("=", 1)
             k = k.strip()
+            if k in ("IN_HOUSE_REBUILD", "CLINICA_REBUILD", "ENVIO_EXTERNO"):
+                continue
             if k in CHAVES_OBSOLETAS and k not in DEFAULTS:
                 aviso = (u"chave obsoleta ignorada: %s (saiu na %s: %s)"
                          % (k, VERSAO_DA_SAIDA.get(k, u"v8.3"),
@@ -6715,7 +6717,7 @@ async def _portao_do_navegador(request, call_next):
 
 
 PAGE = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Vigia de Segmentação · Radioterapia.AI</title><style>
+<title>Vigia de Segmentação · Local Suite</title><style>
 #pl_fundo{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60}
 #pl_cx{display:none;position:fixed;z-index:61;left:50%;top:4vh;
  transform:translateX(-50%);width:min(940px,94vw);max-height:92vh;overflow:auto;
@@ -6886,7 +6888,7 @@ a.menu:hover{background:var(--line-strong,#2a3a55)}
 .fp .fpmapa{font-size:12px;color:var(--text-dim);margin:6px 0 0}
 .fp .fpmapa:empty{display:none}
 </style></head><body>
-<header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Vigia de Segmentação</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Vigia de Segmentação</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="topo">
  <div class="rc-capa rc-compacta">
   <span class="rc-chip"><i>◐</i> Estação</span>

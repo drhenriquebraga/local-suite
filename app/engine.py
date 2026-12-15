@@ -11341,7 +11341,7 @@ def _textos_do_conjunto(rotulo, versao_worker, tem_nv, sufixo_do_conjunto,
         ("Conjunto %s: material de revisao e comparacao entre motores. O "
          "conjunto entregue para o plano e o %s. " % (rotulo, entregue)
          if rotulo else "")
-        + "Estruturas geradas automaticamente por Radioterapia.AI "
+        + "Estruturas geradas automaticamente por Local Suite "
         "(TotalSegmentator%s). SUGESTAO NAO APROVADA: revisao e aprovacao "
         "sao ato medico e continuam obrigatorias no TPS. "
         "%s" % (" / worker " + versao_worker if versao_worker else "",
@@ -12213,7 +12213,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
         obs.ReferencedROINumber = numero
         ds.RTROIObservationsSequence.append(obs)
     if derivada:
-        roi.ROIGenerationDescription = "Radioterapia.AI (derivada por marco anatomico)"
+        roi.ROIGenerationDescription = "Local Suite (derivada por marco anatomico)"
     if acabamento_vaso_fino:
         from radai_rt import PROCEDENCIA_SUBPIXEL_PRV
         roi.ROIGenerationDescription = PROCEDENCIA_SUBPIXEL_PRV
@@ -14012,19 +14012,19 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         del rt
         gc.collect()
         _renumerar_pelo_plano(ds, _num)
-        ROTULO_MOTOR = {"nosso": "Radioterapia.AI / TotalSegmentator",
-                        "uniao": "Radioterapia.AI (uniao, protocolo proprio)",
+        ROTULO_MOTOR = {"nosso": "Local Suite / TotalSegmentator",
+                        "uniao": "Local Suite (uniao, protocolo proprio)",
                         "ts": "TotalSegmentator (rotulos crus)",
-                        "nv": "Radioterapia.AI / NV-Segment-CT",
-                        "cads": "Radioterapia.AI / CADS",
-                        "moose": "Radioterapia.AI / MOOSE (ENHANCE.PET)",
+                        "nv": "Local Suite / NV-Segment-CT",
+                        "cads": "Local Suite / CADS",
+                        "moose": "Local Suite / MOOSE (ENHANCE.PET)",
                         "moose_ribs": "TotalSegmentator + MOOSE (ENHANCE.PET), costelas posteriores",
                         "jhu_rectum": "Johns Hopkins / MICA, TwoStepMalePelvicCTSeg",
                         "ts_jhu_colon": "TotalSegmentator; transferencia de ilhas isoladas na juncao retal",
-                        "hnlnl": "Radioterapia.AI / HNLNL (Weissmann et al. 2023)",
-                        "cranio_ct": "Radioterapia.AI / encefalo TC (Buti et al. 2025)",
-                        "derivada": "Radioterapia.AI (derivada por marco anatomico)",
-                        "derivada_protocolo": "Radioterapia.AI (expansao/anel, protocolo proprio)"}
+                        "hnlnl": "Local Suite / HNLNL (Weissmann et al. 2023)",
+                        "cranio_ct": "Local Suite / encefalo TC (Buti et al. 2025)",
+                        "derivada": "Local Suite (derivada por marco anatomico)",
+                        "derivada_protocolo": "Local Suite (expansao/anel, protocolo proprio)"}
         for roi in getattr(ds, "StructureSetROISequence", []):
             de_onde = mapa_origem.get(str(getattr(roi, "ROIName", "")), "nosso")
             roi.ROIGenerationAlgorithm = "AUTOMATIC"
@@ -14131,13 +14131,13 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         if ref is not None:
             _charset = ref.get("SpecificCharacterSet", None)
             ds.SOPClassUID = pydicom.uid.UID("1.2.840.10008.5.1.4.1.1.481.3")
-            ds.Modality = "RTSTRUCT"; ds.Manufacturer = "Radioterapia.AI"
+            ds.Modality = "RTSTRUCT"; ds.Manufacturer = "Local Suite"
             ds.ManufacturerModelName = "RadAI motor"
             ds.StudyInstanceUID = ref.StudyInstanceUID
             ds.SeriesInstanceUID = generate_uid()
             ds.FrameOfReferenceUID = getattr(ref, "FrameOfReferenceUID",
                                              generate_uid())
-            ds.PatientName = getattr(ref, "PatientName", "^Radioterapia.AI")
+            ds.PatientName = getattr(ref, "PatientName", "^Anonymous")
             ds.PatientID = getattr(ref, "PatientID", "RADAI")
             ds.ApprovalStatus = "UNAPPROVED"
             if do_oar:

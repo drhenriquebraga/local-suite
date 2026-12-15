@@ -30,8 +30,8 @@ except Exception:
     _FOLHA = u"body{background:var(--bg-0,#060d1a);color:var(--text,#e6edf7);font-family:Arial;margin:0;padding:18px}"
 
 _CABECA = u"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<title>Créditos e licenças · Radioterapia.AI</title><style>""" + _FOLHA + u"""
-</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela" data-radai-frase>Créditos e licenças</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<title>Créditos e licenças · Local Suite</title><style>""" + _FOLHA + u"""
+</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela" data-radai-frase>Créditos e licenças</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="env">
 <div class="rc-capa">
  <span class="rc-chip"><i>§</i> Atribuição</span>

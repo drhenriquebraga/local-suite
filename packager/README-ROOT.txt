@@ -1,4 +1,4 @@
-Radioterapia.ai Local Suite
+Local Suite
 Auto-contorno de estruturas para radioterapia
 ================================================================
 
@@ -148,4 +148,4 @@ SE ALGO DER ERRADO
   sai como SUGESTAO NAO APROVADA: revisar e aprovar continua sendo ato
   medico, no sistema de planejamento.
 
-  radioterapia.ai
+  Local Suite

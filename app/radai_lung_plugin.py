@@ -142,7 +142,7 @@ def _policy():
     import radai_lung_install
     policy = getattr(radai_lung_install,'CONSENT_POLICY',None)
     if not isinstance(policy,dict) or not policy.get('digest'):
-        raise ValueError('Termos LUNG RT indisponíveis. Atualize a suíte.')
+        raise ValueError('Termos Rastreio Pulmonar indisponíveis. Atualize a suíte.')
     return policy
 
 
@@ -296,7 +296,7 @@ def montar(app,cfg=None):
         payload = await body(request)
         folder = payload.get('folder')
         if set(payload) != {'folder'} or not isinstance(folder, str) or len(folder) > 4096 or not Path(folder).is_absolute():
-            raise HTTPException(400, {'code':'EXPECTED_SETUP_PATH', 'message':'Selecione a pasta extraída ou o bundle do LUNG RT.'})
+            raise HTTPException(400, {'code':'EXPECTED_SETUP_PATH', 'message':'Selecione a pasta extraída ou o bundle do Rastreio Pulmonar.'})
         try:
             description = await run_in_threadpool(sdk.inspect_local_source, folder)
             if 'operation' not in request.query_params and description.get('offline'):
@@ -326,7 +326,7 @@ def montar(app,cfg=None):
         import radai_plugin_setup
         with entry['lock']:
             if not entry['load_complete'].is_set():
-                raise HTTPException(409,'Aguarde a conferência do código do LUNG RT.')
+                raise HTTPException(409,'Aguarde a conferência do código do Rastreio Pulmonar.')
             if entry['preparing']:
                 raise HTTPException(409,'A instalação já foi iniciada.')
             queue_state = install_queue_status()
@@ -341,7 +341,7 @@ def montar(app,cfg=None):
                 policy=_policy()
                 consent=payload.get('consent') or {}
                 if consent.get('accepted') is not True or consent.get('digest')!=policy['digest'] or consent.get('version')!=policy['version']:
-                    raise HTTPException(400,'Leia e aceite os termos do LUNG RT.')
+                    raise HTTPException(400,'Leia e aceite os termos do Rastreio Pulmonar.')
                 sdk._atomic(sdk._inside(root,'Plugins/LUNG RT/config/consent.json'),{
                     'schema':'lung-rt/consent-receipt/1','accepted':True,'version':policy['version'],
                     'digest':policy['digest'],'accepted_at':time.time()})
@@ -427,7 +427,7 @@ def montar(app,cfg=None):
             entry['installation'] = install
         except Exception:
             logging.getLogger(__name__).exception('LUNG RT: falha na montagem')
-            entry['installation'] = dict(entry['installation'],state='failed',reason='Não foi possível conectar o LUNG RT. Repare a instalação.')
+            entry['installation'] = dict(entry['installation'],state='failed',reason='Não foi possível conectar o Rastreio Pulmonar. Repare a instalação.')
         finally:
             entry['load_complete'].set()
 
@@ -581,7 +581,7 @@ def scripts():
     if(pending && !await new Promise(resolve => window.uiConfirmar({
       titulo:t('Instalar ou atualizar os pesos'), corpo:t('Há itens aguardando na fila. Confirme antes de instalar.'),
       aoSim:() => resolve(true), aoNao:() => resolve(false)}))) return;
-    if(!await window.RadaiPluginSetup.confirmInstallation(state,'LUNG RT')) return;
+    if(!await window.RadaiPluginSetup.confirmInstallation(state,t('Rastreio Pulmonar'))) return;
     await api('/install',{
       source_id:setup.local() ? source : undefined,operation:setup.operation(),confirm_pending:pending,
       consent:{accepted:true,version:state.policy.version,digest:state.policy.digest}
@@ -599,6 +599,6 @@ def config_page(page):
         return page
     import radai_ui
     import radai_plugin_setup_ui
-    card=''' <a class="cfg-card" href="#ps_lung" data-alvo="ps_lung"><span class="cab"><span class="ic">'''+radai_ui.icone('pulmoes')+'''</span><span class="n">L</span></span><h3 data-radai-frase>Plugin LUNG RT</h3><p data-radai-frase>Instalar, atualizar, configurar rastreio e laudos locais.</p><span class="st" data-radai-frase>Instalação e atualização</span></a>'''
-    section='''<section class="ps-cx fechado" id="ps_lung" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">L</span><span data-radai-frase>Plugin LUNG RT</span>'''+radai_plugin_setup_ui.help_html()+'''<span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">'''+controls()+'</div></section>'
+    card=''' <a class="cfg-card" href="#ps_lung" data-alvo="ps_lung"><span class="cab"><span class="ic">'''+radai_ui.icone('pulmoes')+'''</span><span class="n">L</span></span><h3 data-radai-frase>Plugin Rastreio Pulmonar</h3><p data-radai-frase>Instalar, atualizar, configurar rastreio e laudos locais.</p><span class="st" data-radai-frase>Instalação e atualização</span></a>'''
+    section='''<section class="ps-cx fechado" id="ps_lung" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">L</span><span data-radai-frase>Plugin Rastreio Pulmonar</span>'''+radai_plugin_setup_ui.help_html()+'''<span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">'''+controls()+'</div></section>'
     return radai_plugin_setup_ui.assets(page).replace(' <a class="cfg-card" href="#ps_limpar"',card+' <a class="cfg-card" href="#ps_limpar"',1).replace('<section class="ps-cx fechado" id="ps_limpar" hidden>',section+'<section class="ps-cx fechado" id="ps_limpar" hidden>',1).replace('</body>',scripts()+'</body>',1)

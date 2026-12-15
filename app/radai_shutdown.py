@@ -129,7 +129,7 @@ JS_DO_ESTADO = u"""
 _HTML_MODELO = u"""
 <div class="rx-veu" id="rx-veu">
  <div class="rx-cx" role="dialog" aria-modal="true" aria-labelledby="rx-titulo">
-  <h3 id="rx-titulo">Fechar o Radioterapia.AI Local Suite</h3>
+  <h3 id="rx-titulo">Fechar o Local Suite</h3>
   <div class="rx-sub">Fechar o programa encerra o motor e a fila desta estação.</div>
   <div class="rx-agora" id="rx-agora">verificando o que está em andamento…</div>
 
@@ -221,7 +221,7 @@ _HTML_MODELO = u"""
     if(como === 'caiu'){ parou(); return }
     if(agora() > fim){
      despedir('O motor ainda está encerrando.',
-       'Ele termina sozinho em instantes. Se o programa continuar no Gerenciador de Tarefas, abra o atalho "Radioterapia.ai Local Suite": a abertura encerra o que tiver sobrado.');
+       'Ele termina sozinho em instantes. Se o programa continuar no Gerenciador de Tarefas, abra o atalho "Local Suite": a abertura encerra o que tiver sobrado.');
      return;
     }
     setTimeout(sondar, 500);
@@ -230,8 +230,8 @@ _HTML_MODELO = u"""
   function parou(){
    try { window.close() } catch(e) {}
    setTimeout(function(){
-    despedir('Radioterapia.AI Local Suite encerrado.',
-      'O motor parou. Pode fechar esta aba. Para abrir de novo, use o atalho "Radioterapia.ai Local Suite".');
+    despedir('Local Suite encerrado.',
+      'O motor parou. Pode fechar esta aba. Para abrir de novo, use o atalho "Local Suite".');
    }, 150);
   }
   fetch('/api/encerrar', {method:'POST',
@@ -253,7 +253,7 @@ PAGINA_REABRIR = u"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Radioterapia.AI Local Suite</title>
+<title>Local Suite</title>
 @CSS@
 <style id="radai-reabrir-css">
 body.rr-corpo{margin:0;min-height:100vh;display:grid;place-items:center;
@@ -268,7 +268,7 @@ body.rr-corpo{margin:0;min-height:100vh;display:grid;place-items:center;
 </head>
 <body class="rr-corpo">
 <main class="rx-cx rr-cx" role="dialog" aria-labelledby="rr-titulo">
- <h1 id="rr-titulo">O Radioterapia.AI Local Suite já está aberto</h1>
+ <h1 id="rr-titulo">O Local Suite já está aberto</h1>
  <div class="rx-sub">Abrir de novo encerra a sessão aberta.</div>
  <div class="rx-agora" id="rr-agora">verificando o que está em andamento…</div>
  <button class="rx-op" id="rr-continuar" type="button">
@@ -325,7 +325,7 @@ body.rr-corpo{margin:0;min-height:100vh;display:grid;place-items:center;
     if(agora() > fim){
      espera.hidden = true;
      nota.hidden = false;
-     dizer(nota, 'O programa não voltou a abrir em 5 minutos (código %s). Abra pelo atalho "Radioterapia.ai Local Suite".'
+     dizer(nota, 'O programa não voltou a abrir em 5 minutos (código %s). Abra pelo atalho "Local Suite".'
                  .replace('%s', CODIGOS[ultimo] || '?'));
      return;
     }

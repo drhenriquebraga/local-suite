@@ -41,7 +41,7 @@ function Pare($t) {
 }
 
 Diga "============================================================"
-Diga "  Radioterapia.ai Local Suite - uninstall"
+Diga "  Local Suite - uninstall"
 Diga "============================================================"
 Diga ""
 Diga ("  Pasta: " + $AQUI)
@@ -108,7 +108,7 @@ function _EONossoPainel($p) {
     } catch { return $false }
 }
 if ($emUso -and (_EONossoPainel $porta)) {
-    Pare ("O Radioterapia.AI Local Suite esta RODANDO na porta " + $porta + "." + [char]10 + [char]10 +
+    Pare ("O Local Suite esta RODANDO na porta " + $porta + "." + [char]10 + [char]10 +
           "Ele roda sem janela: abra o painel (http://127.0.0.1:" + $porta + "/)," + [char]10 +
           "clique em FECHAR APP > Fechar tudo e rode este arquivo de novo." + [char]10 + [char]10 +
           "Apagar por baixo de um vigia em execucao deixa o processo vivo" + [char]10 +
@@ -209,8 +209,6 @@ if ($env:LOCALAPPDATA) {
         }
     }
 }
-# Somente índices do Vigia. Uma pasta com atributos de redirecionamento
-# pode apontar para outro acervo e não é candidata à limpeza.
 function _IndicesDoVigia {
     foreach ($base in (@($env:LOCALAPPDATA, $env:TEMP) | Where-Object { $_ } | Select-Object -Unique)) {
         $pasta = Join-Path $base 'RadAI_Watcher'
@@ -361,17 +359,24 @@ if ($apagarFora) {
 
 Diga ""
 Diga "  Removing shortcuts"
-$alvos = @(
-    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Radioterapia.ai Local Suite.lnk"),
-    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Auto Contorno - Radioterapia.ai.lnk"),
+$pastas = @(
+    [Environment]::GetFolderPath("Desktop"),
+    (Join-Path ([Environment]::GetFolderPath("Programs")) "Local Suite"),
     (Join-Path ([Environment]::GetFolderPath("Programs")) "Radioterapia.AI")
 )
-foreach ($a in $alvos) {
-    if (Test-Path -LiteralPath $a) {
-        try {
-            Remove-Item -LiteralPath $a -Recurse -Force
-            Diga ("    " + (Split-Path -Leaf $a))
-        } catch { Diga ("    nao consegui: " + $a) }
+foreach ($pasta in $pastas) {
+    foreach ($nome in @("Local Suite.lnk", "Radioterapia.ai Local Suite.lnk", "Auto Contorno - Radioterapia.ai.lnk")) {
+        $a = Join-Path $pasta $nome
+        if (Test-Path -LiteralPath $a -PathType Leaf) {
+            try {
+                $ws = New-Object -ComObject WScript.Shell
+                $destinoLink = $ws.CreateShortcut($a).TargetPath
+                if ($destinoLink -and [string]::Equals([IO.Path]::GetDirectoryName($destinoLink), $AQUI.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
+                    Remove-Item -LiteralPath $a -Force -ErrorAction Stop
+                    Diga ("    " + $nome)
+                }
+            } catch { Diga ("    nao consegui: " + $a) }
+        }
     }
 }
 

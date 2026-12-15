@@ -336,7 +336,7 @@ def teste_o_voltar_tem_a_pilha_em_toda_tela():
            u"data-radai-voltar" not in re.sub(r"(?s)<script.*?</script>",
                                                u" ", porta))
     checar(u"mas entra na pilha: o cabeçalho dela também diz o nome",
-           u'data-radai-tela="Radioterapia.AI Local"' in porta
+           u'data-radai-tela="Local Suite"' in porta
            and _tem_a_pilha(porta))
 
 

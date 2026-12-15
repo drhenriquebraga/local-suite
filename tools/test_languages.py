@@ -266,12 +266,12 @@ CHAVES_HISTORICAS = frozenset((
     'Esta busca não existe mais — o programa pode ter sido reiniciado. Clique em «Procurar séries» de novo.',
 
     'Pasta do instalador ou pacote offline',
-    'O plugin LUNG RT ainda não está instalado.',
+    'O plugin Rastreio Pulmonar ainda não está instalado.',
     'Nova versão disponível: %s',
-    'LUNG RT está atualizado.',
+    'Rastreio Pulmonar está atualizado.',
     'Configurar rastreio e laudos',
     'Preparar também o piloto local de laudos (aproximadamente 3 GB)',
-    'Instalar ou atualizar LUNG RT',
+    'Instalar ou atualizar Rastreio Pulmonar',
 
     'estudo torácico',
     'Nenhuma série desta estação rodou o protocolo Anatomia Torácica.',
@@ -458,8 +458,8 @@ def _texto_de_tela():
 
 
 NAO_TRADUZ = (
-    u"DicomBridge", u"AutoContorno RT", u"AutoContorno", u"Radioterapia.AI",
-    u"Radioterapia.AI Local", u"Local Suite", u"TotalSegmentator",
+    u"DicomBridge", u"AutoContorno RT", u"AutoContorno", u"Local Suite",
+    u"LOCAL SUITE", u"TotalSegmentator",
     u"MONAI VISTA-3D", u"VISTA-3D", u"CADS", u"nnInteractive", u"Eclipse",
     u"Apache-2.0", u"ApprovalStatus", u"UNAPPROVED", u"MIT", u"BSD-3",
     u"NVIDIA License", u"CC0", u"DICOM", u"RTSTRUCT", u"MIP", u"MinIP",
@@ -467,16 +467,16 @@ NAO_TRADUZ = (
     u"CT", u"MR", u"TPS", u"GPU", u"CPU", u"PNG", u"UID", u"HU",
     u"pydicom", u"zlib", u"numpy", u"scikit-image", u"SimpleITK",
     u"Contorno RT", u"Auto",
-    u"radioterapia.ai", u"· radioterapia.ai", u"Auto-Contorno",
-    u"Henrique Braga · radioterapia.ai",
+    u"· Local Suite", u"Auto-Contorno",
+    u"Henrique Braga · Local Suite",
     u"MIP/MinIP", u"nnU-Net", u"TG-263",
     u"NEURO RT", u"Neuro RT", u"Neuro", u"Nidus RT", u"Elastic RT", u"Nidus", u"Elastic",
     u"NIDUS RT", u"ELASTIC RT", u"NIDUS", u"ELASTIC", u"RT",
     u"TG-132", u"AAPM TG-132", u"Med Phys", u"Brock et al.",
-    u"3D Printed Bolus", u"3D Printed", u"Bolus", u"STL", u"LPS", u"The Forge",
-    u"Radioterapia.AI Local Suite", u"Henrique Braga",
+    u"3D Printed Bolus", u"3D Printed", u"Bolus", u"STL", u"LPS", u"THE FORGE",
+    u"Henrique Braga",
     u"LAO 0°", u"CRA 0°", u"REC 00:00",
-    u"Eclipse / Monaco", u"Xio / Focal", u"← LUNG RT", u"☢ radioterapia",
+    u"Eclipse / Monaco", u"Xio / Focal", u"← Rastreio Pulmonar", u"☢ radioterapia",
 )
 
 INLINE = u"b|em|strong|code|small|sup|sub|u|kbd|abbr|mark"
@@ -575,7 +575,7 @@ def _fonte_lung():
     if (not valor.strip() or not manifesto.is_file()
             or json.loads(manifesto.read_text(encoding="utf-8-sig")).get("id") != "lung-rt"
             or not (raiz / "app/lung_rt/ui.py").is_file()):
-        raise ValueError("RADAI_LUNG_SOURCE deve indicar a fonte válida do plugin LUNG RT.")
+        raise ValueError("RADAI_LUNG_SOURCE deve indicar a fonte válida do plugin Rastreio Pulmonar.")
     return raiz
 
 
@@ -1505,7 +1505,11 @@ _VAZIOS = frozenset((u"area", u"base", u"br", u"col", u"embed", u"hr", u"img",
                      u"track", u"wbr"))
 
 _REGRAS_COPIADAS = (
-    u"if(el.getAttribute('data-radai-t')==='1') return;",
+    u"if(el.getAttribute('data-radai-t')==='1'){",
+    u"if(!el.hasAttribute('data-radai-tr') || ultimoTextoTraduzido.get(el)===el.textContent) return;",
+    u"if(textoLegal(el)) return;",
+    u"if(textoLegal(pai)) continue;",
+    u"el && el.closest && el.closest('.env')",
     u"if(el.closest('.radai-lang')) return;",
     u"if(el.querySelector&&el.querySelector(FRAGIL)) return;",
     u"if(el.querySelector&&el.querySelector(ANCORA)) return;",
@@ -1715,6 +1719,8 @@ def _trocado_no_documento(pagina, chaves, js, conteiner):
 
     fora = []
     for el in list(_elementos(corpo)):
+        if no_documento(el) and "if(textoLegal(el)) return;" in js:
+            continue
         if not any(t(el) for t in e_bloco):
             continue
         if any(a.trocado for a in _acima(el.pai)):
@@ -1734,6 +1740,8 @@ def _trocado_no_documento(pagina, chaves, js, conteiner):
             fora.append((1, el.tag, chave))
     for t in _textos(corpo):
         pai = t.pai
+        if no_documento(pai) and "if(textoLegal(pai)) continue;" in js:
+            continue
         if pai.tag in (u"script", u"style", u"textarea") or lingua(pai):
             continue
         if any(a.trocado for a in _acima(pai)):
@@ -1813,6 +1821,9 @@ def teste_documento_nao_passa_pelo_dicionario():
 
     classe = cont.lstrip(u".") if cont.startswith(u".") else u"env"
     isca = _ISCA_DOC % (classe, u"", u"")
+    checar("o contêiner do documento protege inclusive os termos curtos",
+           not _trocado_no_documento(isca, {u"ACHADO"}, js, cont))
+    js = js.replace("if(textoLegal(el)) return;", "").replace("if(textoLegal(pai)) continue;", "")
     trocas = _trocado_no_documento(isca, {u"ACHADO"}, js, cont)
     checar(u"  (isca) a chave CURTA num no do paragrafo e acusada -- o caso "
            u"que a checagem de 160 caracteres deixava passar",
@@ -2355,7 +2366,7 @@ def teste_os_atributos_e_as_frases_montadas():
            not tab.get(F.normalizar(u"zzqx dica de campo sem chave zzqx")))
 
     montadas = [
-        (u"Voltar para Radioterapia.AI Local", u"Radioterapia.AI Local"),
+        (u"Voltar para Local Suite", u"Local Suite"),
         (u"tirar Heart_ai do STUDY desta série", u"Heart_ai"),
         (u"devolver Bag_Bowel_ai ao STUDY", u"Bag_Bowel_ai"),
         (u"opacidade de Liver_ai", u"Liver_ai"),

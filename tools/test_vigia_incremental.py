@@ -18,6 +18,17 @@ import radai_avisos_windows as native
 import radai_vigia_incremental as inc
 
 
+class EventosDePasta(unittest.TestCase):
+    def test_data_do_diretorio_nao_bloqueia_serie(self):
+        avisos = inc.Avisos([], lambda nome: False, None, 10, print)
+        pai = Path("raiz") / "estudo"
+        pasta = pai / "CT"
+        for p, acao, esperado in ((pai, 3, False), (pasta, 3, False), (pai, 5, True),
+                                  (pasta, 1, True), (pasta / "imagem", 3, True)):
+            avisos.pendentes = {str(p): (acao, time.monotonic() + 10)}
+            self.assertEqual(avisos.aguarda([str(pasta)]), esperado, (p, acao))
+
+
 class Vigia(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()
@@ -328,8 +339,8 @@ class Vigia(unittest.TestCase):
                  for s in ("","-wal","-shm","-journal")}
         for n in alvos | {"consentimento.json", "outro.sqlite3", "vigia-turno.sqlite3.bak", "index.json"}:
             (pasta/n).write_bytes(b"exemplo")
-        # Executa só a função de descoberta do instalador. A desinstalação
-        # completa também mexeria nos atalhos da conta do Windows.
+
+
         env = dict(os.environ, LOCALAPPDATA=str(self.tmp), TEMP=str(self.tmp))
         env["VIGIA_TESTE_PS"] = str(APP.parent/"installer"/"UNINSTALL.ps1")
         cmd = """

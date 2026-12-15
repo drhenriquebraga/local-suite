@@ -59,7 +59,7 @@ MODULOS = {
         "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
     },
     "lung": {
-        "icone": u"pulmoes", "titulo": u"LUNG ", "destaque": u"RT",
+        "icone": u"pulmoes", "titulo": u"Rastreio Pulmonar", "destaque": u"",
         "frase": u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D.",
         "linha": u"Processamento local. Os contornos são sugestões para revisão.",
     },
@@ -142,7 +142,7 @@ FERRAMENTAS = {
     ],
     "recon3d": [
         ("recon_anatomia", u"cubo", u"Anatomia e vasos", "/recon3d/anatomia",
-         u"Órgãos, vasos e contornos na série selecionada.", u"",
+         u"Visualize cada órgão, com ajuste de transparências no visor 3D, além da segmentação nos 3 planos (axial, sagital e coronal) e MIP e MinIP com laje ajustável.", u"",
          (u"3D", u"MIP", u"MinIP")),
     ],
     "neuro": [
@@ -182,10 +182,19 @@ FERRAMENTAS = {
 }
 
 AJUDA = {
+    "lung": {
+        u"O que não faz": (
+            u"Não confirma diagnósticos. Revise as imagens, os contornos e o pré-laudo antes de usar os resultados.",),
+        u"Componentes de terceiros": (
+            u"Os recursos opcionais incluem NV-Reason-CT para TC e MedGemma para radiografias. Confira a disponibilidade e as licenças nas configurações do plugin.",),
+        u"O que sai daqui": (
+            u"Processamento local. Os contornos são sugestões para revisão.",
+            u"Gere um pré-laudo torácico local para revisar, a partir de uma série."),
+    },
     "forge": {
         u"O que não faz": (
             u"Não contorna paciente nem entrega RTSTRUCT ao TPS: é a bancada de coortes, desenho de estruturas e treino. Toda saída de IA é rascunho sujeito a revisão médica.",
-            u"Não baixa TC sem rede: as TCs públicas vêm só online, pelo app, direto dos repositórios. Para uma estação sem Internet, monte o bundle offline em Configurações."),
+            u"Em Acervos Públicos, use Montar pacote offline na estação com internet. Na estação de destino, use Importar pacote offline e selecione a pasta do pacote."),
         u"Componentes de terceiros": (
             u"TCs públicas: TotalSegmentator CT v2.0.1 e COVID-19-20 (CC BY 4.0), Lung CT Segmentation Challenge 2017 e os 6 casos LCTSC do atlas cardíaco aberto (CC BY 3.0).",
             u"PRV LAD Coronary — Dr. Henrique Braga, Apache-2.0, sobre o MOOSE (pesos CC BY 4.0) e o TotalSegmentator (Apache-2.0)."),
@@ -232,7 +241,7 @@ AJUDA = {
             u"AUTO acompanha a anatomia da série. "
             u"No PERSONALIZADO, as tarefas e os protocolos escolhidos definem a "
             u"entrega. Anatomia Torácica inclui nódulos. No Vigia, a pesquisa de nódulos vem em Não. "
-            u"Com o LUNG RT instalado, escolha Sim para pesquisar nódulos nas TCs de tórax daquele turno. Contornos permanecem UNAPPROVED.",
+            u"Com o Rastreio Pulmonar instalado, escolha Sim para pesquisar nódulos nas TCs de tórax daquele turno. Contornos permanecem UNAPPROVED.",
             u"Não manda imagem para a nuvem: a segmentação roda nesta "
             u"estação."),
         u"Componentes de terceiros": (
@@ -707,7 +716,7 @@ def titulo_com_fim(m):
     titulo, destaque = m.get("titulo") or u"", m.get("destaque") or u""
     fim = destaque.strip()
     if not fim:
-        return u"<h1>%s</h1>" % _esc(titulo)
+        return u"<h1 data-radai-frase>%s</h1>" % _esc(titulo)
     return (u'<h1 data-ls-fim="%s">%s<span class="ls-fim">%s</span></h1>'
             % (_esc(fim), _esc(titulo), _esc(destaque)))
 
@@ -786,7 +795,7 @@ def pagina_completa(chave, titulo=u""):
         import radai_lung_plugin
         scripts += radai_lung_plugin.minipage_script()
     return (u'<!doctype html><html><head><meta charset="utf-8">'
-            u'<title>%s &middot; Radioterapia.AI</title>'
+            u'<title>%s &middot; Local Suite</title>'
             u'<meta name="viewport" content="width=device-width,initial-scale=1">'
             u'<style>%s</style></head><body>%s%s</body></html>'
             % (_esc(nome), CSS, pagina(chave), scripts))

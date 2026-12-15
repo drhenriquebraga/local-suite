@@ -175,7 +175,7 @@ except Exception:
         return u" ".join((t or u"").split())
 
 NAO_TRADUZIR = ("TG-263", "DICOM", "RTSTRUCT", "UNAPPROVED", "TotalSegmentator",
-                "VISTA-3D", "MONAI", "Radioterapia.AI", "DSC", "HD95",
+                "VISTA-3D", "MONAI", "Henrique Braga", "DSC", "HD95",
                 "_ai", "_ts", "_nv", "U-Net", "nnU-Net")
 
 
@@ -309,6 +309,10 @@ background:var(--accent-fraco,rgba(77,163,255,.14))}
   return '';
  }
 
+ function textoLegal(el){
+  return (location.pathname==='/termos'||location.pathname==='/politica-privacidade') &&
+    el && el.closest && el.closest('.env');
+ }
  var ultimoTextoTraduzido=new WeakMap();
  function traduzir(cod,raiz){
    raiz=raiz||document.body;
@@ -334,6 +338,7 @@ background:var(--accent-fraco,rgba(77,163,255,.14))}
   var blocos;
   try{ blocos=elementos(BLOCOS) }catch(e){ blocos=[] }
   Array.prototype.forEach.call(blocos,function(el){
+   if(textoLegal(el)) return;
    if(el.getAttribute('data-radai-t')==='1'){
     if(!el.hasAttribute('data-radai-tr') || ultimoTextoTraduzido.get(el)===el.textContent) return;
     el.removeAttribute('data-radai-t'); el.removeAttribute('data-radai-tr');
@@ -357,6 +362,7 @@ background:var(--accent-fraco,rgba(77,163,255,.14))}
   var nos=[],n;
   while(n=it.nextNode()){
    var pai=n.parentNode, tag=pai&&pai.nodeName;
+   if(textoLegal(pai)) continue;
    if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA') continue;
    if(pai&&pai.closest&&pai.closest('.radai-lang')) continue;
    if(pai&&pai.getAttribute&&pai.getAttribute('data-radai-t')==='1') continue;
@@ -374,6 +380,7 @@ background:var(--accent-fraco,rgba(77,163,255,.14))}
    var els;
    try{ els=elementos('['+at+']') }catch(e){ return }
    Array.prototype.forEach.call(els,function(el){
+    if(textoLegal(el)) return;
     if(el.closest&&el.closest('.radai-lang')) return;
     var chave=norm(el.getAttribute(at));
     if(!chave||fixo(chave)) return;

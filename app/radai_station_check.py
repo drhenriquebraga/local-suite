@@ -84,10 +84,12 @@ def _secao_identidade():
     return {"titulo": u"Identidade", "itens": itens}
 
 
-def _secao_bibliotecas():
+def _secao_bibliotecas(sonda=None):
     itens = []
     import warnings
     for nome, para_que, obrigatoria in BIBLIOTECAS:
+        if nome == "torch" and sonda is not None and nome not in sys.modules:
+            continue
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
@@ -108,6 +110,22 @@ def _secao_bibliotecas():
                                u"%s — importa, mas o pacote instalado não "
                                u"declara versão" % para_que,
                                grave=obrigatoria))
+    if sonda is not None and not any(i["nome"] == "torch" for i in itens):
+        # GUARDA: só a importação real no mesmo Python vale como prova. Uma sonda inconclusiva exige a verificação local.
+        try:
+            tr = sonda.result()
+        except Exception:
+            tr = {}
+        para_que = next(desc for nome, desc, _ in BIBLIOTECAS if nome == "torch")
+        if tr.get("importa") and tr.get("versao") and not tr.get("erro"):
+            itens.insert(0, _item("torch", True, tr["versao"], para_que))
+        else:
+            try:
+                import torch
+                v = _versao("torch", torch)
+                itens.insert(0, _item("torch", True if v else None, v or u"versão desconhecida", para_que))
+            except Exception as e:
+                itens.insert(0, _item("torch", False, u"não importa", str(e)[:110]))
     return {"titulo": u"Bibliotecas", "itens": itens}
 
 
@@ -443,12 +461,23 @@ def _secao_configuracao(cfg=None, root=u"", porta=0):
     return {"titulo": u"Configuração", "itens": itens}
 
 
+def _sondar_torch():
+    import radai_arranque
+    return radai_arranque.torch_da_estacao(sys.executable, timeout=60)
+
+
 def conferir(root=u"", porta=0):
+    from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return _conferir(root, porta, t0, executor.submit(_sondar_torch))
+
+
+def _conferir(root, porta, t0, sonda):
     secoes = []
     for fn, args in ((_secao_identidade, ()),
                      (_secao_estrutura, ()),
-                     (_secao_bibliotecas, ()),
+                     (_secao_bibliotecas, (sonda,)),
                      (_secao_gpu, ()),
                      (_secao_pesos, ()),
                      (_secao_travas, ()),
@@ -475,7 +504,7 @@ def conferir(root=u"", porta=0):
 
 
 def texto(rel):
-    linhas = [u"CONFERENCIA DA ESTACAO — Radioterapia.AI Local Suite",
+    linhas = [u"CONFERENCIA DA ESTACAO — Local Suite",
               u"=" * 62, u""]
     for s in rel.get("secoes", []):
         linhas.append(s["titulo"])

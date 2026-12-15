@@ -293,7 +293,7 @@ function CriarAtalhos($DESTINO, $RAIZ) {
             @{ pasta = $menu;                                rotulo = "menu Iniciar (modo de teste)" }
         )
     } else {
-        $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Radioterapia.AI"
+        $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Local Suite"
         $destinos = @(
             @{ pasta = [Environment]::GetFolderPath("Desktop"); rotulo = "area de trabalho" },
             @{ pasta = $menu;                                   rotulo = "menu Iniciar" }
@@ -306,20 +306,34 @@ function CriarAtalhos($DESTINO, $RAIZ) {
             if (-not (Test-Path -LiteralPath $d.pasta)) {
                 New-Item -ItemType Directory -Path $d.pasta -Force | Out-Null
             }
-            $lnk = Join-Path $d.pasta "Radioterapia.ai Local Suite.lnk"
+            $lnk = Join-Path $d.pasta "Local Suite.lnk"
 
-            $antigo = Join-Path $d.pasta "Auto Contorno - Radioterapia.ai.lnk"
-            if (Test-Path -LiteralPath $antigo) {
-                try { Remove-Item -LiteralPath $antigo -Force } catch { }
-            }
             $ws = New-Object -ComObject WScript.Shell
             $s = $ws.CreateShortcut($lnk)
             $s.TargetPath       = $alvo
             $s.WorkingDirectory = $DESTINO
-            $s.Description      = "Radioterapia.ai Local Suite (abre em http://127.0.0.1:8777/)"
+            $s.Description      = "Local Suite - Dr. Henrique Braga (abre em http://127.0.0.1:8777/)"
             if ($temIcone) { $s.IconLocation = ($icone + ',0') }
             $s.Save()
             $feitos++
+            $pastasAntigas = @($d.pasta)
+            if (-not $env:RADAI_ATALHOS_NA_RAIZ -and $d.pasta -eq $menu) {
+                $pastasAntigas += Join-Path ([Environment]::GetFolderPath("Programs")) "Radioterapia.AI"
+            }
+            foreach ($pastaAntiga in $pastasAntigas) {
+                foreach ($nomeAntigo in @("Radioterapia.ai Local Suite.lnk", "Auto Contorno - Radioterapia.ai.lnk")) {
+                    $antigo = Join-Path $pastaAntiga $nomeAntigo
+                    if (Test-Path -LiteralPath $antigo -PathType Leaf) {
+                        try {
+                            $anterior = $ws.CreateShortcut($antigo)
+                            if ($anterior.TargetPath -and
+                                [string]::Equals([IO.Path]::GetDirectoryName($anterior.TargetPath), $DESTINO.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
+                                Remove-Item -LiteralPath $antigo -Force -ErrorAction Stop
+                            }
+                        } catch { Anote ("atalho antigo preservado: " + $_.Exception.Message) }
+                    }
+                }
+            }
             Diga ("   " + $d.rotulo + ": " + $lnk)
         } catch {
             Diga ("   AVISO: nao consegui criar o atalho em " + $d.rotulo + ".")
@@ -433,6 +447,10 @@ if ((Split-Path -Leaf $PSScriptRoot) -ne 'installer' -or -not (Test-Path -Litera
     $helperTermos = Join-Path $CARGA 'maintenance/TERMOS_SUITE.ps1'
 }
 . $helperTermos
+$politicaSetup = Join-Path (Split-Path -Parent $PSScriptRoot) 'app/data/termos_instalador.json'
+if ((Split-Path -Leaf $PSScriptRoot) -eq 'installer' -and (Test-Path -LiteralPath $politicaSetup -PathType Leaf)) {
+    $script:PoliticaDoSetup = $politicaSetup
+}
 $perfilPacote = 'full'
 $perfilArquivo = Join-Path $CARGA 'suite-profile.json'
 if (Test-Path -LiteralPath $perfilArquivo) { $perfilPacote = (Get-Content -LiteralPath $perfilArquivo -Raw -Encoding UTF8 | ConvertFrom-Json).profile }
@@ -957,7 +975,7 @@ Diga ("  PRONTO. " + $PROJETO + " " + $VERSAO + " instalado em:")
 Diga ("  " + $DESTINO)
 Diga ""
 Diga "  PROXIMOS PASSOS:"
-Diga "    1) Abra a suite pelo atalho 'Radioterapia.ai Local Suite' da"
+Diga "    1) Abra a suite pelo atalho 'Local Suite' da"
 Diga "       area de trabalho. Na primeira vez ela pede o aceite."
 Diga "    2) Em Configuracoes, Diagnosticos e Registros, clique em"
 Diga "       Diagnosticar: tem de dar 0 faltando."

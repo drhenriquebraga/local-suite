@@ -281,21 +281,32 @@ def teste_um_caminho():
 def teste_aceite_artefato():
     secao("aceite individual no preparo e na estação")
     sys.path.insert(0, os.path.join(RAIZ, "build"))
-    from consentimento_instalador import validar
-    import hashlib
+    from consentimento_instalador import validar, assinatura
     from pathlib import Path
     dados = json.loads(ler("app/data/licencas_suite.json"))
-    raw = (Path(RAIZ) / "app/data/licencas_suite.json").read_bytes()
-    checks = [{"id": it["id"], "sha256": it["sha256"]} for it in dados["itens"]
-              if "full" in it["perfis"] and not it["opcional"]]
-    registro = dict(schema="local-suite/aceite/1", contexto="instalador", finalidade="sem-finalidade-medica",
-                    perfil="full", maquina="qa", usuario_sid="sid-qa", itens=checks,
-                    catalogo_sha256=hashlib.sha256(raw).hexdigest())
+    politica = json.loads(ler("app/data/termos_instalador.json"))
+    condicoes = politica["condicoes"]
+    elegiveis = [it for it in dados["itens"] if "full" in it["perfis"]]
+    opcionais = sorted({it["ferramenta"] for it in elegiveis if it["opcional"]})
+    checks = [{"id": it["id"], "sha256": assinatura(it, condicoes[it["id"]])} for it in elegiveis
+              if not it["opcional"] and it["id"] in condicoes]
+    registro = dict(schema="local-suite/aceite/2", contexto="instalador", finalidade="sem-finalidade-medica",
+                    revisao_finalidade=politica["revisao_finalidade"], omitidos=opcionais,
+                    perfil="full", maquina="qa", usuario_sid="sid-qa", itens=checks)
     with tempfile.TemporaryDirectory() as pasta:
         destino = Path(pasta) / "simulacao.json"
         destino.write_text(json.dumps(registro), encoding="utf8")
         omitidos = validar(Path(RAIZ) / "app/data/licencas_suite.json", destino, "full", "sid-qa", "qa")
-        checar("um operador pode dispensar os três comparadores", {"cads_open","nv_segment_ct","moose"} <= omitidos)
+        checar("um operador pode dispensar os componentes opcionais do perfil", omitidos == set(opcionais) and "nv_segment_ct" in omitidos)
+        antigo = dict(registro, schema="local-suite/aceite/1", catalogo_sha256="0"*64)
+        destino.write_text(json.dumps(antigo), encoding="utf8")
+        try:
+            validar(Path(RAIZ) / "app/data/licencas_suite.json", destino, "full", "sid-qa", "qa")
+        except ValueError:
+            rejeitado = True
+        else:
+            rejeitado = False
+        checar("um aceite antigo de catálogo desconhecido continua bloqueado", rejeitado)
         registro["itens"] = checks[:-1]
         destino.write_text(json.dumps(registro), encoding="utf8")
         try:
@@ -755,6 +766,7 @@ def teste_esperar_a_rede_nao_prende_a_janela():
                 u"$script:Espera = $null\n"
                 u"$script:Fonte = $null\n"
                 u"$script:PulsouAberta = 0\n"
+                u"$script:ReciboIndividual = $null; $script:TransporteLiberado = $false\n"
                 u"function Pump { $script:Pumps++\n"
                 u"    if ($script:Espera -and -not $script:Espera.IsCompleted) {\n"
                 u"        $script:PulsouAberta++ }\n"
@@ -778,6 +790,9 @@ def teste_esperar_a_rede_nao_prende_a_janela():
              u"'CANCELADA:nao levantou' } catch { 'CANCELADA:' + $_.Exception.Message }\n"
              u"try { EsperarSemTravar ([System.Threading.Tasks.Task]::Delay(6000)) 300; "
              u"'PRAZO:nao levantou' } catch { 'PRAZO:' + $_.Exception.Message }\n"
+             u"try { BaixarSemTravar 'file:///ausente' 'sem-termos'; 'TERMOS:erro' } "
+             u"catch { 'TERMOS:' + $_.Exception.Message }\n"
+             u"$script:TransporteLiberado = $true\n"
              u"BaixarSemTravar '%s' '%s'\n"
              u"'BAIXOU:' + (Get-Item -LiteralPath '%s').Length\n"
              u"try { BaixarSemTravar '%s' '%s'; 'AUSENTE:nao levantou' } catch { "
@@ -786,6 +801,8 @@ def teste_esperar_a_rede_nao_prende_a_janela():
                 os.path.join(tmp, "d2.bin")))
         out, _rc = _rodar_harness(h, timeout=60)
         m = _marcas(out)
+        checar(u"sem aceite nem transporte autorizado, o download para antes de ler o arquivo",
+               u"termos de uso" in m.get(u"TERMOS", u""), m.get(u"TERMOS"))
         checar(u"a espera devolve a vez a janela ANTES de terminar",
                (m.get(u"PULSOU") or u"0") != u"0",
                u"PULSOU=%s -- a janela so' respirou depois da espera: e' o "
@@ -815,15 +832,26 @@ def teste_esperar_a_rede_nao_prende_a_janela():
                m.get(u"AUSENTE"))
 
         h2 = (base + u"$script:Chamou = 0\n"
+              u"$script:CatalogoDeTermos = 'qa'; $script:AceitoQA = $false\n"
+              u"function PerfilParaTermos { 'full' }\n"
+              u"function Ler-CatalogoSuite { @{perfil='full'} }\n"
+              u"function Caminho-ReciboInstalador { 'recibo-do-teste' }\n"
+              u"function Testar-ReciboInstalador { $script:AceitoQA }\n"
+              u"function VersaoDoEspelho { return $null }\n"
               u"function EsperarSemTravar { param($Tarefa, [int]$LimiteMs = 0)\n"
               u"    $script:Chamou++; $script:Prazo = $LimiteMs; throw 'espera dublada' }\n"
               + fs[u"VersaoPublicada"] + u"\n" + fs[u"LigarTls12"] + u"\n" +
               fs[u"RespondeuHttp"] + u"\n" +
               u"$script:VersaoLa = $null\n"
               u"$script:URL_RELEASES = 'http://127.0.0.1:9/x'\n"
+              u"$negado = VersaoPublicada\n"
+              u"'BLOQUEIO:' + $negado.erro + '|' + $script:Chamou\n"
+              u"$script:AceitoQA = $true\n"
               u"$c = VersaoPublicada\n"
               u"'VERSAO:' + $c.ok + '|' + $c.erro + '|' + $script:Chamou + '|' + $script:Prazo\n")
         out2, _rc2 = _rodar_harness(h2, timeout=60)
+        checar(u"sem aceite, a consulta de versao nao inicia a espera",
+               _marcas(out2).get(u"BLOQUEIO") == u"Aceite do operador pendente.|0")
         v = (_marcas(out2).get(u"VERSAO") or u"").split(u"|")
         checar(u"`VersaoPublicada` espera a rede por `EsperarSemTravar`, com prazo",
                len(v) == 4 and v[2] == u"1" and int(v[3] or 0) > 0,
@@ -1459,7 +1487,7 @@ def teste_interface():
            u"GenericTypographic" in _fn and u"MeasureString($t.Palavra" in _fn,
            _fn[:120])
     checar(u"  e as duas metades sao a marca inteira",
-           u"Palavra = 'Radioterapia'; Sufixo = '.ai Local Suite'" in ps)
+           u"Palavra = 'Local'; Sufixo = ' Suite'" in ps)
     checar(u"a altura da linha de licenca vem do texto (nome, licenca, o que permite, origem)",
            u"$alturaDaLinha = [Math]::Max(44, $alturaDoTexto + 10)" in ps
            and u"$g.MeasureString($par[0], $par[1], [int]$par[2])" in ps
@@ -2029,7 +2057,7 @@ def _python_de_fantoma(prog):
             origem = os.path.dirname(sys.executable)
             for n in os.listdir(origem):
                 nl = n.lower()
-                if (nl == "python.exe" or nl.endswith((".dll", "._pth"))
+                if (nl == "python.exe" or nl.endswith((".dll", "._pth", ".pyd"))
                         or (nl.startswith("python") and nl.endswith(".zip"))):
                     shutil.copy2(os.path.join(origem, n), destino)
     except OSError as e:
@@ -2056,6 +2084,7 @@ def _rodar_lote(bat, extra=None, tirar=("RADAI_CONFIG",)):
     proprio = tempfile.mkdtemp(prefix="radai_prep_lote_")
     for k in ("TMPDIR", "TEMP", "TMP", "RADAI_TMP"):
         amb[k] = proprio
+    amb["RADAI_DESEMPENHO_DIR"] = proprio
     amb.update(extra or {})
     try:
         p = subprocess.run(["cmd", "/c", bat], stdin=subprocess.DEVNULL,
@@ -2125,8 +2154,9 @@ def teste_o_motor_sobe_sem_janela():
             motivo = _python_de_fantoma(prog)
             io.open(os.path.join(prog, "radai_watcher.py"), "w",
                     encoding="utf-8").write(motor)
-            shutil.copy2(_componentes.fonte("app/radai_lancador.py"),
-                         os.path.join(prog, "radai_lancador.py"))
+            for fonte in ("radai_lancador.py", "radai_station_report.py", "radai_carregando.py",
+                          "radai_devices.py", "radai_pulso.py", "radai_job.py", "favicon.svg"):
+                shutil.copy2(_componentes.fonte("app/" + fonte), os.path.join(prog, fonte))
             io.open(os.path.join(prog, "launchers", "start_watcher.cmd"), "w",
                     encoding="ascii", newline="\r\n").write(texto)
             io.open(os.path.join(prog, "launchers", "open_browser.cmd"), "w",
@@ -2202,7 +2232,9 @@ def teste_parentese_no_caminho_nao_derruba_o_lote():
     try:
         _parentese_no_vigia(base)
         _parentese_nos_instaladores(base)
-        _parentese_no_rodar_com_bundle(base)
+        _parentese_no_lancador_instalado(base)
+        if os.path.isfile(os.path.join(RAIZ, "rodar_com_bundle.cmd")):
+            _parentese_no_rodar_com_bundle(base)
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
@@ -2327,6 +2359,19 @@ def _parentese_nos_instaladores(base):
     import re as _re
     here = io.open(os.path.join(RAIZ, "packager", "START_HERE.cmd"),
                    encoding="ascii").read()
+    if 'set "RADAI_SETUP_ENTRY="' in here:
+        for i, rel in enumerate(("programa/packager", "packager", "")):
+            raiz = os.path.join(base, u"SETUP (%s)" % i)
+            pasta = os.path.join(raiz, rel)
+            os.makedirs(pasta)
+            bat = os.path.join(raiz, "START_HERE.cmd")
+            shutil.copyfile(os.path.join(RAIZ, "packager", "START_HERE.cmd"), bat)
+            with io.open(os.path.join(pasta, "prepare.ps1"), "w", encoding="utf-8-sig") as f:
+                f.write(u"Write-Host 'preparador-local-%s'\nexit 5\n" % i)
+            tela, rc = _rodar_lote(bat)
+            checar(u"START_HERE: inicia %s em pasta com parentese e devolve o erro" % (rel or "raiz"),
+                   rc == 5 and (u"preparador-local-%s" % i) in tela, tela[-300:])
+        return
     m = _re.search(r'(?m)^set "CASA=(?!%AQUI%)[^"]+"', here)
     checar(u"START_HERE: achei a atribuicao da CASA para desviar", bool(m))
     if not m:
@@ -2421,6 +2466,25 @@ def _parentese_nos_instaladores(base):
     checar(u"  isca: com a pasta sem aspas, o lote morre no meio (reprova)",
            u"O QUE FAZER" not in tela_ni,
            u"rc=%s -- a checagem nao discrimina o defeito" % rc_ni)
+
+
+def _parentese_no_lancador_instalado(base):
+
+    pasta = os.path.join(base, u"Estacao (2)")
+    os.makedirs(pasta)
+    nome = "RADIOTERAPIA_AI_LOCAL_SUITE.cmd"
+    bat = os.path.join(pasta, nome)
+    shutil.copyfile(os.path.join(RAIZ, "app", nome), bat)
+    for subpasta, codigo in (("", 31), ("ferramentas", 32), ("launchers", 33)):
+        d = os.path.join(pasta, subpasta)
+        if subpasta:
+            os.makedirs(d)
+        with io.open(os.path.join(d, "start_watcher.cmd"), "w",
+                     encoding="ascii", newline="\r\n") as f:
+            f.write(u"@echo off\necho TESTE-%s\nexit /b %s\n" % (codigo, codigo))
+        tela, rc = _rodar_lote(bat)
+        checar(u"lancador: prefere %s e propaga o codigo" % (subpasta or "raiz"),
+               rc == codigo and (u"TESTE-%s" % codigo) in tela, tela[-240:])
 
 
 def _parentese_no_rodar_com_bundle(base):
@@ -4009,7 +4073,7 @@ def teste_o_modo_3_nao_consulta_a_versao():
     if f:
         h = (u"$ErrorActionPreference = 'Stop'\n"
              u"Set-StrictMode -Version Latest\n"
-             u"$script:Modo = ''\n"
+             u"$script:Modo = ''; $script:TesteLocal = $false\n"
              u"$script:BtRodar = [pscustomobject]@{ Enabled = $true }\n"
              u"$global:EST = ''; $global:RESP = ''; $global:M = @{}\n"
              u"function Registrar { param($Texto, $Nivel) }\n"
@@ -4019,8 +4083,8 @@ def teste_o_modo_3_nao_consulta_a_versao():
              u"    return $global:RESP }\n"
              u"function Start-Process { param($x) $global:M.abriu = 1 }\n"
              + f + u"\n"
-             u"$casos = @(@('3','velho','Yes'), @('2','velho','Yes'),\n"
-             u"           @('2','velho','Cancel'), @('2','velho','No'),\n"
+             u"$casos = @(@('3','velho','Yes'), @('1','velho','Yes'),\n"
+             u"           @('1','velho','Cancel'), @('1','velho','No'),\n"
              u"           @('1','atual','Yes'))\n"
              u"$i = 0\n"
              u"foreach ($c in $casos) {\n"
@@ -5770,7 +5834,7 @@ def teste_certificado_recusado():
         _v = (sys.argv, C.ETAPAS, consentimento_qa.exigir, C.LOG)
         ditas[:] = []
         try:
-            sys.argv = ["configurar_ambiente.py", "--preparo", trab]
+            sys.argv = ["configurar_ambiente.py", "--preparo", trab, "--etapas", "1"]
             C.ETAPAS = [("pesos", _etapa)]
             consentimento_qa.exigir = lambda perfil: set()
             rc = C.main()
@@ -5791,7 +5855,7 @@ def teste_certificado_recusado():
             raise C.RelogioErrado(u"detalhe fantoma do relogio")
         ditas[:] = []
         try:
-            sys.argv = ["configurar_ambiente.py", "--preparo", trab]
+            sys.argv = ["configurar_ambiente.py", "--preparo", trab, "--etapas", "1"]
             C.ETAPAS = [("pesos", _etapa_relogio)]
             consentimento_qa.exigir = lambda perfil: set()
             rc4 = C.main()
@@ -5900,7 +5964,8 @@ def teste_o_lancador_do_motor_http_saiu():
         C.log = lambda *a, **kw: None
         C.titulo = lambda *a, **kw: None
         from pathlib import Path as _P
-        C.etapa_app({"bundle": _P(b), "versao": u"9.9"})
+        C.etapa_app({"bundle": _P(b), "versao": u"9.9", "projeto": "LOCAL_SUITE",
+                     "produto": "RADIOTERAPIA_AI_LOCAL_SUITE", "galeria_adiada": True})
         lanc = sorted(os.listdir(os.path.join(b, "launchers")))
         checar(u"a etapa 5 roda e grava os lancadores",
                u"start_watcher.cmd" in lanc and u"open_browser.cmd" in lanc,
@@ -5918,7 +5983,7 @@ def teste_o_lancador_do_motor_http_saiu():
                not faltam, faltam)
         etapa = io.open(os.path.join(RAIZ, "build", "configurar_ambiente.py"),
                         encoding="utf-8").read()
-        etapa = etapa[etapa.index(u"def etapa_app("):]
+        etapa = etapa[etapa.index(u"def _montar_codigo("):]
         etapa = etapa[:etapa.index(u"\ndef ")]
         linha = u"shutil.copy2(str(origem), str(alvo_porta / nome))"
 
@@ -6401,8 +6466,22 @@ def _cascata_pacote(base, versao):
         shutil.copy2(os.path.join(RAIZ, "build", f), os.path.join(p, "build", f))
     for rel in ("app/radai_tasks.py", "app/radai_models.py"):
         shutil.copy2(_componentes.fonte(rel), os.path.join(p, rel.replace(u"/", os.sep)))
-    shutil.copy2(os.path.join(RAIZ, "packager", "UPDATE.ps1"),
-                 os.path.join(p, "packager", "UPDATE.ps1"))
+    shutil.copy2(os.path.join(RAIZ,"tools","_componentes.py"), os.path.join(p,"tools","_componentes.py"))
+    for nome in ("UPDATE.ps1", "TERMOS_SUITE.ps1"):
+        shutil.copy2(os.path.join(RAIZ, "packager", nome), os.path.join(p, "packager", nome))
+    os.makedirs(os.path.join(p, "app", "data"), exist_ok=True)
+    shutil.copy2(os.path.join(RAIZ, "build", "galeria_publica.py"), os.path.join(p, "build", "galeria_publica.py"))
+    for nome in ("licencas_suite.json", "termos_instalador.json", "fast_preview_sources.json"):
+        shutil.copy2(_componentes.fonte("app/data/" + nome), os.path.join(p, "app", "data", nome))
+
+    termos = os.path.join(p, "packager", "TERMOS_SUITE.ps1")
+    recibo = os.path.join(p, "teste-recibo.json")
+    ps = ("$ErrorActionPreference='Stop'; . " + _pslit(termos) +
+          "; function Caminho-ReciboInstalador($Catalogo) { return " + _pslit(recibo) +
+          " }; $cat=Ler-CatalogoSuite " + _pslit(os.path.join(p, "app", "data", "licencas_suite.json")) +
+          "; Gravar-DecisaoSuite $cat | Out-Null")
+    subprocess.run(["powershell","-NoProfile","-ExecutionPolicy","Bypass","-Command",ps], check=True, timeout=60)
+    assert os.path.isfile(recibo)
     for n in ("NOTICE", "LICENSE"):
         io.open(os.path.join(p, n), "w", encoding="utf-8").write(u"%s %s\n" % (n, versao))
     return p
@@ -6426,7 +6505,11 @@ def _cascata_instalacao(unidade, nome, versao, impressao, porta, igual=True):
         from pathlib import Path
         from test_pesos_resolucao_ct import checkpoint
         for mm in d["resolucoes_total_v3"]:
-            checkpoint(Path(inst) / "ts_weights", int(mm))
+            if mm == "body_ultra":
+                assert d["resolucoes_total_v3"][mm]["dataset"] == 299
+                checkpoint(Path(inst) / "ts_weights", 1.5)
+            else:
+                checkpoint(Path(inst) / "ts_weights", int(mm))
     if not igual:
         d["impressao"] = u"0" * 64
         d["versoes"] = dict(d.get("versoes") or {}, torch=u"0.0.1+isca")
@@ -6468,7 +6551,7 @@ _FUNCOES_DA_CASCATA = [
     u"RespondeuHttp", u"LigarTls12", u"EsperarSemTravar", u"BaixarSemTravar",
     u"ComoNumero", u"MaisNovaQue", u"VersaoDaPasta", u"ConfirmarSeRetrocede",
     u"PerguntaDoRetrocesso", u"AtualizarDePacote", u"ValorDaEntrega",
-    u"UrlDaConsultaDeVersao"]
+    u"UrlDaConsultaDeVersao", u"VersaoDoEspelho", u"HashSha256DoArquivo"]
 
 
 def _pslit(s):
@@ -6537,7 +6620,7 @@ def teste_atualizar_app_e_uma_cascata():
                      "browser_download_url": u"http://127.0.0.1:%d/nada" % porta},
                     {"name": nome, "size": len(corpo) + mais,
                      "digest": u"sha256:" + (soma or hashlib.sha256(corpo).hexdigest()),
-                     "browser_download_url": u"http://127.0.0.1:%d/zip/%s" % (porta, z)}]}
+                     "browser_download_url": u"https://127.0.0.1:%d/zip/%s" % (porta, z)}]}
                 return self._manda(200, json.dumps(rel).encode("utf-8"))
 
             def log_message(self, *a):
@@ -6558,7 +6641,7 @@ def teste_atualizar_app_e_uma_cascata():
                             (u"E", True), (u"F", True), (u"G", False), (u"H", False),
                             (u"I", False), (u"J", False), (u"K", False),
                             (u"IA", True), (u"IB", True), (u"IC", False), (u"ID", False)):
-            insts[cena] = _cascata_instalacao(disco, u"LS_" + cena, u"8.4", pac,
+            insts[cena] = _cascata_instalacao(disco, u"LS_" + cena, u"8.5", pac,
                                               porta_app, igual=igual)
         morta = u"http://127.0.0.1:9/x"
 
@@ -6569,7 +6652,7 @@ def teste_atualizar_app_e_uma_cascata():
                     u"$script:CascataVeioDe = %s\n"
                     u"$script:URL_RELEASES = %s\n"
                     u"$script:URLS_DA_REDE = @(%s)\n"
-                    u"$fim = [string](UltimoDaSaida (IniciarAtualizarApp @{ pasta = %s; versao = '8.4' }))\n"
+                    u"$fim = [string](UltimoDaSaida (IniciarAtualizarApp @{ pasta = %s; versao = '8.5' }))\n"
                     u"'%s:' + $fim + '|' + $script:Atualizador + '|' + $script:Marcou + '|' + "
                     u"$script:Avisos.Count + '|' + $script:Fechou + '|' + "
                     u"([string]$env:RADAI_ATUALIZAR_APP) + '|' + "
@@ -6590,9 +6673,18 @@ def teste_atualizar_app_e_uma_cascata():
                u"$script:VERSAO_INSTALADOR = '8.5'\n"
                u"$script:PROJETO_RT = 'LOCAL_SUITE'\n"
                u"$script:URL_REPOSITORIO = 'https://github.com/drhenriquebraga/local-suite'\n"
-               u"$script:Ocupado = $false\n"
+               u"$script:Ocupado = $false; $script:TesteLocal = $false; $script:SetupSemRede = $false\n"
+               u"$script:ReciboIndividual = Join-Path (Split-Path -Parent $script:AQUI) 'teste-recibo.json'\n"
+               u"$script:CatalogoDeTermos = Join-Path (Split-Path -Parent $script:AQUI) 'app/data/licencas_suite.json'\n"
+               u". (Join-Path $script:AQUI 'TERMOS_SUITE.ps1')\n"
+               u"function Caminho-ReciboInstalador($Catalogo) { return $script:ReciboIndividual }\n"
+               u"function PerfilParaTermos { return 'full' }\n"
+               u"function AlcancaOrigemDoPacote { return $true }\n"
+               u"function MostrarRetentativa {}\n"
+               u"function VersaoDeixaPreparar { return $true }\n"
+               u"function Preparar {}\n"
                u"$script:CascataConferiuAVersao = $false\n"
-               u"$script:PacoteEscolhido = ''\n"
+               u"$script:PacoteEscolhido = ''; $script:TituloDoPacote = ''\n"
                u"function Pump { }\n"
                u"function T { param([AllowEmptyString()][string]$Texto) return $Texto }\n"
                u"function Sessao { param($Texto) }\n"
@@ -6620,9 +6712,10 @@ def teste_atualizar_app_e_uma_cascata():
                u"    return $script:PacoteEscolhido }\n"
                u"function RodarAtualizador { param([string]$Pasta, [string[]]$Extra)\n"
                u"    $ErrorActionPreference = 'Continue'\n"
-               u"    $script:Atualizador++\n"
+               u"    if ($Extra -notcontains '-SoDecidir') { $script:Atualizador++ }\n"
+               u"    if ($Extra -notcontains '-SomenteLocal') { $Extra += '-SomenteLocal' }\n"
                u"    $saida = & powershell -NoProfile -ExecutionPolicy Bypass -File $script:UPDATE_PS1 "
-               u"-Destino $Pasta -Python $script:PY @Extra 2>&1\n"
+               u"-Destino $Pasta -Python $script:PY -ReciboDoPreparo $script:ReciboIndividual @Extra 2>&1\n"
                u"    $rc = $LASTEXITCODE\n"
                u"    foreach ($l in @($saida)) { Registrar ('  upd ' + [string]$l) }\n"
                u"    return $rc }\n"
@@ -6630,6 +6723,12 @@ def teste_atualizar_app_e_uma_cascata():
                   "aqui": _pslit(os.path.join(pac, "packager")),
                   "upd": _pslit(os.path.join(pac, "packager", "UPDATE.ps1")),
                   "py": _pslit(sys.executable)})
+
+
+        fs["BaixarSemTravar"] = fs["BaixarSemTravar"].replace(
+            "$wc = New-Object System.Net.WebClient",
+            "if ($Url -notmatch '^https://127[.]0[.]0[.]1:[0-9]+/zip/') { throw 'Origem externa' }\n"
+            "    $Url = 'http:' + $Url.Substring(6)\n    $wc = New-Object System.Net.WebClient")
         funcoes = u"\n".join(fs[n] for n in _FUNCOES_DA_CASCATA) + u"\n"
         corpo = (cab + funcoes +
                  cena(u"A", insts[u"A"], url + u"/novo/latest", [morta]) +
@@ -6730,8 +6829,8 @@ def teste_atualizar_app_e_uma_cascata():
                         (u"K", u"veio do instalador anterior, que baixou este")):
             v = c(k)
             checar(u"(3) impressao diferente e ha rede (%s): segue para ATUALIZAR TUDO" % oque,
-                   v[0] == u"tudo" and v[2] == u"7" and v[3] == u"1"
-                   and v[6].startswith(u"Information"),
+                   v[0] == u"tudo" and v[2] == u"7" and v[3] == u"0"
+                   and "cascata 3/4" in v[7] and "atualizar tudo" in v[7],
                    u"%s | %s" % (v[:7], v[7][-260:]))
             checar(u"  e nao tocou no codigo antes", u"ANTIGO" in codigo(insts[k]))
         k = c(u"K")
@@ -6749,7 +6848,7 @@ def teste_atualizar_app_e_uma_cascata():
         checar(u"  e o log diz CANCELADO e a decisao 4/4", u"CANCELADO" in i[7]
                and u"cascata 4/4" in i[7], i[7][-300:])
         checar(u"  e nada foi trocado", u"ANTIGO" in codigo(insts[u"I"])
-               and u"VERSAO=8.4" in entrega(insts[u"I"]))
+               and u"VERSAO=8.5" in entrega(insts[u"I"]))
         for nome_i, oque, ok in (
                 (u"IA", u"sem a etapa 1, a release mais nova e' ignorada", lambda v: v[0] != u"novo"),
                 (u"IB", u"sem conferir o tamanho, o baixado errado passa", lambda v: v[0] == u"novo"),
@@ -6805,6 +6904,8 @@ def teste_a_instalacao_em_outro_disco():
         pac = _cascata_pacote(base, u"8.5")
         inst = _cascata_instalacao(d_, u"LOCAL_SUITE", u"8.4", pac, 8799)
         reg = os.path.join(d_, "RADIOTERAPIA_AI", "_instalados.json")
+        with io.open(reg, "rb") as f:
+            registro_original = f.read()
         import radai_version as _rv
         _antes = os.environ.pop("RADAI_RAIZ_INSTALACAO", None)
         try:
@@ -6839,7 +6940,8 @@ def teste_a_instalacao_em_outro_disco():
                m.get(u"SEMREG"))
         checar(u"  (isca) olhando so o primeiro disco, nao acha",
                m.get(u"ISCA") == u"nada", m.get(u"ISCA"))
-        _cascata_instalacao(d_, u"LOCAL_SUITE", u"8.4", pac, 8799)
+        with io.open(reg, "wb") as f:
+            f.write(registro_original)
         upd = os.path.join(pac, "packager", "UPDATE.ps1")
         amb = dict(os.environ)
         amb.update({"TEMP": os.path.join(base, "temp"), "TMP": os.path.join(base, "temp"),
@@ -6850,7 +6952,8 @@ def teste_a_instalacao_em_outro_disco():
         for nome_c, unidades in ((u"DOIS", c_ + u";" + d_), (u"SOC", c_)):
             amb["RADAI_UNIDADES_LOCAIS"] = unidades
             p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                                "-File", upd, "-Python", sys.executable, "-SemPerguntar"],
+                                "-File", upd, "-Python", sys.executable, "-SemPerguntar",
+                                "-ReciboDoPreparo", os.path.join(pac, "teste-recibo.json"), "-SomenteLocal"],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                stdin=subprocess.DEVNULL, timeout=300, env=amb)
             resultados[nome_c] = (p.returncode, p.stdout.decode("cp1252", "replace"))

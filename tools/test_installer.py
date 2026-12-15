@@ -341,7 +341,7 @@ def teste_instalacao_nova():
     rc, saida = instalar(ex, rz)
     checar("terminou com codigo 0", rc == 0, "rc=%s | %s" % (rc, saida[-160:]))
 
-    lnk = os.path.join(rz, "_atalhos_desktop", "Radioterapia.ai Local Suite.lnk")
+    lnk = os.path.join(rz, "_atalhos_desktop", "Local Suite.lnk")
     checar("o atalho foi criado na pasta de TESTE, e nao no Desktop real",
            os.path.isfile(lnk), lnk)
     if os.path.isfile(lnk):

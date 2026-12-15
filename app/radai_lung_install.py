@@ -21,7 +21,7 @@ import zipfile
 PLUGIN_ID = 'lung-rt'
 VERSION = '1.1.0'
 CONSENT_POLICY = {'schema': 'lung-rt/consent-policy/1', 'version': '1.0', 'title': 'LUNG RT — fase de testes', 'clauses': ['LUNG RT está em fase de testes. As estruturas são sugestões UNAPPROVED e exigem revisão médica.', 'Pré-laudos experimentais podem omitir ou inventar achados e não constituem laudo final. O PDF é identificado como rascunho não verificado; o SR é PRELIMINARY/UNVERIFIED.', 'O processamento é local. NV-Reason-CT int4 requer GPU de pelo menos 6 GB e WebGPU; pode falhar ou ser truncado, com limite de uma hora.', 'O código usa MIT e os pesos NV-Reason-CT OpenMDW 1.1; cada recurso mantém sua licença. Sem serviço pago, nuvem ou fallback CPU.', 'Backup e sincronização são opcionais e devem usar uma pasta autorizada pelo serviço.'], 'digest': '5814e205a7647595e8b5ea5b29e44b7ceb988fe6953ca8e369694c9d48969918'}
-TRUSTED_CODE_INVENTORIES = frozenset(['0f2a55cff22b15fb0b786784c0cd548b8d6946ab7eecf2c3b91c525b8defb782', '151c6bbb34f31385bee4edb5b34a2ae32ac76e4a5390c405db78297d56199ba2', '2f14ca1784ae6465f0b7f95020a850359ac80d95b3bdbf5f67165e9c270db4d3', '3d15207db18b0d9613990708edeb4b9a9c10999122947196b77d8d8dabe0a05c', '4659221ebf6e0765c5d1a7661f698c0b36b31cbc01a0a7365bd29f61c0ce4c8a', '48d61bbfa8670dd3bca474cd5228f16800a46c47c8bbfdb2a3cbb28ba1954568', '4f7d98ce711a5d7852c69cfb8c8437f93ad2c63a9aacc960d6801e8939419a6a', '60b594f6b1a7c0d9a7fb05a91fd54cd4320f7d77059a00c95c33fc294b3639fd', '65238a8bdf7e1f786faaa4194689c9a3f4091ca690b19f19c928560afb1f0d7a', '6eb743dbfb1b7a92e54aa0b53563d52a174243de9d6efa6c26c8781b16cf4ab8', '8e488c48cd089096fd2d159d579b3c243e2042b4f0ec97d31a3c9b4c8bc224cc', '952af838984b507515349e47542763c3d65f00a59cd74bedd2b228da7daf586f', 'a1f1439f83edf1007d3cdb2274f96d08ddfb1d82658a29f38a840bff1b9f1c24', 'acb4dd5473dea4bb328e0fce7b57e1fbcf5dc5435ce045f3d8910df1aa633008', 'b772e5ba45efb35213696588ebd81c9c001515169401cda10e2bd95164a74a09', 'b9de130360e87b82994c6773d6446ec71490d35fc1178ad522c9f3601e2049ad', 'd0130afb7a44bf3ed7ee03ca2960004af858bb094869248d933e3236be5706d2', 'e2831bb01be0ce0bcf98dba1b8eb827f7b801d09467e6f9c9011d0981607494d', 'e43df36e728292003401785e8e75d1b3eadc3e9cfdd26ac31b3788a4a1269f3b', 'fe1b5b7866940c7366f858cb20371d9d2c7dfab3a3dfc61078c0e107fa15bbd3'])
+TRUSTED_CODE_INVENTORIES = frozenset(['7beb79fd30925acd97ee3acb0f21a181e682b4752bcb37befb6c7a02ecd80e82', '0f2a55cff22b15fb0b786784c0cd548b8d6946ab7eecf2c3b91c525b8defb782', '151c6bbb34f31385bee4edb5b34a2ae32ac76e4a5390c405db78297d56199ba2', '2f14ca1784ae6465f0b7f95020a850359ac80d95b3bdbf5f67165e9c270db4d3', '3d15207db18b0d9613990708edeb4b9a9c10999122947196b77d8d8dabe0a05c', '4659221ebf6e0765c5d1a7661f698c0b36b31cbc01a0a7365bd29f61c0ce4c8a', '48d61bbfa8670dd3bca474cd5228f16800a46c47c8bbfdb2a3cbb28ba1954568', '4f7d98ce711a5d7852c69cfb8c8437f93ad2c63a9aacc960d6801e8939419a6a', '60b594f6b1a7c0d9a7fb05a91fd54cd4320f7d77059a00c95c33fc294b3639fd', '65238a8bdf7e1f786faaa4194689c9a3f4091ca690b19f19c928560afb1f0d7a', '6eb743dbfb1b7a92e54aa0b53563d52a174243de9d6efa6c26c8781b16cf4ab8', '8e488c48cd089096fd2d159d579b3c243e2042b4f0ec97d31a3c9b4c8bc224cc', '952af838984b507515349e47542763c3d65f00a59cd74bedd2b228da7daf586f', 'a1f1439f83edf1007d3cdb2274f96d08ddfb1d82658a29f38a840bff1b9f1c24', 'acb4dd5473dea4bb328e0fce7b57e1fbcf5dc5435ce045f3d8910df1aa633008', 'b772e5ba45efb35213696588ebd81c9c001515169401cda10e2bd95164a74a09', 'b9de130360e87b82994c6773d6446ec71490d35fc1178ad522c9f3601e2049ad', 'd0130afb7a44bf3ed7ee03ca2960004af858bb094869248d933e3236be5706d2', 'e2831bb01be0ce0bcf98dba1b8eb827f7b801d09467e6f9c9011d0981607494d', 'e43df36e728292003401785e8e75d1b3eadc3e9cfdd26ac31b3788a4a1269f3b', 'fe1b5b7866940c7366f858cb20371d9d2c7dfab3a3dfc61078c0e107fa15bbd3'])
 MAX_SETUP = 256 * 1024**2
 MAX_BUNDLE = 16 * 1024**3
 HAI_DEF_REVISION = 'hai-def/2024-11'
@@ -259,7 +259,7 @@ def _inventory(package):
     digest = hashlib.sha256(raw).hexdigest()
     manifest = json.loads(raw)
     if not isinstance(manifest, dict) or manifest.get('schema') != 'lung-rt/release-package/1' or manifest.get('plugin_id') != PLUGIN_ID:
-        raise LungInstallError('WRONG_PLUGIN', 'Selecione um SETUP ou bundle do LUNG RT.')
+        raise LungInstallError('WRONG_PLUGIN', 'Selecione um SETUP ou bundle do Rastreio Pulmonar.')
     if digest not in TRUSTED_CODE_INVENTORIES:
         raise LungInstallError('PACKAGE_UNTRUSTED', 'O inventário não está autorizado nesta versão da Local Suite.')
     _version(manifest.get('version'))
@@ -311,7 +311,7 @@ def _offline(root, digest, package=None):
 def _code_bytes(package, entry):
     data = package.read(entry['path'], limit=entry['size'])
     if len(data) != entry['size'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
-        raise LungInstallError('PACKAGE_INTEGRITY', 'A integridade do código do LUNG RT não confere.')
+        raise LungInstallError('PACKAGE_INTEGRITY', 'A integridade do código do Rastreio Pulmonar não confere.')
     return data
 
 
@@ -320,7 +320,7 @@ def inspect_local_source(folder):
     if root.is_dir() and not (root/'release-manifest.json').is_file():
         matches = sorted(root.glob('LUNG_RT_SETUP*.zip'))
         if len(matches) != 1:
-            raise ValueError('Escolha a pasta do pacote ou uma pasta com apenas um instalador LUNG RT.')
+            raise ValueError('Escolha a pasta do pacote ou uma pasta com apenas um instalador Rastreio Pulmonar.')
         root = matches[0]
     package = None
     try:
@@ -334,7 +334,7 @@ def inspect_local_source(folder):
                 'inventory_sha256':digest,'offline':offline,
                 'format':'offline_bundle' if offline else 'setup_zip' if root.is_file() else 'setup_folder'}
     except (zipfile.BadZipFile, KeyError, UnicodeError, TypeError):
-        raise ValueError('Pacote LUNG RT incompleto ou corrompido. Selecione a pasta completa do instalador.') from None
+        raise ValueError('Pacote Rastreio Pulmonar incompleto ou corrompido. Selecione a pasta completa do instalador.') from None
     finally:
         if package is not None:
             package.close()
@@ -513,7 +513,7 @@ def _consentimento_ativo(plugin):
 
 def _comprovante_do_modulo(state, origin):
     if origin not in _ORIGENS_DO_MODULO:
-        raise ValueError('Origem de instalação do LUNG RT inválida.')
+        raise ValueError('Origem de instalação do Rastreio Pulmonar inválida.')
     return {'schema': 'lung-rt/module-installation/1', 'plugin': 'lung-rt',
             'origin': origin, 'version': state['active_version'],
             'inventory_sha256': state['inventory_sha256'], 'completed_at': time.time()}
@@ -524,7 +524,7 @@ def registrar_modulo_instalado(suite_root, origem):
     plugin = _inside(suite_root, 'Plugins/LUNG RT')
     state, _ = _active_code(plugin)
     if not _consentimento_ativo(plugin):
-        raise ValueError('Aceite pendente para a instalação do LUNG RT.')
+        raise ValueError('Aceite pendente para a instalação do Rastreio Pulmonar.')
     _atomic(_inside(plugin, _ATIVACAO_DO_MODULO), _comprovante_do_modulo(state, origem))
 
 
@@ -714,7 +714,7 @@ def run_external(plan, progress, *, suite_root, host_python):
         stamp = (root/'entrega.txt').read_text(encoding='utf-8-sig')
         host_version = next((line.split('=',1)[1].strip() for line in stamp.splitlines() if line.startswith('VERSAO=')), '')
         if _version(host_version) < _version(module.get('host_min_version','8.14')):
-            raise LungInstallError('HOST_INCOMPATIBLE', 'Atualize a Local Suite para a versão exigida pelo LUNG RT.')
+            raise LungInstallError('HOST_INCOMPATIBLE', 'Atualize a Local Suite para a versão exigida pelo Rastreio Pulmonar.')
         previous = {}
         pointer = _inside(plugin,'installation.json')
         if pointer.is_file():

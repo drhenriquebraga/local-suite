@@ -62,7 +62,7 @@ def export_draft(reference, directory, report, pages):
             setattr(ds,keyword,copy.deepcopy(reference.get(keyword,"")))
         ds.SpecificCharacterSet="ISO_IR 192";ds.StudyInstanceUID=study;ds.SeriesInstanceUID=own_series
         if frame: ds.FrameOfReferenceUID=frame
-        ds.SeriesNumber=990;ds.InstanceNumber=1;ds.Manufacturer="Radioterapia.AI";ds.ManufacturerModelName="LUNG RT"
+        ds.SeriesNumber=990;ds.InstanceNumber=1;ds.Manufacturer="Local Suite";ds.ManufacturerModelName="LUNG RT"
         ds.SoftwareVersions="1.0.0";ds.SeriesDescription="LUNG RT - UNVERIFIED DRAFT"
         ds.ContentDate=now.strftime("%Y%m%d");ds.ContentTime=now.strftime("%H%M%S.%f")
         ds.InstanceCreationDate=ds.ContentDate;ds.InstanceCreationTime=ds.ContentTime

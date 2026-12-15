@@ -16,7 +16,7 @@ echo.
 set "RESP=%TEMP%\radai_inst_zip.txt"
 if exist "%RESP%" del /q "%RESP%"
 set "RADAI_SAIDA=%RESP%"
-powershell -NoProfile -ExecutionPolicy Bypass -STA -Command "$ErrorActionPreference='SilentlyContinue';$n='RADIOTERAPIA_AI_LOCAL_SUITE_BUNDLE_v*.zip','RADIOTERAPIA_AI_LOCAL_SUITE_*.zip','AUTO_CONTORNO*.zip';$r=$null;try{$sh=New-Object -ComObject Shell.Application;foreach($w in $sh.Windows()){try{$p=$w.Document.Folder.Self.Path;if($p -and $p.ToLower().EndsWith('.zip') -and (Test-Path -LiteralPath $p)){$r=$p;break}}catch{}}}catch{};if(-not $r){$alvos=@();foreach($s in 'Downloads','Desktop','Documents'){$alvos+=(Join-Path $env:USERPROFILE $s)};$alvos+=$env:USERPROFILE;foreach($d in (Get-PSDrive -PSProvider FileSystem)){$alvos+=$d.Root};foreach($a in $alvos){foreach($f in $n){$c=(Get-ChildItem -Path (Join-Path $a $f) -File -EA SilentlyContinue|Sort-Object LastWriteTime -Descending|Select-Object -First 1);if($c){$r=$c.FullName;break}}; if($r){break}}};if(-not $r){Add-Type -AssemblyName System.Windows.Forms;$g=New-Object System.Windows.Forms.OpenFileDialog;$g.Title='Onde esta o pacote (.zip)?';$g.Filter='Pacote do Radioterapia.ai Local Suite|RADIOTERAPIA_AI_LOCAL_SUITE_*.zip;AUTO_CONTORNO*.zip|Arquivos .zip|*.zip';$g.InitialDirectory=(Join-Path $env:USERPROFILE 'Downloads');if($g.ShowDialog() -eq 'OK'){$r=$g.FileName}};if($r){Set-Content -LiteralPath $env:RADAI_SAIDA -Value $r -Encoding ASCII}"
+powershell -NoProfile -ExecutionPolicy Bypass -STA -Command "$ErrorActionPreference='SilentlyContinue';$n='RADIOTERAPIA_AI_LOCAL_SUITE_BUNDLE_v*.zip','RADIOTERAPIA_AI_LOCAL_SUITE_*.zip','AUTO_CONTORNO*.zip';$r=$null;try{$sh=New-Object -ComObject Shell.Application;foreach($w in $sh.Windows()){try{$p=$w.Document.Folder.Self.Path;if($p -and $p.ToLower().EndsWith('.zip') -and (Test-Path -LiteralPath $p)){$r=$p;break}}catch{}}}catch{};if(-not $r){$alvos=@();foreach($s in 'Downloads','Desktop','Documents'){$alvos+=(Join-Path $env:USERPROFILE $s)};$alvos+=$env:USERPROFILE;foreach($d in (Get-PSDrive -PSProvider FileSystem)){$alvos+=$d.Root};foreach($a in $alvos){foreach($f in $n){$c=(Get-ChildItem -Path (Join-Path $a $f) -File -EA SilentlyContinue|Sort-Object LastWriteTime -Descending|Select-Object -First 1);if($c){$r=$c.FullName;break}}; if($r){break}}};if(-not $r){Add-Type -AssemblyName System.Windows.Forms;$g=New-Object System.Windows.Forms.OpenFileDialog;$g.Title='Onde esta o pacote (.zip)?';$g.Filter='Pacote do Local Suite|RADIOTERAPIA_AI_LOCAL_SUITE_*.zip;AUTO_CONTORNO*.zip|Arquivos .zip|*.zip';$g.InitialDirectory=(Join-Path $env:USERPROFILE 'Downloads');if($g.ShowDialog() -eq 'OK'){$r=$g.FileName}};if($r){Set-Content -LiteralPath $env:RADAI_SAIDA -Value $r -Encoding ASCII}"
 if not exist "%RESP%" goto :zip_nao_achado
 goto :zip_achado
 
@@ -86,7 +86,7 @@ set "PS1=%AQUI%INSTALL.ps1"
 
 echo.
 echo ============================================================
-echo   Radioterapia.AI - instalador
+echo   Local Suite - instalador
 echo ============================================================
 echo.
 

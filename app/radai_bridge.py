@@ -2082,7 +2082,7 @@ def pagina():
 
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>DicomBridge &middot; Radioterapia.AI Local</title>
+<title>DicomBridge &middot; Local Suite</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>@CSS@</style></head><body>
 <div class="dc-wrap">
@@ -2207,7 +2207,7 @@ def normalizar_item_fila(item):
     """Return the explicit segmentation request, or None for a DICOM-only delivery."""
     if not isinstance(item, dict):
         raise ValueError("Item de segmentação inválido.")
-    # The original queue API accepted explicit enqueues without any form fields as AUTO.
+
     legado_sem_formulario = not any(k in item for k in ("modo", "modalidade", "chaves"))
     modo = str(item.get("modo") or ("auto" if legado_sem_formulario else "nenhuma")).strip().lower()
     if modo in ("nenhuma", "imagem", "somente_imagem"):
@@ -2255,8 +2255,8 @@ def normalizar_item_fila(item):
     if chave_base:
         usar_base = bool(chaves[chave_base])
     elif personalizado:
-        # Older Bridge forms selected optional tasks under an always-on base.
-        # An empty legacy form never expresses a request to run an engine.
+
+
         usar_base = bool(ativas or protocolos) and not informada
     else:
         usar_base = True

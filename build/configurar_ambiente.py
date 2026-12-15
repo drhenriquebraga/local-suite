@@ -1235,7 +1235,7 @@ FORMATOS = (('network_weights', 'optimizer_state', None),
             ('state_dict', 'optimizer_state_dict', 'plot_stuff'))
 AVISO = 'radai_modificacao'
 def texto(rede, chave):
-    return ('Radioterapia.AI Local Suite, preparo do pacote: %s '
+    return ('Local Suite, preparo do pacote: %s '
             'removido (so serve ao treino); %s e as demais '
             'entradas sem alteracao.' % (chave, rede))
 def formato(ck):
@@ -2690,7 +2690,7 @@ def etapa_empacotar(ctx):
 
 
 LEIA_ME = """================================================================
- %(projeto)s  v%(versao)s  -  Radioterapia.AI
+ %(projeto)s  v%(versao)s  -  Dr. Henrique Braga
 ================================================================
 Este .zip e autocontido. A estacao NAO precisa de internet, nem de
 administrador, nem de Python instalado: o runtime vem aqui dentro.
@@ -2715,7 +2715,7 @@ administrador, nem de Python instalado: o runtime vem aqui dentro.
     Diagnosticos e Registros, clique em Diagnosticar: tem de dar
     0 faltando.
 
- 5. Abra pelo atalho "Radioterapia.ai Local Suite" na area de
+ 5. Abra pelo atalho "Local Suite" na area de
     trabalho. O painel sobe em  http://127.0.0.1:8777/  (o motor
     roda sem janela; para fechar, FECHAR APP no painel).
     Na primeira vez ele pede o aceite e, logo depois, a pasta
@@ -3035,7 +3035,7 @@ def main(argv=None):
     # GUARDA: sem prazo, uma conexao que o firewall segura sem responder trava o
     # preparo para sempre e o preparador nunca mostra o recuo.
     socket.setdefaulttimeout(PRAZO_SEM_DADO_S)
-    ap = argparse.ArgumentParser(description="Configurador do Ambiente Radioterapia.AI")
+    ap = argparse.ArgumentParser(description="Configurador do Ambiente Local Suite")
     ap.add_argument("--destino", default="deploy",
                     help="deploy (o unico; a raiz sai de destino_de_entrega)")
     ap.add_argument("--cuda", default="cu121", help="cu118 | cu121 | cu124 (padrao cu121)")

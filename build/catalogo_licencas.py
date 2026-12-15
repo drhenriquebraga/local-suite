@@ -19,7 +19,7 @@ import radai_tasks
 
 PERFIS = ["full", "lung-rt"]
 SEM_PESOS = "Não se aplica. Este componente é software sem pesos de segmentação próprios."
-SUITE = "Integração e empacotamento pela Radioterapia.AI Local Suite."
+SUITE = "Integração e empacotamento pela Local Suite."
 TS = "https://github.com/wasserth/TotalSegmentator"
 MOOSE = "https://github.com/ENHANCE-PET/MOOSE"
 CADS = "https://github.com/murong-xu/CADS"
@@ -353,7 +353,7 @@ def extras(checkouts):
                  else "Consultar a licença no repositório do componente.")
         row = item("suite-"+normal(key),key,goals[key],"Henrique Braga e colaboradores",label,SEM_PESOS,
                    [("Repositório do componente",source)],["Aplicativo"],[comp["tag"]],["full"],key,source="Componente da Local Suite")
-        row["integracao"] = "Módulo integrado pela equipe Radioterapia.AI."
+        row["integracao"] = "Módulo integrado pelo Dr. Henrique Braga."
         row['evidencia_versao'] = 'Tag do repositório fonte fixada em componentes.lock.json.'
         rows.append(row)
     return rows

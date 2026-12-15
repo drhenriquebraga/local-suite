@@ -125,7 +125,7 @@ function CriarAtalhos($DESTINO, $RAIZ) {
             @{ pasta = $menu;                                rotulo = "menu Iniciar (modo de teste)" }
         )
     } else {
-        $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Radioterapia.AI"
+        $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Local Suite"
         $destinos = @(
             @{ pasta = [Environment]::GetFolderPath("Desktop"); rotulo = "area de trabalho" },
             @{ pasta = $menu;                                   rotulo = "menu Iniciar" }
@@ -138,20 +138,34 @@ function CriarAtalhos($DESTINO, $RAIZ) {
             if (-not (Test-Path -LiteralPath $d.pasta)) {
                 New-Item -ItemType Directory -Path $d.pasta -Force | Out-Null
             }
-            $lnk = Join-Path $d.pasta "Radioterapia.ai Local Suite.lnk"
+            $lnk = Join-Path $d.pasta "Local Suite.lnk"
 
-            $antigo = Join-Path $d.pasta "Auto Contorno - Radioterapia.ai.lnk"
-            if (Test-Path -LiteralPath $antigo) {
-                try { Remove-Item -LiteralPath $antigo -Force } catch { }
-            }
             $ws = New-Object -ComObject WScript.Shell
             $s = $ws.CreateShortcut($lnk)
             $s.TargetPath       = $alvo
             $s.WorkingDirectory = $DESTINO
-            $s.Description      = "Radioterapia.ai Local Suite (abre em http://127.0.0.1:8777/)"
+            $s.Description      = "Local Suite - Dr. Henrique Braga (abre em http://127.0.0.1:8777/)"
             if ($temIcone) { $s.IconLocation = ($icone + ',0') }
             $s.Save()
             $feitos++
+            $pastasAntigas = @($d.pasta)
+            if (-not $env:RADAI_ATALHOS_NA_RAIZ -and $d.pasta -eq $menu) {
+                $pastasAntigas += Join-Path ([Environment]::GetFolderPath("Programs")) "Radioterapia.AI"
+            }
+            foreach ($pastaAntiga in $pastasAntigas) {
+                foreach ($nomeAntigo in @("Radioterapia.ai Local Suite.lnk", "Auto Contorno - Radioterapia.ai.lnk")) {
+                    $antigo = Join-Path $pastaAntiga $nomeAntigo
+                    if (Test-Path -LiteralPath $antigo -PathType Leaf) {
+                        try {
+                            $anterior = $ws.CreateShortcut($antigo)
+                            if ($anterior.TargetPath -and
+                                [string]::Equals([IO.Path]::GetDirectoryName($anterior.TargetPath), $DESTINO.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
+                                Remove-Item -LiteralPath $antigo -Force -ErrorAction Stop
+                            }
+                        } catch { Anote ("atalho antigo preservado: " + $_.Exception.Message) }
+                    }
+                }
+            }
             Diga ("   " + $d.rotulo + ": " + $lnk)
         } catch {
             Diga ("   AVISO: nao consegui criar o atalho em " + $d.rotulo + ".")
@@ -507,7 +521,7 @@ if ($SoEncerrar) {
 }
 
 if ($Reabrir) {
-    try { $Host.UI.RawUI.WindowTitle = "Radioterapia.ai Local Suite - atualizando" } catch { }
+    try { $Host.UI.RawUI.WindowTitle = "Local Suite - atualizando" } catch { }
     if ($Destino -and (Test-Path -LiteralPath $Destino -PathType Container)) {
         $logA = Join-Path $Destino "radai_atualizar.log"
         $script:LogDoAtualizador = $logA
@@ -521,7 +535,7 @@ if ($Reabrir) {
 }
 
 Diga "============================================================"
-Diga "  Radioterapia.ai Local Suite - atualizar"
+Diga "  Local Suite - atualizar"
 Diga "============================================================"
 Diga ""
 
@@ -885,7 +899,7 @@ while ($true) {
 $viva = PortaViva $porta
 if ($viva) {
     if (EONossoPainel $porta) {
-        Pare ("O Radioterapia.AI Local Suite esta RODANDO na porta " + $porta + "," + [char]10 +
+        Pare ("O Local Suite esta RODANDO na porta " + $porta + "," + [char]10 +
               "e nao achei o processo dele nesta pasta para encerrar." + [char]10 +
               "Ele roda sem janela: abra o painel (http://127.0.0.1:" + $porta + "/)," + [char]10 +
               "clique em FECHAR APP > Fechar tudo e rode este arquivo de novo." + [char]10 + [char]10 +
@@ -1134,7 +1148,7 @@ if (Test-Path -LiteralPath $icoNovo) {
                        (Join-Path $RAIZ "_atalhos_menu"))
     } else {
         $pastasLnk = @([Environment]::GetFolderPath("Desktop"),
-                       (Join-Path ([Environment]::GetFolderPath("Programs")) "Radioterapia.AI"))
+                       (Join-Path ([Environment]::GetFolderPath("Programs")) "Local Suite"))
     }
     $refeitos = 0
     try {

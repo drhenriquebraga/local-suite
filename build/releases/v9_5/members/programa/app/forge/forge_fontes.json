@@ -1,0 +1,1102 @@
+{
+ "_leia_me": "Acervos públicos de TC e RM que a The Forge sabe baixar. Só entram licenças que permitem uso comercial: CC0, CC BY e CC BY-SA (esta obriga o derivado a sair sob a mesma licença). tipo zenodo, tcia e http: o app baixa sozinho, online; tcia confere a licença de cada série e recusa a não comercial. tipo manual: exige conta ou aceite de termos, a pessoa baixa no navegador e importa a pasta. Nenhuma imagem entra no instalador: o acervo é baixado na estação com internet e levado offline pelo bundle. tamanho_download e tamanho_disco são estimativas em bytes; tamanho_disco já desconta o DICOM convertido.",
+ "fontes": [
+  {
+   "id": "totalsegmentator_v201",
+   "nome": "TotalSegmentator CT v2.0.1",
+   "tipo": "zenodo",
+   "registro": "10047292",
+   "formato": "totalsegmentator",
+   "marca": "meta.csv",
+   "tc": "{id}/ct.nii.gz",
+   "pasta_caso": "{id}",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "corpo_inteiro"
+   ],
+   "casos": 1228,
+   "estruturas_publicadas": [
+    "117 estruturas: órgãos, ossos, músculos e vasos do corpo todo"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Wasserthal J. et al., Radiology: Artificial Intelligence 2023. Zenodo 10047292.",
+   "fonte": "https://zenodo.org/records/10047292",
+   "segmentacao": "117 estruturas, CC BY 4.0",
+   "descricao": "1228 TCs de rotina clínica, de corpo inteiro a recortes, com 117 estruturas segmentadas. É o acervo principal da The Forge.",
+   "tamanho_download": 23580000000,
+   "tamanho_disco": 24000000000
+  },
+  {
+   "id": "amos22",
+   "nome": "AMOS 2022",
+   "tipo": "zenodo",
+   "registro": "7262581",
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC",
+    "RM"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 600,
+   "estruturas_publicadas": [
+    "baço",
+    "rim direito",
+    "rim esquerdo",
+    "vesícula biliar",
+    "esôfago",
+    "fígado",
+    "estômago",
+    "aorta",
+    "veia cava inferior",
+    "pâncreas",
+    "adrenal direita",
+    "adrenal esquerda",
+    "duodeno",
+    "bexiga",
+    "próstata ou útero"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Ji Y. et al., AMOS: a large-scale abdominal multi-organ benchmark, NeurIPS 2022. Zenodo 7262581.",
+   "fonte": "https://zenodo.org/records/7262581",
+   "descricao": "500 TCs e 100 RMs de abdome, de vários centros e equipamentos, com 15 órgãos segmentados nas imagens de treino e validação.",
+   "tamanho_download": 24230000000,
+   "tamanho_disco": 24500000000
+  },
+  {
+   "id": "atlas_cardiaco_aberto",
+   "nome": "Atlas aberto de subestruturas cardíacas (casos LCTSC)",
+   "tipo": "zenodo",
+   "registro": "6592437",
+   "formato": "pastas",
+   "extrair_so": [
+    "test_atlas/LCTSC-*"
+   ],
+   "raiz_rel": "test_atlas",
+   "tc": "{id}/IMAGES/CT.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/STRUCTURES",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 6,
+   "estruturas_publicadas": [
+    "coração",
+    "átrios",
+    "ventrículos",
+    "aorta",
+    "artéria pulmonar",
+    "veia cava superior",
+    "coronárias esquerda e direita",
+    "descendente anterior",
+    "circunflexa"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Finnegan R., Chlap P. et al., Open cardiac sub-structure atlas, Zenodo 6592437; TCs da coleção LCTSC (Yang J. et al., TCIA), CC BY 3.0.",
+   "fonte": "https://zenodo.org/records/6592437",
+   "descricao": "6 TCs de tórax de planejamento (coleção LCTSC) com 12 subestruturas cardíacas desenhadas. O registro do Zenodo traz 20 casos; os 14 da coleção LUNG1 (NSCLC-Radiomics, CC BY-NC 3.0) não são extraídos.",
+   "tamanho_download": 69721097,
+   "tamanho_disco": 17000000
+  },
+  {
+   "id": "lctsc",
+   "nome": "Lung CT Segmentation Challenge 2017 (LCTSC)",
+   "tipo": "tcia",
+   "colecao": "LCTSC",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 60,
+   "estruturas_publicadas": [
+    "pulmão direito",
+    "pulmão esquerdo",
+    "coração",
+    "esôfago",
+    "medula espinal"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Yang J. et al., Lung CT Segmentation Challenge 2017, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2017.3r3fvz08",
+   "descricao": "60 TCs de planejamento de radioterapia de tórax com os órgãos de risco do desafio da AAPM.",
+   "tamanho_download": 5150000000,
+   "tamanho_disco": 2500000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "pediatric_ct_seg",
+   "nome": "Pediatric-CT-SEG",
+   "tipo": "tcia",
+   "colecao": "Pediatric-CT-SEG",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax",
+    "abdome",
+    "pelve"
+   ],
+   "casos": 359,
+   "estruturas_publicadas": [
+    "29 estruturas: pulmões, coração, timo, esôfago, fígado, baço, rins, adrenais, pâncreas, estômago, duodeno, intestinos, bexiga, reto, próstata, útero e colo, gônadas, mamas, cabeças femorais, canal medular, ossos e pele"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Jordan P. et al., Pediatric-CT-SEG, TCIA.",
+   "fonte": "https://doi.org/10.7937/tcia.x0h0-1706",
+   "descricao": "359 TCs pediátricas de tórax, abdome e pelve, com até 29 órgãos contornados por especialistas.",
+   "tamanho_download": 65700000000,
+   "tamanho_disco": 30000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "prostate_aec",
+   "nome": "Prostate Anatomical Edge Cases",
+   "tipo": "tcia",
+   "colecao": "Prostate-Anatomical-Edge-Cases",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "pelve"
+   ],
+   "casos": 131,
+   "estruturas_publicadas": [
+    "próstata",
+    "bexiga",
+    "reto",
+    "cabeças femorais"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Kanwar A. et al., Stress-testing pelvic autosegmentation algorithms using anatomical edge cases, TCIA.",
+   "fonte": "https://doi.org/10.7937/QSTF-ST65",
+   "descricao": "131 TCs de planejamento de próstata com anatomia atípica (próteses, sondas, bexiga vazia), contornadas para radioterapia.",
+   "tamanho_download": 17100000000,
+   "tamanho_disco": 8000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "pancreatic_ct_cbct_seg",
+   "nome": "Pancreatic-CT-CBCT-SEG",
+   "tipo": "tcia",
+   "colecao": "Pancreatic-CT-CBCT-SEG",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 40,
+   "estruturas_publicadas": [
+    "estômago e duodeno",
+    "intestino delgado",
+    "pulmões"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Hong J. et al., Pancreatic-CT-CBCT-SEG, TCIA.",
+   "fonte": "https://doi.org/10.7937/TCIA.ESHQ-4D90",
+   "descricao": "TC de planejamento e CBCTs de 40 pacientes com câncer de pâncreas, com estômago, duodeno e intestino contornados em cada imagem.",
+   "tamanho_download": 13100000000,
+   "tamanho_disco": 6000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "soft_tissue_sarcoma",
+   "nome": "Soft-tissue Sarcoma",
+   "tipo": "tcia",
+   "colecao": "Soft-tissue-Sarcoma",
+   "imagem": [
+    "CT",
+    "MR"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC",
+    "RM"
+   ],
+   "regiao": [
+    "membros_inferiores"
+   ],
+   "casos": 51,
+   "estruturas_publicadas": [
+    "GTV do tumor",
+    "GTV do edema"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Vallières M. et al., Soft-tissue Sarcoma, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2015.7GO2GSKS",
+   "descricao": "51 pacientes com sarcoma de partes moles de extremidade, com TC, RM e o GTV desenhado.",
+   "tamanho_download": 9400000000,
+   "tamanho_disco": 4500000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "vestibular_schwannoma_seg",
+   "nome": "Vestibular-Schwannoma-SEG",
+   "tipo": "tcia",
+   "colecao": "Vestibular-Schwannoma-SEG",
+   "imagem": [
+    "MR"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "RM"
+   ],
+   "regiao": [
+    "cranio"
+   ],
+   "casos": 242,
+   "estruturas_publicadas": [
+    "schwannoma vestibular e cóclea, do planejamento de radiocirurgia"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Shapey J. et al., Segmentation of vestibular schwannoma from MRI, TCIA.",
+   "fonte": "https://doi.org/10.7937/TCIA.9YTJ-5Q73",
+   "descricao": "242 RMs ponderadas em T1 com contraste e T2 de radiocirurgia com Gamma Knife, com o tumor e a cóclea contornados.",
+   "tamanho_download": 22300000000,
+   "tamanho_disco": 10000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "lung_4d",
+   "nome": "4D-Lung",
+   "tipo": "tcia",
+   "colecao": "4D-Lung",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 20,
+   "estruturas_publicadas": [
+    "tumor",
+    "linfonodo",
+    "carina",
+    "vértebra, por fase respiratória"
+   ],
+   "formato_estruturas": "RTSTRUCT",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Hugo G. D. et al., 4D-Lung, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2016.ELN8YGLE",
+   "descricao": "TCs 4D de 20 pacientes de pulmão em radioquimioterapia, com contornos em fases do ciclo respiratório.",
+   "tamanho_download": 47900000000,
+   "tamanho_disco": 22000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "spine_mets_ct_seg",
+   "nome": "Spine-Mets-CT-SEG",
+   "tipo": "tcia",
+   "colecao": "Spine-Mets-CT-SEG",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "coluna"
+   ],
+   "casos": 55,
+   "estruturas_publicadas": [
+    "vértebras de T1 a L5"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Spine-Mets-CT-SEG, TCIA.",
+   "fonte": "https://doi.org/10.7937/kh36-ds04",
+   "descricao": "55 TCs de coluna com metástases, com cada vértebra torácica e lombar segmentada.",
+   "tamanho_download": 20400000000,
+   "tamanho_disco": 9000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "c4kc_kits",
+   "nome": "KiTS19 (C4KC-KiTS)",
+   "tipo": "tcia",
+   "colecao": "C4KC-KiTS",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 210,
+   "estruturas_publicadas": [
+    "rim",
+    "tumor renal"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Heller N. et al., C4KC KiTS Challenge Kidney Tumor Segmentation Dataset, TCIA.",
+   "fonte": "https://doi.org/10.7937/TCIA.2019.IX49E8NX",
+   "descricao": "210 TCs de abdome em fase arterial com o rim e o tumor renal segmentados.",
+   "tamanho_download": 40700000000,
+   "tamanho_disco": 18000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "colorectal_liver_mets",
+   "nome": "Colorectal-Liver-Metastases",
+   "tipo": "tcia",
+   "colecao": "Colorectal-Liver-Metastases",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 197,
+   "estruturas_publicadas": [
+    "fígado",
+    "fígado remanescente",
+    "veias hepáticas",
+    "veia porta",
+    "metástases"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Simpson A. L. et al., Colorectal-Liver-Metastases, TCIA.",
+   "fonte": "https://doi.org/10.7937/QXK2-QG03",
+   "descricao": "197 TCs pré-operatórias de metástase hepática de câncer colorretal, com fígado, vasos e tumores segmentados.",
+   "tamanho_download": 10900000000,
+   "tamanho_disco": 5000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "hcc_tace_seg",
+   "nome": "HCC-TACE-Seg",
+   "tipo": "tcia",
+   "colecao": "HCC-TACE-Seg",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 105,
+   "estruturas_publicadas": [
+    "fígado",
+    "tumor",
+    "aorta abdominal",
+    "veia porta"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Moawad A. W. et al., HCC-TACE-Seg, TCIA.",
+   "fonte": "https://doi.org/10.7937/TCIA.5FNA-0924",
+   "descricao": "105 TCs multifásicas de carcinoma hepatocelular, com fígado, tumor, aorta e veia porta segmentados.",
+   "tamanho_download": 15100000000,
+   "tamanho_disco": 7000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "mediastinal_ln_seg",
+   "nome": "Mediastinal-Lymph-Node-SEG",
+   "tipo": "tcia",
+   "colecao": "Mediastinal-Lymph-Node-SEG",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 513,
+   "estruturas_publicadas": [
+    "linfonodos mediastinais"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Mediastinal-Lymph-Node-SEG, TCIA.",
+   "fonte": "https://doi.org/10.7937/QVAZ-JA09",
+   "descricao": "513 TCs de tórax com os linfonodos mediastinais segmentados.",
+   "tamanho_download": 35300000000,
+   "tamanho_disco": 16000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "ct_lymph_nodes",
+   "nome": "CT Lymph Nodes",
+   "tipo": "tcia",
+   "colecao": "CT Lymph Nodes",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax",
+    "abdome"
+   ],
+   "casos": 176,
+   "estruturas_publicadas": [
+    "linfonodos mediastinais e abdominais"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Roth H. R. et al., CT Lymph Nodes, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2015.AQIIDCNM",
+   "descricao": "176 TCs de tórax e abdome com linfonodos segmentados.",
+   "tamanho_download": 58400000000,
+   "tamanho_disco": 27000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "nsclc_radiogenomics",
+   "nome": "NSCLC Radiogenomics",
+   "tipo": "tcia",
+   "colecao": "NSCLC Radiogenomics",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 144,
+   "estruturas_publicadas": [
+    "tumor pulmonar"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Bakr S. et al., NSCLC Radiogenomics, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2017.7hs46erv",
+   "descricao": "144 TCs de tórax de câncer de pulmão com o tumor segmentado.",
+   "tamanho_download": 21800000000,
+   "tamanho_disco": 10000000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "qin_lung_ct",
+   "nome": "QIN LUNG CT",
+   "tipo": "tcia",
+   "colecao": "QIN LUNG CT",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 10,
+   "estruturas_publicadas": [
+    "tumor pulmonar"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "QIN LUNG CT, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2015.NPGZYZBZ",
+   "descricao": "10 TCs de tórax com o tumor pulmonar segmentado por mais de um leitor.",
+   "tamanho_download": 1000000000,
+   "tamanho_disco": 500000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "adrenal_acc_seg",
+   "nome": "Adrenal-ACC-Ki67-Seg",
+   "tipo": "tcia",
+   "colecao": "Adrenal-ACC-Ki67-Seg",
+   "imagem": [
+    "CT"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 53,
+   "estruturas_publicadas": [
+    "massa adrenal"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Adrenal-ACC-Ki67-Seg, TCIA.",
+   "fonte": "https://doi.org/10.7937/1FPG-VM46",
+   "descricao": "53 TCs de carcinoma adrenocortical com a massa segmentada.",
+   "tamanho_download": 7900000000,
+   "tamanho_disco": 3500000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "prostatex_seg",
+   "nome": "PROSTATEx (zonas da próstata)",
+   "tipo": "tcia",
+   "colecao": "PROSTATEx",
+   "imagem": [
+    "MR"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "RM"
+   ],
+   "regiao": [
+    "pelve"
+   ],
+   "casos": 98,
+   "estruturas_publicadas": [
+    "zona periférica",
+    "zona de transição",
+    "estroma fibromuscular anterior",
+    "uretra prostática"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 3.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Litjens G. et al., PROSTATEx, TCIA; segmentações de Meyer A. et al.",
+   "fonte": "https://doi.org/10.7937/K9TCIA.2017.MURS5CL",
+   "descricao": "98 RMs de próstata com as zonas anatômicas segmentadas. Só a série referenciada pela segmentação é baixada.",
+   "tamanho_download": 1000000000,
+   "tamanho_disco": 400000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 3.0 Unported License"
+   ]
+  },
+  {
+   "id": "qin_prostate_rep",
+   "nome": "QIN-PROSTATE-Repeatability",
+   "tipo": "tcia",
+   "colecao": "QIN-PROSTATE-Repeatability",
+   "imagem": [
+    "MR"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "RM"
+   ],
+   "regiao": [
+    "pelve"
+   ],
+   "casos": 15,
+   "estruturas_publicadas": [
+    "próstata",
+    "zona periférica",
+    "lesão"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Fedorov A. et al., QIN-PROSTATE-Repeatability, TCIA.",
+   "fonte": "https://doi.org/10.7937/K9/TCIA.2018.MR1CKGND",
+   "descricao": "RMs de próstata de 15 pacientes, em duas sessões, com próstata, zona periférica e lesão segmentadas.",
+   "tamanho_download": 2000000000,
+   "tamanho_disco": 800000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "remind",
+   "nome": "ReMIND",
+   "tipo": "tcia",
+   "colecao": "ReMIND",
+   "imagem": [
+    "MR"
+   ],
+   "formato": "pastas",
+   "tc": "{id}/imagem.nii.gz",
+   "pasta_caso": "{id}",
+   "estruturas": "{id}/estruturas",
+   "modalidade": [
+    "RM"
+   ],
+   "regiao": [
+    "cranio"
+   ],
+   "casos": 114,
+   "estruturas_publicadas": [
+    "glioma"
+   ],
+   "formato_estruturas": "SEG",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Juvekar P. et al., ReMIND: the Brain Resection Multimodal Imaging Database, TCIA.",
+   "fonte": "https://doi.org/10.7937/3RAG-D070",
+   "descricao": "RMs pré e intraoperatórias de 114 pacientes com glioma, com o tumor segmentado.",
+   "tamanho_download": 4000000000,
+   "tamanho_disco": 1800000000,
+   "licenca_tcia": [
+    "Creative Commons Attribution 4.0 International License"
+   ]
+  },
+  {
+   "id": "msd_spleen",
+   "nome": "Medical Segmentation Decathlon · Baço",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task09_Spleen.tar",
+     "nome": "Task09_Spleen.tar",
+     "tamanho": 1610352640
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 41,
+   "estruturas_publicadas": [
+    "baço"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "41 TCs de abdome em fase portal com o baço segmentado.",
+   "tamanho_download": 1610352640,
+   "tamanho_disco": 1610352640
+  },
+  {
+   "id": "msd_heart",
+   "nome": "Medical Segmentation Decathlon · Átrio esquerdo",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task02_Heart.tar",
+     "nome": "Task02_Heart.tar",
+     "tamanho": 455721472
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "RM"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 20,
+   "estruturas_publicadas": [
+    "átrio esquerdo"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "20 RMs cardíacas com o átrio esquerdo segmentado.",
+   "tamanho_download": 455721472,
+   "tamanho_disco": 455721472
+  },
+  {
+   "id": "msd_hippocampus",
+   "nome": "Medical Segmentation Decathlon · Hipocampo",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task04_Hippocampus.tar",
+     "nome": "Task04_Hippocampus.tar",
+     "tamanho": 28425216
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "RM"
+   ],
+   "regiao": [
+    "cranio"
+   ],
+   "casos": 260,
+   "estruturas_publicadas": [
+    "hipocampo anterior",
+    "hipocampo posterior"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "260 recortes de RM de crânio em T1 com o hipocampo segmentado.",
+   "tamanho_download": 28425216,
+   "tamanho_disco": 28425216
+  },
+  {
+   "id": "msd_lung",
+   "nome": "Medical Segmentation Decathlon · Tumor pulmonar",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task06_Lung.tar",
+     "nome": "Task06_Lung.tar",
+     "tamanho": 9163696640
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 63,
+   "estruturas_publicadas": [
+    "tumor pulmonar"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "63 TCs de tórax com o tumor de pulmão segmentado.",
+   "tamanho_download": 9163696640,
+   "tamanho_disco": 9163696640
+  },
+  {
+   "id": "msd_pancreas",
+   "nome": "Medical Segmentation Decathlon · Pâncreas",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task07_Pancreas.tar",
+     "nome": "Task07_Pancreas.tar",
+     "tamanho": 12289971712
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 281,
+   "estruturas_publicadas": [
+    "pâncreas",
+    "tumor pancreático"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "281 TCs de abdome em fase portal com pâncreas e tumor segmentados.",
+   "tamanho_download": 12289971712,
+   "tamanho_disco": 12289971712
+  },
+  {
+   "id": "msd_hepaticvessel",
+   "nome": "Medical Segmentation Decathlon · Vasos hepáticos",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task08_HepaticVessel.tar",
+     "nome": "Task08_HepaticVessel.tar",
+     "tamanho": 9347254784
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 303,
+   "estruturas_publicadas": [
+    "vasos hepáticos",
+    "tumor hepático"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "303 TCs de abdome com os vasos do fígado e o tumor segmentados.",
+   "tamanho_download": 9347254784,
+   "tamanho_disco": 9347254784
+  },
+  {
+   "id": "msd_liver",
+   "nome": "Medical Segmentation Decathlon · Fígado",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task03_Liver.tar",
+     "nome": "Task03_Liver.tar",
+     "tamanho": 28925891584
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 131,
+   "estruturas_publicadas": [
+    "fígado",
+    "tumor hepático"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "131 TCs de abdome com fígado e tumor segmentados.",
+   "tamanho_download": 28925891584,
+   "tamanho_disco": 28925891584
+  },
+  {
+   "id": "msd_colon",
+   "nome": "Medical Segmentation Decathlon · Tumor de cólon",
+   "tipo": "http",
+   "arquivos": [
+    {
+     "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task10_Colon.tar",
+     "nome": "Task10_Colon.tar",
+     "tamanho": 6242760704
+    }
+   ],
+   "formato": "nnunet",
+   "marca": "dataset.json",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "abdome"
+   ],
+   "casos": 126,
+   "estruturas_publicadas": [
+    "tumor de cólon"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY-SA 4.0",
+   "classe_licenca": "compartilha_igual",
+   "atribuicao": "Antonelli M., Simpson A. L. et al., The Medical Segmentation Decathlon, Nature Communications 2022.",
+   "fonte": "http://medicaldecathlon.com/",
+   "descricao": "126 TCs de abdome com o tumor primário de cólon segmentado.",
+   "tamanho_download": 6242760704,
+   "tamanho_disco": 6242760704
+  },
+  {
+   "id": "covid19_20",
+   "nome": "COVID-19-20",
+   "tipo": "manual",
+   "formato": "lista",
+   "modalidade": [
+    "TC"
+   ],
+   "regiao": [
+    "torax"
+   ],
+   "casos": 249,
+   "estruturas_publicadas": [
+    "lesão pulmonar de COVID-19"
+   ],
+   "formato_estruturas": "NIfTI",
+   "licenca": "CC BY 4.0",
+   "classe_licenca": "aberta",
+   "atribuicao": "Roth et al., Med Image Anal 2022; Harmon et al.; Desai et al. TCIA.",
+   "fonte": "https://covid-segmentation.grand-challenge.org/Data/",
+   "descricao": "TCs de tórax. Exige conta no grand-challenge e aceite dos termos: baixe no navegador e importe a pasta pelo Banco local.",
+   "tamanho_download": null,
+   "tamanho_disco": null
+  }
+ ],
+ "excluidos": [
+  {
+   "nome": "TotalSegmentator MRI (Zenodo 14710732)",
+   "licenca": "CC BY-NC-SA 2.0"
+  },
+  {
+   "nome": "HNTS-MRG 2024 (Zenodo 11199559)",
+   "licenca": "CC BY-NC 4.0"
+  },
+  {
+   "nome": "CHAOS (Zenodo 3431873)",
+   "licenca": "CC BY-NC-SA 4.0"
+  },
+  {
+   "nome": "NSCLC-Radiomics, LUNG1 (TCIA)",
+   "licenca": "CC BY-NC 3.0"
+  },
+  {
+   "nome": "MIDRC-RICORD-1A (TCIA)",
+   "licenca": "CC BY-NC 4.0"
+  },
+  {
+   "nome": "Casos LUNG1 do atlas cardíaco aberto",
+   "licenca": "CC BY-NC 3.0"
+  }
+ ]
+}

@@ -37,6 +37,27 @@ def ler_arquivo(caminho):
 
 
 NOME_CONFIG = "radai_watcher.config"
+ORIGEM_SUITE = u"open-source code"
+
+
+def nome_da_clinica(nome):
+    import unicodedata
+    if not isinstance(nome, str) or len(nome) > 60:
+        raise ValueError("Informe o nome da clínica com até 60 caracteres.")
+    if any(unicodedata.category(c)[0] not in "LMN" and c not in " .&'’()-/" for c in nome):
+        raise ValueError("Use letras, números, espaços e pontuação simples no nome da clínica.")
+    return " ".join(nome.split())
+
+
+def identificacao_local(valores):
+    ativo = valores.get("IN_HOUSE_REBUILD") == "1"
+    try:
+        clinica = nome_da_clinica(valores.get("CLINICA_REBUILD", "")) if ativo else ""
+    except ValueError:
+        clinica = ""
+    titulo = ((clinica + " • " if clinica else "") + "In-house rebuild from " + ORIGEM_SUITE) if ativo else ""
+    return {"ativo": ativo, "clinica": clinica, "titulo": titulo}
+
 
 
 def caminho_padrao():
@@ -67,9 +88,18 @@ def comentarios(texto):
     return ajuda
 
 
+def pasta_favorita_configurada(valores):
+    valor = (valores.get("PASTA_FAVORITA") or "").strip()
+    if valor.startswith('"') and '"' in valor[1:]:
+        return valor[1:].split('"', 1)[0]
+    return re.split(r"\s+#", valor, maxsplit=1)[0].strip()
+
+
 def chave_configurada(nome):
     try:
         _texto, valores = ler_arquivo(caminho_padrao())
+        if nome == "PASTA_FAVORITA":
+            return pasta_favorita_configurada(valores)
         return (valores.get(nome) or "").split("#")[0].strip().strip('"')
     except Exception:
         return ""
@@ -308,12 +338,19 @@ def validar_pasta(caminho, testar_escrita=True):
             return r
         if not testar_escrita:
             return r
-        from tempfile import NamedTemporaryFile
+        from uuid import uuid4
         try:
 
-            with NamedTemporaryFile(dir=str(p), prefix="_radai_teste_escrita_") as teste:
-                teste.write(b"x")
-                teste.flush()
+
+            alvo = p / ("_radai_teste_escrita_" + uuid4().hex)
+            temporario = getattr(os, "O_TEMPORARY", 0)
+            with open(alvo, "xb", opener=lambda path, flags: os.open(path, flags | temporario, 0o600)) as teste:
+                try:
+                    teste.write(b"x")
+                    teste.flush()
+                finally:
+                    if not temporario:
+                        alvo.unlink()
             r["escrita"] = True
         except Exception as e:
             r["erro"] = (u"da para LER mas NAO para escrever (%s). O vigia grava o "

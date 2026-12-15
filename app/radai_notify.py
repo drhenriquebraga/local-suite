@@ -12,10 +12,10 @@ AUMID = (u"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}"
          u"\\WindowsPowerShell\\v1.0\\powershell.exe")
 
 FRASES = {
-    "titulo_ok": u"Radioterapia.AI: série pronta",
+    "titulo_ok": u"Local Suite: série pronta",
     "ok": u"Série …{0}: todas as gravações feitas ({1}). Pronta para o TPS, "
           u"como sugestão não aprovada.",
-    "titulo_erro": u"Radioterapia.AI: série não saiu",
+    "titulo_erro": u"Local Suite: série não saiu",
     "falhou": u"Série …{0}: falhou (tentativa {1} de {2}). O motivo está no "
               u"log do vigia.",
     "falhou_lote": u"Série …{0}: falhou no «Rodar agora». O motivo está no "

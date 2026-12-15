@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 CSS = u"""
+.rc-capa.rc-estacao{flex:1 1 auto}
 .rc-capa{width:100%;max-width:820px;margin:0 auto;text-align:center}
 .rc-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;
  border:1px solid var(--line-strong,var(--line-strong,#2a3a55));border-radius:999px;

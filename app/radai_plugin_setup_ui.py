@@ -7,7 +7,7 @@ HINT = 'A suíte fecha durante o preparo, mostra o progresso no PowerShell e rea
 CODE_MANAGED = 'O código dos plugins é atualizado pelo instalador principal da Local Suite.'
 PLUGINS = {
     'neuro': ('NEURO RT', 'neuro-rt', 'cruzamento', 'nidus'),
-    'lung': ('LUNG RT', 'lung-rt', 'pulmoes', 'lung'),
+    'lung': ('Rastreio Pulmonar', 'lung-rt', 'pulmoes', 'lung'),
 }
 
 
@@ -151,7 +151,7 @@ def controls(settings=False, *, plugin='neuro'):
         panel = 'id="lung-plugin-setup"'
         ids = {'refresh': 'lp-refresh', 'folder_panel': 'lp-folder-panel', 'folder': 'lp-folder',
                'browse': 'lp-browse', 'inspect': 'lp-inspect', 'source': 'lp-source'}
-        status = '<p id="lp-status" role="status" data-radai-frase>Verificando a instalação do LUNG RT…</p>'
+        status = '<p id="lp-status" role="status" data-radai-frase>Verificando a instalação do Rastreio Pulmonar…</p>'
         actions = '''<div class="pi-actions">
   <button class="ui-bt pri" type="button" id="lp-install" disabled data-radai-frase>Instalar ou atualizar os pesos</button>
 </div>'''
@@ -487,7 +487,7 @@ SCRIPT = r'''
       const label = document.createElement('label');
       const input = document.createElement('input'); input.type = 'checkbox';
       const words = document.createElement('span');
-      words.textContent = t('Li e aceito os termos do LUNG RT e a participação na fase de testes.');
+      words.textContent = t('Li e aceito os termos do Rastreio Pulmonar e a participação na fase de testes.');
       label.append(input, words);box.append(label);
       const note = document.createElement('p');note.textContent = t('A suíte fecha durante o preparo, mostra o progresso no PowerShell e reabre ao terminar. O Python existente é reutilizado.');box.append(note);
       const row = document.createElement('div');row.className = 'pi-actions';

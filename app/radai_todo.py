@@ -1394,7 +1394,7 @@ function radaiAvisar(tipo, uid, id){
   var frase = (tipo === 'aviso') ? radaiFraseNaLingua('RTSTRUCT entregue com ressalvas. Consulte o log.')
     : (tipo === 'ok') ? radaiFraseNaLingua('RTSTRUCT entregue.')
     : radaiFraseNaLingua('a série falhou — o motivo está na aba Log');
-  new Notification('Radioterapia.AI', {body: '…' + uid + ' · ' + frase, tag: k});
+  new Notification('Local Suite', {body: '…' + uid + ' · ' + frase, tag: k});
  }catch(e){}
 }
 var RADAI_AUDIO = null;

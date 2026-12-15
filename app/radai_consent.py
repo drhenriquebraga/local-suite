@@ -11,11 +11,13 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.7"
+VERSAO_DOCS = "3.9"
 DATA_DOCS = "2026-12-14"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.9": "2f2abe769f974e612dd2edbb915eca6d13471c40653ae916a898c89cbc609d24",
+    "3.8": "a20fa3fb54a061bc34412d6b286eac9659dd215fd1ba571f04b2757b81734186",
     "3.7": "29460b047b32d99932da47f9c966abbdd5ab3c07e1897490a5fbab7b083a39d8",
     "3.6": "146d9720d3fc36de43bc77f9eeab975eeae855fe3e08209abc28507b5b44acc4",
     "3.5": "6c6b35936c952e196729ee9124a7208b72aa75d4b9450341040a9d5e3bf945fc",
@@ -47,7 +49,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -438,13 +440,13 @@ CONEXOES_AUTOMATICAS = ()
 
 
 POLITICA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Política de Privacidade · Radioterapia.AI</title><style>""" + _CSS + u"""</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Privacidade</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<title>Política de Privacidade · Local Suite</title><style>""" + _CSS + u"""</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Privacidade</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="env">
 <div class="rc-capa">
  <span class="rc-chip"><i>§</i> Documento</span>
  <h1>Política de <span data-radai-t="1">Privacidade</span></h1>
 </div>
-<p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
+<p class="sub">Local Suite · Dr. Henrique Braga — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
 <p data-radai-frase>O diagnóstico de desempenho registra na estação as etapas, a geometria dos recortes, o dispositivo e o uso de recursos. O relatório pode ser exportado pelo usuário.</p>
@@ -779,14 +781,15 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  <code>otimizar.json</code> que o «Otimizar» de antes deixou (só nomes de
  programas e de serviços, e a hora), e diz no log (Termos, seção
  4.3).</li>
+ <li><b>Identificação da instalação.</b> A opção de recompilação interna e o nome opcional da clínica ficam na configuração local e aparecem na tela inicial.</li>
  <li><b>Recibo do instalador.</b> Ao aceitar os termos de componentes, o instalador
  grava o identificador de segurança (SID) da conta Windows, o nome do computador, a data e a hora
  UTC, o perfil de instalação, a declaração de que o programa não tem finalidade médica e sua revisão. O recibo
  identifica o catálogo e as condições aceitas por suas impressões SHA-256 e lista os
  componentes opcionais omitidos. Esses dados permitem conferir se o mesmo operador
  já aceitou as condições aplicáveis naquela estação. O arquivo fica em
- <code>%LOCALAPPDATA%\\Radioterapia.AI\\LocalSuite\\Termos\\instalador\\&lt;perfil&gt;\\vigente\\LICENCAS_COMPONENTES.json</code>.
- Na versão 8.30, o nome da pasta no lugar de <code>vigente</code> era a impressão do catálogo.
+ <code>%LOCALAPPDATA%\\LocalSuite\\Termos\\instalador\\&lt;perfil&gt;\\vigente\\LICENCAS_COMPONENTES.json</code>.
+ O instalador consulta também os recibos de versões anteriores no perfil do usuário. Na versão 8.30, o nome da pasta no lugar de <code>vigente</code> era a impressão do catálogo.
  Ao migrar um recibo compatível, o instalador registra o formato de origem e conserva a data
  original. Uma nova decisão atualiza o arquivo vigente. Esses recibos permanecem no perfil
  do Windows até sua remoção local, sem prazo automático de expiração. A suíte não os envia
@@ -1255,7 +1258,7 @@ aberto (seção 3).</p>
 
 <h2>8 · Contato</h2>
 <p>Sobre o software: a página do projeto,
-<a href="https://radioterapia.ai">radioterapia.ai</a>. Uma vulnerabilidade se
+<a href="https://github.com/drhenriquebraga/local-suite">Local Suite no GitHub</a>. Uma vulnerabilidade se
 relata em particular, pelo relato privado do repositório do projeto no GitHub
 (<a href="https://github.com/drhenriquebraga/local-suite/security">drhenriquebraga/local-suite</a>,
 aba Security), e nunca numa issue pública — e nenhum relato leva dado de
@@ -1270,13 +1273,13 @@ dizer.</p>
 
 
 TERMOS = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Termos de Uso · Radioterapia.AI</title><style>""" + _CSS + u"""</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Termos de uso</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<title>Termos de Uso · Local Suite</title><style>""" + _CSS + u"""</style></head><body><header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Termos de uso</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="env">
 <div class="rc-capa">
  <span class="rc-chip"><i>§</i> Documento</span>
  <h1>Termos de <span>Uso</span></h1>
 </div>
-<p class="sub">Radioterapia.AI · Local Suite — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
+<p class="sub">Local Suite · Dr. Henrique Braga — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
 <h3>Sem finalidade médica</h3>
@@ -1308,8 +1311,8 @@ Quem reempacota, registra ou vende um produto derivado torna-se o fabricante
 legal desse produto e responde pela validação, pelo sistema de gestão da
 qualidade (ISO 13485, IEC 62304, ISO 14971), pelo registro e pela vigilância
 pós-mercado. Nenhum teste, métrica ou publicação deste projeto valida o
-produto de terceiro nem constitui endosso. Os nomes Local Suite,
-Radioterapia.AI e The Forge, e o nome do autor, não podem sugerir origem,
+produto de terceiro nem constitui endosso. Os nomes Local Suite
+e THE FORGE, e o nome do autor, não podem sugerir origem,
 aprovação ou endosso de um build derivado (arquivo TRADEMARK.md do repositório).</p>
 
 <p>As estruturas geradas saem como <b>sugestão não aprovada</b>
@@ -2452,7 +2455,7 @@ o aceite guarda a versão e a impressão digital do texto aceito, e um texto
 diferente do aceito pede aceite de novo.</p>
 
 <h2>8 · Contato</h2>
-<p>A página do projeto, <a href="https://radioterapia.ai">radioterapia.ai</a>;
+<p>A página do projeto, <a href="https://github.com/drhenriquebraga/local-suite">Local Suite no GitHub</a>;
 uma vulnerabilidade, pelo relato privado do repositório do projeto no GitHub
 (<a href="https://github.com/drhenriquebraga/local-suite/security">drhenriquebraga/local-suite</a>,
 aba Security), nunca numa issue pública e nunca com dado de paciente.</p>
@@ -2609,14 +2612,14 @@ body{margin:0;background:var(--bg-0,#060d1a);color:var(--text,#e6edf7);
 """
 
 PAGINA_ACEITE = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Antes de come&ccedil;ar &middot; Radioterapia.AI</title>
+<title>Antes de come&ccedil;ar &middot; Local Suite</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>@CSS@</style></head><body><div class="ac">
 
 <div class="ac-lang"><span data-radai-idiomas></span></div>
 
 <div class="rot" data-radai-frase>Bem-vindo</div>
-<h1>Radioterapia.<b>AI</b> Local Suite</h1>
+<h1>Local <b>Suite</b></h1>
 
 <p class="pp">A Local Suite integra modelos de terceiros. O autor da suíte não lhe atribui finalidade médica, e ela não é dispositivo médico. Os componentes são baixados das fontes dos autores e executados localmente. Os contornos gerados são rascunhos sujeitos a revisão médica.</p>
 <p class="pp">Quando os autores publicam um peso sem indicar licença própria, essa condição aparece
@@ -2632,7 +2635,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.7 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.9 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2644,7 +2647,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.7</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.9</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data

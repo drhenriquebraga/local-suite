@@ -663,7 +663,7 @@ def teste_install_no_lugar():
                and e.get("versao") == u"8.4", d)
         checar(u"o atalho foi criado (na raiz de teste)",
                os.path.isfile(os.path.join(raiz, "_atalhos_desktop",
-                                           "Radioterapia.ai Local Suite.lnk")))
+                                           "Local Suite.lnk")))
         checar(u"o orfao que nos retiramos saiu",
                not os.path.exists(os.path.join(prog, "radai_calibrator.py")))
         checar(u"o __pycache__ saiu",
@@ -1027,7 +1027,7 @@ InstalarNoLugar '%(prog)s'
         checar(u"  e as variaveis do modo no lugar nao ficaram no ambiente",
                m.get(u"AMB") == u"", m.get(u"AMB"))
         checar(u"  o atalho e o registro foram feitos",
-               os.path.isfile(os.path.join(raiz, "_atalhos_desktop", "Radioterapia.ai Local Suite.lnk"))
+               os.path.isfile(os.path.join(raiz, "_atalhos_desktop", "Local Suite.lnk"))
                and os.path.isfile(os.path.join(raiz, "_instalados.json")))
     finally:
         if antes is None:

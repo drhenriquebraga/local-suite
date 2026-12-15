@@ -577,6 +577,8 @@ $mMarca.Add_Paint({
     }
 })
 $cab.Controls.Add($mMarca)
+$autorSuite = 'Dr. Henrique Braga'
+$cab.Controls.Add((NovoRotulo $autorSuite 470 22 205 22 10 'Regular' $script:Cor.Fraco))
 $script:MarcaDoCabecalho = $mMarca
 
 function _VaoEntreCores {
@@ -634,15 +636,15 @@ function MedirMarcaDoCabecalho {
         $pAntigo.Size = New-Object System.Drawing.Size(460, 40)
         $pAntigo.BackColor = $script:Cor.Painel
         $g0 = $pAntigo.CreateGraphics()
-        $lA = [int]$g0.MeasureString('Radioterapia', $fMarca).Width
+        $lA = [int]$g0.MeasureString('Local', $fMarca).Width
         $g0.Dispose()
         $a1 = New-Object System.Windows.Forms.Label
-        $a1.Text = 'Radioterapia'; $a1.Font = $fMarca
+        $a1.Text = 'Local'; $a1.Font = $fMarca
         $a1.ForeColor = $script:Cor.Texto; $a1.BackColor = [System.Drawing.Color]::Transparent
         $a1.Location = New-Object System.Drawing.Point(0, 4)
         $a1.Size = New-Object System.Drawing.Size(($lA + 6), 30)
         $b1 = New-Object System.Windows.Forms.Label
-        $b1.Text = '.ai Local Suite'; $b1.Font = $fMarca
+        $b1.Text = ' Suite'; $b1.Font = $fMarca
         $b1.ForeColor = $script:Cor.Titulo; $b1.BackColor = [System.Drawing.Color]::Transparent
         $b1.Location = New-Object System.Drawing.Point($lA, 4)
         $b1.Size = New-Object System.Drawing.Size(300, 30)
@@ -973,7 +975,7 @@ function DadoDeVersaoPlugin($id, $chave) {
 $script:LinhasVersao = @()
 foreach ($item in @(
         @{id='principal'; nome='Local Suite (principal)'; codigo=$script:VERSAO_INSTALADOR; minimo=$script:BUNDLE_MINIMO},
-        @{id='lung-rt'; nome='LUNG RT'; codigo=(DadoDeVersaoPlugin 'lung-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'lung-rt' 'minimum_offline_bundle_version')},
+        @{id='lung-rt'; nome='Rastreio Pulmonar'; codigo=(DadoDeVersaoPlugin 'lung-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'lung-rt' 'minimum_offline_bundle_version')},
         @{id='neuro-rt'; nome='NEURO RT'; codigo=(DadoDeVersaoPlugin 'neuro-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'neuro-rt' 'minimum_offline_bundle_version')})) {
     $linha = $script:LinhasVersao.Count + 1
     $null = CelulaDeVersao $item.nome 0 $linha 'Bold' $script:Cor.Texto
@@ -3391,7 +3393,7 @@ function InstalarDeArquivo {
     while ($true) {
         $dlg = New-Object System.Windows.Forms.OpenFileDialog
         try {
-            $dlg.Title = $(if ($Titulo) { $Titulo } else { T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e LUNG RT.' })
+            $dlg.Title = $(if ($Titulo) { $Titulo } else { T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e Rastreio Pulmonar.' })
             $dlg.Filter = (T 'Qualquer arquivo .zip') + ' (*.zip)|*.zip|' + (T 'Todos os arquivos') + ' (*.*)|*.*'
             $dlg.CheckFileExists = $true
             $dlg.Multiselect = $true
@@ -3433,7 +3435,7 @@ function InstalarDeArquivo {
             return
         }
         if ($tem -eq 0) {
-            if (OutroPacote (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Montar pacotes do app e dos plugins para levar".') (T 'Nao e um pacote da Radioterapia.ai Local Suite')) { continue }
+            if (OutroPacote (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Montar pacotes do app e dos plugins para levar".') (T 'Nao e um pacote da Local Suite')) { continue }
             return
         }
         if (-not $temRuntime) {
@@ -3530,7 +3532,7 @@ function EscolherPacoteTrazido {
     param([string]$Titulo = '')
     $dlg = New-Object System.Windows.Forms.OpenFileDialog
     $dlg.Title  = $(if ($Titulo) { $Titulo } else { (T 'Escolha o arquivo que voce trouxe') })
-    $dlg.Filter = (T 'Pacote do Radioterapia.ai') + ' (*.zip)|*RADIOTERAPIA_AI*.zip;*AUTO_CONTORNO*.zip|' + (T 'Qualquer arquivo .zip') + ' (*.zip)|*.zip|' + (T 'Todos os arquivos') + ' (*.*)|*.*'
+    $dlg.Filter = (T 'Pacote do Local Suite') + ' (*.zip)|*RADIOTERAPIA_AI*.zip;*AUTO_CONTORNO*.zip|' + (T 'Qualquer arquivo .zip') + ' (*.zip)|*.zip|' + (T 'Todos os arquivos') + ' (*.*)|*.*'
     $dlg.CheckFileExists = $true
     if ($dlg.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return '' }
     return [string]$dlg.FileName
@@ -3558,7 +3560,7 @@ function AtualizarDePacote {
     if ($tem -eq 0) {
         [System.Windows.Forms.MessageBox]::Show(
             (T 'Esse .zip nao tem o INSTALL.ps1 na raiz, entao ele nao e um pacote deste programa. Escolha o arquivo gerado por "Montar pacotes do app e dos plugins para levar".'),
-            (T 'Nao e um pacote da Radioterapia.ai Local Suite'), 'OK', 'Warning') | Out-Null
+            (T 'Nao e um pacote da Local Suite'), 'OK', 'Warning') | Out-Null
         return 'recusado'
     }
     $vz = VersaoDoZip $zip
