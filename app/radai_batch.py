@@ -3849,7 +3849,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         if adicional:
             import radai_lung
             if radai_lung._inspecionar(s)[2] != assinatura_lung:
-                raise ValueError("A série mudou após a seleção no LUNG RT.")
+                raise ValueError("A série mudou após a seleção no Rastreio Pulmonar.")
         s, arquivos = _arquivos_para_copia(s, pasta_real)
         s = _metadados_da_serie(s, arquivos)
         _tmp_serie.abrir()
@@ -5035,7 +5035,7 @@ def _abrir_ct(pasta, uid):
 
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>AutoContorno - Rodar Agora · Radioterapia.AI</title><style>
+<title>AutoContorno - Rodar Agora · Local Suite</title><style>
 :root{--bg-0:var(--bg-0,#060d1a);--bg-1:var(--bg-1,#0a1120);--panel:var(--panel,#0c1322);--panel-2:var(--panel-2,#0f1729);--line:var(--line,#1e293b);
 --line-strong:var(--line-strong,#2a3a55);--text:var(--text,#e6edf7);--text-muted:var(--text-muted,#a3b1c6);--text-dim:var(--text-dim,#72829b);
 --accent:var(--accent,#4DA3FF);--accent-soft:rgba(77,163,255,.10);--accent-line:rgba(77,163,255,.35);
@@ -5369,7 +5369,7 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
 @media (max-width:640px){#tab.p4-estreito .p4{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.mini-serie{transition:none}}
 </style></head><body><div class="wrap">
-<header class="rc-topo"><a class="rc-marca" href="/" title="Radioterapia.AI Local"><span class="rc-nome">radioterapia<span class="g">.ai</span></span><span class="rc-sub" data-radai-frase>Local Suite</span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Rodar agora</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Rodar agora</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 
 @CABECA@
 
@@ -7521,7 +7521,7 @@ def _corpo_da_folha_do_turno():
         u'<label class="ov-lung" data-disponivel="0" for="ov_lung">'
         u'<input type="checkbox" role="switch" id="ov_lung" disabled aria-describedby="ov_lung_info">'
         u'<span data-radai-frase>Detectar nódulos pulmonares neste turno</span></label>'
-        u'<span id="ov_lung_info" class="ov-dica" role="status" data-radai-frase>Verificando o LUNG RT…</span>'
+        u'<span id="ov_lung_info" class="ov-dica" role="status" data-radai-frase>Verificando o Rastreio Pulmonar…</span>'
         u'<button type="button" class="ui-bt" id="ov_frota_bt"><span data-radai-frase>Frota:</span> &#8635;</button>'
         u'<div class="ov-frota" id="ov_frota" role="status"></div>'
         u'%(fronteira)s'
@@ -7531,7 +7531,7 @@ def _corpo_da_folha_do_turno():
 
 
 PAGINA_VIGIA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Overnight Run · Radioterapia.AI</title>
+<title>Overnight Run · Local Suite</title>
 <style>
 .ov-pagina{max-width:1320px;margin:0 auto;padding-bottom:30px}
 .ov-controle{margin:0 28px 16px;padding:20px;background:var(--panel);
@@ -7604,7 +7604,7 @@ CSS_VIGIA = u""".ov-frota-aviso{margin:14px 0 0;font-size:12px;line-height:1.55;
 .ov-seg button{border:0;border-radius:0;padding:7px 12px;font-size:12px;
  font-weight:600;background:var(--panel-2);color:var(--text-muted);cursor:pointer}
 .ov-seg button + button{border-left:1px solid var(--line-strong)}
-.ov-seg button[aria-checked="true"]{background:var(--accent-soft);
+.ov-seg button[aria-checked="true"]{background:var(--accent-soft,rgba(77,163,255,.10));
  color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
 .ov-seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .ov-num{display:inline-flex;align-items:stretch}
@@ -7665,7 +7665,7 @@ function _ovPrepararLung(){
   chave.disabled=!disponivel;
   chave.parentElement.dataset.disponivel=disponivel?'1':'0';
   info.hidden=disponivel;
-  if(!disponivel) uiTexto(info,'LUNG RT indisponível nesta estação.');
+  if(!disponivel) uiTexto(info,'Rastreio Pulmonar indisponível nesta estação.');
  }
  _ovLung().then(function(d){pintar(d.disponivel===true)}).catch(function(){pintar(false)});
 }

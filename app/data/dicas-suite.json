@@ -46,12 +46,12 @@
       "glioma": "No Glioma RT, escolha o modelo conforme a sequência disponível, como FLAIR para glioma de baixo grau ou T1 com contraste para glioblastoma pré-operatório.",
       "metastasis": "No Metastasis RT, use uma RM T1 com contraste para segmentar metástases cerebrais e revisar os contornos nos cortes da própria RM.",
       "anatomy": "Em AutoContorno Neuro, explore a anatomia da RM T1 com o SynthSeg, que identifica 32 estruturas, ou com o atlas CerebrA, que distingue 102 regiões.",
-      "nodules": "LUNG RT → Contorno de Nódulo Pulmonar. Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.",
+      "nodules": "Rastreio Pulmonar → Contorno de Nódulo Pulmonar. Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.",
       "brachy": "Em Aplicador de braquiterapia de superfície, modele o aplicador sobre a pele e confira o trajeto dos canais dos cateteres antes de exportar o modelo para a impressora 3D.",
       "disc": "Recebeu um exame em CD? No DicomBridge, use Carregar CD para localizar as séries no disco e escolher quais converter para o TPS.",
       "mold": "Para preparar um bólus de cera, escolha a opção molde no Bólus 3D e exporte em STL a casca que será impressa para o preenchimento.",
       "meningioma": "Para estudar um meningioma, abra NEURO RT → Meningioma RT, selecione a RM T1 com contraste e revise a máscara junto à imagem de origem.",
-      "followup": "No LUNG RT, use Contorno de Nódulo Pulmonar para um exame isolado ou Rastreio populacional de nódulos pulmonares para acompanhar os exames que chegam a uma pasta ao longo do tempo."
+      "followup": "No Rastreio Pulmonar, use Contorno de Nódulo Pulmonar para um exame isolado ou Rastreio populacional de nódulos pulmonares para acompanhar os exames que chegam a uma pasta ao longo do tempo."
     }
   },
   "en": {
@@ -101,12 +101,12 @@
       "glioma": "In Glioma RT, choose a model for the available sequence, such as FLAIR for low-grade glioma or contrast-enhanced T1 for preoperative glioblastoma.",
       "metastasis": "In Metastasis RT, use contrast-enhanced T1 MRI to segment brain metastases and review the contours on the source slices.",
       "anatomy": "In Neuro AutoContour, explore T1 MRI anatomy with SynthSeg, which identifies 32 structures, or the CerebrA atlas, which distinguishes 102 regions.",
-      "nodules": "LUNG RT → Pulmonary Nodule Contouring. Select a CT. Add a chest protocol to save nodules and anatomy in one STUDY.",
+      "nodules": "Lung Screening → Pulmonary Nodule Contouring. Select a CT. Add a chest protocol to save nodules and anatomy in one STUDY.",
       "brachy": "In Surface brachytherapy applicator, shape the applicator over the skin and inspect the catheter channels before exporting the model for 3D printing.",
       "disc": "Received a scan on CD? In DicomBridge, choose Load CD to find its series and select which ones to convert for the TPS.",
       "mold": "To prepare a wax bolus, choose Mold in 3D Bolus and export the shell as an STL for printing and filling.",
       "meningioma": "To study a meningioma, open NEURO RT → Meningioma RT, select contrast-enhanced T1 MRI and review the mask against the source images.",
-      "followup": "In LUNG RT, choose Pulmonary Nodule Contouring for a single scan or Lung nodule screening to follow scans as they arrive in a folder."
+      "followup": "In Lung Screening, choose Pulmonary Nodule Contouring for a single scan or Lung nodule screening to follow scans as they arrive in a folder."
     }
   },
   "es": {
@@ -156,12 +156,12 @@
       "glioma": "En Glioma RT, elige el modelo según la secuencia disponible, como FLAIR para glioma de bajo grado o T1 con contraste para glioblastoma preoperatorio.",
       "metastasis": "En Metastasis RT, usa una RM T1 con contraste para segmentar metástasis cerebrales y revisar los contornos en las imágenes originales.",
       "anatomy": "En Autocontorno Neuro, explora la anatomía en RM T1 con SynthSeg, que identifica 32 estructuras, o con el atlas CerebrA, que distingue 102 regiones.",
-      "nodules": "LUNG RT → Contorno de nódulo pulmonar. Seleccione una TC. Añada un protocolo de tórax para guardar los nódulos y la anatomía en el mismo STUDY.",
+      "nodules": "Cribado pulmonar → Contorno de nódulo pulmonar. Seleccione una TC. Añada un protocolo de tórax para guardar los nódulos y la anatomía en el mismo STUDY.",
       "brachy": "En Aplicador de braquiterapia superficial, modela el aplicador sobre la piel y revisa los canales de los catéteres antes de exportar el modelo para la impresora 3D.",
       "disc": "¿Recibiste un estudio en CD? En DicomBridge, usa Cargar CD para localizar las series y elegir cuáles convertir para el TPS.",
       "mold": "Para preparar un bólus de cera, elige Molde en Bólus 3D y exporta en STL la carcasa que se imprimirá y rellenará.",
       "meningioma": "Para estudiar un meningioma, abre NEURO RT → Meningioma RT, selecciona la RM T1 con contraste y revisa la máscara sobre la imagen original.",
-      "followup": "En LUNG RT, usa Contorno de nódulo pulmonar para un estudio aislado o el cribado de nódulos pulmonares para seguir los estudios que llegan a una carpeta."
+      "followup": "En Cribado pulmonar, usa Contorno de nódulo pulmonar para un estudio aislado o el cribado de nódulos pulmonares para seguir los estudios que llegan a una carpeta."
     }
   },
   "fr": {
@@ -211,12 +211,12 @@
       "glioma": "Dans Glioma RT, choisissez le modèle selon la séquence disponible, par exemple FLAIR pour le gliome de bas grade ou T1 avec contraste pour le glioblastome préopératoire.",
       "metastasis": "Dans Metastasis RT, utilisez l’IRM T1 avec contraste pour segmenter les métastases cérébrales et revoir les contours sur les coupes d’origine.",
       "anatomy": "Dans Autocontourage Neuro, explorez l’anatomie en IRM T1 avec SynthSeg, qui identifie 32 structures, ou l’atlas CerebrA, qui distingue 102 régions.",
-      "nodules": "LUNG RT → Contourage des nodules pulmonaires. Sélectionnez une TDM. Ajoutez un protocole thoracique pour enregistrer les nodules et l’anatomie dans le même STUDY.",
+      "nodules": "Dépistage pulmonaire → Contourage des nodules pulmonaires. Sélectionnez une TDM. Ajoutez un protocole thoracique pour enregistrer les nodules et l’anatomie dans le même STUDY.",
       "brachy": "Dans Applicateur de curiethérapie de surface, modelez l’applicateur sur la peau et vérifiez le trajet des cathéters avant d’exporter le modèle pour l’impression 3D.",
       "disc": "Examen reçu sur CD ? Dans DicomBridge, utilisez Charger le CD pour rechercher les séries et choisir celles à convertir pour le TPS.",
       "mold": "Pour préparer un bolus en cire, choisissez Moule dans Bolus 3D et exportez au format STL la coque à imprimer puis à remplir.",
       "meningioma": "Pour étudier un méningiome, ouvrez NEURO RT → Meningioma RT, sélectionnez l’IRM T1 avec contraste et examinez le masque sur l’image d’origine.",
-      "followup": "Dans LUNG RT, choisissez Contourage des nodules pulmonaires pour un examen isolé ou le dépistage des nodules pulmonaires pour suivre les examens déposés dans un dossier."
+      "followup": "Dans Dépistage pulmonaire, choisissez Contourage des nodules pulmonaires pour un examen isolé ou le dépistage des nodules pulmonaires pour suivre les examens déposés dans un dossier."
     }
   },
   "de": {
@@ -266,12 +266,12 @@
       "glioma": "Wählen Sie in Glioma RT das Modell passend zur Sequenz, etwa FLAIR für niedriggradige Gliome oder kontrastverstärktes T1 für präoperative Glioblastome.",
       "metastasis": "Nutzen Sie in Metastasis RT eine kontrastverstärkte T1-MRT, um Hirnmetastasen zu segmentieren und die Konturen in den Originalschichten zu prüfen.",
       "anatomy": "In Neuro-Autokontur können Sie die T1-MRT mit SynthSeg (32 Strukturen) oder dem CerebrA-Atlas (102 Regionen) untersuchen.",
-      "nodules": "LUNG RT → Konturierung von Lungenrundherden. CT auswählen und ein Thoraxprotokoll hinzufügen, um Rundherde und Anatomie im selben STUDY zu speichern.",
+      "nodules": "Lungenscreening → Konturierung von Lungenrundherden. CT auswählen und ein Thoraxprotokoll hinzufügen, um Rundherde und Anatomie im selben STUDY zu speichern.",
       "brachy": "Modellieren Sie unter Oberflächenapplikator für die Brachytherapie den Applikator auf der Haut und prüfen Sie die Katheterkanäle vor dem Export für den 3D-Druck.",
       "disc": "Untersuchung auf CD erhalten? Über CD laden in DicomBridge finden Sie die Serien und wählen aus, welche für das TPS konvertiert werden.",
       "mold": "Für einen Wachsbolus wählen Sie Form in 3D-Bolus und exportieren die Schale als STL zum Drucken und Befüllen.",
       "meningioma": "Öffnen Sie für ein Meningeom NEURO RT → Meningioma RT, wählen Sie die kontrastverstärkte T1-MRT und prüfen Sie die Maske auf dem Ausgangsbild.",
-      "followup": "Nutzen Sie in LUNG RT Konturierung von Lungenrundherden für eine einzelne Untersuchung oder das Rundherd-Screening für fortlaufend in einem Ordner eingehende Untersuchungen."
+      "followup": "Nutzen Sie in Lungenscreening Konturierung von Lungenrundherden für eine einzelne Untersuchung oder das Rundherd-Screening für fortlaufend in einem Ordner eingehende Untersuchungen."
     }
   },
   "it": {
@@ -321,12 +321,12 @@
       "glioma": "In Glioma RT, scegli il modello in base alla sequenza disponibile, ad esempio FLAIR per il glioma di basso grado o T1 con contrasto per il glioblastoma preoperatorio.",
       "metastasis": "In Metastasis RT, usa una RM T1 con contrasto per segmentare le metastasi cerebrali e rivedere i contorni sulle sezioni originali.",
       "anatomy": "In Contornamento automatico Neuro, esplora l’anatomia della RM T1 con SynthSeg, che identifica 32 strutture, o con l’atlante CerebrA, che distingue 102 regioni.",
-      "nodules": "LUNG RT → Contornamento dei noduli polmonari. Seleziona una TC. Aggiungi un protocollo toracico per salvare noduli e anatomia nello stesso STUDY.",
+      "nodules": "Screening polmonare → Contornamento dei noduli polmonari. Seleziona una TC. Aggiungi un protocollo toracico per salvare noduli e anatomia nello stesso STUDY.",
       "brachy": "In Applicatore per brachiterapia di superficie, modella l’applicatore sulla cute e verifica il percorso dei canali dei cateteri prima di esportare il modello per la stampa 3D.",
       "disc": "Hai ricevuto un esame su CD? In DicomBridge usa Carica CD per trovare le serie e scegliere quali convertire per il TPS.",
       "mold": "Per realizzare un bolo in cera, scegli Stampo in Bolo 3D ed esporta in STL il guscio da stampare e riempire.",
       "meningioma": "Per studiare un meningioma, apri NEURO RT → Meningioma RT, seleziona la RM T1 con contrasto e rivedi la maschera sull’immagine di origine.",
-      "followup": "In LUNG RT, scegli Contornamento dei noduli polmonari per un singolo esame o lo screening dei noduli polmonari per seguire nel tempo gli esami che arrivano in una cartella."
+      "followup": "In Screening polmonare, scegli Contornamento dei noduli polmonari per un singolo esame o lo screening dei noduli polmonari per seguire nel tempo gli esami che arrivano in una cartella."
     }
   },
   "pl": {
@@ -376,12 +376,12 @@
       "glioma": "W Glioma RT dobierz model do sekwencji, np. FLAIR dla glejaka o niskim stopniu złośliwości lub T1 po kontraście dla glejaka wielopostaciowego przed operacją.",
       "metastasis": "W Metastasis RT użyj MR T1 po kontraście do segmentacji przerzutów w mózgu i przejrzyj kontury na obrazach źródłowych.",
       "anatomy": "W autokonturowaniu Neuro poznaj anatomię MR T1 z SynthSeg (32 struktury) lub atlasem CerebrA (102 regiony).",
-      "nodules": "LUNG RT → Konturowanie guzków płucnych. Wybierz TK. Dodaj protokół klatki piersiowej, aby zapisać guzki i anatomię w jednym STUDY.",
+      "nodules": "Skrining płuc → Konturowanie guzków płucnych. Wybierz TK. Dodaj protokół klatki piersiowej, aby zapisać guzki i anatomię w jednym STUDY.",
       "brachy": "W Aplikatorze do brachyterapii powierzchniowej wymodeluj aplikator na skórze i sprawdź przebieg kanałów cewników przed eksportem do druku 3D.",
       "disc": "Badanie na płycie CD? W DicomBridge wybierz Wczytaj CD, znajdź zapisane serie i wskaż te, które chcesz przekonwertować dla TPS.",
       "mold": "Aby przygotować bolus woskowy, wybierz Formę w Bolusie 3D i wyeksportuj do STL osłonę do wydruku i wypełnienia.",
       "meningioma": "Aby zbadać oponiaka, otwórz NEURO RT → Meningioma RT, wybierz MR T1 po kontraście i przejrzyj maskę na obrazie źródłowym.",
-      "followup": "W LUNG RT wybierz Konturowanie guzków płucnych dla jednego badania lub badanie przesiewowe guzków płucnych, aby śledzić badania napływające do folderu."
+      "followup": "W Skrining płuc wybierz Konturowanie guzków płucnych dla jednego badania lub badanie przesiewowe guzków płucnych, aby śledzić badania napływające do folderu."
     }
   },
   "ja": {
@@ -431,12 +431,12 @@
       "glioma": "Glioma RT では撮像シーケンスに合わせてモデルを選びます。低悪性度神経膠腫には FLAIR、術前膠芽腫には造影 T1 が使用できます。",
       "metastasis": "Metastasis RT では造影 T1 MRI で脳転移を抽出し、元の MRI 断面で輪郭を確認できます。",
       "anatomy": "脳自動輪郭作成では、32構造を識別する SynthSeg または102領域を区別する CerebrA アトラスで T1 MRI の解剖を観察できます。",
-      "nodules": "LUNG RT → 肺結節の輪郭作成. CTを選択してください。胸部プロトコルを追加すると、結節と解剖構造が同じSTUDYに保存されます。",
+      "nodules": "肺の検診 → 肺結節の輪郭作成. CTを選択してください。胸部プロトコルを追加すると、結節と解剖構造が同じSTUDYに保存されます。",
       "brachy": "表面小線源治療用アプリケータでは、皮膚に沿って形状を作り、カテーテルの経路を確認してから3Dプリンター用に出力できます。",
       "disc": "検査データが CD に入っている場合は、DicomBridge の「CD を読み込む」でシリーズを見つけ、TPS 用に変換するものを選択します。",
       "mold": "ワックスボーラスを作るには、「3D ボーラス」で型を選び、印刷して充填するための外殻を STL 形式で出力します。",
       "meningioma": "髄膜腫の検討には NEURO RT → Meningioma RT を開き、造影 T1 MRI を選んで元画像上のマスクを確認します。",
-      "followup": "LUNG RT では単一の検査には肺結節の輪郭作成を、フォルダーに届く検査を継続的に確認するには肺結節スクリーニングを選択します。"
+      "followup": "肺の検診 では単一の検査には肺結節の輪郭作成を、フォルダーに届く検査を継続的に確認するには肺結節スクリーニングを選択します。"
     }
   },
   "zh-CN": {
@@ -486,12 +486,12 @@
       "glioma": "在 Glioma RT 中根据现有序列选择模型，例如低级别胶质瘤使用 FLAIR，术前胶质母细胞瘤使用增强 T1。",
       "metastasis": "在 Metastasis RT 中使用增强 T1 MRI 分割脑转移瘤，并在原始 MRI 层面上复核轮廓。",
       "anatomy": "在神经自动勾画中，可通过识别 32 个结构的 SynthSeg 或区分 102 个区域的 CerebrA 图谱查看 T1 MRI 解剖。",
-      "nodules": "LUNG RT → 肺结节勾画. 选择 CT。添加胸部方案即可将结节和解剖结构保存在同一个 STUDY 中。",
+      "nodules": "肺部筛查 → 肺结节勾画. 选择 CT。添加胸部方案即可将结节和解剖结构保存在同一个 STUDY 中。",
       "brachy": "在“表面近距离治疗施源器”中沿皮肤建立施源器模型，检查导管通道的走向，然后导出以供 3D 打印。",
       "disc": "收到检查光盘？在 DicomBridge 中使用“加载 CD”查找序列，并选择需要为 TPS 转换的序列。",
       "mold": "要制作蜡补偿膜，请在“3D 补偿膜”中选择模具，将用于打印和填充的外壳导出为 STL。",
       "meningioma": "研究脑膜瘤时，打开“NEURO RT → Meningioma RT”，选择增强 T1 MRI，并在原始图像上复核掩膜。",
-      "followup": "在 LUNG RT 中，对单次检查可使用肺结节勾画；如需持续跟踪文件夹中新到的检查，可使用肺结节筛查。"
+      "followup": "在 肺部筛查 中，对单次检查可使用肺结节勾画；如需持续跟踪文件夹中新到的检查，可使用肺结节筛查。"
     }
   },
   "ko": {
@@ -541,12 +541,12 @@
       "glioma": "Glioma RT에서는 이용 가능한 시퀀스에 맞는 모델을 선택하세요. 저등급 신경교종에는 FLAIR, 수술 전 교모세포종에는 조영증강 T1을 사용할 수 있습니다.",
       "metastasis": "Metastasis RT에서 조영증강 T1 MRI로 뇌전이를 분할하고 원본 MRI 단면에서 윤곽을 검토하세요.",
       "anatomy": "신경 자동 윤곽에서는 32개 구조를 구분하는 SynthSeg 또는 102개 영역을 구분하는 CerebrA 아틀라스로 T1 MRI의 해부 구조를 살펴보세요.",
-      "nodules": "LUNG RT → 폐결절 윤곽 작성. CT를 선택하세요. 흉부 프로토콜을 추가하면 결절과 해부 구조를 하나의 STUDY로 저장합니다.",
+      "nodules": "폐 검진 → 폐결절 윤곽 작성. CT를 선택하세요. 흉부 프로토콜을 추가하면 결절과 해부 구조를 하나의 STUDY로 저장합니다.",
       "brachy": "표면 근접치료 어플리케이터에서 피부 위에 기구 모양을 만들고 카테터 경로를 확인한 다음 3D 프린터용으로 내보내세요.",
       "disc": "CD로 검사를 받으셨나요? DicomBridge에서 CD 불러오기를 눌러 시리즈를 찾고 TPS용으로 변환할 항목을 선택하세요.",
       "mold": "왁스 볼루스를 만들려면 3D 볼루스에서 몰드를 선택하고 출력 후 채울 껍질을 STL 파일로 내보내세요.",
       "meningioma": "수막종을 살펴보려면 NEURO RT → Meningioma RT에서 조영증강 T1 MRI를 선택하고 원본 영상에서 마스크를 검토하세요.",
-      "followup": "LUNG RT에서 개별 검사는 폐결절 윤곽 작성을, 폴더에 들어오는 검사를 지속해서 살펴보려면 폐결절 선별검사를 선택하세요."
+      "followup": "폐 검진에서 개별 검사는 폐결절 윤곽 작성을, 폴더에 들어오는 검사를 지속해서 살펴보려면 폐결절 선별검사를 선택하세요."
     }
   },
   "ar": {
@@ -596,12 +596,12 @@
       "glioma": "في Glioma RT، اختر النموذج وفق التسلسل المتوفر، مثل FLAIR للورم الدبقي منخفض الدرجة أو T1 المعزز بالتباين للورم الأرومي الدبقي قبل الجراحة.",
       "metastasis": "استخدم الرنين T1 المعزز بالتباين في Metastasis RT لتقسيم النقائل الدماغية ومراجعة الحدود على مقاطع الرنين الأصلية.",
       "anatomy": "في التقسيم العصبي الآلي، استكشف تشريح الرنين T1 باستخدام SynthSeg الذي يحدد 32 بنية أو أطلس CerebrA الذي يميز 102 منطقة.",
-      "nodules": "LUNG RT → تحديد حدود العقيدات الرئوية. اختر فحص CT، ثم أضف بروتوكول الصدر لحفظ العقيدات والبنى التشريحية في STUDY واحد.",
+      "nodules": "فحص الرئة → تحديد حدود العقيدات الرئوية. اختر فحص CT، ثم أضف بروتوكول الصدر لحفظ العقيدات والبنى التشريحية في STUDY واحد.",
       "brachy": "في أداة تطبيق المعالجة الكثبية السطحية، شكّل المطبّق فوق الجلد وتحقق من مسار قنوات القثاطر قبل تصدير النموذج للطباعة ثلاثية الأبعاد.",
       "disc": "هل تلقيت فحصاً على قرص مدمج؟ استخدم تحميل القرص في DicomBridge للعثور على السلاسل وتحديد ما تريد تحويله لنظام التخطيط.",
       "mold": "لإعداد بولس شمعي، اختر القالب في البولس ثلاثي الأبعاد وصدّر الغلاف بصيغة STL لطباعته وملئه.",
       "meningioma": "لدراسة ورم سحائي، افتح NEURO RT ← Meningioma RT واختر رنين T1 المعزز بالتباين ثم راجع القناع على الصورة الأصلية.",
-      "followup": "في LUNG RT، استخدم تحديد حدود العقيدات الرئوية لفحص منفرد أو تحرّي العقيدات الرئوية لمتابعة الفحوص التي تصل إلى المجلد تباعاً."
+      "followup": "في فحص الرئة، استخدم تحديد حدود العقيدات الرئوية لفحص منفرد أو تحرّي العقيدات الرئوية لمتابعة الفحوص التي تصل إلى المجلد تباعاً."
     }
   },
   "bn": {
@@ -651,12 +651,12 @@
       "glioma": "Glioma RT-তে প্রাপ্ত সিকোয়েন্স অনুযায়ী মডেল বেছে নিন, যেমন নিম্ন-গ্রেড গ্লায়োমার জন্য FLAIR অথবা অস্ত্রোপচারের আগের গ্লিওব্লাস্টোমার জন্য কনট্রাস্টযুক্ত T1।",
       "metastasis": "Metastasis RT-তে কনট্রাস্টযুক্ত T1 এমআরআই দিয়ে মস্তিষ্কের মেটাস্টেসিস সেগমেন্ট করুন এবং মূল এমআরআই স্লাইসে কনট্যুর পর্যালোচনা করুন।",
       "anatomy": "নিউরো অটোকনট্যুরে T1 এমআরআইয়ের অ্যানাটমি দেখতে ৩২টি গঠন শনাক্তকারী SynthSeg বা ১০২টি অঞ্চল আলাদা করে দেখানো CerebrA অ্যাটলাস ব্যবহার করুন।",
-      "nodules": "LUNG RT → ফুসফুসের নডিউলের সীমানা নির্ধারণ. একটি CT বাছুন। নডিউল ও অঙ্গসংস্থান একই STUDY-তে সংরক্ষণ করতে বুকের প্রোটোকল যোগ করুন।",
+      "nodules": "ফুসফুসের স্ক্রিনিং → ফুসফুসের নডিউলের সীমানা নির্ধারণ. একটি CT বাছুন। নডিউল ও অঙ্গসংস্থান একই STUDY-তে সংরক্ষণ করতে বুকের প্রোটোকল যোগ করুন।",
       "brachy": "সারফেস ব্র্যাকিথেরাপি অ্যাপ্লিকেটরে ত্বকের উপরে অ্যাপ্লিকেটরের মডেল তৈরি করুন এবং ৩ডি প্রিন্টের জন্য রপ্তানির আগে ক্যাথেটার চ্যানেলের পথ দেখুন।",
       "disc": "সিডিতে পরীক্ষা পেয়েছেন? DicomBridge-এ সিডি লোড করে সিরিজগুলি খুঁজুন এবং TPS-এর জন্য কোনগুলি রূপান্তর করবেন তা বেছে নিন।",
       "mold": "মোমের বোলাস তৈরির জন্য ৩ডি বোলাসে ছাঁচ বেছে নিন এবং প্রিন্ট করে পূরণ করার খোলসটি STL হিসেবে রপ্তানি করুন।",
       "meningioma": "মেনিনজিওমা দেখতে NEURO RT → Meningioma RT খুলুন, কনট্রাস্টযুক্ত T1 এমআরআই বেছে নিন এবং মূল চিত্রে মাস্কটি যাচাই করুন।",
-      "followup": "LUNG RT-তে একটি পরীক্ষার জন্য ফুসফুসের নডিউলের সীমানা নির্ধারণ বা একটি ফোল্ডারে আসা পরীক্ষাগুলি ক্রমে দেখতে নডিউল স্ক্রিনিং বেছে নিন।"
+      "followup": "ফুসফুসের স্ক্রিনিং-তে একটি পরীক্ষার জন্য ফুসফুসের নডিউলের সীমানা নির্ধারণ বা একটি ফোল্ডারে আসা পরীক্ষাগুলি ক্রমে দেখতে নডিউল স্ক্রিনিং বেছে নিন।"
     }
   }
 }

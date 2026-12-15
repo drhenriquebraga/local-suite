@@ -79,7 +79,9 @@ def exigir(perfil, catalogo=None):
         if itens and not any(i["id"] in politica["condicoes"] for i in itens):
             return set()
     base = Path(os.environ["LOCALAPPDATA"]) / "Radioterapia.AI/LocalSuite/Termos/instalador" / perfil
-    novo = base / "vigente" / NOME
+    novo = Path(os.environ["LOCALAPPDATA"]) / "LocalSuite/Termos/instalador" / perfil / "vigente" / NOME
+    if not novo.exists():
+        novo = base / "vigente" / NOME
     recibo = novo if novo.exists() else base / politica["catalogo_830"] / NOME
     sid = next(csv.reader([subprocess.check_output(["whoami.exe", "/user", "/fo", "csv", "/nh"],
                                                    text=True, errors="replace").strip()]))[-1]

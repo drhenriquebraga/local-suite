@@ -41,7 +41,7 @@ function Ler-CatalogoSuite([string]$Arquivo,[string]$Perfil='full',[string[]]$Om
 function UsuarioDosTermos { return [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
 
 function Caminho-ReciboInstalador($Catalogo) {
-    return Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Radioterapia.AI\LocalSuite\Termos\instalador\'+$Catalogo.perfil+'\vigente\LICENCAS_COMPONENTES.json')
+    return Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('LocalSuite\Termos\instalador\'+$Catalogo.perfil+'\vigente\LICENCAS_COMPONENTES.json')
 }
 
 function Ler-DecisaoInstalador([string]$Arquivo,$Catalogo) {
@@ -89,7 +89,10 @@ function DecisaoAnteriorSuite($Catalogo) {
     $destino=Caminho-ReciboInstalador $Catalogo
     $atual=Ler-DecisaoInstalador $destino $Catalogo
     if ($atual) { return $atual }
-    $pai=Split-Path -Parent (Split-Path -Parent $destino)
+    if (Test-Path -LiteralPath $destino) { return $null }
+    $pai=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Radioterapia.AI\LocalSuite\Termos\instalador\'+$Catalogo.perfil)
+    $anterior=Join-Path $pai 'vigente\LICENCAS_COMPONENTES.json'
+    if (Test-Path -LiteralPath $anterior) { return (Ler-DecisaoInstalador $anterior $Catalogo) }
     $legado=Join-Path $pai ($Catalogo.politica.catalogo_830+'\LICENCAS_COMPONENTES.json')
     return (Ler-DecisaoInstalador $legado $Catalogo)
 }

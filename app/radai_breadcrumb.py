@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 ARVORE = {
-    "inicio":       (u"Radioterapia.AI Local", "/",              ""),
+    "inicio":       (u"Local Suite", "/",              ""),
 
     "bridge":       (u"DicomBridge",           "/bridge",        "inicio"),
     "autocontorno": (u"ContourLab",            "/autocontorno",  "inicio"),
@@ -13,14 +13,14 @@ ARVORE = {
     "neuro_meningioma": (u"Meningioma RT",     "/neuro/meningioma", "neuro"),
     "neuro_anatomia": (u"AutoContorno Neuro",         "/neuro/anatomia", "neuro"),
     "elastic":      (u"Fusão elástica",         "/bridge/elastic", "bridge"),
-    "lung":         (u"LUNG RT",               "/lung",          "inicio"),
+    "lung":         (u"Rastreio Pulmonar",               "/lung",          "inicio"),
     "lung_nodulos": (u"Contorno de Nódulo Pulmonar", "/lung/nodulos", "lung"),
     "lung_rastreio": (u"Rastreio populacional de nódulos pulmonares", "/lung/rastreio", "lung"),
     "lung_laudo": (u"Laudo sintético", "/lung/laudo", "lung"),
     "lung_laudo_rx": (u"Laudo sintético de raios X", "/lung/laudo/rx", "lung"),
     "lung_4d":      (u"4D CT & ITV", "/lung/4d", "lung"),
     "bolus":        (u"3D Printed Bolus",      "/bolus",         "inicio"),
-    "forge":        (u"The Forge",             "/forge",         "inicio"),
+    "forge":        (u"THE FORGE",             "/forge",         "inicio"),
 
     "config":       (u"Configurações",         "/config",        "inicio"),
 

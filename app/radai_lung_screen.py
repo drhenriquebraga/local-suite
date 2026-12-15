@@ -370,7 +370,7 @@ def _acao_local(d, cfg, selecao_lida=None):
         raise ValueError("Confirme o pedido na tela para prosseguir.")
     with _TRAVA:
         if _ESTADO["ativo"]:
-            raise ValueError("O LUNG RT já está processando nesta estação.")
+            raise ValueError("O Rastreio Pulmonar já está processando nesta estação.")
         if acao == "exportar":
             if _ENTREGA is None or not d.get("ficha") or d["ficha"] != _ESTADO.get("ficha_export"):
                 raise ValueError("Abra a seleção que gerou este resultado antes de exportar.")
@@ -414,7 +414,7 @@ def _acao_local(d, cfg, selecao_lida=None):
 
 PAGINA = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>@TITULO@ · LUNG RT</title>
+<title>@TITULO@ · Rastreio Pulmonar</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg-0,#060d1a);color:var(--text,#e6edf7);font:15px/1.55 Inter,system-ui,sans-serif}

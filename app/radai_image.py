@@ -731,7 +731,7 @@ def converter(serie, destino, geometria, modalidade="MR", como="sc",
         ds.ImageType = ["DERIVED", "SECONDARY", "OTHER"]
         ds.ConversionType = str(conversao)
         ds.DerivationDescription = (
-            u"Convertida de imagem %s pelo Radioterapia.AI DicomBridge. "
+            u"Convertida de imagem %s pelo Local Suite DicomBridge. "
             u"Geometria informada pelo operador, nao medida. Referencia "
             u"visual para fusao: NAO usar para calculo de dose."
             % os.path.splitext(a["nome"])[1].lstrip(".").upper())[:1024]

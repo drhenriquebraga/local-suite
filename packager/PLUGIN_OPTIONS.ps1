@@ -1,6 +1,4 @@
-﻿# Optional resources for the manual Local Suite installer. Dot-source only.
-# The pinned catalog is generated from each plugin's canonical consent policy.
-function Ler-CatalogoPluginsSuite {
+﻿function Ler-CatalogoPluginsSuite {
     param([Parameter(Mandatory = $true)][string]$Caminho)
     $catalogo = [System.IO.File]::ReadAllText($Caminho, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
     foreach ($id in @('neuro-rt', 'lung-rt')) {
@@ -32,7 +30,7 @@ function Ler-PacotesSuite {
         } finally { $zip.Dispose() }
     }
     if ($bases.Count -ne 1 -or $plugins.Count -gt 2) {
-        throw (T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e LUNG RT.')
+        throw (T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e Rastreio Pulmonar.')
     }
     return @{ Base = $bases[0]; Plugins = $plugins }
 }
@@ -175,7 +173,6 @@ function Selecionar-PluginsSuite {
         $estado.Linhas += $linha
         $alterar = { $Arquivo.Enabled = ($Origem.SelectedIndex -eq 1)
             $Procurar.Enabled = $Arquivo.Enabled; $Pasta.Enabled = $Arquivo.Enabled }.GetNewClosure()
-        # Capture each row's controls, rather than the last loop iteration.
         $origem.Add_SelectedIndexChanged($alterar)
         $origem.SelectedIndex = $(if ($Offline) { 1 } else { 0 })
         $escolherZip = { $d = New-Object System.Windows.Forms.OpenFileDialog
@@ -289,8 +286,6 @@ function Instalar-PluginsSuite {
     param([Parameter(Mandatory = $true)][string]$SuiteRoot,
           [Parameter(Mandatory = $true)]$Plano)
     $python = Join-Path $SuiteRoot 'python\python.exe'
-    # Use the backend that displayed the terms even when installing resources
-    # after restoring a portable bundle created with the previous installer.
     $motor = Join-Path (Split-Path -Parent $PSScriptRoot) 'app/radai_plugin_bootstrap.py'
     if (-not (Test-Path -LiteralPath $motor -PathType Leaf)) {
         $motor = Join-Path $SuiteRoot 'radai_plugin_bootstrap.py'
@@ -315,7 +310,6 @@ function Instalar-PluginsSuite {
         $proc = New-Object System.Diagnostics.Process
         try {
             $proc.StartInfo = $pi; [void]$proc.Start()
-            # Existing monitor streams both pipes while pumping the same PS UI.
             return (AcompanharProcesso -Proc $proc -FormatarLinha { param($linha) Texto-ProgressoPluginsSuite $linha })
         } finally { $proc.Dispose() }
     } finally {

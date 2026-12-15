@@ -28,13 +28,7 @@ FRASES = {
                    u"pelo atalho."),
 }
 
-PAGINA = u"""<!doctype html>
-<html lang="@LANG@">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>@TITULO@</title>
-<style>
+CSS_ABERTURA = u"""
 :root{--bg:#0a1120;--panel:#0c1322;--text:#e6edf7;--muted:#a3b1c6;
  --accent:#4DA3FF;--bridge:#9D8BFF;--perigo:#E96A5C;--linha:#2a3a55;
  --ok:#12873F;--ok-txt:#fff;
@@ -101,7 +95,21 @@ html.parou .cg-fundo::before,html.parou .cg-fundo::after{animation-play-state:pa
  .cg-st.sai,.cg-st.entra{opacity:1;transform:none;filter:none}
  .cg-tentar{transition:none}
  html.saindo .cg-cx{transition:none}}
-</style>
+"""
+
+
+def css_abertura():
+    return (CSS_ABERTURA.replace(u"@TROCA@", str(TROCA_MS))
+            .replace(u"@SAIDA@", str(SAIDA_MS)))
+
+
+PAGINA = u"""<!doctype html>
+<html lang="@LANG@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@TITULO@</title>
+<style>""" + CSS_ABERTURA + u"""</style>
 </head>
 <body>
 <div class="cg-fundo" aria-hidden="true"></div>

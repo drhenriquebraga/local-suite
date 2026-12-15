@@ -276,20 +276,20 @@ def _atalho_do_instalador():
     import re as _re
     ps = ler("installer", "INSTALL.ps1")
     novo = _re.search(r'\$lnk\s*=\s*Join-Path\s+\$d\.pasta\s+"([^"]+)\.lnk"', ps)
-    velho = _re.search(r'\$antigo\s*=\s*Join-Path\s+\$d\.pasta\s+"([^"]+)\.lnk"', ps)
+    velho = _re.search(r'"(Auto Contorno - [^"]+)\.lnk"', ps)
     return (novo.group(1) if novo else u""), (velho.group(1) if velho else u"")
 
 
 _FRASES_DA_DESPEDIDA = (
-    u"Fechar o Radioterapia.AI Local Suite",
-    u"Radioterapia.AI Local Suite encerrado.",
+    u"Fechar o Local Suite",
+    u"Local Suite encerrado.",
     u"O motor parou. Pode fechar esta aba. Para abrir "
-    u"de novo, use o atalho \"Radioterapia.ai Local Suite\".",
+    u"de novo, use o atalho \"Local Suite\".",
     u"Fechar o programa encerra o motor e a fila desta estação.",
     u"O motor para e a fila também. Nada continua rodando.",
     u"O motor ainda está encerrando.",
     u"Ele termina sozinho em instantes. Se o programa continuar no "
-    u"Gerenciador de Tarefas, abra o atalho \"Radioterapia.ai Local Suite\": "
+    u"Gerenciador de Tarefas, abra o atalho \"Local Suite\": "
     u"a abertura encerra o que tiver sobrado.",
 )
 
@@ -297,7 +297,7 @@ _FRASES_DA_DESPEDIDA = (
 # ganhar os doze idiomas, sai daqui e passa para a lista da tela dela.
 FRASE_DA_REABERTURA_QUE_NAO_VOLTOU = (
     u"O programa não voltou a abrir em 5 minutos (código %s). Abra pelo "
-    u"atalho \"Radioterapia.ai Local Suite\".")
+    u"atalho \"Local Suite\".")
 FRASES_DA_REABERTURA = (FRASE_DA_REABERTURA_QUE_NAO_VOLTOU,)
 FRASE_DO_X_QUE_ESPERA = (
     u"Fechar a janela do navegador também encerra tudo, mas só depois que a "
@@ -329,7 +329,7 @@ def teste_a_despedida_diz_a_verdade():
     checar(u"a despedida nao manda abrir a 8777 fixa", u"8777" not in h)
     checar(u"o dialogo e a despedida dizem o nome do produto, e nao "
            u"«AutoContorno»",
-           u'<h3 id="rx-titulo">Fechar o Radioterapia.AI Local Suite</h3>' in h
+           u'<h3 id="rx-titulo">Fechar o Local Suite</h3>' in h
            and u"AutoContorno" not in h)
     tabela = dict((t[0], t) for t in F.TABELA if isinstance(t, tuple))
     for fr in _FRASES_DA_DESPEDIDA:
@@ -1850,8 +1850,8 @@ def teste_o_estado_da_outra_instancia():
             filho.kill()
         shutil.rmtree(base, ignore_errors=True)
 
-    # Esta árvore vive só na pasta temporária. Até em caso de falha todos
-    # os seus processos saem sozinhos em 20 s.
+
+
     from pathlib import Path
     import radai_janela
     with tempfile.TemporaryDirectory(prefix="radai_fechar_arvore_") as pasta:
@@ -1895,7 +1895,7 @@ time.sleep(20)
                    all(L.processo_vivo(pids[k])
                        for k in ("sucessor", "filho_sucessor", "outra_estacao")))
         finally:
-            # Restrita por caminho único da fixture e criação do processo.
+
             for a in raiz.glob("*.pid"):
                 pid = int(a.read_text())
                 identidade = (L._criado(pid), L._norm(python))
@@ -2794,14 +2794,16 @@ def _motor_oculto(trab, porta, tolerancia, extra=None):
     return p, saida
 
 
-def _pedir(porta, caminho, dados=None):
+def _pedir(porta, caminho, dados=None, timeout=10):
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (porta, caminho),
         data=(dados.encode("utf-8") if dados is not None else None),
         headers={"Content-Type": "application/json",
                  "Origin": "http://127.0.0.1:%d" % porta},
         method="POST" if dados is not None else "GET")
-    with urllib.request.urlopen(req, timeout=10) as r:
+    # GUARDA: a sonda local não usa proxy nem espera uma conexão recusada por mais tempo que a tolerância da janela.
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with local.open(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
 
@@ -2812,7 +2814,7 @@ def _esperar_no_ar(p, porta, teto=60):
         if p.poll() is not None:
             return None
         try:
-            return _json.loads(_pedir(porta, "/api/pulso"))
+            return _json.loads(_pedir(porta, "/api/pulso", timeout=1))
         except Exception:
             pass
     return None

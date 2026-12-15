@@ -1245,8 +1245,8 @@ def executar(ctx):
     passos = ctx.get("passos") or PASSOS
     liberar = ctx.get("fila_liberada")
     if callable(liberar):
-        # Selected tasks and their actual installed engine are validated by
-        # _p_ambiente. A missing ROOT only prevents the overnight watcher.
+
+
         essenciais = (_p_python, _p_versoes, _p_placas, _p_torch, _p_driver,
                       _p_pesos, _p_decisao, _p_ambiente)
         antes = [p for p in passos if p[1] in essenciais]
@@ -1372,7 +1372,7 @@ def bloco(rel):
     tr = d.get("torch") or {}
     L = [INICIO_BLOCO,
          u"-> %s." % FRASE_DO_BLOCO,
-         u"O que e: Radioterapia.AI Local Suite %s - vigia que roda o "
+         u"O que e: Local Suite %s - vigia que roda o "
          u"TotalSegmentator (terceiro, Apache-2.0) e plugins LOCALMENTE em series "
          u"DICOM e grava RTSTRUCT como SUGESTAO NAO APROVADA; revisao e aprovacao "
          u"sao ato medico no TPS." % (rel.get("appver") or u"?"),

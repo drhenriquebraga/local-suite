@@ -1442,7 +1442,7 @@ def narrativa(d):
         L.append(u"")
     L.append(u"---")
     L.append(u"")
-    L.append(u"*Registro do Radioterapia.AI, versão %d do esquema. Sem "
+    L.append(u"*Registro do Local Suite, versão %d do esquema. Sem "
              u"identificação de paciente: o pseudônimo é estável dentro desta "
              u"instalação e não é reversível fora dela.*" % VERSAO_REGISTRO)
     return u"\n".join(L)
@@ -1938,7 +1938,7 @@ def resumo_do_turno(casos=None, desde="", ate="", base=""):
                                            float(v.get("ram_pct") or 0))
                 except Exception:
                     continue
-    L = [u"Resumo do turno %s a %s (Radioterapia.AI Local Suite; sem "
+    L = [u"Resumo do turno %s a %s (Local Suite; sem "
          u"identificacao de paciente)" % (desde or u"?", ate or u"?"),
          u"series vistas: %d | entregues: %d (%d parcial(is)) | nao "
          u"contornaveis: %d | falhas: %d (em espera: %d)"
@@ -2160,7 +2160,7 @@ def exportar(destino, base="", desde="", ate="", nota=u""):
 
 
 def _leiame(casos, recusados, nota=u""):
-    L = [u"# Registro do Radioterapia.AI",
+    L = [u"# Registro do Local Suite",
          u"",
          u"%d caso(s), esquema versão %d." % (len(casos), VERSAO_REGISTRO),
          u"",
@@ -2508,7 +2508,7 @@ def _tabela_de_contagem(dic, cab=(u"", u"casos")):
 
 def relatorio_markdown(rel):
     rel = rel or {}
-    L = [u"# Relatório de período — Radioterapia.AI", u""]
+    L = [u"# Relatório de período — Local Suite", u""]
     per = (u"de %s a %s" % (rel.get("desde") or rel.get("primeiro") or u"o início",
                             rel.get("ate") or rel.get("ultimo") or u"hoje"))
     gp = rel.get("gerado_por") or {}
@@ -2705,7 +2705,7 @@ def relatorio_html(rel):
     C = []
     gp = rel.get("gerado_por") or {}
     C.append(u"<h1>Relatório de período</h1>")
-    C.append(u"<p class='sub'>Radioterapia.AI · %s · gerado em %s · gerado "
+    C.append(u"<p class='sub'>Local Suite · %s · gerado em %s · gerado "
              u"pela versão %s do app</p>"
              % (esc(per), esc(rel.get("gerado", u"")),
                 esc(rotulo_da_versao(gp.get("app"), gp.get("build")))))

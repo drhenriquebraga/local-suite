@@ -33,7 +33,7 @@ ERRO = u"erro"
 EM_ANDAMENTO = (ESPERANDO, BAIXANDO, PREPARANDO, FECHANDO)
 
 SEGURA_NEURO = u"O NEURO RT está processando. Caso a atualização interrompa, o item deve ser solicitado novamente."
-SEGURA_LUNG = u"O LUNG RT está processando uma série. Encerre o rastreio antes de atualizar."
+SEGURA_LUNG = u"O Rastreio Pulmonar está processando uma série. Encerre o rastreio antes de atualizar."
 SEGURA_VIGIA = u"A série do vigia está rodando."
 SEGURA_LOTE = u"O lote do «Rodar agora» está rodando."
 SEGURA_TURNO = u"O turno da noite está aberto."
@@ -799,7 +799,7 @@ def montar(app, ler_vigia=None, registrar=None):
             entrega = await run_in_threadpool(abrir_setup_offline, programa, pasta, digest)
             if entrega.get("erro"):
                 return JSONResponse(entrega, status_code=409)
-            pasta = None  # O preparador independente passa a ser dono da cópia privada.
+            pasta = None
             return {"versao": nova, "sha256": digest}
         except ClientDisconnect:
             return Response(status_code=499)

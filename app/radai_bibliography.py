@@ -140,8 +140,8 @@ def _recibo():
                 "O aceite precisa ser atualizado.")
     campos = [("Versão aceita:", registro["versao"]), ("Data do aceite", registro.get("quando"))]
     if "ferramentas_opcionais" in registro:
-        # Preserve exactly the optional scope acknowledged by this receipt.
-        nomes = {"cads_open": "CADS open", "lung-rt": "LUNG RT", "moose": "MOOSE",
+
+        nomes = {"cads_open": "CADS open", "lung-rt": "Rastreio Pulmonar", "moose": "MOOSE",
                  "neuro-rt": "NEURO RT", "nv_segment_ct": "NV-Segment-CT"}
         grupos = sorted(nomes.get(g, g) for g in registro["ferramentas_opcionais"] or ())
         if grupos:

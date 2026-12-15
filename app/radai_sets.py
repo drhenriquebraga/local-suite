@@ -25,7 +25,7 @@ CONJUNTOS = (
      "rotulo_curto": u"STUDY",
      "entregue": True, "agrupado": True, "suavizado": True,
      "desconta": True,
-     "motor": "Radioterapia.AI / TotalSegmentator",
+     "motor": "Local Suite / TotalSegmentator",
      "ajuda": (u"Uma seleção do FULL, com as mesmas estruturas byte a byte: "
                u"os órgãos de risco e os compostos que o plano usa (pulmão, "
                u"coluna por segmento, costelas por lado, osso da "
@@ -39,7 +39,7 @@ CONJUNTOS = (
      "rotulo_curto": "FULL",
      "entregue": False, "agrupado": False, "suavizado": True,
      "desconta": True,
-     "motor": "Radioterapia.AI / TotalSegmentator",
+     "motor": "Local Suite / TotalSegmentator",
      "ajuda": ("Cada lobo, cada costela e cada vértebra em separado, E os "
                "compostos, com todo o pós-processamento (refino por "
                "densidade, margens, coração de radioterapia, pele e "
@@ -65,7 +65,7 @@ CONJUNTOS = (
      "rotulo": "NV-Segment-CT (NVIDIA) — segundo motor",
      "rotulo_curto": "NV-Segment-CT",
      "entregue": False, "agrupado": False, "suavizado": True,
-     "motor": "Radioterapia.AI / NV-Segment-CT",
+     "motor": "Local Suite / NV-Segment-CT",
      "ajuda": ("Segundo motor, para comparação. Os pesos são da NVIDIA Open "
                "Model License, que permite uso comercial — o cartão do modelo "
                "continua dizendo que é para pesquisa, e não para uso clínico, "
@@ -76,7 +76,7 @@ CONJUNTOS = (
      "rotulo": "CADS — reto, próstata e vesículas",
      "rotulo_curto": "CADS",
      "entregue": False, "agrupado": False, "suavizado": True,
-     "motor": "Radioterapia.AI / CADS",
+     "motor": "Local Suite / CADS",
      "ajuda": ("Já esteve no projeto e saiu por ser lento e entregar menos; "
                "volta como COMPARADOR, e com o mesmo pós-processamento dos "
                "nossos — o cru dele pedia muito ajuste.")},
@@ -86,7 +86,7 @@ CONJUNTOS = (
      "rotulo": u"MOOSE — câmaras cardíacas e composição corporal",
      "rotulo_curto": "MOOSE",
      "entregue": False, "agrupado": False, "suavizado": True,
-     "motor": "Radioterapia.AI / MOOSE (ENHANCE.PET)",
+     "motor": "Local Suite / MOOSE (ENHANCE.PET)",
      "ajuda": (u"Dezesseis estruturas que o TotalSegmentator livre não "
                u"entrega: as quatro câmaras do coração, o miocárdio, a "
                u"artéria pulmonar, e músculo esquelético com as gorduras "
@@ -99,7 +99,7 @@ CONJUNTOS = (
      "rotulo": u"Níveis cervicais — modelo de Weissmann et al. (2023)",
      "rotulo_curto": "Níveis cervicais",
      "entregue": False, "agrupado": False, "suavizado": False,
-     "motor": "Radioterapia.AI / HNLNL (Weissmann et al. 2023)",
+     "motor": "Local Suite / HNLNL (Weissmann et al. 2023)",
      "ajuda": (u"Os níveis linfonodais cervicais do modelo de Weissmann et "
                u"al. (2023), treinado pelo consenso de Grégoire et al. 2014 "
                u"(a atualização de 2013). Domínio público (CC0-1.0). Este "
@@ -168,7 +168,7 @@ for _p in PLUGINS:
     _p.setdefault("agrupado", False)
     _p.setdefault("suavizado", True)
     _p.setdefault("plugin", True)
-    _p.setdefault("motor", u"Radioterapia.AI / TotalSegmentator (%s)"
+    _p.setdefault("motor", u"Local Suite / TotalSegmentator (%s)"
                   % _p["task"])
     _p.setdefault("ajuda", u"Task opcional, em arquivo próprio: ela não "
                            u"alimenta o conjunto completo nem o entregue.")
@@ -184,7 +184,7 @@ SAIDAS_DE_MODO = (
      "rotulo_dicom": ROTULO_STUDY_FAST,
      "entregue": True, "agrupado": True, "suavizado": True,
      "desconta": True, "modo": "fast",
-     "motor": "Radioterapia.AI / TotalSegmentator",
+     "motor": "Local Suite / TotalSegmentator",
      "ajuda": u"Este conjunto foi gravado por uma versão anterior da suíte."},
 )
 

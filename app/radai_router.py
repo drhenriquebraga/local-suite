@@ -32,7 +32,7 @@ def _topo_de_reserva():
     try:
         nome = radai_breadcrumb.rotulo(radai_breadcrumb.RAIZ)
     except Exception:
-        nome = u"Radioterapia.AI Local"
+        nome = u"Local Suite"
     return (u'<header class="ls-topo" data-radai-tela="%s">'
             u'<details class="ls-engrenagem" data-radai-engrenagem>'
             u'<summary data-radai-frase>Configurações</summary>'
@@ -54,7 +54,7 @@ def _porta_de_reserva():
             links.append(u'<a href="%s">%s</a>' % (html.escape(rota, quote=True),
                                                   html.escape(nome)))
     return (u'<div style="padding:40px;text-align:center">'
-            u'<h1>radioterapia.ai</h1><p>%s</p>'
+            u'<h1>Local Suite</h1><p>%s</p>'
             u'<p data-radai-frase>%s</p></div>'
             % (u" &middot; ".join(links), FRONTEIRA_DA_RESERVA))
 
@@ -184,7 +184,7 @@ JS_AVISO_VERSAO = u"""<script id="radai-versao-js">
 
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Radioterapia.AI Local</title>
+<title>Local Suite</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>@CSS@</style></head><body>
 

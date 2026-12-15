@@ -1060,6 +1060,12 @@ function cpAbrirSerie(s){
  cpRetraduzir();
  if(qual && qual.textContent != null) qual.title = qual.textContent;
  CP.serie = s; CP.cacheCont = {}; CP.ordemCache = []; CP.ultimo = null;
+ CP.querido = false; CP.emVoo = false; CP.forma = [0, 0, 0]; CP.leitura = {};
+ for(var painel = 0; painel < 2; painel++){
+  var imagemAnterior = cpEl('cp_img' + painel), camadaAnterior = cpEl('cp_svg' + painel);
+  if(imagemAnterior && imagemAnterior.removeAttribute) imagemAnterior.removeAttribute('src');
+  if(camadaAnterior) camadaAnterior.innerHTML = '';
+ }
  CP.zoom = CP_ZOOM_INICIAL; CP.px = 0; CP.py = 0; CP.corte = 0;
  var p = cpPadroes(s.rs || []);
  CP.lados = [cpNovoLado(0), cpNovoLado(1)];
@@ -1107,12 +1113,13 @@ function cpGuardar(chave, d){
 }
 function cpContornos(lado, z){
  if(!lado || !lado.arq || !CP.serie) return Promise.resolve(null);
+ var leitura = CP.leitura;
  var chave = (CP.serie.b || '') + '|' + lado.arq + '|' + z;
  if(CP.cacheCont[chave]) return Promise.resolve(CP.cacheCont[chave]);
  var url = '/api/verseg/contornos?' + cpQs({b: CP.serie.b || '', rs: lado.arq,
                                             corte: z});
  return fetch(url).then(function(r){ return r.json(); }).then(function(d){
-  if(d && !d.erro) cpGuardar(chave, d);
+  if(CP.leitura === leitura && d && !d.erro) cpGuardar(chave, d);
   return d;
  }).catch(function(){ return null; });
 }
@@ -1126,6 +1133,7 @@ function cpPedirMostrar(){
 function cpMostrar(){
  CP.querido = false; CP.emVoo = true;
  var z = CP.corte, url = cpUrlCT(z), lados = CP.lados.slice();
+ var serie = CP.serie, leitura = CP.leitura;
  var carga = new Promise(function(ok){
   var img = new Image();
   img.onload = function(){ ok(true); };
@@ -1134,13 +1142,18 @@ function cpMostrar(){
  });
  Promise.all([carga, cpContornos(lados[0], z), cpContornos(lados[1], z)])
   .then(function(r){
+   if(CP.leitura !== leitura || CP.serie !== serie) return;
    CP.emVoo = false;
+   if(CP.querido && (z !== CP.corte || url !== cpUrlCT(z))){ cpMostrar(); return; }
    CP.ultimo = {z: z, url: url, dados: [r[1], r[2]], imagem: r[0]};
    cpPintar(z, url, [r[1], r[2]]);
    if(CP.carregando) cpCarregando(false);
    if(!r[0]) cpMsg('não consegui carregar a imagem deste corte', true);
+   else if(r[1] && r[1].erro) cpMsg(r[1].erro, true);
+   else if(r[2] && r[2].erro) cpMsg(r[2].erro, true);
    if(CP.querido) cpMostrar();
   }, function(){
+   if(CP.leitura !== leitura || CP.serie !== serie) return;
    CP.emVoo = false;
    if(CP.carregando) cpCarregando(false);
    if(CP.querido) cpMostrar();
@@ -1473,11 +1486,12 @@ function cpMarcarNoCorte(lado, d){
 
 function cpIrPara(lado, nome){
  if(!lado || !CP.serie || !lado.arq) return;
- var arq = lado.arq;
+ var arq = lado.arq, leitura = CP.leitura;
  fetch('/api/verseg/centro?' + cpQs({b: CP.serie.b || '', rs: arq, nome: nome}))
   .then(function(r){ return r.json(); })
   .catch(function(){ return null; })
   .then(function(d){
+   if(CP.leitura !== leitura || CP.lados[lado.i] !== lado || lado.arq !== arq) return;
    if(!d || d.erro || d.z == null){ cpMsg((d && d.erro) || 'não achei o centro da estrutura', true); return; }
    if(!lado.ligadas[nome]){ lado.ligadas[nome] = 1; cpDesenharLista(lado); }
    cpMsg('');

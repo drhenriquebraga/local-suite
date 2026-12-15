@@ -977,7 +977,7 @@ def teste_atualizar_refaz_o_icone_do_atalho():
     raiz = os.path.dirname(inst)
     desk = os.path.join(raiz, "_atalhos_desktop")
     os.makedirs(desk)
-    nosso = os.path.join(desk, u"Radioterapia.ai Local Suite.lnk")
+    nosso = os.path.join(desk, u"Local Suite.lnk")
     outro = os.path.join(desk, u"Outro programa.lnk")
     velho = os.path.join(inst, "radioterapia_ai.ico") + u",0"
     alheio = os.environ.get("SystemRoot", r"C:\Windows") + r"\notepad.exe"

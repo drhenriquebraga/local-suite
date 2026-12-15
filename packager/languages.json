@@ -1,5 +1,5 @@
 {
-  "_leia": "Dicionario de interface do preparador e do instalador da Radioterapia.ai Local Suite. A CHAVE E A FRASE EM PORTUGUES: frase sem entrada aqui aparece em portugues, nunca como chave crua. As traducoes foram geradas por modelo de linguagem e NAO passaram por tradutor humano; o texto das licencas nao e traduzido e vale no original.",
+  "_leia": "Dicionario de interface do preparador e do instalador da Local Suite. A CHAVE E A FRASE EM PORTUGUES: frase sem entrada aqui aparece em portugues, nunca como chave crua. As traducoes foram geradas por modelo de linguagem e NAO passaram por tradutor humano; o texto das licencas nao e traduzido e vale no original.",
   "versao": "1.0",
   "padrao": "pt-BR",
   "codigos": [
@@ -1278,18 +1278,18 @@
       "ko": "모두 응답됨. 사용이 제한된 모델 {0}개는 제외됩니다.",
       "bn": "সব উত্তর দেওয়া হয়েছে। সীমিত ব্যবহারের {0}টি মডেল বাদ থাকছে।"
     },
-    "Nao e um pacote da Radioterapia.ai Local Suite": {
-      "en": "This is not a Radioterapia.ai Local Suite package",
-      "es": "No es un paquete de Radioterapia.ai Local Suite",
-      "de": "Dies ist kein Radioterapia.ai-Local-Suite-Paket",
-      "fr": "Ce n'est pas un paquet Radioterapia.ai Local Suite",
-      "it": "Non è un pacchetto Radioterapia.ai Local Suite",
-      "pl": "To nie jest pakiet Radioterapia.ai Local Suite",
-      "ja": "Radioterapia.ai Local Suite のパッケージではありません",
-      "zh-CN": "这不是 Radioterapia.ai Local Suite 的软件包",
-      "ar": "هذه ليست حزمة Radioterapia.ai Local Suite",
-      "ko": "Radioterapia.ai Local Suite 패키지가 아닙니다",
-      "bn": "এটি Radioterapia.ai Local Suite-এর প্যাকেজ নয়"
+    "Nao e um pacote da Local Suite": {
+      "en": "This is not a Local Suite package",
+      "es": "No es un paquete de Local Suite",
+      "de": "Dies ist kein Local Suite-Local-Suite-Paket",
+      "fr": "Ce n'est pas un paquet Local Suite",
+      "it": "Non è un pacchetto Local Suite",
+      "pl": "To nie jest pakiet Local Suite",
+      "ja": "Local Suite のパッケージではありません",
+      "zh-CN": "这不是 Local Suite 的软件包",
+      "ar": "هذه ليست حزمة Local Suite",
+      "ko": "Local Suite 패키지가 아닙니다",
+      "bn": "এটি Local Suite-এর প্যাকেজ নয়"
     },
     "Rodar Suíte Local": {
       "en": "Run Local Suite",
@@ -1824,18 +1824,18 @@
       "pl": "Wybierz przyniesiony plik",
       "zh-CN": "请选择您带来的文件"
     },
-    "Pacote do Radioterapia.ai": {
-      "ar": "حزمة Radioterapia.ai",
-      "bn": "Radioterapia.ai প্যাকেজ",
-      "de": "Radioterapia.ai-Paket",
-      "en": "Radioterapia.ai package",
-      "es": "Paquete de Radioterapia.ai",
-      "fr": "Paquet Radioterapia.ai",
-      "it": "Pacchetto Radioterapia.ai",
-      "ja": "Radioterapia.ai のパッケージ",
-      "ko": "Radioterapia.ai 패키지",
-      "pl": "Pakiet Radioterapia.ai",
-      "zh-CN": "Radioterapia.ai 安装包"
+    "Pacote do Local Suite": {
+      "ar": "حزمة Local Suite",
+      "bn": "Local Suite প্যাকেজ",
+      "de": "Local Suite-Paket",
+      "en": "Local Suite package",
+      "es": "Paquete de Local Suite",
+      "fr": "Paquet Local Suite",
+      "it": "Pacchetto Local Suite",
+      "ja": "Local Suite のパッケージ",
+      "ko": "Local Suite 패키지",
+      "pl": "Pakiet Local Suite",
+      "zh-CN": "Local Suite 安装包"
     },
     "Qualquer arquivo .zip": {
       "ar": "أي ملف .zip",
@@ -3358,18 +3358,18 @@
       "zh-CN": "正在准备所选插件。请在此窗口查看进度。",
       "ja": "選択したプラグインを準備しています。このウィンドウで進行状況を確認してください。"
     },
-    "Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e LUNG RT.": {
-      "en": "Select a Local Suite package and, if desired, up to two NEURO RT and LUNG RT plugin packages.",
-      "es": "Seleccione un paquete de Local Suite y, si lo desea, hasta dos paquetes de los complementos NEURO RT y LUNG RT.",
-      "de": "Wählen Sie ein Local-Suite-Paket und bei Bedarf bis zu zwei Plugin-Pakete für NEURO RT und LUNG RT.",
-      "fr": "Sélectionnez un paquet Local Suite et, si vous le souhaitez, jusqu’à deux paquets des modules NEURO RT et LUNG RT.",
-      "it": "Seleziona un pacchetto Local Suite e, se desideri, fino a due pacchetti dei plugin NEURO RT e LUNG RT.",
-      "pl": "Wybierz pakiet Local Suite oraz opcjonalnie maksymalnie dwa pakiety wtyczek NEURO RT i LUNG RT.",
-      "ar": "اختر حزمة Local Suite، ويمكنك أيضًا اختيار حزمتين لإضافتَي NEURO RT وLUNG RT.",
-      "bn": "একটি Local Suite প্যাকেজ নির্বাচন করুন এবং চাইলে NEURO RT ও LUNG RT প্লাগইনের সর্বোচ্চ দুটি প্যাকেজ যোগ করুন।",
-      "ko": "Local Suite 패키지를 선택하고, 원하면 NEURO RT 및 LUNG RT 플러그인 패키지를 최대 두 개 선택하세요.",
-      "zh-CN": "选择一个 Local Suite 包，并按需选择最多两个 NEURO RT 和 LUNG RT 插件包。",
-      "ja": "Local Suite パッケージを選び、必要に応じて NEURO RT と LUNG RT のプラグインパッケージを最大2つ選択してください。"
+    "Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e Rastreio Pulmonar.": {
+      "en": "Select a Local Suite package and, if desired, up to two NEURO RT and Lung Screening plugin packages.",
+      "es": "Seleccione un paquete de Local Suite y, si lo desea, hasta dos paquetes de los complementos NEURO RT y Cribado pulmonar.",
+      "de": "Wählen Sie ein Local-Suite-Paket und bei Bedarf bis zu zwei Plugin-Pakete für NEURO RT und Lungenscreening.",
+      "fr": "Sélectionnez un paquet Local Suite et, si vous le souhaitez, jusqu’à deux paquets des modules NEURO RT et Dépistage pulmonaire.",
+      "it": "Seleziona un pacchetto Local Suite e, se desideri, fino a due pacchetti dei plugin NEURO RT e Screening polmonare.",
+      "pl": "Wybierz pakiet Local Suite oraz opcjonalnie maksymalnie dwa pakiety wtyczek NEURO RT i Skrining płuc.",
+      "ar": "اختر حزمة Local Suite، ويمكنك أيضًا اختيار حزمتين لإضافتَي NEURO RT وفحص الرئة.",
+      "bn": "একটি Local Suite প্যাকেজ নির্বাচন করুন এবং চাইলে NEURO RT ও ফুসফুসের স্ক্রিনিং প্লাগইনের সর্বোচ্চ দুটি প্যাকেজ যোগ করুন।",
+      "ko": "Local Suite 패키지를 선택하고, 원하면 NEURO RT 및 폐 검진 플러그인 패키지를 최대 두 개 선택하세요.",
+      "zh-CN": "选择一个 Local Suite 包，并按需选择最多两个 NEURO RT 和 肺部筛查 插件包。",
+      "ja": "Local Suite パッケージを選び、必要に応じて NEURO RT と 肺の検診 のプラグインパッケージを最大2つ選択してください。"
     },
     "Selecione um plugin ou continue somente com a suíte.": {
       "en": "Select a plugin or continue with the Suite only.",

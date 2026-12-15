@@ -7,7 +7,7 @@ PORTAS = ("/", "/suite")
 
 
 def _favorita(valores):
-    return (valores.get("PASTA_FAVORITA") or u"").split("#")[0].strip().strip('"')
+    return radai_config.pasta_favorita_configurada(valores)
 
 
 def estado(caminho):
@@ -16,7 +16,7 @@ def estado(caminho):
     envio = radai_config.envio_externo(caminho)
     # GUARDA: estação atualizada sem a resposta das conexões externas volta ao primeiro uso para responder.
     return {"feito": bool(tps) and envio is not None, "tps": tps, "pasta": _favorita(valores),
-            "envio": envio,
+            "envio": envio, "rebuild": radai_config.identificacao_local(valores),
             "rotulo": radai_config.rotulo_do_tps(tps),
             "tps_validos": list(radai_config.TPS_VALIDOS)}
 
@@ -33,6 +33,8 @@ def linha_do_registro(r):
     if "PASTA_FAVORITA" in mudou:
         partes.append(u"pasta favorita gravada" if r.get("pasta")
                       else u"pasta favorita apagada")
+    if "IN_HOUSE_REBUILD" in mudou:
+        partes.append(u"identificação da instalação atualizada")
     if not partes:
         partes.append(u"pulado, sem mudanca" if r.get("pulou")
                       else u"sem mudanca")
@@ -62,10 +64,20 @@ def gravar_envio(caminho, permitir, modelo=u""):
     return True, {"ok": True, "envio": valor == "1", "mudou": [radai_config.CHAVE_ENVIO_EXTERNO]}
 
 
-def gravar(caminho, pasta=u"", modelo=u"", validar=None, pular=False):
+def gravar(caminho, pasta=u"", modelo=u"", validar=None, pular=False, rebuild=None):
     validar = validar or radai_config.validar_favorita
     _t, valores = radai_config.ler_arquivo(caminho)
     mudancas = {}
+    if not pular and rebuild is not None:
+        if not isinstance(rebuild, dict) or type(rebuild.get("ativo")) is not bool:
+            return False, {"ok": False, "erro": "Confira a identificação da instalação."}
+        try:
+            nome = radai_config.nome_da_clinica(rebuild.get("clinica", "")) if rebuild["ativo"] else ""
+        except ValueError as erro:
+            return False, {"ok": False, "erro": str(erro)}
+        if rebuild["ativo"] or valores.get("IN_HOUSE_REBUILD") == "1":
+            mudancas["IN_HOUSE_REBUILD"] = "1" if rebuild["ativo"] else "0"
+            mudancas["CLINICA_REBUILD"] = nome
     if radai_config.envio_externo(caminho) is None:
         mudancas[radai_config.CHAVE_ENVIO_EXTERNO] = "0"
     tps = radai_config.tps_canonico(valores.get("TPS_DESTINO", u""))
@@ -143,7 +155,7 @@ CSS = u"""
 """
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Primeiro uso &middot; Radioterapia.AI</title>
+<title>Primeiro uso &middot; Local Suite</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>@CSS@</style></head><body><div class="ac">
 <div class="ac-lang"><span data-radai-idiomas></span></div>
@@ -181,6 +193,17 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
   <button class="pu-bt" type="button" id="pu_procurar" data-radai-frase>Procurar…</button>
  </div>
  <div class="pu-laudo" id="pu_laudo" aria-live="polite"></div>
+</section>
+
+<section class="pu-cx" id="rebuild" aria-labelledby="pu_origem">
+ <h2 id="pu_origem" data-radai-frase>Identificação da instalação</h2>
+ <label><input type="checkbox" id="pu_rebuild"> <span data-radai-frase>Esta é uma versão recompilada pela clínica</span></label>
+ <div id="pu_rebuild_dados" hidden>
+  <p data-radai-frase>A clínica responde pela sua compilação. O crédito identifica a origem do código.</p>
+  <div class="pu-linha"><label for="pu_clinica" data-radai-frase>Nome da clínica (opcional)</label>
+   <input id="pu_clinica" maxlength="60" autocomplete="off" type="text"></div>
+  <p id="pu_previa" aria-live="polite" translate="no"></p>
+ </div>
 </section>
 
 <p class="pu-anel" data-radai-frase>Os contornos em anel saem no padrão Eclipse / Monaco. Usa Xio / Focal? Ajuste em Configurações, na seção Geral.</p>
@@ -248,14 +271,32 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
    salvar.disabled = false; pular.disabled = false;
    if(d && d.laudo){
     mostrarLaudo(d.laudo);
+    if(window.uiErroCampo) window.uiErroCampo(pasta);
     frase(msg, 'Nada foi gravado: confira a pasta acima.', 'ruim');
-   } else frase(msg, (d && d.erro) || 'Não consegui gravar.', 'ruim');
+   } else {
+    frase(msg, (d && d.erro) || 'Não consegui gravar.', 'ruim');
+    if(window.uiErroCampo && rebuild.checked && d && d.erro) window.uiErroCampo(clinica);
+   }
   }).catch(function(){
    salvar.disabled = false; pular.disabled = false;
    frase(msg, 'Não consegui gravar.', 'ruim');
   });
  }
- salvar.addEventListener('click', function(){ enviar({pasta: pasta.value}) });
+ var rebuild = document.getElementById('pu_rebuild'), clinica = document.getElementById('pu_clinica');
+ var mudouRebuild = false;
+ function mostrarRebuild(){
+  document.getElementById('pu_rebuild_dados').hidden = !rebuild.checked;
+  var nome = clinica.value.trim();
+  document.getElementById('pu_previa').textContent = (nome ? nome + ' • ' : '') + 'In-house rebuild from @ORIGEM@';
+ }
+ function editarRebuild(){ mudouRebuild = true; mostrarRebuild() }
+ rebuild.addEventListener('change', editarRebuild);
+ clinica.addEventListener('input', editarRebuild);
+ salvar.addEventListener('click', function(){
+  var dados = {pasta: pasta.value};
+  if(mudouRebuild) dados.rebuild = {ativo: rebuild.checked, clinica: clinica.value};
+  enviar(dados)
+ });
  pular.addEventListener('click', function(){ enviar({pular: true}) });
  var envioEstado = document.getElementById('pu_envio_estado');
  var rever = document.getElementById('pu_envio_rever');
@@ -289,6 +330,9 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
  rever.addEventListener('click', perguntarEnvio);
  fetch('/api/primeiro-uso').then(function(r){ return r.json() }).then(function(d){
   if(d && d.pasta && !pasta.value) pasta.value = d.pasta;
+  if(d && d.rebuild && !mudouRebuild){
+   rebuild.checked = d.rebuild.ativo; clinica.value = d.rebuild.clinica; mostrarRebuild();
+  }
   var v = d ? d.envio : null;
   pintarEnvio(v);
   if(v === null || v === undefined) perguntarEnvio();
@@ -320,7 +364,7 @@ def pagina():
         p = _idi.so_traduzir(p)
     except Exception:
         pass
-    return p
+    return p.replace("@ORIGEM@", radai_config.ORIGEM_SUITE)
 
 
 def montar(app, caminho, modelo=u"", registrar=None, recarregar=None):
@@ -376,7 +420,7 @@ def montar(app, caminho, modelo=u"", registrar=None, recarregar=None):
         if not isinstance(c, dict):
             c = {}
         ok, r = gravar(caminho, c.get("pasta"), modelo=modelo,
-                       pular=c.get("pular") is True)
+                       pular=c.get("pular") is True, rebuild=c.get("rebuild"))
         if not ok:
             return JSONResponse(r, status_code=400)
         if registrar:

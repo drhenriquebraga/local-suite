@@ -91,9 +91,10 @@ def teste_itens():
     checar("a Bibliografia tem entrada em ITENS",
            any(i[0] == "bibliografia" for i in M.ITENS),
            "sem ela o `_item` volta calado e o trilho nasce sem o livro")
-    checar("e ela CHEGA ao HTML do trilho", '"/bibliografia"' in html
-           or "'/bibliografia'" in html or "/bibliografia" in html,
-           "esta em NO_PE mas nao saiu na pagina")
+    import radai_panel
+    import inspect
+    checar("o trilho leva às configurações e de lá à Bibliografia",
+           'href="/config"' in html and 'href="/bibliografia"' in inspect.getsource(radai_panel))
     checar("e ela NAO esta entre os modulos",
            "config" not in M.MODULOS,
            "na mesma sequencia ela leria como um quarto modulo")
@@ -137,7 +138,11 @@ def teste_marcacao():
                  "bolus_aplicador", "procedencia"):
         h = M.html(tela)
         modulo = M.modulo_de(tela)
-        pagina = {"nidus_projecao": "nidus", "procedencia": "bibliografia", "elastic": "elastic_fusao", "recon_torax": "recon_anatomia"}.get(tela, tela)
+        pagina = {"nidus_projecao": "nidus", "procedencia": "config", "elastic": "elastic_fusao",
+                  "recon_torax": "recon_anatomia", "neuro_glioma": "neuro_anatomia",
+                  "neuro_meningioma": "neuro_anatomia", "neuro_metastasis": "neuro_anatomia"}.get(tela, tela)
+        if tela == "procedencia":
+            modulo = "config"
         ativos = re.findall(r'<a [^>]*aria-current="page"[^>]*>', h)
         checar("'%s' realca so '%s'" % (tela, pagina),
                len(ativos) == 1
@@ -375,9 +380,9 @@ def _nome_na_porta(chave):
 
 
 def teste_os_nomes_dos_modulos_tem_o_espaco():
-    secao("NEURO RT e LUNG RT, com o espaco, na porta e no h1")
+    secao("NEURO RT e Rastreio Pulmonar, com o espaco, na porta e no h1")
     import radai_modules as M
-    for chave, nome in (("neuro", "NEURO RT"), ("lung", "LUNG RT")):
+    for chave, nome in (("neuro", "NEURO RT"), ("lung", "Rastreio Pulmonar")):
         h2, h1 = _nome_na_porta(chave)
         checar("[%s] a porta diz «%s»" % (chave, nome), h2 == nome, repr(h2))
         checar("[%s]   e o h1 da mini-pagina tambem" % chave,
@@ -441,10 +446,9 @@ def teste_cards_de_trabalho():
     import radai_ui as U
 
     for modulo, esperados in (
-        ("autocontorno", ("lote", "vigia", "ver")),
+        ("autocontorno", ("lote", "vigia", "ver", "editor_contornos", "recon3d")),
         ("bolus", ("bolus_gerar", "bolus_aplicador")),
-        ("neuro", ("nidus", "neuro_glioma", "neuro_metastasis",
-                   "neuro_meningioma", "neuro_anatomia")),
+        ("neuro", ("neuro_anatomia", "nidus")),
     ):
         cards = D.FERRAMENTAS[modulo]
         checar("a minipagina %s lista todas as funcoes na ordem" % modulo,

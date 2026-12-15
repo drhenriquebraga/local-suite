@@ -61,7 +61,7 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 """
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Ver segmentação · Radioterapia.AI</title>
+<title>Ver segmentação · Local Suite</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @VERCSS@

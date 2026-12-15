@@ -24,7 +24,12 @@ class NavigationAndEffort(unittest.TestCase):
 
     def test_processing_and_results_cards(self):
         self.assertEqual({card[0] for card in modules.FERRAMENTAS["neuro"]}, {"neuro_anatomia","nidus"})
-        self.assertIn("/recon3d/neuroanatomia", [card[3] for card in modules.FERRAMENTAS["recon3d"]])
+        self.assertIn("/recon3d", [card[3] for card in modules.FERRAMENTAS["autocontorno"]])
+        self.assertIn("/recon3d/anatomia", [card[3] for card in modules.FERRAMENTAS["recon3d"]])
+        import inspect, radai_plugins
+        legado = inspect.getsource(radai_plugins)
+        self.assertIn("/recon3d/neuroanatomia", legado)
+        self.assertIn("/recon3d/anatomia?modo=neuro", legado)
 
 if __name__ == "__main__":
     unittest.main()

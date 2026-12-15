@@ -1,4 +1,4 @@
-Radioterapia.ai Local Suite - Preparador
+Local Suite - Preparador
 ================================================================
 
 O QUE E ISTO

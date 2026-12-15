@@ -63,7 +63,7 @@ def escrever_serie(pasta, quando):
             quando.strftime("%H%M%S")
         ds.AccessionNumber = ""
         ds.Modality = "CT"
-        ds.Manufacturer = "Radioterapia.AI (fantoma sintetico)"
+        ds.Manufacturer = "Local Suite (fantoma sintetico)"
         ds.ReferringPhysicianName = ""
         ds.StudyDescription = "FANTOMA SINTETICO - TESTE MONACO"
         ds.SeriesDescription = "CT fantoma sintetico"
@@ -106,7 +106,7 @@ def escrever_serie(pasta, quando):
         arquivos.append(caminho)
     with open(os.path.join(pasta, "RTDIR.dir"), "w", encoding="ascii",
               newline="\r\n") as f:
-        f.write("!Indice inventado pelo Radioterapia.AI para teste\n"
+        f.write("!Indice inventado pelo Local Suite para teste\n"
                 "%s\n" % serie)
     with open(os.path.join(pasta, "CT_%s.dir" % serie), "w", encoding="ascii",
               newline="\r\n") as f:
@@ -152,7 +152,7 @@ def montar_rtstruct(engine, arquivos, tps):
         shutil.rmtree(stage, ignore_errors=True)
 
 
-ROTEIRO = u"""TESTE DE IMPORTACAO NO MONACO - Radioterapia.AI Local Suite
+ROTEIRO = u"""TESTE DE IMPORTACAO NO MONACO - Local Suite
 ==============================================================
 
 Serie e estruturas SINTETICAS (FANTOMA^MONACO, ID {id}). Nenhum dado de

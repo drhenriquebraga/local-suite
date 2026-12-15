@@ -64,7 +64,7 @@
         "Backup e sincronização são opcionais e devem usar uma pasta autorizada pelo serviço."
       ],
       "digest": "5814e205a7647595e8b5ea5b29e44b7ceb988fe6953ca8e369694c9d48969918",
-      "code_version": "1.1.17",
+      "code_version": "1.1.18",
       "minimum_offline_bundle_version": "1.1.2",
       "models": [
         "NV-Reason-CT int4 (TC)",

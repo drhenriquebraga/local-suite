@@ -79,7 +79,7 @@ def _extract(archive, destination, plugin_id, code_only=False):
         if external.code_inventory_sha256(manifest) not in sdk.TRUSTED_CODE_INVENTORIES:
             raise ValueError('Atualize a Suite para reconhecer este pacote NEURO RT.')
     elif hashlib.sha256(manifest_raw).hexdigest() not in safe.TRUSTED_CODE_INVENTORIES:
-        raise ValueError('Atualize a Suite para reconhecer este pacote LUNG RT.')
+        raise ValueError('Atualize a Suite para reconhecer este pacote Rastreio Pulmonar.')
     code = {row['path']: row for row in manifest['files']}
     assets = {} if code_only else _assets(archive, prefix, code, plugin_id)
     for row in records:
@@ -278,7 +278,7 @@ def install_selection(root, selection, progress=None):
                     else:
                         plan = sdk.prepare_external_plan({'resources_only':True},source_folder=source)
                     if row['source'] != 'online' and not plan.get('offline'):
-                        raise ValueError('Escolha o bundle offline completo do LUNG RT, preparado em Pacote para levar.')
+                        raise ValueError('Escolha o bundle offline completo do Rastreio Pulmonar, preparado em Pacote para levar.')
                 result = sdk.run_external(plan, emit, suite_root=root, host_python=sys.executable)
             results.append({'id': plugin_id, 'ok': True, 'result': result})
         except Exception as error:

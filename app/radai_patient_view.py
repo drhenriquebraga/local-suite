@@ -22,7 +22,7 @@ def dicom_grid(series):
             step=(np.array(files[-1]["ipp"],float)-origin)/(len(files)-1)
             dz=float(step@ori[:,2])
             if abs(dz)<1.e-5 or not np.allclose(step,ori[:,2]*dz,atol=.02): return None
-            # An irregular old series still displays the acquired slice.
+
             mid=len(files)//2
             if not np.allclose(np.asarray(files[mid]["ipp"],float),origin+mid*step,atol=.1): return None
             if dz<0: ori[:,2]*=-1
@@ -79,7 +79,8 @@ def svg_patient(pasta,uid,rs,cut,parar=None):
         rois=sparse.info.values()
     else:
         path=view._arquivo_rs(pasta,uid,rs)
-        if not path: return {"rs":rs,"corte":k,"estruturas":[]}
+        if not path:
+            return {"rs":rs,"corte":k,"estruturas":[],"erro":u"arquivo não encontrado nesta série"}
         rois=view._rs_lido(path,geo)["rois"]
     cardinal=grid.axes is not None and grid.axes[0]==0
     if cardinal:

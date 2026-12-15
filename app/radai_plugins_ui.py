@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Seção "Plugins e bundles" das Configurações: NEURO RT, LUNG RT e as TCs da The Forge.
+"""Seção "Plugins e bundles" das Configurações: NEURO RT, Rastreio Pulmonar e as TCs da THE FORGE.
 
 O instalador inicial leva só o código e o bundle da Local Suite. Os bundles
 pesados são ativados aqui, na estação, e baixam dos repositórios de origem.
@@ -26,18 +26,18 @@ def _frase(texto):
 def _tile(nome, titulo, icone):
     return (u'<a class="plug-tile" href="#ps_%s" aria-controls="ps_%s" aria-expanded="false" '
             u'data-plug="%s"><span class="plug-icon" aria-hidden="true">%s</span>'
-            u'<strong>%s</strong></a>' % (nome, nome, nome, radai_ui.icone(icone), titulo))
+            u'<strong data-radai-frase>%s</strong></a>' % (nome, nome, nome, radai_ui.icone(icone), titulo))
 
 
 def _paineis():
     """Painéis (nome, título, ícone, html, scripts) na ordem dos ladrilhos."""
     paineis = [("neuro", u"NEURO RT", "neuro_anatomia", setup.controls(True), setup.scripts()),
-               ("lung", u"LUNG RT", "pulmoes", radai_lung_plugin.controls(), radai_lung_plugin.scripts())]
+               ("lung", u"Rastreio Pulmonar", "pulmoes", radai_lung_plugin.controls(), radai_lung_plugin.scripts())]
     try:
         import radai_forge
     except ImportError:
         return paineis
-    paineis.append(("forge", u"The Forge · TCs", "imagem", radai_forge.controls(), radai_forge.scripts()))
+    paineis.append(("forge", u"THE FORGE · TCs", "imagem", radai_forge.controls(), radai_forge.scripts()))
     return paineis
 
 
@@ -47,10 +47,10 @@ def config_page(page):
     if _MARCA_CARTAO not in page or _MARCA_SECAO not in page:
         raise ValueError(u"A tela de configurações precisa ser atualizada.")
     paineis = _paineis()
-    nomes = u" · ".join(titulo for _n, titulo, _i, _h, _s in paineis)
+    nomes = u" · ".join(_frase(titulo) for _n, titulo, _i, _h, _s in paineis)
     cartao = (u' <a class="cfg-card" href="#ps_plugins" data-alvo="ps_plugins"><span class="cab">'
               u'<span class="ic">' + radai_ui.icone("pacote") + u'</span><span class="n">8</span></span>'
-              u'<h3>' + _frase(TITULO) + u'</h3><p>' + escape(nomes) + u'</p></a>')
+              u'<h3>' + _frase(TITULO) + u'</h3><p>' + nomes + u'</p></a>')
     secao = (u'<section class="ps-cx fechado" id="ps_plugins" hidden><h2 class="ps-cab" tabindex="0" '
              u'role="button"><span class="ps-num">8</span>' + _frase(TITULO) +
              u'<span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">'

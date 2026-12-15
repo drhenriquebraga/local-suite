@@ -10,10 +10,10 @@ ITENS = [
     ("neuro",       "/neuro",       u"cruzamento", u"NEURO RT", u"ferramentas de estudo do sistema nervoso central"),
     ("nidus",       "/nidus",       u"cruzamento",      u"Nidus RT",      u"projeção vascular: a mesma lesão em duas incidências"),
     ("nidus_projecao", "/nidus/projecao", u"cruzamento", u"NIDUS RT", u"circular na projeção, ver onde as duas se cruzam"),
-    ("lung",        "/lung",        u"pulmoes",    u"LUNG RT",       u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D."),
+    ("lung",        "/lung",        u"pulmoes",    u"Rastreio Pulmonar",       u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D."),
     ("elastic_fusao", "/bridge/elastic", u"malha",  u"Fusão elástica", u"registrar duas séries e medir o campo"),
     ("bolus",       "/bolus",       u"bolus",      u"3D Printed Bolus", u"bólus impresso em 3D: a camada sobre a pele, em STL"),
-    ("forge",       "/forge",       u"obra",       u"The Forge",     u"coortes de TC, desenho de estruturas e treino de modelos"),
+    ("forge",       "/forge",       u"forja",       u"THE FORGE",     u"coortes de TC, desenho de estruturas e treino de modelos"),
     ("bolus_gerar", "/bolus/gerar", u"camadas",      u"Bólus e caixa",   u"fechar a caixa no MPR e gerar o STL"),
     ("vigia",       "/vigia",       u"lua",      u"Overnight Run · Vigia", u"o lote automático da noite"),
     ("lote",        "/lote",        u"rodar",      u"AutoContorno - Rodar Agora",   u"escolher series e contornar"),
@@ -146,6 +146,9 @@ ALIAS = {
     "elastic": "elastic_fusao",
     "recon_torax": "recon_anatomia",
     "recon_vascular": "recon_anatomia",
+    "neuro_glioma": "neuro_anatomia",
+    "neuro_meningioma": "neuro_anatomia",
+    "neuro_metastasis": "neuro_anatomia",
     "diagnostico": "config",
     "creditos": "bibliografia",
     "licencas": "bibliografia",
@@ -324,6 +327,8 @@ def html(ativo=""):
     if ativo == "nidus_projecao":
         ativo = "nidus"
     ativo = ALIAS.get(ativo, ativo)
+    if ativo in ("bibliografia", "procedencia", "politica"):
+        ativo = modulo = "config"
     if modulo in NO_PE:
         ativo = modulo
     ramo = u' data-trilho-ramo="1"' if modulo in MODULOS else u""

@@ -335,7 +335,7 @@ def teste_contorno_degenerado_vira_poligono():
                 == "_reparar_contornos_degenerados"), None)
     _linha = ("".join(_linhas[_no.lineno - 1:_no.end_lineno])
               if _no is not None else "")
-    # Keep the original conditional syntactically valid even if it held only this call.
+
     _isca = (fonte.replace(_linha, " " * _no.col_offset + "pass\n", 1)
              if _linha else fonte)
     _isca = _isca.replace("        _laudo_dec = None\n",
@@ -4760,10 +4760,10 @@ def teste_a_citacao_dos_niveis_e_do_artigo():
     print(u"  -- a citacao dos niveis cervicais e a do artigo --")
     fonte = io.open(_componentes.fonte("app/engine.py"), encoding="utf-8").read()
     checar(u"o ROTULO_MOTOR dos niveis diz Weissmann et al. 2023",
-           u'"hnlnl": "Radioterapia.AI / HNLNL (Weissmann et al. 2023)"'
+           u'"hnlnl": "Local Suite / HNLNL (Weissmann et al. 2023)"'
            in fonte)
     checar(u"  e cabe nos 64 do ROIGenerationDescription",
-           len(u"Radioterapia.AI / HNLNL (Weissmann et al. 2023)") <= 64)
+           len(u"Local Suite / HNLNL (Weissmann et al. 2023)") <= 64)
     import re as _re
     vivas = [l for l in fonte.splitlines()
              if _re.search(u"Putz et al", l)]

@@ -15,9 +15,9 @@
         "url": "https://github.com/drhenriquebraga/neuro-rt/releases/tag/v1.3.13"
       }
     ],
-    "autoria": "Radioterapia.AI e colaboradores",
+    "autoria": "Dr. Henrique Braga",
     "integracao": "NEURO-RT · módulo opcional da Local Suite",
-    "origem": "Radioterapia.AI",
+    "origem": "Local Suite",
     "ambientes": [
       "Windows x64 · plugin opcional"
     ],
@@ -471,9 +471,9 @@
         "url": "https://github.com/drhenriquebraga/neuro-rt"
       }
     ],
-    "autoria": "Radioterapia.AI e colaboradores",
+    "autoria": "Dr. Henrique Braga",
     "integracao": "NEURO-RT · módulo opcional da Local Suite",
-    "origem": "Radioterapia.AI",
+    "origem": "Local Suite",
     "ambientes": [
       "Windows x64 · plugin opcional"
     ],
@@ -504,9 +504,9 @@
         "url": "https://github.com/drhenriquebraga/lung-rt/releases/tag/v1.1.14"
       }
     ],
-    "autoria": "Radioterapia.AI e colaboradores",
+    "autoria": "Dr. Henrique Braga",
     "integracao": "LUNG-RT · módulo opcional da Local Suite",
-    "origem": "Radioterapia.AI",
+    "origem": "Local Suite",
     "ambientes": [
       "Windows x64 · plugin opcional"
     ],

@@ -1331,7 +1331,7 @@ def _plano_de_saida(serie, laudo):
         "uid_regerado": u"; ".join(motivos),
         "captura": bool(serie.get("captura")),
         "n_alertas": len(alertas),
-        "comentario": (u"Radioterapia.AI DicomBridge - %d alerta(s): %s"
+        "comentario": (u"Local Suite DicomBridge - %d alerta(s): %s"
                        % (len(alertas), u" | ".join(
                            u"%d) %s" % (j + 1, t)
                            for j, t in enumerate(textos))))[:10000]
@@ -1406,11 +1406,11 @@ def _aplicar_plano(ds, plano, i):
             tipo[1] = "SECONDARY"
         ds.ImageType = tipo
         ds.DerivationDescription = _ascii(
-            u"Radioterapia.AI DicomBridge: %s. Nao usar para calculo de dose "
+            u"Local Suite DicomBridge: %s. Nao usar para calculo de dose "
             u"sem conferir." % plano["uid_regerado"])[:1024]
     if plano["n_alertas"]:
         desc = _ascii(str(getattr(ds, "SeriesDescription", "") or ""))
-        if str(ds.get("ImageComments") or "").startswith("Radioterapia.AI DicomBridge - "):
+        if str(ds.get("ImageComments") or "").startswith("Local Suite DicomBridge - "):
             import re
             desc = re.sub(r"^\[\d+ ALERTAS?\]\s*", "", desc)
         ds.SeriesDescription = (u"[%d ALERTA%s] %s" % (

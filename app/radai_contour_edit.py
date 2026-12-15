@@ -590,7 +590,7 @@ class Session:
 
 
             suite_rings = (getattr(self, 'original', None) is not None
-                           and self.original.get('Manufacturer') == 'Radioterapia.AI'
+                           and self.original.get('Manufacturer') in ('Local Suite', 'Radioterapia.AI')
                            and self.original.get('ManufacturerModelName') == 'RadAI motor')
             parity = 'CLOSEDPLANAR_XOR' in supported or suite_rings
             ambiguous = False

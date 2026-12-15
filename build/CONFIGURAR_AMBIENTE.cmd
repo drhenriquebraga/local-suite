@@ -18,7 +18,7 @@ if not defined PY (
 )
 
 echo ============================================================
-echo   Configurador do Ambiente - Radioterapia.AI
+echo   Configurador do Ambiente - Local Suite
 echo ============================================================
 echo   Isso baixa varios GB e demora. Deixe a janela aberta.
 echo ============================================================

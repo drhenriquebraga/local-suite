@@ -83,7 +83,13 @@
       ativo: 'axial', layout: 'tres', maximo: null, ocupado: false, fechado: false, segundos: 0, ultimoToque: 0,
     };
     let meta, nx, ny, nz, sp, vol, cam, mask, pos;
-    const planos = {};
+    const planos = {}, controle = new AbortController(), observadores = [];
+    const requisitar = (url, opcoes = {}) => fetch(url, { ...opcoes, signal: controle.signal, headers: { ...opcoes.headers, 'X-Forge-Acao': '1' } });
+    async function binario(url) {
+      const resp = await requisitar(url);
+      if (!resp.ok) throw new Error((await resp.json()).erro);
+      return resp.arrayBuffer();
+    }
     const cacheImg = new Map(), cacheLaços = new Map();
     let pedido = false, traço = null, espaço = false, radial = null, hover = null;
 
@@ -93,11 +99,20 @@
     const lateral = h('aside', { class: 'lateral' });
     const status = { pos: h('span', {}, ''), hu: h('span', {}, ''), wl: h('span', {}, ''), zoom: h('span', {}, ''), tempo: h('span', {}, ''), msg: h('span', { class: 'msg' }, '') };
     const titulo = h('div', { class: 'titulo' }, 'Carregando…');
+    const seletorEstrutura = h('span', {});
+    // GUARDA: toda chamada leva a estrutura; sem ela o servidor abre a primeira, e o salvar iria para outra máscara.
+    const qEstr = () => (meta && meta.estrutura) || opcoes.estrutura ? 'estrutura=' + encodeURIComponent((meta && meta.estrutura) || opcoes.estrutura) : '';
     const raizForja = h('div', { class: 'forja' },
-      h('div', { class: 'forja-topo' }, h('a', { class: 'marca', href: '#/', html: '<img src="img/icone.svg" alt="" width="20" height="20">THE FORGE' }), titulo,
+      h('div', { class: 'forja-topo' }, h('a', { class: 'marca', href: '#/', translate: 'no' }, 'THE FORGE'), titulo,
         h('div', { class: 'direita' },
           h('button', { class: 'botao fantasma', title: 'Alternar entre axial grande com coronal e sagital, ou só a axial (M)', html: svg('layout', 16) + 'Layout', onclick: () => alternarLayout() }),
-          h('button', { class: 'botao', html: svg('voltar', 16) + 'Projeto', onclick: () => opcoes.aoSair() }))),
+          seletorEstrutura,
+          opcoes.segmentar ? h('button', { class: 'botao fantasma', title: 'Pede a segmentação automática do projeto para esta série; o resultado aparece como guia ao reabrir', onclick: async (e) => {
+            const b = e.currentTarget; b.disabled = true;
+            try { aviso(await opcoes.segmentar(), 'ok'); } catch (erro) { aviso('Falha ao pedir a segmentação: ' + erro.message, 'erro'); } finally { b.disabled = false; }
+          } }, 'Segmentar esta série') : null,
+          h('button', { class: 'botao', html: svg('voltar', 16) + 'Projeto', onclick: () => opcoes.aoSair() }),
+          opcoes.voltarSuite ? h('button', { class: 'botao', title: 'Volta para a página inicial da Local Suite', onclick: () => opcoes.voltarSuite() }, 'Voltar') : null)),
       ferramentas, area, lateral,
       h('div', { class: 'forja-status' }, status.pos, status.hu, status.wl, status.zoom, status.tempo, status.msg));
     raiz.append(raizForja);
@@ -131,7 +146,8 @@
       const P = planos[k] = { k, el, canvas, ctx: canvas.getContext('2d'), rotulo, corte, zoom: 1, panX: 0, panY: 0, cw: 1, ch: 1, dpr: 1 };
       ajustarTamanho(P);
       corte.addEventListener('input', () => { pos[PL[k].fixo] = Number(corte.value); desenhar(); });
-      new ResizeObserver(() => { ajustarTamanho(P); desenhar(); }).observe(el);
+      const observador = new ResizeObserver(() => { if (!E.fechado) { ajustarTamanho(P); desenhar(); } });
+      observador.observe(el); observadores.push(observador);
       canvas.addEventListener('pointerdown', (e) => apertar(P, e));
       canvas.addEventListener('pointermove', (e) => mover(P, e));
       canvas.addEventListener('pointerup', (e) => soltar(P, e));
@@ -328,7 +344,7 @@
     async function interpolar() {
       if (E.ocupado) return; E.ocupado = true; aviso('Interpolando…');
       try {
-        const r = await fetch(`/api/caso/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}/interpolar`, { method: 'POST', body: mask });
+        const r = await requisitar(`api/caso/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}/interpolar?${qEstr()}`, { method: 'POST', body: mask });
         if (!r.ok) throw new Error((await r.json()).erro);
         const novo = new Uint8Array(await r.arrayBuffer()), cortes = JSON.parse(r.headers.get('X-Forge-Cortes') || '[]');
         const acao = novaAcao(); for (let i = 0; i < novo.length; i++) if (novo[i] !== mask[i]) marcar(acao, i, novo[i]);
@@ -504,7 +520,7 @@
         h('span', { class: 'nome' }, g.nome), olho(E.visiveis.has(g.bit), (v) => { v ? E.visiveis.add(g.bit) : E.visiveis.delete(g.bit); })));
       const opac = h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: E.opacGuias, style: 'width:90px;accent-color:var(--ouro)', oninput: (e) => { E.opacGuias = Number(e.target.value); desenhar(); } });
       campoObs = h('textarea', { placeholder: 'Observações do caso (opcional)' }); campoObs.value = meta.observacoes || '';
-      campoObs.addEventListener('input', () => { E.sujo = true; });
+      campoObs.addEventListener('input', () => { E.versao++; E.sujo = true; });
       tempoEl = h('dd', {}, '');
       const autoria = meta.autoria || {};
       const partidaTxt = { vazio: 'vazio (desenho do zero)', rascunho_ia: 'rascunho de IA', revisao_anterior: 'revisão anterior' }[meta.partida.tipo] || meta.partida.tipo;
@@ -535,18 +551,20 @@
         h('div', { class: 'bloco aviso-ia' }, 'Pincel e borracha: clique e arraste. Lápis: contorno fechado, Alt apaga. Roda: corte (Shift ×5). Ctrl+roda: diâmetro no pincel, zoom nas outras. Botão direito: menu radial. Espaço ou botão do meio: arrastar. M: layout. 1 a 4: janelas.')));
       atualizarLateral();
     }
-    setInterval(() => { if (tempoEl) tempoEl.textContent = `${((meta ? meta.minutos_anteriores : 0) + E.segundos / 60).toFixed(1)} min`; }, 1000);
+    const relogio = setInterval(() => { if (tempoEl) tempoEl.textContent = `${((meta ? meta.minutos_anteriores : 0) + E.segundos / 60).toFixed(1)} min`; }, 1000);
 
     async function salvar(st) {
-      if (E.ocupado) return;
+      if (E.ocupado || !meta || !mask || traço) return;
       if (st === 'descartado' && !confirm('Descartar este caso? Ele sai do treino.')) return;
       E.ocupado = true; aviso('Salvando…');
       try {
-        const ficha = encodeURIComponent(JSON.stringify({ minutos: Math.round(((meta.minutos_anteriores || 0) + E.segundos / 60) * 10) / 10, observacoes: campoObs.value }));
-        const r = await fetch(`/api/caso/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}/salvar?status=${st}`, { method: 'POST', body: mask, headers: { 'X-Forge-Ficha': ficha } });
+        const enviada = E.versao;
+        const ficha = encodeURIComponent(JSON.stringify({ versao: meta.versao, caixa: meta.caixa, minutos: Math.round(((meta.minutos_anteriores || 0) + E.segundos / 60) * 10) / 10, observacoes: campoObs.value }));
+        const r = await requisitar(`api/caso/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}/salvar?status=${st}&${qEstr()}`, { method: 'POST', body: mask, headers: { 'X-Forge-Ficha': ficha } });
         const j = await r.json(); if (!r.ok) throw new Error(j.erro);
-        E.sujo = false;
-        aviso(st === 'rascunho' ? 'Rascunho salvo.' : `Salvo como ${st}: ${j.voxels} voxels, ${j.volume_ml} ml.`, 'ok');
+        meta.versao = j.versao;
+        E.sujo = E.versao !== enviada;
+        aviso(E.sujo ? 'Versão enviada salva. Há novas alterações.' : st === 'rascunho' ? 'Rascunho salvo.' : `Salvo como ${st}: ${j.voxels} voxels, ${j.volume_ml} ml.`, 'ok');
       } catch (e) { aviso('Falha ao salvar: ' + e.message, 'erro'); }
       E.ocupado = false;
     }
@@ -583,10 +601,17 @@
     // ------------------------------------------------ carga
     (async () => {
       try {
-        const base = `/api/caso/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}/`;
-        const r = await fetch(base + 'meta'); meta = await r.json(); if (!r.ok) throw new Error(meta.erro);
+        const base = `api/caso/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}/`;
+        const q = opcoes.estrutura ? '?estrutura=' + encodeURIComponent(opcoes.estrutura) : '';
+        const r = await requisitar(base + 'meta' + q); meta = await r.json(); if (!r.ok) throw new Error(meta.erro);
         [nx, ny, nz] = meta.forma; sp = meta.espacamento;
-        const [bv, bc] = await Promise.all([fetch(base + 'volume').then((x) => x.arrayBuffer()), fetch(base + 'camadas').then((x) => x.arrayBuffer())]);
+        const qe = '?' + qEstr() + '&versao=' + meta.versao;
+        const [bv, bc] = await Promise.all([binario(base + 'volume' + qe), binario(base + 'camadas' + qe)]);
+        if ((meta.estruturas || []).length > 1 && opcoes.trocarEstrutura) {
+          seletorEstrutura.replaceChildren(h('select', { class: 'seletor-estrutura', 'aria-label': 'Estrutura em edição', title: 'Estrutura em edição; as outras aparecem como guia',
+            onchange: (e) => opcoes.trocarEstrutura(e.target.value) },
+            meta.estruturas.map((x) => h('option', { value: x.id, selected: x.id === meta.estrutura }, `${x.nome} · ${({ vazio: 'vazio', rascunho_ia: 'rascunho de IA', em_edicao: 'em edição', revisado: 'revisado', duvida: 'dúvida', descartado: 'descartado' })[x.estado] || x.estado}`))));
+        }
         vol = new Int16Array(bv); cam = new Uint16Array(bc);
         if (vol.length !== nx * ny * nz || cam.length !== vol.length) throw new Error('Volume com tamanho inesperado.');
         mask = new Uint8Array(vol.length); for (let i = 0; i < cam.length; i++) mask[i] = cam[i] & 1;
@@ -616,7 +641,8 @@
     return {
       sujo: () => E.sujo,
       desmontar() {
-        E.fechado = true; fecharRadial(true);
+        E.fechado = true; clearInterval(relogio); controle.abort();
+        observadores.forEach((o) => o.disconnect()); fecharRadial(true);
         document.removeEventListener('keydown', tecla); document.removeEventListener('keyup', teclaSolta);
         document.removeEventListener('pointerdown', foraDoRadial, true);
       },

@@ -20,10 +20,12 @@ if hasattr(sys.stdout, "reconfigure"):
 
 MARCA = "forge_servidor.py"
 MANIFESTO = (
-    "forge_servidor.py", "forge_lote.py", "forge_acervo.py", "forge_modelos.py", "forge_baixar.py",
+    "forge_servidor.py", "forge_protocolo.py", "forge_lote.py", "forge_acervo.py", "forge_modelos.py", "forge_baixar.py",
+    "forge_dicom.py", "forge_importar.py", "forge_exportar.py", "forge_integridade.py", "forge_offline.py",
     "forge_fontes.json", "Forge-Offline.ps1", "Abrir-Forge.cmd",
     "da_sulco.py", "pericardio_ts.py", "canonico.py",
     "web/index.html", "web/forge.js", "web/forja.js", "web/forge.css",
+    "web/portal.js", "web/portal.css", "web/validacao.js",
     "web/img/forge-hero.png", "web/img/icone.svg",
     "web/fontes/Anton-Regular.ttf", "web/fontes/OFL-Anton.txt",
     "docs/GPU_NA_NUVEM.md",

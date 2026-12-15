@@ -11,6 +11,9 @@ function Ler-CatalogoSuite([string]$Arquivo,[string]$Perfil='full',[string[]]$Om
     if (-not [IO.File]::Exists($arqPolitica)) {
         $arqPolitica=Join-Path (Split-Path -Parent $PSScriptRoot) 'app/data/termos_instalador.json'
     }
+    if (Get-Variable -Scope Script -Name PoliticaDoSetup -ErrorAction SilentlyContinue) {
+        $arqPolitica=$script:PoliticaDoSetup
+    }
     $politica=[IO.File]::ReadAllText($arqPolitica,[Text.Encoding]::UTF8) | ConvertFrom-Json
     if ($doc.schema -ne 'local-suite/termos/1' -or $politica.schema -ne 'local-suite/condicoes-instalador/1') { throw 'Catálogo de termos incompatível.' }
     $ids=@{}; $elegiveis=@{}; $exigidos=@{}; $condicoes=@{}; $opcionais=@{}
@@ -41,7 +44,7 @@ function Ler-CatalogoSuite([string]$Arquivo,[string]$Perfil='full',[string[]]$Om
 function UsuarioDosTermos { return [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
 
 function Caminho-ReciboInstalador($Catalogo) {
-    return Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Radioterapia.AI\LocalSuite\Termos\instalador\'+$Catalogo.perfil+'\vigente\LICENCAS_COMPONENTES.json')
+    return Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('LocalSuite\Termos\instalador\'+$Catalogo.perfil+'\vigente\LICENCAS_COMPONENTES.json')
 }
 
 function Ler-DecisaoInstalador([string]$Arquivo,$Catalogo) {
@@ -89,7 +92,10 @@ function DecisaoAnteriorSuite($Catalogo) {
     $destino=Caminho-ReciboInstalador $Catalogo
     $atual=Ler-DecisaoInstalador $destino $Catalogo
     if ($atual) { return $atual }
-    $pai=Split-Path -Parent (Split-Path -Parent $destino)
+    if (Test-Path -LiteralPath $destino) { return $null }
+    $pai=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Radioterapia.AI\LocalSuite\Termos\instalador\'+$Catalogo.perfil)
+    $anterior=Join-Path $pai 'vigente\LICENCAS_COMPONENTES.json'
+    if (Test-Path -LiteralPath $anterior) { return (Ler-DecisaoInstalador $anterior $Catalogo) }
     $legado=Join-Path $pai ($Catalogo.politica.catalogo_830+'\LICENCAS_COMPONENTES.json')
     return (Ler-DecisaoInstalador $legado $Catalogo)
 }
@@ -370,7 +376,7 @@ function Ler-TermosDoZip([string]$Zip) {
         foreach ($nome in @('licencas_suite.json','termos_instalador.json')) {
             $alvo=Join-Path $pasta $nome
             $entrada=$origem.GetEntry('LOCAL_SUITE/data/'+$nome)
-            if (-not $entrada -and $nome -eq 'termos_instalador.json') {
+            if ($nome -eq 'termos_instalador.json') {
                 [IO.File]::Copy((Join-Path (Split-Path -Parent $PSScriptRoot) ('app/data/'+$nome)),$alvo)
             } else {
                 if (-not $entrada -or $entrada.Length -gt 16MB) { throw 'Bundle sem catálogo de termos válido.' }

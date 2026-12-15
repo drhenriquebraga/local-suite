@@ -208,11 +208,6 @@ MOVIMENTO = u"""
 @keyframes uiPulsa{0%{transform:scale(1)}45%{transform:scale(1.28)}
  100%{transform:scale(1)}}
 
-.ui-treme{animation:uiTreme 280ms ease-in-out}
-@keyframes uiTreme{0%{transform:translateX(0)}25%{transform:translateX(6px)}
- 50%{transform:translateX(-6px)}75%{transform:translateX(4px)}
- 100%{transform:translateX(0)}}
-
 @keyframes uiPainelEntra{from{transform:translateX(var(--ui-painel-curso,0px));
  opacity:0;filter:blur(var(--ui-painel-desfoque,2px))}}
 @keyframes uiPainelSai{to{transform:translateX(var(--ui-painel-curso,0px));
@@ -228,7 +223,6 @@ MOVIMENTO = u"""
  .ui-feito{animation:none}
  .ui-brilho{animation:none}
  .ui-badge.subiu{animation:none}
- .ui-treme{animation:none}
 }
 """
 
@@ -988,7 +982,7 @@ JS = u"""
  };
  window.uiConfirmar = function(o){ return window.uiPainel(o) };
  window.uiLinkTermosDoPlugin = function(slug){
-  var nome = {'neuro-rt':'NEURO RT','lung-rt':'LUNG RT'}[slug];
+  var nome = {'neuro-rt':'NEURO RT','lung-rt':'Rastreio Pulmonar'}[slug];
   if(!nome) return null;
   var link=document.createElement('a');
   link.href='/aceite?ferramenta='+slug+'&contexto=processamento&de='+encodeURIComponent(location.pathname);
@@ -1003,7 +997,7 @@ JS = u"""
   var texto=document.createElement('p');
   texto.textContent=mensagem;
   return new Promise(function(resolver){
-   window.uiConfirmar({titulo:slug==='lung-rt'?'LUNG RT':'NEURO RT', html:texto.outerHTML+link.outerHTML,
+   window.uiConfirmar({titulo:slug==='lung-rt'?'Rastreio Pulmonar':'NEURO RT', html:texto.outerHTML+link.outerHTML,
     aoSim:function(){resolver(true)}, aoNao:function(){resolver(false)}});
   });
  };
@@ -1395,6 +1389,20 @@ def _fim_do_charset(pagina, baixa, ini, fim):
         return -1
     fecha = pagina.find(u">", k)
     return (fecha + 1) if 0 <= fecha < fim else -1
+
+
+def _validacao_compartilhada():
+    from pathlib import Path
+    aqui = Path(__file__).resolve().parent
+    for forge in (aqui / "forge", aqui.parent / "forge" / "app"):
+        js = forge / "web" / "validacao.js"
+        if js.is_file():
+            return js.read_text(encoding="utf-8")
+    return ""
+
+
+VALIDACAO_CAMPOS = _validacao_compartilhada()
+PORTAO += "<script>" + VALIDACAO_CAMPOS + "</script>"
 
 
 def com_portao(pagina):
@@ -2862,13 +2870,7 @@ COMPONENTES_JS = u"""
                   && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
    try{ e.scrollIntoView({block: 'center', behavior: calmo ? 'auto' : 'smooth'}) }
    catch(x){ try{ e.scrollIntoView() }catch(y){} }
-   if(!calmo){
-    e.classList.remove('ui-treme');
-    void e.offsetWidth;
-    e.classList.add('ui-treme');
-    clearTimeout(e._uiTreme);
-    e._uiTreme = setTimeout(function(){ e.classList.remove('ui-treme') }, 320);
-   }
+   if(window.uiErroCampo) window.uiErroCampo(e);
    var CAMPO = 'input,select,textarea,button,[contenteditable="true"],[tabindex]';
    var f = (e.matches && e.matches(CAMPO)) ? e
            : e.querySelector(CAMPO.replace('[tabindex]', '[tabindex]:not([tabindex="-1"])'));
@@ -4677,6 +4679,7 @@ _TRACOS = {
     u"manual":  u'<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v15H5.5A1.5 1.5 0 0 0 4 19.5z"/>'
                 u'<path d="M4 19.5A1.5 1.5 0 0 1 5.5 18H19v3H5.5A1.5 1.5 0 0 1 4 19.5z"/>'
                 u'<path d="M8 7.5h7M8 10.5h7"/>',
+    u"forja":   u'<g transform="translate(1 3) scale(.265)" stroke="none"><g fill="currentColor"><path d="M4 40H26V36H70V45H64Q50 46 49 56Q49 61 60 63V69H19V63Q30 61 30 56Q30 52 27 51C17 51 9 47 4 40Z"/><path d="M16 71H63V74H16Z"/><g transform="translate(-1 -4) rotate(-32 37 19)"><path d="M35 15H74Q78 15 78 19Q78 23 74 23L35 21Z"/><path d="M25 2H39V6H38V25L41 27V33H23V27L26 25V6H25Z"/></g></g><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.6"><path d="M24 32L19 27M15 35L9 34M49 30L55 26"/></g></g>',
     u"obra":    u'<path d="M3 20h18"/><path d="M5 20V9.5L12 5l7 4.5V20"/>'
                 u'<path d="M5 12.5l14 5M19 12.5l-14 5"/>',
     u"pacote":  u'<path d="M21 8.5v7a1.5 1.5 0 0 1-.8 1.3l-7.5 4a1.5 1.5 0 0 1-1.4 0'

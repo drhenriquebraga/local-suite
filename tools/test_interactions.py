@@ -115,7 +115,7 @@ def perfil_primeiro_dia():
     cod, corpo, _ = pegar("/api/aceite")
     j = json_de(corpo) or {}
     pontos = [p.get("chave") for p in (j.get("pontos") or [])]
-    confirmacao = {"quem": "", "sem_finalidade_medica": True, "catalogo_sha256": j.get("catalogo_sha256")}
+    confirmacao = {"quem": "", "impressao": j["impressao"], "ferramentas_opcionais": j["opcionais"], "sem_finalidade_medica": True, "catalogo_sha256": j.get("catalogo_sha256")}
     checar(u"a tela do aceite declara os pontos", len(pontos) >= 3,
            corpo[:160])
 
@@ -359,7 +359,7 @@ def perfil_o_aplicar_aplica(base):
            u"que e' exatamente o defeito que o botao tinha")
 
     cod, corpo, _ = pegar("/config")
-    _i = corpo.find("function salvar(")
+    _i = corpo.find("window.radaiSalvarEstacao=async function(")
     _j = corpo.find("function recarregar(")
     checar(u"a tela de configuracoes tem o salvar e a recarga",
            _i >= 0 and _j >= 0,
@@ -367,13 +367,14 @@ def perfil_o_aplicar_aplica(base):
            u"nesta tela e o resto desta secao mede outra coisa" % (_i, _j))
     if _i < 0 or _j < 0:
         return
-    trecho = corpo[min(_i, _j):max(_i, _j) + 1800]
+    trecho = corpo[_i:_i + 2200] + corpo[_j:_j + 1800]
     tela = re.sub(r"//[^\n]*", u" ", trecho)
-    checar(u"o Aplicar da tela chama a recarga",
-           "/api/reiniciar" in trecho,
+    checar(u"Salvar grava a configuração e Reiniciar pede a recarga",
+           "/api/config/estacao/salvar" in trecho and "/api/reiniciar" in trecho
+           and "btrei_cfg" in corpo[_i:_i + 2200],
            u"gravar e parar ali faz o botao prometer aplicar e nao aplicar")
     checar(u"  e a tela oferece as DUAS saidas",
-           u"Salvar no arquivo" in corpo
+           'onclick="window.radaiSalvarEstacao()"' in corpo and 'onclick="recarregar()"' in corpo
            and u"Reiniciar agora" in corpo,
            u"recarregar entre series e uma escolha: quem tem um lote de seis "
            u"horas rodando pode querer so gravar e aplicar de manha")
@@ -561,7 +562,7 @@ def perfil_a_tela_esta_vestida():
     secao(u"toda tela servida se veste: fonte, botao e ficha de cor")
 
     TELAS = [u"/", u"/ver", u"/lote", u"/vigia",
-             u"/bridge/laudo", u"/nidus/projecao",
+             u"/bridge/laudo", u"/neuro/nidus",
              u"/elastic/fusao", u"/config", u"/recon3d/anatomia",
              u"/bolus/gerar"]
 
@@ -592,6 +593,7 @@ def perfil_a_tela_esta_vestida():
         for m in re.finditer(r"style=[\"']([^\"']*)[\"']", corpo):
             for t in re.findall(r"(--[A-Za-z0-9-]+)\s*:", m.group(1)):
                 definidos.add(t)
+        definidos.update(re.findall(r"""\.style\.setProperty\(\s*["'](--[A-Za-z0-9-]+)["']\s*,""", corpo))
         orfas = sorted(usados - definidos)
         checar(u"%s: nenhuma ficha de cor sem valor" % rota, not orfas,
                u"%s — a declaracao inteira nao se aplica"

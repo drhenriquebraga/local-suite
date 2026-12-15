@@ -1,6 +1,6 @@
 # Trademarks and names
 
-"Local Suite", "Radioterapia.AI" and "The Forge" identify this project. "Dr. Henrique Braga" identifies its author. The Apache License 2.0 covers the code and grants no permission to use these names (Section 6).
+"LOCAL SUITE" and "THE FORGE" identify this project. "Dr. Henrique Braga" identifies its author. The Apache License 2.0 covers the code and grants no permission to use these names (Section 6).
 
 ## What you may do
 

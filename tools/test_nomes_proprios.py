@@ -490,7 +490,7 @@ def teste_o_study_do_protocolo():
            "uniao de Lung_L_ai + Lung_R_ai - sugestao IA nao aprovada",
            desc.get("Pulmoes"))
     checar(u"  com a procedencia da uniao e o algoritmo AUTOMATIC",
-           ger.get("Pulmoes") == "Radioterapia.AI (uniao, protocolo proprio)"
+           ger.get("Pulmoes") == "Local Suite (uniao, protocolo proprio)"
            and alg.get("Pulmoes") == "AUTOMATIC")
     checar(u"cada arquivo numera suas ROIs e a união após as estruturas originais",
            all(len(set(n.values())) == len(n) and n["Pulmoes"] == max(n.values())

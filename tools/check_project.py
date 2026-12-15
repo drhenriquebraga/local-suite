@@ -4299,7 +4299,7 @@ def checar_cmd_chama_o_que_embarca():
                   % LANCADOR)
             return False
         print("  ok     o atalho aponta para %s" % LANCADOR)
-        if "Radioterapia.ai Local Suite.lnk" not in ps:
+        if '$lnk = Join-Path $d.pasta "Local Suite.lnk"' not in ps:
             print("  FALHA  o atalho nao usa o nome do produto")
             return False
         print("  ok     e o atalho leva o nome do produto")
@@ -6143,7 +6143,7 @@ def checar_icone_e_a_marca():
 
 def main():
     print("=" * 66)
-    print(" Radioterapia.AI - verificacao do projeto")
+    print(" Local Suite - verificacao do projeto")
     print(" raiz: %s" % RAIZ)
     print("=" * 66)
     for fn in (checar_sintaxe, checar_acoplamento, checar_config,

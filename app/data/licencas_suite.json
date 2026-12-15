@@ -14,7 +14,7 @@
           "url": "https://github.com/evanw/esbuild"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -27,7 +27,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "693fab95efbb86b6104d2b49eae0b8e37281dbb392f77e1226b87db5f3ff414f"
+      "sha256": "4cac5cb6e054f4f3b6dc9b3b46da12e32e4198f005005c608d7bd34ec719fe30"
     },
     {
       "id": "cads_558",
@@ -46,7 +46,7 @@
           "url": "https://creativecommons.org/licenses/by-sa/4.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -62,7 +62,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "b4750571dd3729974fa90528e69c2b9d348f2e285ee47dc184de545f3dcdacce"
+      "sha256": "487298afad9621266890f5f66780278d7f4454ffb738ccbc006c8fc8e38d2e5d"
     },
     {
       "id": "cads_open",
@@ -81,7 +81,7 @@
           "url": "https://github.com/murong-xu/CADS#model-variants"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -97,7 +97,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "102ee9fdfe715949f5c6cb3ce260375beabd4ded678d78c5be563358251847fa"
+      "sha256": "c966e5d67f9ad10f53d7bcce80c878f46b278ae2fc2d99ebce159be987adb0f9"
     },
     {
       "id": "cpython",
@@ -112,7 +112,7 @@
           "url": "https://docs.python.org/3.10/license.html"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -128,7 +128,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "334c4db776d06fb7e1779300162063050963562613f67e360cff06c3c304c5b1"
+      "sha256": "6849211be38ed9775019b7cc7d38c290cce183125fdc6ff09341725a40753d63"
     },
     {
       "id": "cranio_buti",
@@ -147,7 +147,7 @@
           "url": "https://huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy/tree/d3f8bc7248ac9138e03be7e6a839d7844599b8a1"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -163,7 +163,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "e3ed9fc125efd146ed8438724a6edef7652344525d6c11420835492cfccd8af9"
+      "sha256": "8b9925b0ca044cf85547804204eab618072e343bf69a64d22d53dbd2392463d4"
     },
     {
       "id": "cubero_hn",
@@ -182,7 +182,7 @@
           "url": "https://creativecommons.org/licenses/by/4.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -198,7 +198,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "104eebaae4cbf2bf802a89d35e033bfd64c6a5d9121bfd3761df51894074e9d5"
+      "sha256": "a6dac9bf7818159ca0ac6c08185644a0d4ee690327ea0b0b398bd6d290eb17ef"
     },
     {
       "id": "ffmpeg",
@@ -213,7 +213,7 @@
           "url": "https://github.com/opencv/opencv-python#licensing"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -227,7 +227,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "4fbcc92a90a306c0a6b3204dec8d7c4a8c0cd1466460c932c94a87967b2eccee"
+      "sha256": "e46332221fb9fac6c8ed46f0fb8968cb29cf19af67f25910585b86a055bc1cf2"
     },
     {
       "id": "gdcm",
@@ -242,7 +242,7 @@
           "url": "https://sourceforge.net/projects/gdcm/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -256,7 +256,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "f81fcd3d1f9fb108cb638e2f4e507bd9e45c2b79d4e56be7b9d3d9e21e6c14d1"
+      "sha256": "1fd307d8954098cd08b9e14ceaa8a1f956faa2e121bf38d4028450066e925f6a"
     },
     {
       "id": "hnlnl",
@@ -275,7 +275,7 @@
           "url": "https://github.com/putzfn/HNLNL_autosegmentation_trained_models/releases"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -291,7 +291,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "07b983acfdbd90dfc1dbb63427ad717e4aea8a431009060aefdbe43aee8766b8"
+      "sha256": "edaccfe8d67f75df7acfdc820234ab699afefa7fdb9ffd4f52f0aea2db2f84b6"
     },
     {
       "id": "jhu_rectum",
@@ -310,7 +310,7 @@
           "url": "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -326,7 +326,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "979a811776dd9017bdce03d63c043fb9ca201eccc272aa4948f6e1923acf358a"
+      "sha256": "29ae847e43f9e920256a6380d632240fde4b09f21a6cc3f0160a38866e723ed0"
     },
     {
       "id": "libffi",
@@ -341,7 +341,7 @@
           "url": "https://github.com/libffi/libffi"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -357,7 +357,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "2971ffe09bc0cd5bfe822b66928591eef97d2154d3c577ededfaaa4a21a30618"
+      "sha256": "594705847df27e45ec0cfdcd1040dd8d783116bfcf8d0c5e6c35b95d4f03bb09"
     },
     {
       "id": "lung-medgemma",
@@ -460,9 +460,9 @@
           "url": "https://github.com/drhenriquebraga/lung-rt/releases/tag/v1.1.14"
         }
       ],
-      "autoria": "Radioterapia.AI e colaboradores",
+      "autoria": "Dr. Henrique Braga",
       "integracao": "LUNG-RT · módulo opcional da Local Suite",
-      "origem": "Radioterapia.AI",
+      "origem": "Local Suite",
       "ambientes": [
         "Windows x64 · plugin opcional"
       ],
@@ -477,7 +477,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "af6c13d13a610a1aecfa8bd20486bb6a527ad1eaec285dd40fe7a999f224dc42"
+      "sha256": "b51c12b3d20405ff518ff03867d5faaee319dd0780c655d6c54461cb0764f439"
     },
     {
       "id": "lung-runtime-web",
@@ -531,7 +531,7 @@
           "url": "https://github.com/ENHANCE-PET/MOOSE/blob/main/MODEL_LICENSE"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -547,7 +547,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "f5bff8f95c46b1670dd44e85abc81c019f00647cc150aa47ad0802ab3d5e1488"
+      "sha256": "c5e035c9b0c456781fe1428f7f7ad5aa32fdac1f49862871531005031fcfe783"
     },
     {
       "id": "moose-body-composition",
@@ -566,7 +566,7 @@
           "url": "https://github.com/ENHANCE-PET/MOOSE/releases/tag/moosez-v.3.1.3"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Pacote MOOSE"
@@ -580,7 +580,7 @@
       "ferramenta": "moose",
       "observacoes": "",
       "opcional": false,
-      "sha256": "cb900853d3508ada5249c69d4cba1189baaa3dea6b668a49ac1ce46c566c8487"
+      "sha256": "56028d47b2c320192b75bf4116148f97da5ea19ec5726465dfe1f79d3527763e"
     },
     {
       "id": "moose-cardiac",
@@ -599,7 +599,7 @@
           "url": "https://github.com/ENHANCE-PET/MOOSE/releases/tag/moosez-v.3.1.3"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Pacote MOOSE"
@@ -613,7 +613,7 @@
       "ferramenta": "moose",
       "observacoes": "",
       "opcional": false,
-      "sha256": "c49b61696f04d3dd267c4dfbcf08b8aeca986b2e282fe718edabaf9a0af7b169"
+      "sha256": "641470ab979391501def577a3b97857335f672ccc66b8326dfa350b9a79dd4e4"
     },
     {
       "id": "moose_ribs",
@@ -632,7 +632,7 @@
           "url": "https://github.com/ENHANCE-PET/MOOSE/blob/main/MODEL_LICENSE"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -649,7 +649,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "cc3d9153d404f23c4b24a7d834bc65d66b80cddf6a94793e097b3cb7f61b76ab"
+      "sha256": "9dbc789b1f28c3ff6eeadf5f13e4d34379689ee8d8ff65150549c62180779944"
     },
     {
       "id": "msvc-runtime",
@@ -664,7 +664,7 @@
           "url": "https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -680,7 +680,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "c93e7a200430c18cdfe2f7c8c957b33e2b54583dd3df42dbcad0bcd3aa20b654"
+      "sha256": "21eeb77ed84ba6d5c20518ea8673a6359010198ac25453ff972db9afdcc1522c"
     },
     {
       "id": "neuro-anatomy-cerebra-ants",
@@ -1119,9 +1119,9 @@
           "url": "https://github.com/drhenriquebraga/neuro-rt"
         }
       ],
-      "autoria": "Radioterapia.AI e colaboradores",
+      "autoria": "Dr. Henrique Braga",
       "integracao": "NEURO-RT · módulo opcional da Local Suite",
-      "origem": "Radioterapia.AI",
+      "origem": "Local Suite",
       "ambientes": [
         "Windows x64 · plugin opcional"
       ],
@@ -1137,7 +1137,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "7ef921fe932563a8a35283647d11217782d3201dfeda400c4fe62cc87e109229"
+      "sha256": "6580173bc8eb6d23d1658cce8b4f9f1a4e138e8714017322b8930d084151514b"
     },
     {
       "id": "neuro-python-aenum",
@@ -1156,7 +1156,7 @@
           "url": "https://pypi.org/project/aenum/3.1.17/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1188,7 +1188,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "6ebd59f9f78331bb24048cca7990f8d01a79687532c25880619d60ff53833a0d"
+      "sha256": "9d81c86d77028dcb17aa502540a1e84c64d69ca44de96ad836d2010ec45a75e6"
     },
     {
       "id": "neuro-python-antspyx",
@@ -1207,7 +1207,7 @@
           "url": "https://pypi.org/project/antspyx/0.6.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1239,7 +1239,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "8582bdbdbdc1b97332fe0e7994bf77cdba5e1a3fce5b9dec4c3ce9cf9d64b9d7"
+      "sha256": "ad27fddead245587c283b440625fff4409c6e337c7f604476e87b22290cfb5b1"
     },
     {
       "id": "neuro-python-coloredlogs",
@@ -1258,7 +1258,7 @@
           "url": "https://pypi.org/project/coloredlogs/15.0.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1290,7 +1290,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "a01bc3c0c82fb34f0bccc2b96acff7c3f0a0b97d2f1247e4c4d4a8f365d1418b"
+      "sha256": "0b51ff46786159d60c9eeb09abbc8e7e45486df90e8402023e426869f058edd6"
     },
     {
       "id": "neuro-python-flatbuffers",
@@ -1313,7 +1313,7 @@
           "url": "https://pypi.org/project/flatbuffers/25.12.19/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1340,7 +1340,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "f29e2904ab281c6ee772bcbc3234a9e3dd947cbffac0db9e2ce8566245f1d342"
+      "sha256": "740998d29f9cfa1b928023595c9f85a46355b137a3d13be3f6882f26b6319cd8"
     },
     {
       "id": "neuro-python-humanfriendly",
@@ -1359,7 +1359,7 @@
           "url": "https://pypi.org/project/humanfriendly/10.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1391,7 +1391,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "87e97648aa0297f1e8d0f13af09ccc25abff7a034994629fc1c14a79b4dca4c8"
+      "sha256": "83c4acb1e657fa140dbe6f3b9a18c4d1dd3c86ded7888e9a5c0a76fd054b8740"
     },
     {
       "id": "neuro-python-onnxruntime",
@@ -1410,7 +1410,7 @@
           "url": "https://pypi.org/project/onnxruntime/1.20.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1445,7 +1445,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "8fc5d3152e6074457c892aa64ad42c172959ac40b2a536458a3674cd9cbc2fcb"
+      "sha256": "f23c63a9f06fb645f0b68761f6207cf78cdc0218623722bf29238c47127a01e0"
     },
     {
       "id": "neuro-python-patsy",
@@ -1464,7 +1464,7 @@
           "url": "https://pypi.org/project/patsy/1.0.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1496,7 +1496,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "93c7ea3438ddc72f5fb4f40c7c289b31b7cf0f89ab25568a9a5cc9d3de354e4a"
+      "sha256": "a2180fb551e4efbdb36f5f48c87a2c24e4a6ef878c87de5454bf30b6a657bf63"
     },
     {
       "id": "neuro-python-protobuf",
@@ -1515,7 +1515,7 @@
           "url": "https://pypi.org/project/protobuf/7.36.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1547,7 +1547,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "e4d2361171faa9b48c479171788d6ece996bea75cd827907845450b187d4b363"
+      "sha256": "730be60ac0a043d0732bfd7d011c8b67ad89b39ae91c6576aae4a153abf5beee"
     },
     {
       "id": "neuro-python-pyreadline3",
@@ -1570,7 +1570,7 @@
           "url": "https://pypi.org/project/pyreadline3/3.5.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1602,7 +1602,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "c128c8a45aebce9677708d5ebcad3585037eaecfb2747226d9e6730d83b519cb"
+      "sha256": "f2e59b41a92d84ebc67a3b2cc68b8728c097da11757cf68393ec1e81b850d0ff"
     },
     {
       "id": "neuro-python-raidionicsseg",
@@ -1617,7 +1617,7 @@
           "url": "https://pypi.org/project/raidionicsseg/1.5.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1649,7 +1649,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "a9b383c750a3fa3fea31059f1cc73fd442b658df326f407a2c4d39b7e35be033"
+      "sha256": "00afa8b84f52868c79c725b096a5ea78477892c0d965e00a117054be9917877e"
     },
     {
       "id": "neuro-python-statsmodels",
@@ -1676,7 +1676,7 @@
           "url": "https://pypi.org/project/statsmodels/0.14.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1716,7 +1716,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "7e9324f3e2f398a03d14bdb770004034f058159b71da5ffa6728f5c8e40eff69"
+      "sha256": "b4dc60399cd76f226a77d0614aab37ffa7c2a5798469989ebda9fdbd3d56731c"
     },
     {
       "id": "neuro-python-webcolors",
@@ -1739,7 +1739,7 @@
           "url": "https://pypi.org/project/webcolors/25.10.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Plugin NEURO RT"
@@ -1771,7 +1771,7 @@
       "opcional": true,
       "selecao_plugin": "recursos-modelos",
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
-      "sha256": "2074f740588f6f88b456979a7c6422c09224d57cbbb4f73f1783c274423103cf"
+      "sha256": "1bac68e38e0d4752b8ee6f95fd33cb5f7fe890532fe3b426e721e42d1cfe8c84"
     },
     {
       "id": "neuro-raidionics-engine",
@@ -1828,9 +1828,9 @@
           "url": "https://github.com/drhenriquebraga/neuro-rt/releases/tag/v1.3.13"
         }
       ],
-      "autoria": "Radioterapia.AI e colaboradores",
+      "autoria": "Dr. Henrique Braga",
       "integracao": "NEURO-RT · módulo opcional da Local Suite",
-      "origem": "Radioterapia.AI",
+      "origem": "Local Suite",
       "ambientes": [
         "Windows x64 · plugin opcional"
       ],
@@ -1845,7 +1845,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "005ab4cbbb61060d7c2910826c25fe9c74bbc463c42e1282abe23f59b795f3c8"
+      "sha256": "9044eba2109f277e48a63525dd3436a2106f2a1bcb32dfdb59907db06e461caf"
     },
     {
       "id": "nv_segment_ct",
@@ -1868,7 +1868,7 @@
           "url": "https://huggingface.co/MONAI/vista3d"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -1884,7 +1884,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": true,
-      "sha256": "e10233bf69fc8b34640eabc7363fceb1e034b10f0c7190c9e690774689c66331"
+      "sha256": "b7c0f8beb3ea837af6e636140a614b9961eda8f85fcc9f63afa72ebb83647bff"
     },
     {
       "id": "nvidia-cuda",
@@ -1899,7 +1899,7 @@
           "url": "https://docs.nvidia.com/cuda/archive/12.1.1/eula/index.html"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -1915,7 +1915,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "f5ec1f838f142cd756549cf4dccee3c5e1c37f734340499477e5316d4a44f52c"
+      "sha256": "3b02fd688cc319a86cb3311a9e1a827a33eff4d7c30db81a6bad13bede9f40bf"
     },
     {
       "id": "nvidia-cudnn",
@@ -1930,7 +1930,7 @@
           "url": "https://developer.nvidia.com/cudnn"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -1946,7 +1946,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "4b806429f18fbe912bce8dd2fd15e543d0a7e9890fdec18ae18c8ae282b6e835"
+      "sha256": "a01178af559f96a35e6c2738d7a2a74ff6c5587bfc91ba0195da3a9dbcd14ad5"
     },
     {
       "id": "openblas",
@@ -1961,7 +1961,7 @@
           "url": "https://github.com/OpenMathLib/OpenBLAS"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -1975,7 +1975,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "13b83c6f79bf6c5eb3f5057f9fab97e4338547201a285f80746e0b870a145002"
+      "sha256": "5b6986ab14132b98f262743329d4c474e46993b6f2d660a39846fc1b69979b0a"
     },
     {
       "id": "openjpeg",
@@ -1990,7 +1990,7 @@
           "url": "https://github.com/uclouvain/openjpeg"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -2004,7 +2004,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "0b9e601cff2b5ff11f76a22124638f1f5a8868b176e990a50de3dc62de364e36"
+      "sha256": "aefb7224663a870cb698dda1ce4caa63451fb9e4c11c54677d93c9e3a1478e4e"
     },
     {
       "id": "openssl",
@@ -2019,7 +2019,7 @@
           "url": "https://openssl-library.org/source/license/index.html"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -2035,7 +2035,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "870c2f6eaf9852e7cac03a2be34e6f3fea9783db8bb809a92c20f63d6d27a43a"
+      "sha256": "9a6e723e09b4f0b51e3b240f1be7e9865c0403b87b8ceaf0d3acdce9fb254f6a"
     },
     {
       "id": "prv_da",
@@ -2054,7 +2054,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator#subtasks"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Componente da Local Suite",
       "ambientes": [
         "Modelos da suíte"
@@ -2070,7 +2070,7 @@
       "observacoes": "Add-on do MOOSE publicado como PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary). Margem de 2 mm no trecho horizontal e 3 mm na descida. Rascunho sujeito a revisão médica.",
       "evidencia_versao": "Versão do PRV LAD Coronary embutida no código da suíte.",
       "opcional": false,
-      "sha256": "d8307fe544706555eb125cf0facb8b127c84aa1538ab4cd0647eaaf3201e9b56"
+      "sha256": "575826b6eebfb874576a2a3ee215352b68b71d108f13720fc6f9b17aa175bfb5"
     },
     {
       "id": "python-acvl-utils",
@@ -2085,7 +2085,7 @@
           "url": "https://pypi.org/project/acvl-utils/0.2.7/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2117,7 +2117,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "02e36d2ba5bdc524a9fd3ff5600a36d7d013089ce3f52ad6284b9eefe86bf710"
+      "sha256": "b92527959c028bb1a1779b84cee3f30e8a480e481082f1b37fc8ecd255785fb5"
     },
     {
       "id": "python-aiohappyeyeballs",
@@ -2140,7 +2140,7 @@
           "url": "https://pypi.org/project/aiohappyeyeballs/2.7.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2172,7 +2172,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "aa84d63bc039ce07d596d95924ecc9960be3525773e6bd1e6da003ed39acb02f"
+      "sha256": "b0933df963580108662f35d6d857889a73f08c009e13d347e073139e71f33f79"
     },
     {
       "id": "python-aiohttp",
@@ -2191,7 +2191,7 @@
           "url": "https://pypi.org/project/aiohttp/3.14.5/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2227,7 +2227,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5a1eef548eb047835c36edfb8e5ac1a9bac1e65e7466abd4c3dd1cdac1e411dd"
+      "sha256": "c0120ae40eb9fa087ebb9126b987a37731c295970311d975e281df3a4298a206"
     },
     {
       "id": "python-aiosignal",
@@ -2246,7 +2246,7 @@
           "url": "https://pypi.org/project/aiosignal/1.4.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2278,7 +2278,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "9d7e925decbef1ea820d2e3285e939adeedc6935f3e54d7ba301361fdfe1d663"
+      "sha256": "aca7c8439d6eaa9d646393f8cb9a71c02075258a8d1e24d814d9974b040ce734"
     },
     {
       "id": "python-annotated-doc",
@@ -2297,7 +2297,7 @@
           "url": "https://pypi.org/project/annotated-doc/0.0.5/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2329,7 +2329,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "677b2ffd86b42e329139b5971099f5306473b0a5e4120ccbf4c868f074cf5769"
+      "sha256": "6e3b4b2960e433aa212bffe9c459975dc123180514403073b20d91f4eff10a72"
     },
     {
       "id": "python-annotated-types",
@@ -2348,7 +2348,7 @@
           "url": "https://pypi.org/project/annotated-types/0.8.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2380,7 +2380,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f10469672ec8c622e75c333be18954dc911b52d1e209af8ead29a7c2c012a9dc"
+      "sha256": "3bc0e787a920761e37731c2b8735a166b2690c4de513e3ea4197c9757b0bb7d9"
     },
     {
       "id": "python-anyio",
@@ -2403,7 +2403,7 @@
           "url": "https://pypi.org/project/anyio/4.16.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2435,7 +2435,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "717d94fbeec81fc6877070a9350646ea17dc713e0af20621bdad2fbd5b21e37d"
+      "sha256": "b18f3b4428d37860ffb9ad99dcd669da0f63750f1cd5c63eb7cae6818fe2b708"
     },
     {
       "id": "python-async-timeout",
@@ -2454,7 +2454,7 @@
           "url": "https://pypi.org/project/async-timeout/5.0.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2486,7 +2486,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "a632c087d15e7a744a06cee4a0f8554bfbdf26489b4c67a76a1a91d0da5a8814"
+      "sha256": "9956a37664eaddad31d23a4c9fdc0900ec5ab468c04ec34144dab0d01e14b0c3"
     },
     {
       "id": "python-attrs",
@@ -2505,7 +2505,7 @@
           "url": "https://pypi.org/project/attrs/26.1.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2537,7 +2537,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "8189c6ac67fb45d47d3fc1b5036b49e8c56a8474ccd3c56791091a5fd0f30b2e"
+      "sha256": "f3499e5f41e1a7017e850a844f3858e55b99ae7fb6bf392cc2cbdaf0b127ba69"
     },
     {
       "id": "python-batchgenerators",
@@ -2556,7 +2556,7 @@
           "url": "https://pypi.org/project/batchgenerators/0.25.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2588,7 +2588,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "09f2de04f1db9d7f93ea9cc765db6b272352649170873411eb0e3f062462fc3c"
+      "sha256": "6029c0f8bb3b6ad3ecc8514030cf379257ea6eb02b94f127d2e44560040878d4"
     },
     {
       "id": "python-batchgeneratorsv2",
@@ -2603,7 +2603,7 @@
           "url": "https://pypi.org/project/batchgeneratorsv2/0.3.7/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2635,7 +2635,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "a338d21cda64c9b4da22db76ab1ab14dd952089bea9d02b3620e1bcb4e613f38"
+      "sha256": "d1bf2441435639bb93f5052c39d15ae6c78ee4598f3d6bbf325593473d0cfefb"
     },
     {
       "id": "python-blosc",
@@ -2654,7 +2654,7 @@
           "url": "https://pypi.org/project/blosc/1.11.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2686,7 +2686,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "754ae13f5cb5b13191520523a5bd404935bc03b83a2f1098f67383e872d1f70a"
+      "sha256": "8ed4118f4c7a09085b75c46d9cec4dfc7a6309ffea7724f5ea52d20cfd769f9d"
     },
     {
       "id": "python-blosc2",
@@ -2709,7 +2709,7 @@
           "url": "https://pypi.org/project/blosc2/4.3.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2768,7 +2768,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "9310fca851f852de48ba1f0af82428169566350a8ca20eca00fc0f0ff09c4f24"
+      "sha256": "97092c68bef9fb1988baea6487b04966e94296869e0b79ff50806bb4c480354d"
     },
     {
       "id": "python-cachebox",
@@ -2787,7 +2787,7 @@
           "url": "https://pypi.org/project/cachebox/5.2.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2819,7 +2819,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "fd83c1d382bf530287cf387dffaf306795c37f8004c6d9e30703ae0bb633085a"
+      "sha256": "00c4cc1aa1f65dd25a1333ebcb2739e2cbf0ce1965dfbf9f4567f9336902c9bd"
     },
     {
       "id": "python-certifi",
@@ -2842,7 +2842,7 @@
           "url": "https://pypi.org/project/certifi/2026.11.20/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2874,7 +2874,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5bda8a7823122d3bafe714b9e5a6be3dc032a22d332a671bb5c06d1927f567d5"
+      "sha256": "c0e5475caed24d90293e00f217490371899f90fea9938eef05f53ec443c94199"
     },
     {
       "id": "python-charset-normalizer",
@@ -2897,7 +2897,7 @@
           "url": "https://pypi.org/project/charset-normalizer/3.5.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2929,7 +2929,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f383478bbadb621174b93d2ded7b4afdf8dd10aa41100d749e5581958fe09772"
+      "sha256": "613ee6f50241fbaa523d230ffd62d6334814ab2411e77147a316da93896ca364"
     },
     {
       "id": "python-click",
@@ -2952,7 +2952,7 @@
           "url": "https://pypi.org/project/click/8.5.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -2984,7 +2984,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "b5f96a1fb53e67386c0b48ca53cda855c655197031d1f0c0148d238d8051c3f5"
+      "sha256": "e906d4507624f498ea556efc2279ec90708b0f0d7e7f7265b96452867461c526"
     },
     {
       "id": "python-cloudpickle",
@@ -3003,7 +3003,7 @@
           "url": "https://pypi.org/project/cloudpickle/3.1.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3035,7 +3035,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "104396d3571ed84af3dd37c4c731a6299b189ffe326282485d5f46297d21e742"
+      "sha256": "64407bdd6dac64774199f08a7f61b91e4d7b52edafa37363400c5ea3de0c509a"
     },
     {
       "id": "python-colorama",
@@ -3054,7 +3054,7 @@
           "url": "https://pypi.org/project/colorama/0.4.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3086,7 +3086,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "3ad3be28eebd1bd1ccca844b1820162e34db9c640046697b469eeb3ecb82164e"
+      "sha256": "bd701e0cbf5ab5a4c69c1ce071afe88d9ec3cf29a72d905f1bb3aad5a34a298b"
     },
     {
       "id": "python-connected-components-3d",
@@ -3105,7 +3105,7 @@
           "url": "https://pypi.org/project/connected-components-3d/4.1.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3147,7 +3147,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "31eff4689b4544a424be28ff5e30fe18b5ae205095aeb56d1aa7542d5a0be4b5"
+      "sha256": "e5f6b62b2fa1e3075b24c403ef966b1062ec583f25bf51d89270ef60a7e4f390"
     },
     {
       "id": "python-contourpy",
@@ -3170,7 +3170,7 @@
           "url": "https://pypi.org/project/contourpy/1.3.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3202,7 +3202,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "addfc0a47f2a3d70bc8f1515ebf13efd2595e4b932cae05be1e083012aa03782"
+      "sha256": "95be92d559b39c483077951f25e79a5d0c47446d844dbfd8d008e7b3dbfd77e9"
     },
     {
       "id": "python-cycler",
@@ -3225,7 +3225,7 @@
           "url": "https://pypi.org/project/cycler/0.12.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3257,7 +3257,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d441e8cdee8ea314315c42d27be7184446bfafbf8edf73fba68e3cdaf3ba1987"
+      "sha256": "f56fb371f23898e2cb6f6614b0d75b0e2e74edab9dde0723b8967d88181a66f2"
     },
     {
       "id": "python-dataclasses",
@@ -3276,7 +3276,7 @@
           "url": "https://pypi.org/project/dataclasses/0.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3303,7 +3303,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "e7d8ae01293a039a8daee3fb2832d3166e4650d45dcede817949eb0a71995dcf"
+      "sha256": "1f6eb164a5e4cc01cdb376f7124d01a701402135efe12c4168bddf7931180678"
     },
     {
       "id": "python-dataclasses-json",
@@ -3326,7 +3326,7 @@
           "url": "https://pypi.org/project/dataclasses-json/0.6.7/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3358,7 +3358,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "27aaac860b46169408b7cc636fa6e9ce3d1d09d20bd6282774820a74598735b1"
+      "sha256": "def00ea4269498c313ff31765f72a51296bcada4c40ac08af71ae856c4a7661e"
     },
     {
       "id": "python-deepdiff",
@@ -3381,7 +3381,7 @@
           "url": "https://pypi.org/project/deepdiff/9.1.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3413,7 +3413,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "e39e623f3de14983a7cebc935d3f1bf7f06240cd02e17aa3320c62dc0a7507ef"
+      "sha256": "81ccb545266f67433984bb1cadf680aa6a1731d1f180fb24f8ace3e763a25c2a"
     },
     {
       "id": "python-deprecated",
@@ -3436,7 +3436,7 @@
           "url": "https://pypi.org/project/deprecated/1.3.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3468,7 +3468,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "9f8515d10a2da8adba2bd2c3e130a929e5dc0151065f30d7192ed28acfc8916c"
+      "sha256": "0453031f87bbb262776ef7442bc45f6071ce01f879b90fd006835cb68d6f2576"
     },
     {
       "id": "python-dicom2nifti",
@@ -3487,7 +3487,7 @@
           "url": "https://pypi.org/project/dicom2nifti/2.6.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3519,7 +3519,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "93e6096e3d9178c3c796a41c218a330788cce8565bcbd655f01d2c8ed0b7816b"
+      "sha256": "780be2e7924c4b134f572ecf9eefcfd5d6868e9cb303e4a4c926d2a08afb0cff"
     },
     {
       "id": "python-dipy",
@@ -3546,7 +3546,7 @@
           "url": "https://pypi.org/project/dipy/1.11.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3578,7 +3578,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "a092a012451b0c5b90e327bb3099f17c602e968378374b7edd5eeabc69229e5d"
+      "sha256": "9a1038ca00a20ef33fddd34952cb01c647aa837009ac4fc7c86938c63739f1e5"
     },
     {
       "id": "python-dynamic-network-architectures",
@@ -3593,7 +3593,7 @@
           "url": "https://pypi.org/project/dynamic-network-architectures/0.4.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3625,7 +3625,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "4e977eecf41946979de768ed7f031347af4553b92050ad27b69d4ec74a81d283"
+      "sha256": "53cddced126cd4a291a6de5cf47e14fd5ed74792a07ff8fcc2fc3710f6960833"
     },
     {
       "id": "python-einops",
@@ -3644,7 +3644,7 @@
           "url": "https://pypi.org/project/einops/0.8.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3676,7 +3676,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d8cd6a166c939b6e0dc6cd87a16a0db4e7bd03545befda45055a657b0699d3be"
+      "sha256": "318111071a9ee5c1f461844f89269bc05cf38ba8c01ce00185cac858cf9efc17"
     },
     {
       "id": "python-exceptiongroup",
@@ -3695,7 +3695,7 @@
           "url": "https://pypi.org/project/exceptiongroup/1.3.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3727,7 +3727,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "72aaaab1f5b12ca8797a078c018864847652213dd359168763dd261b20800157"
+      "sha256": "03e169dc1545009674deab7b356c944322687032cdf2d55a91c7b707aff4bc4a"
     },
     {
       "id": "python-fastapi",
@@ -3750,7 +3750,7 @@
           "url": "https://pypi.org/project/fastapi/0.141.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3782,7 +3782,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "dd9ef410ef02fe664adff3862b103f508abda97525f54931ea3e364e69fcc0ac"
+      "sha256": "053aff38644dc8dc5f0638d45dd092b051152c795fb329bed4f7093d921616a9"
     },
     {
       "id": "python-filelock",
@@ -3805,7 +3805,7 @@
           "url": "https://pypi.org/project/filelock/4.1.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3837,7 +3837,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5313c4cc93a7d109e08a22db0c403e67e8cc47722fcab92b4eb72bf8b7b245de"
+      "sha256": "33a6c2ce06da83cf715353fa4f0e9670b767ce0d57a8d849ecc75538fd044af6"
     },
     {
       "id": "python-fire",
@@ -3856,7 +3856,7 @@
           "url": "https://pypi.org/project/fire/0.7.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3888,7 +3888,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "835c47ea3ffaec1e1a447b4672a409b73638d927aff361646903d55e6bbd8a62"
+      "sha256": "65c527d3eca7c33b2df6fff9c0d4d4d5218340ac6668d2414c1262340e5765f1"
     },
     {
       "id": "python-fonttools",
@@ -3907,7 +3907,7 @@
           "url": "https://pypi.org/project/fonttools/4.65.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3943,7 +3943,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "eedf5d8a1e380743e8461d0f360d416c28710d95093acb617900c63c422585c9"
+      "sha256": "19fb94cacd0544f9faa4c8dea9e2cd1f7c3e8dec4fb4710ef0920ba76aff7f8a"
     },
     {
       "id": "python-frozenlist",
@@ -3962,7 +3962,7 @@
           "url": "https://pypi.org/project/frozenlist/1.8.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -3994,7 +3994,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "9277077592570c48aea5f093361115e64420fb6eb4aa8b748ad8a3c33f37cce2"
+      "sha256": "4b1a73886154711a856bfba5abdb1e23744f5d1115d2a317f3fd1e53d5c7e394"
     },
     {
       "id": "python-fsspec",
@@ -4017,7 +4017,7 @@
           "url": "https://pypi.org/project/fsspec/2026.9.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4049,7 +4049,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f6a743b55ac46fcd186453c4ced739f4be9ddf6c1c56c39c55be10d6b5d6b866"
+      "sha256": "9b1a9f21cd6307e03ddef40886eeea23d2a80ceb299bf2b85d37a97f49d4abca"
     },
     {
       "id": "python-fury",
@@ -4072,7 +4072,7 @@
           "url": "https://pypi.org/project/fury/0.12.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4108,7 +4108,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "85a85fb20b1784e96656c54b1af042125f65ee0a8d13f663203ff28b9a4bb6cf"
+      "sha256": "5cf8548a45b3d4f0b1575823cf72cb235956a78715e1e549185d127f1616e909"
     },
     {
       "id": "python-graphviz",
@@ -4131,7 +4131,7 @@
           "url": "https://pypi.org/project/graphviz/0.21/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4163,7 +4163,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f49e96f98b5c078e3372376d3ceed8df4545271f4c8d6630dde4e7277f859fbb"
+      "sha256": "0ab9279192beba99722433b0942af7936fe6389d26bbab69070c3ed8d84099f3"
     },
     {
       "id": "python-h11",
@@ -4182,7 +4182,7 @@
           "url": "https://pypi.org/project/h11/0.16.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4214,7 +4214,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "39f5f1df6b1f955cf7dbc1d4aa3f6f5540a1a719a9b7d72bd02f87ec04604af4"
+      "sha256": "551d063f53eaa4a5e3eb78cbf47a97f1a4095f6b756c2c1b7ecf4926a6202aba"
     },
     {
       "id": "python-h5py",
@@ -4241,7 +4241,7 @@
           "url": "https://pypi.org/project/h5py/3.16.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4301,7 +4301,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "a87a562a434050296925c39b7e5b38f551e66d73c359a802eb183c4b1eb5462f"
+      "sha256": "d1f8578f949ec2e57adef2a613b7d581fbd77328512bec5516ba2ccb5b33fc2d"
     },
     {
       "id": "python-hf-xet",
@@ -4328,7 +4328,7 @@
           "url": "https://pypi.org/project/hf-xet/1.8.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4360,7 +4360,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "84eaaa26579b11d807021a6cf3b6970d3e352ee553d4b8267bd7cb69ba5cd2e1"
+      "sha256": "93242ad38cb09b59a9a0522853e2a20718609e598a0627a250dc08887768727f"
     },
     {
       "id": "python-httpcore2",
@@ -4383,7 +4383,7 @@
           "url": "https://pypi.org/project/httpcore2/2.14.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4415,7 +4415,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "02dfa1e59476bcba385f0d8f48b791a4532649247751ad6aee973aec3907974a"
+      "sha256": "811def506481a7b388527e08619c000d8765c3da80d944bbe8eea70ae3fbf064"
     },
     {
       "id": "python-httpx2",
@@ -4434,7 +4434,7 @@
           "url": "https://pypi.org/project/httpx2/2.14.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4466,7 +4466,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "7e7b945882e583d4134162440baa475ef443e424a77e5f33c89a1915560506d6"
+      "sha256": "c00503247a03b5df5f5a2d80014504ea76230cf02d6869f9e6a039eb161068b0"
     },
     {
       "id": "python-huggingface-hub",
@@ -4485,7 +4485,7 @@
           "url": "https://pypi.org/project/huggingface-hub/2.4.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4517,7 +4517,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "b9fddd770b0b0b38762349cc20284f4c70d37ad6cac0b7620bcf95e1318097c5"
+      "sha256": "b67cfea4f1a5d8f6629a231abbb281e9a1a0cea74473f58ded6b9193ee87398f"
     },
     {
       "id": "python-idna",
@@ -4536,7 +4536,7 @@
           "url": "https://pypi.org/project/idna/3.20/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4568,7 +4568,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5846c1ba666c4419164607c322fc2e16d9c2771b5bf1a958f5d7716b0da474c9"
+      "sha256": "0e62aab69aa2949db0b0d0443c6d464a4d5f638954316073d91d5507931e060b"
     },
     {
       "id": "python-imagecodecs",
@@ -4591,7 +4591,7 @@
           "url": "https://pypi.org/project/imagecodecs/2025.3.30/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4867,7 +4867,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "293f3a4fd92cb10b9e655f1a071c0b02fb1e2204bd274310d855114b6e87b404"
+      "sha256": "eb23801d9a3b23963d46c4a720e7e135ac684bbe4b065318b8baa7813901cbc4"
     },
     {
       "id": "python-imageio",
@@ -4890,7 +4890,7 @@
           "url": "https://pypi.org/project/imageio/2.38.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4922,7 +4922,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "310bdc1f7a78f0cbf4b9338171688e1c652eadbba881a322d7f6f2c0a54eff4a"
+      "sha256": "5f46494de7988a489355dc00d119502c6c7267a2f4ad6899e0d3f1002a915452"
     },
     {
       "id": "python-imgkit",
@@ -4941,7 +4941,7 @@
           "url": "https://pypi.org/project/imgkit/1.2.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -4973,7 +4973,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5e5b14540a429924c3f8e962ce72a946953ca8a219064cce43c1cfa76b644875"
+      "sha256": "346383af2e3b76a73454ba634364627969db9c3eb099714466f2e9efd1f9abd3"
     },
     {
       "id": "python-importlib-resources",
@@ -4992,7 +4992,7 @@
           "url": "https://pypi.org/project/importlib-resources/7.1.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5024,7 +5024,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "fbcd0ec4efe7499d3ca1ae2e4c42ab3cedae7931b58b69aa5abd1fbf22ef4e91"
+      "sha256": "92e1e6ba676cf33a2e2c7cdb462224b293748a094b60e6e903701afcf89424a2"
     },
     {
       "id": "python-jinja2",
@@ -5047,7 +5047,7 @@
           "url": "https://pypi.org/project/jinja2/3.1.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5079,7 +5079,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "8aa7ba71659df2720d75651a1295342fca9fcc7080968f2bfd650f4739f8098d"
+      "sha256": "bb4cdb12da8ff6003121f0c6fccafac39f1fc81f8824e7ad4e7cd481e4fa70f3"
     },
     {
       "id": "python-joblib",
@@ -5102,7 +5102,7 @@
           "url": "https://pypi.org/project/joblib/1.6.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5134,7 +5134,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "a42df40d80c7eab6deecbdc75d40f3699e498e9798beddadbba638636050828e"
+      "sha256": "26bb57610f8f9ce5c046c839712aad31465a98cf9b4c7d13db1ee0f4279c73ac"
     },
     {
       "id": "python-kiwisolver",
@@ -5157,7 +5157,7 @@
           "url": "https://pypi.org/project/kiwisolver/1.5.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5189,7 +5189,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "fd3e77a4185f3a6a033f44f946c4e7f4b8e2bacf478dd63d2c1617f85effaabd"
+      "sha256": "675d03b2a9172682cf53d1a36b6ed5d00cc2868ac27ea1fef06e32047e9d721b"
     },
     {
       "id": "python-lazy-loader",
@@ -5212,7 +5212,7 @@
           "url": "https://pypi.org/project/lazy-loader/0.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5244,7 +5244,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "e0e51305b96798ad47b772d9e174eff13291e1a3814c0cda11b70321fb0157ad"
+      "sha256": "f35ab6d16d3a8c4ffadf7a9cec981e0881a4aff3ed5e482afabeafae35316204"
     },
     {
       "id": "python-markupsafe",
@@ -5267,7 +5267,7 @@
           "url": "https://pypi.org/project/markupsafe/3.0.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5299,7 +5299,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "891271e89bf0a2456f593d0d48136292055be008553117cff79d3703988076ec"
+      "sha256": "166f888f93e993054169debb807614abe811fef198045b711303c57e8c8f5bf2"
     },
     {
       "id": "python-marshmallow",
@@ -5318,7 +5318,7 @@
           "url": "https://pypi.org/project/marshmallow/3.26.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5350,7 +5350,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "377bbded2485713e3ef57cd477f5fb7630785a1d6afb03aec9030928281950c9"
+      "sha256": "1ed6cca20d5e5cf1bfd9b14c6d89b630c6ee1fd3146d95bc1c1b1ffefffc5f6e"
     },
     {
       "id": "python-matplotlib",
@@ -5373,7 +5373,7 @@
           "url": "https://pypi.org/project/matplotlib/3.10.9/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5413,7 +5413,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f507edc858924f36ab3e0b40fa7375b372fa7140459526351b5f652c073a2c42"
+      "sha256": "5c4bca6829782691f601b0510c312abef4c6e40c51f28657aa6fc7ce8988abcf"
     },
     {
       "id": "python-monai",
@@ -5440,7 +5440,7 @@
           "url": "https://pypi.org/project/monai/1.4.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5472,7 +5472,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "78898038f74eb2cf4f1d4df540f82faea1ab8ddfba52158d76803aba764cdede"
+      "sha256": "6963d26340c53a8faf8355915eeb18ac44cf81cc3e377ce3eb152345333f1e3c"
     },
     {
       "id": "python-mpmath",
@@ -5499,7 +5499,7 @@
           "url": "https://pypi.org/project/mpmath/1.3.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5531,7 +5531,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "843423e75b25b569fd236ab28414f64c1051bfef769eebc854092ec6f8d52ee3"
+      "sha256": "d8408266ae18426bcd744557bbd8c89dd60b7e77840d4a7c18bc39aabf048095"
     },
     {
       "id": "python-msgpack",
@@ -5558,7 +5558,7 @@
           "url": "https://pypi.org/project/msgpack/1.2.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5590,7 +5590,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d1f55b81294db9f2ad2c614f1c707bacda6f756a77d69a69d79d34dde6b30c4c"
+      "sha256": "5f7e7ee05573216ab3f1c653bb4328bc6ab341e82605355ec943c37572f62e69"
     },
     {
       "id": "python-multidict",
@@ -5609,7 +5609,7 @@
           "url": "https://pypi.org/project/multidict/7.1.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5641,7 +5641,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d9bbd2ed171f73fb03bc3524455c95cc20abac609aeb82d6de370dfc03a90220"
+      "sha256": "a2a29e4157bc9db2821ee63f70e5decd0ccd957b6ef5960ccc17e9f816d2761a"
     },
     {
       "id": "python-mypy-extensions",
@@ -5660,7 +5660,7 @@
           "url": "https://pypi.org/project/mypy-extensions/1.2.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5692,7 +5692,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "1ec768f435623ccc4e1d0ac39e7da29872a73a205d673f7ab89d3ec8c3f4c38f"
+      "sha256": "103cd1991b4de6483edb3c2577516c83a4b27c60e992421926e4d4c68432e500"
     },
     {
       "id": "python-ndindex",
@@ -5711,7 +5711,7 @@
           "url": "https://pypi.org/project/ndindex/1.10.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5743,7 +5743,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "2ebd8c3b5be0aca15c82ad4dd912e2417a0fd86092935674a5343ddc6bdb6142"
+      "sha256": "2525b283f79886384561f13905c468ce2383cf3b2b1e14389171e5d08556e5a8"
     },
     {
       "id": "python-networkx",
@@ -5770,7 +5770,7 @@
           "url": "https://pypi.org/project/networkx/3.4.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5802,7 +5802,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ec79673bab840cb4f5e4d0fdbd38d77f66e9791b214bef695638fc0cb0e9ddf2"
+      "sha256": "403ad68732553895b70eb93e392a4e7ff9f9fd3cd5b8290612de9524d7374050"
     },
     {
       "id": "python-nibabel",
@@ -5821,7 +5821,7 @@
           "url": "https://pypi.org/project/nibabel/5.4.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5853,7 +5853,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "4feec3c97400ccb475b792e5063a963a986e5f8b7406f587fcc55ef785391864"
+      "sha256": "12c6aa9b2529a62baa4cfb6b48f8eca3c362181bc569bb8d0ad7b58d31efdeb9"
     },
     {
       "id": "python-nnunetv2",
@@ -5872,7 +5872,7 @@
           "url": "https://pypi.org/project/nnunetv2/2.7.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5904,7 +5904,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ba6385de54c8f89b390c345a6ab2d060a87ce8e5d994f57155f16b2405499aeb"
+      "sha256": "b0b4758765319b980fd5f33404ef5c19aebed9ad5049d3e41e0ea62b1c6a55a0"
     },
     {
       "id": "python-numexpr",
@@ -5927,7 +5927,7 @@
           "url": "https://pypi.org/project/numexpr/2.14.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -5963,7 +5963,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "b32153bc07f0ffc0bbb227d9bc4697dcec0ec4198e19891d56777d9e92aa9c2b"
+      "sha256": "12244bc92d6eda2e8b4da5ef63a1132d2bc7f8e536ebc6b46d2c35313cb6cebb"
     },
     {
       "id": "python-numpy",
@@ -6002,7 +6002,7 @@
           "url": "https://pypi.org/project/numpy/1.23.5/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6048,7 +6048,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "380ed0a75760d7d0aab89c1cdf1595148f63695ac35b3d8a0932d7a90a8bcf3f"
+      "sha256": "1cf72f438e9628f6a867f73fa48b6a83a8ca9f0f1b2c25f107004683385074c9"
     },
     {
       "id": "python-opencv-python",
@@ -6067,7 +6067,7 @@
           "url": "https://pypi.org/project/opencv-python/4.11.0.86/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6113,7 +6113,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "9b1ca21a0a23870ac63ff8eac1974a9f56a1018648c57bfdb1215938de4eddd4"
+      "sha256": "e52a22a29182353496f2078e60335b74f9a2cae6f4ef207d617829dd02eefb30"
     },
     {
       "id": "python-orderly-set",
@@ -6132,7 +6132,7 @@
           "url": "https://pypi.org/project/orderly-set/5.5.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6164,7 +6164,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "69fe462aaadb2ba5a0129dbd1014aeaa4bd439818edccbc4ce1e694c4e4da7a4"
+      "sha256": "4e96d77efa37f21f9cea0a85eaca67910da828c118b20169e8197ca4b4cb026f"
     },
     {
       "id": "python-packaging",
@@ -6187,7 +6187,7 @@
           "url": "https://pypi.org/project/packaging/26.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6227,7 +6227,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "6880d5836eb3306bc7127b34daf0f752ccc4bf5cde25681accda580868d96ccb"
+      "sha256": "a2a9de6ebe301ee3ae337452d52806956d64c53dc29edb2e9ceae5b3adfc8f14"
     },
     {
       "id": "python-pandas",
@@ -6254,7 +6254,7 @@
           "url": "https://pypi.org/project/pandas/2.3.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6288,7 +6288,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "55a9e00bc6ff5db86a875cdbc02734c686e64aee502eb004fd6fcebedde0fe4c"
+      "sha256": "36882beb8e258340f28bd64c366cf4363b3745c16e5e52bbd34af7ff2b937f16"
     },
     {
       "id": "python-pillow",
@@ -6315,7 +6315,7 @@
           "url": "https://pypi.org/project/pillow/12.3.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6347,7 +6347,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "34c7814a27f7ff143b8a051cd80f9fab7cb569503e21fd873744657c0bdf2a44"
+      "sha256": "776ca0444a92a76cd84886a9c268b7f17a82004236438948c94880a976f628eb"
     },
     {
       "id": "python-pip",
@@ -6374,7 +6374,7 @@
           "url": "https://pypi.org/project/pip/26.2.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6577,7 +6577,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f0a46c8456583ec39a6c652ece0e9336cf88404680b28ee04221e3a8974dcc8e"
+      "sha256": "c8313864696a7656bbdfc4493e3e3cf12e21887aa44cba91f703252bf43e7729"
     },
     {
       "id": "python-propcache",
@@ -6596,7 +6596,7 @@
           "url": "https://pypi.org/project/propcache/0.5.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6632,7 +6632,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ce0be67211c4e2a2c3c18c881d8b7cbb33e4d05a60a1650aca4c05fc6f66ab0d"
+      "sha256": "55b438909b2a5f2b0feb4d202002ab4d557671a37d0c94b1486f1707ffb5fc86"
     },
     {
       "id": "python-pyarrow",
@@ -6659,7 +6659,7 @@
           "url": "https://pypi.org/project/pyarrow/25.0.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6708,7 +6708,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "182d71b1cf10827800f1f05c4049507cf2f257d9d5195a38779a16cba299a324"
+      "sha256": "b74c1c07886947b7ea4e45b6b859a4bc1ea2c319c24227b828c475c8701a87bc"
     },
     {
       "id": "python-pydantic",
@@ -6731,7 +6731,7 @@
           "url": "https://pypi.org/project/pydantic/2.14.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6763,7 +6763,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "54b9cfc7da55fd9031a550dc3e2706cfdaba2228460d9ab109ec8da117e27bc6"
+      "sha256": "1896e220e94c8c8e93dc0da2794f77d689f15a169a21e6d967250d2b4af63d97"
     },
     {
       "id": "python-pydantic-core",
@@ -6790,7 +6790,7 @@
           "url": "https://pypi.org/project/pydantic-core/2.50.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6822,7 +6822,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d87154324249e6b0b7a0159fc17fbc3cf7e1fcb11048bed6c64dad4c4a2d84c0"
+      "sha256": "ec911adda74be70aba54c6c1dfcf9ecdc6d25d364d28de59bed6111ac3325aae"
     },
     {
       "id": "python-pydicom",
@@ -6845,7 +6845,7 @@
           "url": "https://pypi.org/project/pydicom/3.0.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6877,7 +6877,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "fd344af0bc88fa3771250438e13212ecff0d662217ae96b953eeb11afa5768d8"
+      "sha256": "75a0bc3441ff9e86ab497b7d8287f04bc58ba61faa04bb33bc0b54c17f9501ab"
     },
     {
       "id": "python-pygltflib",
@@ -6896,7 +6896,7 @@
           "url": "https://pypi.org/project/pygltflib/1.16.5/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6928,7 +6928,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "6d9eb5981e660bdfd1e68bc99ffd4ddf0c441bfa0ead2dfdaf72a9a3e0618ecd"
+      "sha256": "84618becc4563c9c92efb75ef66ff2f5311c884996200cfd5b1abdcce1172b7f"
     },
     {
       "id": "python-pylibjpeg",
@@ -6947,7 +6947,7 @@
           "url": "https://pypi.org/project/pylibjpeg/2.1.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -6979,7 +6979,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "0ea7d74a131a4f2004cde9d584704b51460056e8623211cf88a797ed4de90f3a"
+      "sha256": "30ee856aeaf7fdca2db271f72815c989f88f046b4312883aab221b2360fff22c"
     },
     {
       "id": "python-pylibjpeg-openjpeg",
@@ -6998,7 +6998,7 @@
           "url": "https://pypi.org/project/pylibjpeg-openjpeg/2.2.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7030,7 +7030,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "54df26450fa1bb2fdf4cadd6a3c5871d7632fa0320c47ed3c681511d13709de3"
+      "sha256": "8bac620099a288152bdc664b2a4df6f92f39f633a9f9d0e8f3b67f081447fa4a"
     },
     {
       "id": "python-pyparsing",
@@ -7057,7 +7057,7 @@
           "url": "https://pypi.org/project/pyparsing/3.3.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7089,7 +7089,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "bca57fe7158b8928479519cac0b24a75b4707db4be712a4678e06e0b4b1de55e"
+      "sha256": "f90f4163060df9f6090829ca2f6f51903246637577f89dfc2b5b1eb3712dcb7d"
     },
     {
       "id": "python-python-dateutil",
@@ -7112,7 +7112,7 @@
           "url": "https://pypi.org/project/python-dateutil/3.0.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7144,7 +7144,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ea0cd25b7125513874dc972d893044ed9c4a3c7e7b3e22996ec966de1fd14fa1"
+      "sha256": "c7054af0e3401af60d3ab366c5155b033294318f5934952660152334184f54a5"
     },
     {
       "id": "python-python-gdcm",
@@ -7163,7 +7163,7 @@
           "url": "https://pypi.org/project/python-gdcm/3.2.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7218,7 +7218,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f494a3cf109af8343ffe8b8818d15d9628fbd5c16f62d03b2e2e1c60bc1fa771"
+      "sha256": "20e8bc8e4b3ca5c39ca7f061ccd5f7c8dfbcaa4b044e2b702d170dd36e2f46e6"
     },
     {
       "id": "python-python-multipart",
@@ -7241,7 +7241,7 @@
           "url": "https://pypi.org/project/python-multipart/0.0.32/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7273,7 +7273,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "60427116a63b72d253c0a7271bee8d72a9036024eaadead81518c7631927c2a6"
+      "sha256": "0e091652cb10e065b43969e38b8fa893e6ab9fb1572db749f456f51dfc3942a6"
     },
     {
       "id": "python-pytorch-ignite",
@@ -7296,7 +7296,7 @@
           "url": "https://pypi.org/project/pytorch-ignite/0.5.5/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7328,7 +7328,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f9bc8ca57700181ee62782224c3cdae350077af1b98c63914fbc7c1e3b3dc3c0"
+      "sha256": "00a8d95ab662f8ec1bda447d3ec8fb54184bf044b5695bb46ed1c13f5b963d39"
     },
     {
       "id": "python-pytz",
@@ -7351,7 +7351,7 @@
           "url": "https://pypi.org/project/pytz/2026.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7383,7 +7383,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "73d7fe65160911f3ec55170c278f2d8c2df0b0815b1f3a20a1899309db2ce6c5"
+      "sha256": "3b69bd793efa20bfc247754fa0c7e1c0f90a57fb0b9b7b60fa189d54d9195d87"
     },
     {
       "id": "python-pyyaml",
@@ -7410,7 +7410,7 @@
           "url": "https://pypi.org/project/pyyaml/6.0.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7442,7 +7442,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "82b9c6cb6f501061ca0a9e40094179e3dacfb46ecd18c86724fba1eac661985b"
+      "sha256": "e0af68bc6b778a9a5376dc741ad5d472cb76f01def3336662b841685928d9b2f"
     },
     {
       "id": "python-requests",
@@ -7465,7 +7465,7 @@
           "url": "https://pypi.org/project/requests/2.34.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7501,7 +7501,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "7cb4ab85de012e9b8441302836f1a1d16079fb6d263818fadc8f1526581b1004"
+      "sha256": "cce0c5a909d9ffbead7815e9c89d5bcaaec89c7adc64a9006de24d847bc159af"
     },
     {
       "id": "python-rt-utils",
@@ -7520,7 +7520,7 @@
           "url": "https://pypi.org/project/rt-utils/1.2.7/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7552,7 +7552,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "4e61e1bea40411cc110c9e01eaafca2aebb4af331d005d7e7911cca6307d9d0a"
+      "sha256": "6bf076dad9dd9c2d50ab8902f1b0c5097866a2e551d7d3b15f6a537fb0faa662"
     },
     {
       "id": "python-safetensors",
@@ -7571,7 +7571,7 @@
           "url": "https://pypi.org/project/safetensors/0.8.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7603,7 +7603,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ad8c464e28f3be7b8790e00a9c2a1b93879dd716a69f9887b9b21eb011bb79e6"
+      "sha256": "f04a708739eb65a686116d92cf8f3d9efb6f12093409e639fd975cce5ec4d2a5"
     },
     {
       "id": "python-scikit-image",
@@ -7630,7 +7630,7 @@
           "url": "https://pypi.org/project/scikit-image/0.25.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7662,7 +7662,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "358ed470d197ac64b53cc2478a6bac83e420de1323cb5a6b67cafdbadd6b890e"
+      "sha256": "9c7f0fa826601a1ef62953539d702fe8d9081c03232a90e190ecc46bf3e0e5d0"
     },
     {
       "id": "python-scikit-learn",
@@ -7685,7 +7685,7 @@
           "url": "https://pypi.org/project/scikit-learn/1.7.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7732,7 +7732,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d3bb2be07f010432707866a48e9f48ec35b21e02ec636ca68f3c066c0076fe74"
+      "sha256": "1fd4b01ae188db6ae400edf36415dafee36ee10119589a0329104b1d83d9aa37"
     },
     {
       "id": "python-scipy",
@@ -7759,7 +7759,7 @@
           "url": "https://pypi.org/project/scipy/1.15.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7810,7 +7810,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "00d6af74fea42ffb3178bd26f1f0d8145288ba647c5e1f1e3249e97ce46a60ae"
+      "sha256": "bdd3695d3c0e9a41ca232ff7548e8dae5ce50e00961d9c1b5046a348f88b4f09"
     },
     {
       "id": "python-seaborn",
@@ -7829,7 +7829,7 @@
           "url": "https://pypi.org/project/seaborn/0.13.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7861,7 +7861,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5b749c03637530f98ec945eca3afaabb8e97435af4c1f0d030dcab90ff646a07"
+      "sha256": "35353fa60fd2301bf019b0d39f20a5b17638bb4e842e64a62d8f956b8adb79af"
     },
     {
       "id": "python-setuptools",
@@ -7888,7 +7888,7 @@
           "url": "https://pypi.org/project/setuptools/84.2.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -7993,7 +7993,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "e2d95fcbd143fb7c3661ccae07b5c31b24259eb9f669d48b2d960431d38efcf3"
+      "sha256": "d844699e09761ff9b151b91ea437ed2a182a22354d10e4bee0b8e0114badf37e"
     },
     {
       "id": "python-setuptools-scm",
@@ -8016,7 +8016,7 @@
           "url": "https://pypi.org/project/setuptools-scm/10.3.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8048,7 +8048,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "856be393f2c8fe7af6258340ed15e570d3fe43e7dc1f0e9cb498beec12658d35"
+      "sha256": "77527d98a0403fae1679b468fd07f9112e50c93d008b0d26a6fefac0988a8bd0"
     },
     {
       "id": "python-simpleitk",
@@ -8075,7 +8075,7 @@
           "url": "https://pypi.org/project/simpleitk/2.5.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8111,7 +8111,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "4aa6857abb7181e45a06f1fb194865034e84d817752c1e552fc15c739f66ed3c"
+      "sha256": "fb8c8d16ba31c40c77dd5c346ddb3d2eef9d3f22915ed1fefc0f01c9489a3ac6"
     },
     {
       "id": "python-six",
@@ -8130,7 +8130,7 @@
           "url": "https://pypi.org/project/six/1.17.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8162,7 +8162,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ba852830f457f7ca8d610cf049b8fbf89aad7f666fab106df19cabc28c90bb20"
+      "sha256": "a3bcbde38cd817b103310b38174210f3717d6a3912a3074adcf4989b51f09f4a"
     },
     {
       "id": "python-starlette",
@@ -8185,7 +8185,7 @@
           "url": "https://pypi.org/project/starlette/1.7.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8217,7 +8217,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "3d847dfcd93f05c8f482e8b63b82f87d8b4756b1be1ebcebcd3777c952d58dce"
+      "sha256": "b96a1bddf9bf070ce1e80010fbf72ab29e5121483f5d10020d4f286dcd3f169a"
     },
     {
       "id": "python-sympy",
@@ -8240,7 +8240,7 @@
           "url": "https://pypi.org/project/sympy/1.13.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8276,7 +8276,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "157fe257c29a3d03430838c287985b86a07658b787afbc8e4b0116eb2bf4e304"
+      "sha256": "0869f05112176a6a959b448d4ff364cacc40518d390dd9516dc56c7a4c2ed6c5"
     },
     {
       "id": "python-termcolor",
@@ -8295,7 +8295,7 @@
           "url": "https://pypi.org/project/termcolor/3.3.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8327,7 +8327,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f03c28bc4850394eb08d995651a99cac44e0c9a2296087dd511bbe95bf341459"
+      "sha256": "67f0968926a25ba3ea3c098eabd2e6bdbbfb444612334bda3f37afbafe67c554"
     },
     {
       "id": "python-threadpoolctl",
@@ -8346,7 +8346,7 @@
           "url": "https://pypi.org/project/threadpoolctl/3.7.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8378,7 +8378,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d263402d366dca6a39f3db9de460d8bcde35f6e199f406212f4df6a2510ad69e"
+      "sha256": "133921d238537330e209e5c1d64b394351423f95adc9c9a8ef30bb7e99a9816d"
     },
     {
       "id": "python-tifffile",
@@ -8401,7 +8401,7 @@
           "url": "https://pypi.org/project/tifffile/2025.5.10/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8433,7 +8433,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "4aa704ecb07d52b826f2f7f05d9ee2ecc04e45a0bc92e864ec7716ccb83e6569"
+      "sha256": "aaa083405aa8cc1f78f3f8cf2c4624ede8498c0353667e65cb3b089cd28e6df1"
     },
     {
       "id": "python-timm",
@@ -8456,7 +8456,7 @@
           "url": "https://pypi.org/project/timm/1.0.22/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8488,7 +8488,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "57294a88a3d6942f04f38b7a654d3f3d4407be144eedd837942a81559eb723d0"
+      "sha256": "5a15605b3a3725a03434e1de14becf8760be420cc154965a0bcbe2dd72bf15aa"
     },
     {
       "id": "python-tomli",
@@ -8507,7 +8507,7 @@
           "url": "https://pypi.org/project/tomli/2.5.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8539,7 +8539,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "bd3f5064445e212ce6840ca3be6aac50a8ad5d339a79c7af97c59815c4f1d55a"
+      "sha256": "0fd04fb44f3eb8d01707a61471d1838969a681387b54369e101abdc1a109a7d4"
     },
     {
       "id": "python-torch",
@@ -8562,7 +8562,7 @@
           "url": "https://pypi.org/project/torch/2.5.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8639,7 +8639,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "16e8e0fea72a55585a2e7e3f9cd7a5630e48db695a7c946c09bad486e8ee89d5"
+      "sha256": "eb86b883aee77304f2c8889b69980c11289e3a2887600b01147d0e5e83144d66"
     },
     {
       "id": "python-torchvision",
@@ -8662,7 +8662,7 @@
           "url": "https://pypi.org/project/torchvision/0.20.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8703,7 +8703,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "23574ed7370f435371880574287f7ea875ab2480d55b72e16a97294a7e4e6f93"
+      "sha256": "9138edd6ba54d898ef1ac8b6c34ad309b8802498347a8018a7aa781ce386ddc7"
     },
     {
       "id": "python-totalsegmentator",
@@ -8722,7 +8722,7 @@
           "url": "https://pypi.org/project/totalsegmentator/2.18.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8754,7 +8754,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "bfeb23eaa7db1ddb04764c64769b336f119fe9d64089fca25b2779c20e843b9b"
+      "sha256": "bf5a31570f6ac6be8819c67179eafcbfa66e4627162ac6baf53063d5c8d74563"
     },
     {
       "id": "python-tqdm",
@@ -8777,7 +8777,7 @@
           "url": "https://pypi.org/project/tqdm/4.70.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8809,7 +8809,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "62f38eb02c3903f9e6d7c1d7b7a2e8a39cba70b42b609d1a233868dc9e8adc40"
+      "sha256": "e335c5cca4dfdb686f1e9c5fc3e3607bc3e0c10066a9526cfbab30b16831435e"
     },
     {
       "id": "python-truststore",
@@ -8832,7 +8832,7 @@
           "url": "https://pypi.org/project/truststore/0.10.5/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8864,7 +8864,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "8bfb6d1e07a73bdcf07e2d43b2a5ace32c7bdf366c924052c9a244f64db2daea"
+      "sha256": "88aa39ee89844af1a950850ca17f518ee896cee740bc5ac3c8f3034cbbbe7376"
     },
     {
       "id": "python-trx-python",
@@ -8883,7 +8883,7 @@
           "url": "https://pypi.org/project/trx-python/0.3/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8915,7 +8915,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "7873f572736643bc480f8f8f7bd668cc5b05f75de96b20f3c6181d36713f80db"
+      "sha256": "6fa7df6e38b89ecf7d021651d3047d2562dd015a36a4bba286a144a4a1218926"
     },
     {
       "id": "python-typing-extensions",
@@ -8938,7 +8938,7 @@
           "url": "https://pypi.org/project/typing-extensions/4.16.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -8970,7 +8970,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "7481c8a597eeb624ea19f68d4dda8ac6293a5fc88385004463c1ff7953b48959"
+      "sha256": "1a141eabc3551dbca04a4abe02a9fa4b71281543e94c6600345e1c4a0fb0fc65"
     },
     {
       "id": "python-typing-inspect",
@@ -8989,7 +8989,7 @@
           "url": "https://pypi.org/project/typing-inspect/0.9.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9021,7 +9021,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "0a1c7d6b8b233bb5d910c53444b6062cbbb49bd4f15cfccc0a0b858f43e558f9"
+      "sha256": "0030e6a6c5ecbdc1b35f679f82b327ea66c264d09de8bb05e33edcd629ccb20f"
     },
     {
       "id": "python-typing-inspection",
@@ -9044,7 +9044,7 @@
           "url": "https://pypi.org/project/typing-inspection/0.4.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9076,7 +9076,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ebfd616fc9b77eec4e7ab9b7c2f27e2310f3f8f3f26c13f5c4d359983669c785"
+      "sha256": "f77f023674ce13db9ad5aab83fa4a08111df681cbb23d6ef48f3c16adb6f10a2"
     },
     {
       "id": "python-tzdata",
@@ -9099,7 +9099,7 @@
           "url": "https://pypi.org/project/tzdata/2026.6/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9135,7 +9135,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "5d61a024d46af4e158142d0d4c533178248c469d693d1c0fe25784a8540f33e2"
+      "sha256": "86ca97bd96bee9dc7469d85a20ee07fb619b984bd8cea15715dd44788c022530"
     },
     {
       "id": "python-urllib3",
@@ -9158,7 +9158,7 @@
           "url": "https://pypi.org/project/urllib3/2.8.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9190,7 +9190,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "197a712e8fa59eccd2fa60469af987c108ae3a3c4f210e382995805bcdbebbe8"
+      "sha256": "fb7bf3a2a50ff17d4044a42b60c663d04156ca106528a0a90ea5544183225769"
     },
     {
       "id": "python-uvicorn",
@@ -9213,7 +9213,7 @@
           "url": "https://pypi.org/project/uvicorn/0.52.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9245,7 +9245,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "a26df74ab59bae87edce3e7773fc9a2c2f94da4bdf2f5131369b07a96c12af5e"
+      "sha256": "60775410781ed6d966e3ffb43ddcb9074470d62fd3e42e3e3983707c2c13d5b3"
     },
     {
       "id": "python-vcs-versioning",
@@ -9268,7 +9268,7 @@
           "url": "https://pypi.org/project/vcs-versioning/2.6.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9300,7 +9300,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f13547631efbd1632e0962621d8504a9bb35ca4fc392d487b851d7c7f0b3d65f"
+      "sha256": "7d946e6f4d19add49a242017fa9f1824ba934a9e7762e69fcf0ff936ce76a8a7"
     },
     {
       "id": "python-vtk",
@@ -9319,7 +9319,7 @@
           "url": "https://pypi.org/project/vtk/9.3.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9547,7 +9547,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "cbd437039a4d115efe1270a45283dbb9386b518e67ae807c8ec8944f5f2580c5"
+      "sha256": "664ade7a5bfa5414561f0eda14349bb2b33d86ce724ba00418f8ac84cd6f9b83"
     },
     {
       "id": "python-wrapt",
@@ -9570,7 +9570,7 @@
           "url": "https://pypi.org/project/wrapt/2.5.2/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9602,7 +9602,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "4e579b318f1e0b9225074ff585743529e38ac0fd1aa3420684c5aaf54d88e364"
+      "sha256": "eb2e4b116d18430f063d20d4b5a47d54a80e039cae6f53579b1749aa2ec5e9ea"
     },
     {
       "id": "python-xgboost",
@@ -9625,7 +9625,7 @@
           "url": "https://pypi.org/project/xgboost/3.2.0/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9654,7 +9654,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "f58216bc3971488762530c2b438c8365975642227e6969c71168c7b314dbf7ec"
+      "sha256": "23f5bd94616c053bcfcde3c374855ff6949b0651d76e2a424a2a8e9778c86cb3"
     },
     {
       "id": "python-xmltodict",
@@ -9673,7 +9673,7 @@
           "url": "https://pypi.org/project/xmltodict/1.0.4/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9705,7 +9705,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "b1a25f78313264d6bad7925b95756977ae71925ecdf752904009de43f8520eef"
+      "sha256": "4cb99f1120587590b89f6942865499bc4caed77205c47de41b3b0d1492987ba2"
     },
     {
       "id": "python-xvfbwrapper",
@@ -9728,7 +9728,7 @@
           "url": "https://pypi.org/project/xvfbwrapper/0.2.36/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9760,7 +9760,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "ee4d17637c8f2a2eb4022938a42b3958d180b5d93698822721f403f92508432a"
+      "sha256": "f5769c6f8d517b10aa68c8cacb9b69239d8b7ccef9215d85db5127d8e904431d"
     },
     {
       "id": "python-yacs",
@@ -9779,7 +9779,7 @@
           "url": "https://pypi.org/project/yacs/0.1.8/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9815,7 +9815,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "d9ff9426823f971eed857f2174bfcd5d42e30a672d6a6d2437f1a672dfd293b3"
+      "sha256": "d40ae50c5e109167a736296462729fa144e882a5c922154d3d6130ea71212d19"
     },
     {
       "id": "python-yarl",
@@ -9834,7 +9834,7 @@
           "url": "https://pypi.org/project/yarl/1.25.1/"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Distribuição Python",
       "ambientes": [
         "Python base"
@@ -9870,7 +9870,7 @@
       ],
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
-      "sha256": "0d843b23dc82237399832112e54b3655b7889ede2a595eeba2eca44fffec91a3"
+      "sha256": "7d4309d13a2a1b6108008426eb7ba65147923a1f8645a28a01e402e80f7e93e7"
     },
     {
       "id": "sqlite",
@@ -9885,7 +9885,7 @@
           "url": "https://www.sqlite.org/copyright.html"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -9901,7 +9901,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "b2877b787a22c453193ec3c92c002b5513ac226382a5d4e2d325ff14ccb404b0"
+      "sha256": "eb38a7c9ac52066fa1f1c1ac742ed7faed3a7d7d92dd29b5808377e243f96176"
     },
     {
       "id": "suite-3d-printed-bolus",
@@ -9916,7 +9916,7 @@
           "url": "https://github.com/drhenriquebraga/3d-printed-bolus"
         }
       ],
-      "integracao": "Módulo integrado pela equipe Radioterapia.AI.",
+      "integracao": "Módulo integrado pelo Dr. Henrique Braga.",
       "origem": "Componente da Local Suite",
       "ambientes": [
         "Aplicativo"
@@ -9931,7 +9931,7 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "dbc3a13f1fea2aa27316e75106ec6bde1a7f5539f535d0fe28e354535284fb88"
+      "sha256": "a5567d4598f21e7df264fe06af95643abf2da68393ae3f99ee57ce9f103242ff"
     },
     {
       "id": "suite-contourlab",
@@ -9946,7 +9946,7 @@
           "url": "https://github.com/drhenriquebraga/contourlab"
         }
       ],
-      "integracao": "Módulo integrado pela equipe Radioterapia.AI.",
+      "integracao": "Módulo integrado pelo Dr. Henrique Braga.",
       "origem": "Componente da Local Suite",
       "ambientes": [
         "Aplicativo"
@@ -9961,7 +9961,7 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "b998cd43077ee515d07becd11ae5da8ba10499a7e6a0dcd9e9eee444ac8a3bc3"
+      "sha256": "ec14255e8a9a556fa0beb069ec719b245c2d3f0d033edf4e6cf6e0229a4c04a9"
     },
     {
       "id": "suite-dicom-bridge",
@@ -9976,7 +9976,7 @@
           "url": "https://github.com/drhenriquebraga/dicom-bridge"
         }
       ],
-      "integracao": "Módulo integrado pela equipe Radioterapia.AI.",
+      "integracao": "Módulo integrado pelo Dr. Henrique Braga.",
       "origem": "Componente da Local Suite",
       "ambientes": [
         "Aplicativo"
@@ -9991,7 +9991,7 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "5b68a35724962603502a137636c6b1b90c085ef7db0d51259696c92e262b4e9f"
+      "sha256": "4acc7f96a0f5e81dd214c158244549a4b04468abcc715b559aa05af502d15d8a"
     },
     {
       "id": "suite-elastic-rt",
@@ -10006,7 +10006,7 @@
           "url": "https://github.com/drhenriquebraga/elastic-rt"
         }
       ],
-      "integracao": "Módulo integrado pela equipe Radioterapia.AI.",
+      "integracao": "Módulo integrado pelo Dr. Henrique Braga.",
       "origem": "Componente da Local Suite",
       "ambientes": [
         "Aplicativo"
@@ -10021,7 +10021,7 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "82dbf717f57893f27077b9e4417f3fef9f7ff68a7a310d2ae039ef4d9bebef91"
+      "sha256": "1d0d9e5649c013cdd8da6fbcc51b0cdec5ebcf8a49772e5f77dfff9dc9c4881d"
     },
     {
       "id": "suite-recon-3d",
@@ -10036,7 +10036,7 @@
           "url": "https://github.com/drhenriquebraga/recon-3d"
         }
       ],
-      "integracao": "Módulo integrado pela equipe Radioterapia.AI.",
+      "integracao": "Módulo integrado pelo Dr. Henrique Braga.",
       "origem": "Componente da Local Suite",
       "ambientes": [
         "Aplicativo"
@@ -10051,7 +10051,7 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "5d27eb8cb2bc804c90b526a7c79c46904d5a9c9e37cb46b8065d9337a123594f"
+      "sha256": "eeef38a8fca75590817dabec97c85c0a07dd7ecdca709bb85e9a759afc4b49fd"
     },
     {
       "id": "totalsegmentator",
@@ -10074,7 +10074,7 @@
           "url": "https://doi.org/10.5281/zenodo.11367004"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Modelos da suíte"
@@ -10091,7 +10091,7 @@
       "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
       "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
       "opcional": false,
-      "sha256": "c3e76df546cfd25e74489febc8707f3a2d51ea539846a23ca94a6448954080e3"
+      "sha256": "e37d619ac3bb8e77f2fc90709d1b53ee67c580f9fa51a60d10c4d0e71005d0c9"
     },
     {
       "id": "ts-abdominal-muscles",
@@ -10118,7 +10118,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10139,7 +10139,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "abdominal_muscles",
       "opcional": false,
-      "sha256": "577d9768200c496d253974cabab16ee7a92b671a98ffcbd119c5884ecfcd9646"
+      "sha256": "6c7865ec8919a9bdded8955a4779b55c856e9d549708585911d92df47ccbc438"
     },
     {
       "id": "ts-breasts",
@@ -10166,7 +10166,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10187,7 +10187,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "breasts",
       "opcional": false,
-      "sha256": "f9e41e1af83bced1be364e80839a01745a875211bd379cdbfac176ca25c458ad"
+      "sha256": "ac79f68ca173eb946f5210f49d2e3fe7822ab285e8d1873f1cbb3a2c45ade30c"
     },
     {
       "id": "ts-craniofacial-structures",
@@ -10214,7 +10214,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10234,7 +10234,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "craniofacial_structures",
       "opcional": false,
-      "sha256": "2b0f4ab023a703df205df9916c3f495711f9fb0b4fee6b165a31722253057df9"
+      "sha256": "04ec6148af006abc794f053a6ec3fde53bc24371636f82fb70a58a2443d3d961"
     },
     {
       "id": "ts-head-glands-cavities",
@@ -10261,7 +10261,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.3.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10281,7 +10281,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "head_glands_cavities",
       "opcional": false,
-      "sha256": "3e6141805d3b46c5e9c0a7468d8ea18e04c3244804b49b0b4d2cb1b614f8ac65"
+      "sha256": "05b7db60930a596fd3480260631dc5ad2ad3e3d341c0abf7386d850341eb4fca"
     },
     {
       "id": "ts-head-muscles",
@@ -10308,7 +10308,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.3.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10328,7 +10328,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "head_muscles",
       "opcional": false,
-      "sha256": "102fef5e281f4e9e307a3d4ff94839e9771be269fb0b191748f0b5ac308a10fc"
+      "sha256": "e842a8040dd6f3ad589b6cd06c704b41a33f3169db12c0c5fa949940d0bc5318"
     },
     {
       "id": "ts-headneck-bones-vessels",
@@ -10355,7 +10355,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.3.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10375,7 +10375,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "headneck_bones_vessels",
       "opcional": false,
-      "sha256": "9d651032cd3f6b43069198a201acf3b437cc3de32258381ba4624961c2a3b650"
+      "sha256": "b12e977f199601cac9431729f953f83ba13a812543993a3e43547f32d6ce4eb1"
     },
     {
       "id": "ts-headneck-muscles",
@@ -10402,7 +10402,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.3.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10423,7 +10423,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "headneck_muscles",
       "opcional": false,
-      "sha256": "1156d0b7abeaa759b23b224b20df27ef034f034f0a5f8419779fef97a8248752"
+      "sha256": "355e57d541dc740c70c1650bee60cd97bb34cfee603d9dbd649ade0e88a6e3b7"
     },
     {
       "id": "ts-hip-implant",
@@ -10446,7 +10446,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.0.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10466,7 +10466,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "hip_implant",
       "opcional": false,
-      "sha256": "2bf0c575ba7925f48ce155fbba355674ff5514fb1c9e4040c60685b245034bb9"
+      "sha256": "980dcdaf9ff2ca568277b3f9ab6c6b277a1ca666e163957dd8802bba59b08460"
     },
     {
       "id": "ts-liver-lesions",
@@ -10493,7 +10493,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10513,7 +10513,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "liver_lesions",
       "opcional": false,
-      "sha256": "d683442fff410bf0e867aa405c61dbf1c927927a53babb70490db0a94d12ae95"
+      "sha256": "d96f7704b99dd8166dfab1c711f14c1a8279cc679e048531ad6134e40dfbb275"
     },
     {
       "id": "ts-liver-lesions-mr",
@@ -10536,7 +10536,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10556,7 +10556,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "liver_lesions_mr",
       "opcional": false,
-      "sha256": "2cad6b3898d8d210440e2891da98b7c66c933840810622ac6c48735f9ace0ff2"
+      "sha256": "e6212ea2fb1d4e09717ff99c553ea6e2caee2df4f38f55e2193cd5d681651527"
     },
     {
       "id": "ts-liver-segments",
@@ -10583,7 +10583,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10604,7 +10604,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "liver_segments",
       "opcional": false,
-      "sha256": "4512858c2bec9a69fc135996f25c340a3e269daa85ed1a379460792d1fab054f"
+      "sha256": "e0db33ced14aeeeb7fcfba134657d8b0fc96fc7296bfc82dac647c5910680ba4"
     },
     {
       "id": "ts-liver-segments-mr",
@@ -10627,7 +10627,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10647,7 +10647,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "liver_segments_mr",
       "opcional": false,
-      "sha256": "5f3f508af8813d20db50cd9a7ac7d204d5e7d4e490162a51488fbef606ef802a"
+      "sha256": "3d28c5294787eae2ff44d47d551737b717829f07217dc4523342b7d1cdb98f1e"
     },
     {
       "id": "ts-lung-nodules",
@@ -10674,7 +10674,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10695,7 +10695,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "lung_nodules",
       "opcional": false,
-      "sha256": "f188f46422dadd18c745674690fc358f54c9d2e39444b330825f25b57df5a3f8"
+      "sha256": "9d7ca6d441138a0d1197089b5fb284fe8667b05d0fb47e4cd8814a1177faebb1"
     },
     {
       "id": "ts-lung-vessels",
@@ -10722,7 +10722,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10743,7 +10743,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "lung_vessels",
       "opcional": false,
-      "sha256": "f1eb32c133ee728e017cdace51c33a3adb502fbddb9bdea156b3881c71d79329"
+      "sha256": "9d507751646bcfb866d25f6acff5a6d8a0b6bec74c5e1cbb368fcccb1d48dac8"
     },
     {
       "id": "ts-oculomotor-muscles",
@@ -10770,7 +10770,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.4.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10790,7 +10790,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "oculomotor_muscles",
       "opcional": false,
-      "sha256": "939a1c75fb250d5121b29882580090a48bdbd22b87dfd08d49faa8e9d5a2cbe5"
+      "sha256": "9aa9090f9883d6b23ec0a237459cb4c05c68eb081d31429aed398f9d4cd9ba45"
     },
     {
       "id": "ts-pleural-pericard-effusion",
@@ -10813,7 +10813,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.0.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10834,7 +10834,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "pleural_pericard_effusion",
       "opcional": false,
-      "sha256": "56d39b17555210f87f724ae5dd6875c8aa3932cca28e0879f9c76a09eb8fcf6a"
+      "sha256": "ddb391c598a8294cdb4d13b9d8e0181251d42f61870ac4716aba8656a53c995d"
     },
     {
       "id": "ts-teeth",
@@ -10861,7 +10861,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10882,7 +10882,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "teeth",
       "opcional": false,
-      "sha256": "17b24db7aac24f0f4e5ddee7a808da34c76f48a190b559c5ad4d150825819911"
+      "sha256": "a05e67f57cd1add87901d36917f408822f13e28ff011d63674c94dc115c86444"
     },
     {
       "id": "ts-total-mr",
@@ -10905,7 +10905,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10925,7 +10925,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "total_mr",
       "opcional": false,
-      "sha256": "0198b2738609a2754b59499883873288d4a424588fb8ff72b0f4189ba99f6d74"
+      "sha256": "7b93c9439fdeb15746d9eaf0262a0fef5d2b3ff0ee58436ce6498901d4c57f4d"
     },
     {
       "id": "ts-total-v2",
@@ -10948,7 +10948,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.0.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -10971,7 +10971,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "total_v2",
       "opcional": false,
-      "sha256": "9f07d52f652cebda1389b2786ed79da352f9e2e03316961c756918fab96ee3ff"
+      "sha256": "35b2f0e35decc54a1ebee0a9166d3425b7aaef2359d94c9bd3d84f81b5e9d30c"
     },
     {
       "id": "ts-total-v3",
@@ -10998,7 +10998,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v3.0.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -11026,7 +11026,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "total_v3",
       "opcional": false,
-      "sha256": "1928f8d8aa3262c5c5a014d561dd9899522830ca585cf04af149c11d20fa4122"
+      "sha256": "dd6320a77c3b4feed3943a795af220614e825550c82d0e34831d808327e0d94d"
     },
     {
       "id": "ts-trunk-cavities",
@@ -11053,7 +11053,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -11074,7 +11074,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "trunk_cavities",
       "opcional": false,
-      "sha256": "04531ca887d435179f3abf32d404ca72ea731fc8747228eb44b23a6f0f34452b"
+      "sha256": "43b3555f92e505941e359a6bc12a0bc7e575750768c60174afcae28c657d6342"
     },
     {
       "id": "ts-vertebrae-body",
@@ -11101,7 +11101,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -11122,7 +11122,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "vertebrae_body",
       "opcional": false,
-      "sha256": "6708fcadd6ac18ea5b37107325cf9d8dcd910f4d0761d4cebf7792384ee615b0"
+      "sha256": "d8702d1821e85567fb0a8345d18dc4081fd498eb97ca32fd328b30b368f7035b"
     },
     {
       "id": "ts-vertebrae-mr",
@@ -11145,7 +11145,7 @@
           "url": "https://github.com/wasserth/TotalSegmentator/releases/tag/v2.5.0-weights"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "TotalSegmentator"
@@ -11164,7 +11164,7 @@
       "evidencia_versao": "Versão do software exigida pelo instalador. As fontes identificam os releases de pesos no manifesto.",
       "task": "vertebrae_mr",
       "opcional": false,
-      "sha256": "3a99c3d550b0bbe0da7a9593ed9538ab289050ebc477fb7db991fc471000ec5a"
+      "sha256": "e63521cb8d0c3f3f6cf67ee09b110a834c7de71cb3b56c3964153d1aba1046b6"
     },
     {
       "id": "web-anton",
@@ -11179,7 +11179,7 @@
           "url": "https://github.com/googlefonts/AntonFont"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11193,7 +11193,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "8544805aba9b7ad3ec46dc1b0ca19c79227a39aeb42e6b9f5bd2ed9e61e7fa89"
+      "sha256": "4307d43d44890f135d04ee9c9b221507b76c613393b50f6d5cce41236e545384"
     },
     {
       "id": "web-framer-motion",
@@ -11208,7 +11208,7 @@
           "url": "https://github.com/motiondivision/motion"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11224,7 +11224,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "8524353ad64d7aba305cf1ac8ef9d733a8410fe3f60fffdebbb1b60e17c9c576"
+      "sha256": "911b6c24c9e58fcd700d226d173c270975cec9b212cc5496dedaec3521952d34"
     },
     {
       "id": "web-motion",
@@ -11239,7 +11239,7 @@
           "url": "https://github.com/motiondivision/motion"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11255,7 +11255,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "de3452f8075ed834e3d4de8b39a55e7175aeb7228542959a4bc77d2ed55b7b3d"
+      "sha256": "0a6fa8755963396a79776bdad00a9ca8db07923714dc52d86b543aa02d1136a7"
     },
     {
       "id": "web-motion-dom",
@@ -11270,7 +11270,7 @@
           "url": "https://github.com/motiondivision/motion"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11286,7 +11286,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "66ed0be9e444e91a71aaf5f40f08780c2e6940f88dfd488db8fd1e39659102c6"
+      "sha256": "6190c42348a7d9a06fda7558957084d20a4d759ded4ba62b86d739830b005be2"
     },
     {
       "id": "web-motion-utils",
@@ -11301,7 +11301,7 @@
           "url": "https://github.com/motiondivision/motion"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11317,7 +11317,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "5e33b51c4b0eaf69a10ece963f634e491c20b7f59c306e20a89d4156e0d81141"
+      "sha256": "64d3ea147ea222a5ecbb3b764faeebc95795c0e94cb4a85f09f3606cfc7486c9"
     },
     {
       "id": "web-tslib",
@@ -11332,7 +11332,7 @@
           "url": "https://github.com/microsoft/tslib"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11348,7 +11348,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "fa2c795c2039e28d01ae5a8cee107823766b77fc3f6fb0ff48aeb6287d35f93e"
+      "sha256": "680b11aeb3dad710b238369a1094a61567fa0144314316efc4841b4f71e82913"
     },
     {
       "id": "zlib",
@@ -11363,7 +11363,7 @@
           "url": "https://zlib.net/zlib_license.html"
         }
       ],
-      "integracao": "Integração e empacotamento pela Radioterapia.AI Local Suite.",
+      "integracao": "Integração e empacotamento pela Local Suite.",
       "origem": "Software de terceiros",
       "ambientes": [
         "Infraestrutura"
@@ -11379,7 +11379,7 @@
       "observacoes": "",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "ba3763b0a8a5850a7760d5ee38a8131a796488f49f8bcee457506ce1f7f7ee45"
+      "sha256": "2a6db530ded81232591db2078f457c5f4abbb9bee5ae56136db76d0e67b7b135"
     }
   ]
 }

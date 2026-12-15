@@ -277,9 +277,7 @@ _RE_NUMERO_DE_ARQUIVOS = re.compile(
 
 
 def _baloes_de_encontradas(html_):
-    m = re.search(r'id="vr_sub_encontradas"(.*?)</h3>', html_ or "", re.S)
-    return [_sem_marcas(p) for p in
-            re.findall(r"<p>(.*?)</p>", m.group(1), re.S)] if m else []
+    return [_sem_marcas(p) for p in re.findall(r"<p>(.*?)</p>", html_ or "", re.S)]
 
 
 def _balao_dos_conjuntos_certo(txt, rotulos):
@@ -306,7 +304,7 @@ def teste_o_balao_do_ver_conta_pelo_registro():
     rotulos = entregue[:1] + [por_cod[c]["rotulo_curto"]
                               for c in ("full", "ts") if c in por_cod]
     baloes = _baloes_de_encontradas(html_)
-    dos_conj = [b for b in baloes if "marcas ao lado" in norm(b)]
+    dos_conj = [b for b in baloes if "cada visor mostra" in norm(b)]
     checar("achei o paragrafo do balao que fala dos arquivos da serie",
            len(dos_conj) == 1, "%d paragrafos" % len(baloes))
     txt = dos_conj[0] if dos_conj else u""
@@ -319,13 +317,13 @@ def teste_o_balao_do_ver_conta_pelo_registro():
                u"dizem quais existem. Só o AI_OAR vai para o TPS.", rotulos))
     checar("  isca: o nome certo com um numero fixo tambem reprova",
            not _balao_dos_conjuntos_certo(
-               txt.replace(u"um arquivo por conjunto",
+               txt.replace(u"um arquivo da série",
                            u"até sete arquivos por conjunto"), rotulos))
     for forma in (u"cinco arquivos", u"sete RTSTRUCT",
                   u"no máximo cinco arquivos", u"6 conjuntos"):
         checar(u"  isca: «%s» com os nomes certos tambem reprova" % forma,
                not _balao_dos_conjuntos_certo(
-                   txt.replace(u"um arquivo por conjunto", forma), rotulos))
+                   txt.replace(u"um arquivo da série", forma), rotulos))
 
 
 def _nomes_mortos(nomes, mod):
@@ -497,7 +495,7 @@ def teste_o_registro_diz_o_que_a_tela_aceita():
     anat = _texto_da_ferramenta("recon3d", "recon_anatomia")
     # GUARDA: o cartão diz visor 3D com transparência por órgão, que é o que o renderizador de malha entrega.
     _ok_a = lambda t: (u"visor 3d" in norm(t) and u"transparenc" in norm(t)) or not webgl
-    checar("o cartao da Anatomia geral diz o visor 3D com transparencia",
+    checar("o cartao de Anatomia e vasos diz o visor 3D com transparencia",
            _ok_a(anat), anat[:120])
     checar("  isca: um cartao sem o 3D reprova",
            not _ok_a(u"Três planos, MIP e MinIP com laje ajustável."))
