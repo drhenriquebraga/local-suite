@@ -116,15 +116,8 @@ FERRAMENTAS = {
          u"(plugins) e diferentes modelos.", u""),
         ("vigia", u"lua", u"Overnight Run · Vigia", "/vigia",
          u"Configure o turno e monitore uma pasta para processar os casos que chegarem.", u""),
-        ("ver", u"olho", u"Ver segmentações", "/ver",
-         u"Avalie os resultados comparando diferentes processamentos em "
-         u"cortes axiais lado a lado, e veja como eles se comportam.", u""),
-        ("editor_contornos", u"contornos", u"Click AI Segmentation", "/contourlab/editor",
-         u"Clique em cada estrutura e a IA contorna, uma após a outra. A edição manual fica para os ajustes.", u"",
-         (u"NV-Segment-CT", u"RTSTRUCT")),
-        ("recon3d", u"cubo", u"Reconstruções 3D", "/recon3d",
-         u"Avalie os resultados de segmentação nos três planos e em 3D.", u"",
-         (u"3D", u"MIP", u"MinIP")),
+        ("editor_contornos", u"contornos", u"Click AI Studio", "/contourlab/editor",
+         u"Visualize cortes e estruturas em 3D, segmente com cliques e edite os contornos.", u""),
     ],
     "lung": [
         ("lung_nodulos", u"olho", u"Contorno de Nódulo Pulmonar", "/lung/nodulos",

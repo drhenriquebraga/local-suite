@@ -130,12 +130,16 @@ def reconstruir(tronco, medula, ossos, grade):
     novas = [engine.MascaraCompacta(forma, caixa, r[::sinal]) for r in (u, v)]
     return (novas, indices, topo), None
 
-def finalizar(ds, imagens, grade, mapa, ossos, plano, dxdy, tps):
+
+def finalizar(ds, imagens, grade, mapa, ossos, plano, dxdy, tps, nivel=4):
     """Troca o par atomicamente e confere a releitura com a convenção de cada ROI."""
     import engine
     nomes = [mapa[k] for k in (TRONCO, MEDULA)]
     if not grade_axial(imagens, grade):
         return {"aplicada": False, "motivo": "série sem grade axial regular"}
+    por_nome = {str(r.ROIName): r for r in ds.StructureSetROISequence}
+    if any(getattr(por_nome.get(n), "ROIGenerationAlgorithm", "") != "AUTOMATIC" for n in nomes):
+        return {"aplicada": False, "motivo": "par incompleto ou com contorno não automático"}
     forma = (len(imagens), int(imagens[0].Rows), int(imagens[0].Columns))
     originais = engine._raster_do_dataset(ds, imagens, grade, forma, nomes, plano)
     if any(n not in originais for n in nomes):
@@ -144,7 +148,6 @@ def finalizar(ds, imagens, grade, mapa, ossos, plano, dxdy, tps):
     if proposta is None:
         return {"aplicada": False, "motivo": motivo}
     novas, fatias, topo = proposta
-    por_nome = {str(r.ROIName): r for r in ds.StructureSetROISequence}
     por_numero = {int(r.ReferencedROINumber): r for r in ds.ROIContourSequence}
     rois = [por_numero[int(por_nome[n].ROINumber)] for n in nomes]
     copia = [r.ContourSequence for r in rois]
@@ -152,8 +155,11 @@ def finalizar(ds, imagens, grade, mapa, ossos, plano, dxdy, tps):
     pronto = False
     try:
         for n, r, nova in zip(nomes, rois, novas):
-            engine._trocar_mascara_terminal(ds, imagens, n, int(r.ReferencedROINumber), nova,
-                r.ROIDisplayColor, plano, dxdy, fatias=fatias, por_imagem=True, tps_recuo=tps)
+            alteradas = {z for z in fatias if not np.array_equal(nova.fatia_z(z), originais[n].fatia_z(z))}
+            if alteradas:
+                engine._trocar_mascara_terminal(ds, imagens, n, int(r.ReferencedROINumber), nova,
+                    r.ROIDisplayColor, plano, dxdy, fatias=alteradas, por_imagem=True, tps_recuo=tps,
+                    suavizar_aneis=True, nivel=nivel)
         relidas = engine._raster_do_dataset(ds, imagens, grade, forma, nomes, plano)
         for n, nova in zip(nomes, novas):
             if any(not np.array_equal(nova.fatia_z(z), relidas[n].fatia_z(z)) for z in fatias):

@@ -5403,7 +5403,7 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
 <div class="rc-nota rc-gancho">
  <b><span data-radai-frase>Terminou de processar?</span></b>
  <span data-radai-frase>Exercite o aprendizado em:</span>
- <a href="/ver">Ver segmenta&ccedil;&otilde;es</a><span class="sep" aria-hidden="true">&middot;</span><a href="/recon3d">Reconstru&ccedil;&otilde;es 3D</a>
+ <a href="/contourlab/editor">Click AI Studio</a>
 </div>
 
 @ALERTA@

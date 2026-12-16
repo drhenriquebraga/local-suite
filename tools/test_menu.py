@@ -139,7 +139,7 @@ def teste_marcacao():
         h = M.html(tela)
         modulo = M.modulo_de(tela)
         pagina = {"nidus_projecao": "nidus", "procedencia": "config", "elastic": "elastic_fusao",
-                  "recon_torax": "recon_anatomia", "neuro_glioma": "neuro_anatomia",
+                  "ver": "editor_contornos", "recon_torax": "editor_contornos", "neuro_glioma": "neuro_anatomia",
                   "neuro_meningioma": "neuro_anatomia", "neuro_metastasis": "neuro_anatomia"}.get(tela, tela)
         if tela == "procedencia":
             modulo = "config"
@@ -446,7 +446,7 @@ def teste_cards_de_trabalho():
     import radai_ui as U
 
     for modulo, esperados in (
-        ("autocontorno", ("lote", "vigia", "ver", "editor_contornos", "recon3d")),
+        ("autocontorno", ("lote", "vigia", "editor_contornos")),
         ("bolus", ("bolus_gerar", "bolus_aplicador")),
         ("neuro", ("neuro_anatomia", "nidus")),
     ):

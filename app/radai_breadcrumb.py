@@ -36,7 +36,7 @@ ARVORE = {
 
     "bridge_laudo": (u"Converter imagens para o TPS",
                      "/bridge/laudo",  "bridge"),
-    "editor_contornos": (u"Click AI Segmentation", "/contourlab/editor", "autocontorno"),
+    "editor_contornos": (u"Click AI Studio", "/contourlab/editor", "autocontorno"),
     "recon_anatomia": (u"Anatomia e vasos",     "/recon3d/anatomia", "recon3d"),
     "recon_torax":    (u"Anatomia geral",   "/recon3d/anatomia", "recon3d"),
     "recon_vascular": (u"Vascular",            "/recon3d/vascular", "recon3d"),

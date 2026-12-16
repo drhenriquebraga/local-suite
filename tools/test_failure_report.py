@@ -149,6 +149,47 @@ class FailureReports(unittest.TestCase):
             payload = self.sent.call_args.args[0]
             self.assertEqual((payload['source'], payload['outcome'], payload['structures']), ('watcher', 'partial', ['optic_nerve_left']))
 
+
+    def test_codes_and_standard_names_do_not_leak_reason_or_input(self):
+        self.assertTrue(config.gravar_relatos(self.config, True)[0])
+        for i, (reason, category) in enumerate((
+                ('[Errno 28] escrita', 'disk'), ('[WinError 1455]', 'memory'),
+                ('[WinError 5]', 'permissions'), ('[Errno 12]', 'memory'),
+                ('[WinError 1120]', 'unknown'), ('TimeoutError', 'timeout'),
+                ('PesoIncompleto', 'model'), ('[Errno 13]', 'permissions'))):
+            with self.subTest(reason=reason):
+                self.sent.reset_mock()
+                card = dict(self.card, estado='falhou', comecou=1000+i, faltou=[])
+                feedback.report_result(card, 'batch', {
+                    'erro': reason + ' C:/private/identifier.dcm',
+                    'eventos_motores': [
+                        {'classe': 'inelegivel', 'task': 'cubero_hn', 'roi': 'eye_left'},
+                        {'classe': 'erro_execucao', 'task': 'total_v3'}],
+                    'faltou': [{'estrutura': 'OpticNrv_L_ai'}, {'estrutura': 'Lens_R_ai'},
+                               {'estrutura': 'Eye_L_other'}, {'estrutura': 'SpinalCord'},
+                               {'estrutura': 'OpticChiasm_558'}, {'estrutura': 'SpinalCord_private'}]})
+                feedback._QUEUE.join()
+                self.sent.assert_called_once()
+                body = self.sent.call_args.args[0]
+                self.assertEqual(body['category'], category)
+                self.assertEqual(body['tasks'], ['total_v3'])
+                self.assertEqual(body['structures'], ['lens_right', 'optic_chiasm', 'optic_nerve_left', 'spinal_cord'])
+                self.assertNotIn('private', json.dumps(body))
+                self.assertNotIn('identifier.dcm', json.dumps(body))
+                self.assertLessEqual(len(json.dumps(body).encode('ascii')), 2048)
+
+    def test_structured_errors_take_priority_and_cancelled_tasks_are_excluded(self):
+        self.assertTrue(config.gravar_relatos(self.config, True)[0])
+        feedback.report_result(dict(self.card, faltou=[]), 'watcher', {
+            'categoria_tecnica': 'disk', 'erro': 'MemoryError', 'tasks_falharam': [
+                {'task': 'lung', 'classe': 'cancelled'}, {'task': 'total_v3', 'classe': 'falhou'}]})
+        feedback._QUEUE.join()
+        self.sent.assert_called_once()
+        body = self.sent.call_args.args[0]
+        self.assertEqual((body['category'], body['tasks']), ('disk', ['total_v3']))
+        self.assertEqual(set(body), {'schema','source','outcome','event_id','suite_version','category','tasks','structures','diagnostics'})
+        self.assertEqual(body['schema'], 'local-suite/failure-report/1')
+
     def test_receiver_handshake_is_required_before_any_post(self):
         config.gravar_relatos(self.config, True)
         scope = config.escopo_relatos(self.config)

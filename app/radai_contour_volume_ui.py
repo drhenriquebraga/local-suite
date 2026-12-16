@@ -10,14 +10,15 @@ JS = r'''
   var info=JSON.parse(response.headers.get('X-Volume')||'{}'),shape=info.shape||[];
   if(shape.length!==3||(expected&&String(shape)!==String(expected)))throw Error('VOLUME_SHAPE');
   var total=shape[0]*shape[1]*shape[2]*2,buffer=new ArrayBuffer(total),view=new Uint8Array(buffer),got=0;
+  var volume={data:new Int16Array(buffer),shape:shape,scale:info.scale,offset:info.offset,mono1:!!info.mono1,info:info};
   var reader=response.body.getReader();
   for(;;){
    var part=await reader.read();if(part.done)break;
    var chunk=part.value;if(got+chunk.length>total)throw Error('VOLUME_SIZE');
-   view.set(chunk,got);got+=chunk.length;if(progress)progress(got/total);
+   view.set(chunk,got);got+=chunk.length;if(progress)progress(got/total,volume,Math.floor(got/(shape[1]*shape[2]*2)));
   }
   if(got!==total)throw Error('VOLUME_SIZE');
-  return {data:new Int16Array(buffer),shape:shape,scale:info.scale,offset:info.offset,mono1:!!info.mono1,info:info};
+  return volume;
  }
  function parseBits(buffer){
   var bytes=new Uint8Array(buffer),n=new DataView(buffer).getUint32(0,true);

@@ -196,7 +196,7 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
 </body></html>"""
 
 
-MINI_PAGINAS = (("bridge", "/bridge"), ("recon3d", "/recon3d"),
+MINI_PAGINAS = (("bridge", "/bridge"),
                 ("lung", "/lung"),
                 ("bolus", "/bolus"))
 
@@ -222,6 +222,11 @@ def montar(app):
         def _mod(chave=_chave):
             return mini_pagina(chave)
         app.get(_rota, response_class=HTMLResponse)(_mod)
+
+    @app.get("/recon3d", include_in_schema=False)
+    def _studio_3d():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse("/contourlab/editor", status_code=307)
 
     @app.get("/elastic", include_in_schema=False)
     def _elastic_compatibilidade():

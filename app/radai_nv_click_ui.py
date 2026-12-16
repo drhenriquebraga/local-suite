@@ -1,19 +1,19 @@
 """Interactive CT prompt panel shared by all entry points into the suite editor."""
 LANGS = ("pt-BR","en","es","de","fr","it","pl","ja","zh-CN","ar","ko","bn")
 _ROWS = {
-"nvTitle":"Segmentar com IA|Segment with AI|Segmentar con IA|Mit KI segmentieren|Segmenter avec l’IA|Segmenta con IA|Segmentuj z AI|AIでセグメント化|AI 分割|التقسيم بالذكاء الاصطناعي|AI 분할|এআই দিয়ে সেগমেন্ট করুন",
+"nvTitle":"Segmentar com Click AI|Segment with Click AI|Segmentar con IA|Mit KI segmentieren|Segmenter avec l’IA|Segmenta con IA|Segmentuj z AI|AIでセグメント化|AI 分割|التقسيم بالذكاء الاصطناعي|AI 분할|এআই দিয়ে সেগমেন্ট করুন",
 "nvApply":"Aplicar contorno|Apply contour|Aplicar contorno|Kontur übernehmen|Appliquer le contour|Applica contorno|Zastosuj kontur|輪郭を適用|应用轮廓|تطبيق المحيط|윤곽 적용|কনট্যুর প্রয়োগ করুন",
 "nvWait":"Em CPU, cada clique levou de 30 segundos a 11 minutos nos testes, conforme a estação. Cliques próximos rodam juntos. Você pode cancelar a prévia.|On CPU, each click took 30 seconds to 11 minutes in testing, depending on the workstation. Nearby clicks run together. You can cancel the preview.|En CPU, cada clic tardó de 30 segundos a 11 minutos en las pruebas, según la estación. Los clics cercanos se procesan juntos. Puede cancelar la vista previa.|Auf der CPU dauerte jeder Klick in Tests 30 Sekunden bis 11 Minuten, je nach Workstation. Nahe Klicks laufen gemeinsam. Sie können die Vorschau abbrechen.|Sur CPU, chaque clic a pris de 30 secondes à 11 minutes lors des essais, selon la station. Les clics proches sont traités ensemble. Vous pouvez annuler l’aperçu.|Su CPU ogni clic ha richiesto da 30 secondi a 11 minuti nei test, a seconda della postazione. I clic vicini vengono elaborati insieme. Puoi annullare l’anteprima.|Na CPU każdy klik trwał w testach od 30 sekund do 11 minut, zależnie od stacji. Bliskie kliknięcia są przetwarzane razem. Podgląd można anulować.|CPU での試験では 1 クリックに 30 秒～11 分かかりました（端末により異なります）。近くのクリックはまとめて処理されます。プレビューはキャンセルできます。|CPU 测试中每次点击需 30 秒至 11 分钟，取决于工作站。相近的点击会一起处理。可取消预览。|على المعالج المركزي استغرقت كل نقرة في الاختبارات من 30 ثانية إلى 11 دقيقة حسب محطة العمل. تُعالَج النقرات المتقاربة معًا. يمكنك إلغاء المعاينة.|CPU 테스트에서는 클릭당 30초에서 11분이 걸렸으며 워크스테이션에 따라 다릅니다. 가까운 클릭은 함께 처리됩니다. 미리보기를 취소할 수 있습니다.|সিপিইউ পরীক্ষায় প্রতি ক্লিকে ৩০ সেকেন্ড থেকে ১১ মিনিট লেগেছে, ওয়ার্কস্টেশনভেদে। কাছাকাছি ক্লিক একসাথে চলে। প্রিভিউ বাতিল করা যায়।",
 "nvAuto":"Identificar pelo clique|Identify at click|Identificar al hacer clic|Am Klick erkennen|Identifier au clic|Identifica al clic|Rozpoznaj kliknięciem|クリックで識別|点击识别|تحديد بالنقر|클릭으로 식별|ক্লিক করে শনাক্ত করুন",
 "nvClick":"Clique na estrutura|Click the structure|Haga clic en la estructura|Struktur anklicken|Cliquez sur la structure|Fai clic sulla struttura|Kliknij strukturę|構造をクリック|点击结构|انقر على البنية|구조를 클릭하세요|গঠনে ক্লিক করুন",
-"nvHint":"Clique inclui. Alt + clique ou botão direito marca o fundo.|Click to include. Alt-click or right-click marks background.|Clic para incluir. Alt + clic o clic derecho marca fondo.|Klick einschließen. Alt-Klick oder Rechtsklick markiert Hintergrund.|Cliquez pour inclure. Alt-clic ou clic droit marque le fond.|Clic per includere. Alt-clic o clic destro indica lo sfondo.|Kliknięcie dodaje. Alt lub prawy przycisk zaznacza tło.|クリックで対象、Altクリックまたは右クリックで背景。|单击包含，Alt 单击或右键标记背景。|انقر للتضمين. انقر مع Alt أو بزر الفأرة الأيمن لتحديد الخلفية.|클릭으로 포함하고 Alt 클릭 또는 우클릭으로 배경을 표시합니다.|অন্তর্ভুক্ত করতে ক্লিক করুন। Alt-ক্লিক বা ডান-ক্লিক করে পটভূমি চিহ্নিত করুন।",
+"nvHint":"Alt + clique ou Excluir marca o fundo.|Alt-click or Exclude marks background.|Alt + clic o Excluir para el fondo.|Alt-Klick oder Ausschließen für Hintergrund.|Alt + clic ou Exclure pour le fond.|Alt + clic o Escludi per lo sfondo.|Alt + klik lub Wyklucz dla tła.|Altクリックで背景を指定|Alt + 单击标记背景|Alt مع النقر لتحديد الخلفية|Alt 클릭으로 배경 지정|পটভূমিতে Alt ক্লিক",
 "nvTime":"Último clique|Last click|Último clic|Letzter Klick|Dernier clic|Ultimo clic|Ostatnie kliknięcie|直前のクリック|上次点击|آخر نقرة|마지막 클릭|শেষ ক্লিক",
 "nvTemplate":"Lista de cliques|Click list|Lista de clics|Klickliste|Liste de clics|Elenco di clic|Lista kliknięć|クリックリスト|点击列表|قائمة النقرات|클릭 목록|ক্লিক তালিকা",
 "nvNoTemplate":"Sem lista: uma estrutura por vez|No list: one structure at a time|Sin lista: una estructura a la vez|Ohne Liste: eine Struktur nach der anderen|Sans liste : une structure à la fois|Senza elenco: una struttura alla volta|Bez listy: jedna struktura naraz|リストなし：1 構造ずつ|无列表：一次一个结构|بلا قائمة: بنية واحدة في كل مرة|목록 없음: 한 번에 구조 하나|তালিকা ছাড়া: একবারে একটি কাঠামো",
 "nvDefaults":"Protocolos padrão|Default protocols|Protocolos predeterminados|Standardprotokolle|Protocoles par défaut|Protocolli predefiniti|Protokoły domyślne|標準プロトコル|默认协议|البروتوكولات الافتراضية|기본 프로토콜|ডিফল্ট প্রোটোকল",
 "nvOwn":"Protocolos próprios|Custom protocols|Protocolos propios|Eigene Protokolle|Protocoles personnels|Protocolli personali|Własne protokoły|独自プロトコル|自定义协议|بروتوكولات خاصة|사용자 프로토콜|নিজস্ব প্রোটোকল",
 "nvQueueHint":"Clique na estrutura destacada. O processamento começa no clique e a próxima já fica ativa.|Click the highlighted structure. Processing starts on the click and the next one becomes active.|Haga clic en la estructura resaltada. El procesamiento empieza con el clic y la siguiente queda activa.|Klicken Sie auf die markierte Struktur. Die Verarbeitung beginnt mit dem Klick, und die nächste wird aktiv.|Cliquez sur la structure en surbrillance. Le traitement démarre au clic et la suivante devient active.|Fai clic sulla struttura evidenziata. L’elaborazione parte al clic e la successiva diventa attiva.|Kliknij wyróżnioną strukturę. Przetwarzanie zaczyna się od kliknięcia, a następna staje się aktywna.|強調表示された構造をクリックしてください。クリックで処理が始まり、次の構造が選択されます。|点击高亮的结构。点击即开始处理，并自动选中下一个。|انقر على البنية المميزة. تبدأ المعالجة عند النقر وتصبح البنية التالية نشطة.|강조 표시된 구조를 클릭하세요. 클릭하면 처리가 시작되고 다음 구조가 활성화됩니다.|হাইলাইট করা কাঠামোয় ক্লিক করুন। ক্লিকেই প্রক্রিয়া শুরু হয় এবং পরেরটি সক্রিয় হয়।",
-"nvQueueWait":"Processando a lista. Cada estrutura entra na lista assim que fica pronta.|Processing the list. Each structure is added as soon as it is ready.|Procesando la lista. Cada estructura se añade en cuanto está lista.|Liste wird verarbeitet. Jede Struktur wird hinzugefügt, sobald sie fertig ist.|Traitement de la liste. Chaque structure est ajoutée dès qu’elle est prête.|Elaborazione dell’elenco. Ogni struttura viene aggiunta appena pronta.|Przetwarzanie listy. Każda struktura jest dodawana, gdy będzie gotowa.|リストを処理中です。各構造は完成しだい追加されます。|正在处理列表。每个结构完成后立即加入。|جارٍ معالجة القائمة. تُضاف كل بنية فور جاهزيتها.|목록을 처리하는 중입니다. 각 구조는 준비되는 대로 추가됩니다.|তালিকা প্রক্রিয়া হচ্ছে। প্রতিটি কাঠামো তৈরি হলেই যোগ হয়।",
+"nvQueueWait":"Processando a lista. Revise os itens prontos.|Processing. Review ready items.|Revise los elementos listos.|Fertige Einträge prüfen.|Vérifiez les éléments prêts.|Verifica gli elementi pronti.|Sprawdź gotowe pozycje.|完了した候補を確認|请检查已完成的项目|راجع العناصر الجاهزة|완료 항목 검토|প্রস্তুত আইটেম যাচাই করুন",
 "nvQueueDone":"Lista concluída.|List complete.|Lista completada.|Liste abgeschlossen.|Liste terminée.|Elenco completato.|Lista ukończona.|リストが完了しました。|列表已完成。|اكتملت القائمة.|목록이 완료되었습니다.|তালিকা সম্পূর্ণ।",
 "nvClearQueue":"Limpar lista|Clear list|Vaciar lista|Liste leeren|Vider la liste|Svuota elenco|Wyczyść listę|リストを消去|清空列表|مسح القائمة|목록 지우기|তালিকা মুছুন",
 "nvInProgress":"em processamento|in progress|en proceso|in Bearbeitung|en cours|in elaborazione|w toku|処理中|处理中|قيد المعالجة|처리 중|প্রক্রিয়াধীন",
@@ -42,6 +42,17 @@ _ROWS = {
 "NV_CT":"Disponível para TC.|Available for CT.|Disponible para TC.|Für CT verfügbar.|Disponible en TDM.|Disponibile per TC.|Dostępne dla TK.|CTで使用できます。|适用于 CT。|متاح للتصوير المقطعي.|CT에서 사용 가능.|সিটির জন্য উপলব্ধ।",
 "NV_UNKNOWN":"Nenhuma estrutura reconhecida neste ponto.|No structure recognized at this point.|No se reconoció una estructura en este punto.|Hier wurde keine Struktur erkannt.|Aucune structure reconnue ici.|Nessuna struttura riconosciuta qui.|Nie rozpoznano struktury w tym punkcie.|この点で構造を認識できません。|此处未识别出结构。|لم يتم التعرّف على بنية في هذه النقطة.|이 지점에서 구조가 인식되지 않았습니다.|এই বিন্দুতে কোনো গঠন শনাক্ত হয়নি।",
 "NV_POINT":"Escolha um ponto dentro da região selecionada.|Choose a point inside the selected region.|Elija un punto en la región seleccionada.|Punkt im gewählten Bereich wählen.|Choisissez un point dans la région sélectionnée.|Scegli un punto nella regione selezionata.|Wybierz punkt w wybranym obszarze.|選択範囲内をクリックしてください。|请在所选区域内选点。|اختر نقطة داخل المنطقة المحددة.|선택 영역 안의 점을 선택하세요.|নির্বাচিত অঞ্চলে একটি বিন্দু বাছুন।",
+"studioNotice":"Não é dispositivo médico|Not a medical device|No es un dispositivo médico|Kein Medizinprodukt|Pas un dispositif médical|Non è un dispositivo medico|To nie jest wyrób medyczny|医療機器ではありません|非医疗器械|ليس جهازًا طبيًا|의료기기가 아닙니다|চিকিৎসা যন্ত্র নয়",
+"opacity":"Opacidade 3D|3D opacity|Opacidad 3D|3D-Deckkraft|Opacité 3D|Opacità 3D|Krycie 3D|3D不透明度|3D 不透明度|عتامة ثلاثية الأبعاد|3D 불투명도|৩ডি অস্বচ্ছতা",
+"nvExclude":"Excluir|Exclude|Excluir|Ausschließen|Exclure|Escludi|Wyklucz|除外|排除|استبعاد|제외|বাদ দিন",
+"nvAdd":"Adicionar à fila|Add to queue|Añadir a la cola|Einreihen|Ajouter à la file|Aggiungi alla coda|Dodaj do kolejki|キューに追加|加入队列|إضافة إلى القائمة|대기열에 추가|সারিতে যোগ করুন",
+"nvReview":"Revisar|Review|Revisar|Prüfen|Vérifier|Verifica|Sprawdź|確認|检查|مراجعة|검토|পর্যালোচনা",
+"nvTruncated":"Limite do recorte atingido. Revise as bordas antes de adicionar.|Crop limit reached. Check the edges before adding.|Límite de recorte alcanzado. Revise los bordes.|Ausschnittgrenze erreicht. Ränder prüfen.|Limite de recadrage atteinte. Vérifiez les bords.|Limite raggiunto. Controlla i bordi.|Osiągnięto granicę. Sprawdź krawędzie.|切り取り範囲の端を確認してください|已达裁剪边界，请检查边缘|بلغ حد القص. راجع الحواف|잘라내기 경계를 확인하세요|সীমানা পরীক্ষা করুন",
+"nvBlocks":"Blocos|Blocks|Bloques|Blöcke|Blocs|Blocchi|Bloki|ブロック|块|كتل|블록|ব্লক",
+"nvAccept":"Adicionar ao caso|Add to case|Añadir al caso|Zum Fall hinzufügen|Ajouter au cas|Aggiungi al caso|Dodaj do przypadku|ケースに追加|添加到病例|إضافة إلى الحالة|케이스에 추가|কেসে যোগ করুন",
+"nvQueueHelp":"Revise cada sugestão e adicione ao caso. Só Salvar grava um novo RTSTRUCT.|Review and add each suggestion. Only Save writes a new RTSTRUCT.|Revise y añada cada sugerencia. Solo Guardar crea un RTSTRUCT.|Vorschläge prüfen und hinzufügen. Erst Speichern erstellt ein RTSTRUCT.|Vérifiez et ajoutez chaque proposition. Enregistrez pour créer un RTSTRUCT.|Controlla e aggiungi le proposte. Salva per creare un RTSTRUCT.|Sprawdź i dodaj sugestie. Zapisz, aby utworzyć RTSTRUCT.|候補を確認、追加。保存でRTSTRUCTを作成します。|检查并添加建议，保存时才写入 RTSTRUCT。|راجع الاقتراحات وأضفها ثم احفظ لإنشاء RTSTRUCT.|검토 후 추가하세요. 저장하면 RTSTRUCT가 생성됩니다.|যাচাই করে যোগ করুন। সংরক্ষণে RTSTRUCT তৈরি হবে।",
+"nvBack":"Voltar à fila|Back to queue|Volver a la cola|Zurück zur Liste|Retour à la file|Torna alla coda|Wróć do kolejki|キューに戻る|返回队列|العودة للقائمة|대기열로|সারিতে ফিরুন",
+"studioHelp":"Alterne a vista principal pelo botão de ampliar. Clique com o botão direito para ver as ferramentas. As sugestões da IA já vêm suavizadas e exigem revisão.|Enlarge a view to swap it with the main view. Right-click for tools. Review the smoothed AI suggestions.|Amplíe una vista para intercambiarla. Clic derecho para herramientas. Revise las sugerencias suavizadas.|Ansicht vergrößern. Rechtsklick öffnet Werkzeuge. Geglättete Vorschläge prüfen.|Agrandissez une vue. Clic droit pour les outils. Vérifiez les propositions lissées.|Ingrandisci una vista. Tasto destro per gli strumenti. Verifica le proposte smussate.|Powiększ widok. Prawy przycisk otwiera narzędzia. Sprawdź wygładzone sugestie.|拡大で主画面を切替。右クリックでツール。平滑化した候補を確認してください。|放大切换主视图。右键打开工具。请检查平滑后的建议。|كبّر العرض للتبديل. زر الفأرة الأيمن للأدوات. راجع الاقتراحات المنعّمة.|확대하여 보기를 전환하세요. 오른쪽 클릭으로 도구를 열고 보정된 제안을 검토하세요.|বড় করে দৃশ্য বদলান। ডান ক্লিকে সরঞ্জাম খুলুন। মসৃণ প্রস্তাব যাচাই করুন।",
 }
 def extend(text,errors):
     for key,row in _ROWS.items():
@@ -105,8 +116,8 @@ CSS = r"""
 """
 
 JS = r"""
-  var nv={choice:null,active:false,open:false,automatic:false,points:[],request:null,serial:0,roi:0,smooth:nvStoredSmooth(),labels:[],templates:[],tpl:null,cur:-1,fast:false,jobs:new Map(),poll:0,pollFails:0,applying:false};
-  function nvStoredSmooth(){try{const v=Number(localStorage.getItem('radai.editor.nvSmooth'));return Number.isFinite(v)&&v>=0&&v<=10?Math.round(v*2)/2:0}catch(_){return 0}}
+  var nv={choice:null,active:false,open:false,automatic:false,points:[],request:null,serial:0,roi:0,smooth:nvStoredSmooth(),batch:0,review:null,labels:[],templates:[],tpl:null,cur:-1,fast:false,jobs:new Map(),poll:0,pollFails:0,applying:false};
+  function nvStoredSmooth(){try{const v=Number(localStorage.getItem('radai.editor.nvSmooth'));return Number.isFinite(v)&&v>=.5&&v<=10?Math.round(v*2)/2:1}catch(_){return 1}}
   const nvToggle=button('nvTitle',()=>toggleNV(!nv.open)),nvBar=node('section','rce-nv-bar'),nvInner=node('div','rce-nv-inner'),nvContent=node('div','rce-nv-content');
   const nvText=node('div','rce-nv-text'),nvBanner=node('div','rce-nv-banner',t('nvTitle')),nvHint=node('p','rce-nv-hint',t('nvHint')),nvWait=node('small','rce-nv-wait',t('nvWait'));
   const nvControls=node('div','rce-nv-controls'),nvPickLabel=node('label','rce-nv-field rce-nv-pick',t('nvStructure')),nvPick=node('select'),nvTplLabel=node('label','rce-nv-field rce-nv-tpl',t('nvTemplate')),nvTpl=node('select'),nvInfo=node('small','rce-nv-info');
@@ -117,22 +128,29 @@ JS = r"""
   const nvFast=button('nvFast',()=>beginFast(true)),nvSkip=button('nvSkip',skipCard);nvFast.classList.add('rce-nv-fast');nvSkip.classList.add('rce-nv-skip');nvFast.hidden=true;nvSkip.hidden=true;
   nvToggle.classList.add('rce-nv-toggle');nvToggle.disabled=true;nvToggle.setAttribute('aria-expanded','false');nvApply.disabled=true;
   nvBar.dataset.open='false';nvBar.inert=true;nvBar.setAttribute('aria-label',t('nvTitle'));nvBanner.setAttribute('role','status');nvInfo.setAttribute('aria-live','polite');
-  nvSmoothOut.tabIndex=0;nvSmoothOut.setAttribute('role','spinbutton');nvSmoothOut.setAttribute('aria-label',t('smoothBefore'));nvSmoothOut.setAttribute('aria-valuemin','0');nvSmoothOut.setAttribute('aria-valuemax','10');
+  nvSmoothOut.tabIndex=0;nvSmoothOut.setAttribute('role','spinbutton');nvSmoothOut.setAttribute('aria-label',t('smoothBefore'));nvSmoothOut.setAttribute('aria-valuemin','0.5');nvSmoothOut.setAttribute('aria-valuemax','10');
   nvSmoothOut.append(nvDigits,nvUnit);nvStepper.append(nvLess,nvSmoothOut,nvMore);nvSmooth.append(node('span','rce-nv-smooth-name',t('smoothBefore')),nvStepper);
   nvQueue.hidden=true;nvTplLabel.hidden=true;nvCards.setAttribute('aria-label',t('nvTemplate'));nvQueueHead.append(nvQueueTitle,nvQueueCount,nvQueueClear);nvQueue.append(nvQueueHead,nvCards);
-  nvPickLabel.append(nvPick);nvTplLabel.append(nvTpl);nvText.append(nvBanner,nvHint,nvWait);nvControls.append(nvTplLabel,nvPickLabel,nvSmooth,nvInfo);nvActions.append(nvClose,nvSkip,nvFast,nvApply);
+  const nvAdd=button('nvAdd',()=>{const item=nv.labels.find(l=>String(l.id)===nvPick.value);if(item)appendLabels([item.id],t('nvTemplate'));});
+  const nvExclude=button('nvExclude',()=>{nvExclude.setAttribute('aria-pressed',String(nvExclude.getAttribute('aria-pressed')!=='true'));});
+  const nvCancel=button('cancel',()=>{if(nv.review)clearReview();else chooseNV(nv.choice);});
+  const help=node('details','rce-nv-help'),summary=node('summary','','?');summary.title=t('nvTitle');
+  help.append(summary,nvHint,nvWait,node('p','',t('nvQueueHelp')),nvSmooth);
+  nvPickLabel.append(nvPick);nvTplLabel.append(nvTpl);nvText.append(nvBanner,help);
+  nvControls.append(nvTplLabel,nvPickLabel,nvAdd,nvExclude,nvInfo);
+  nvActions.append(nvClose,nvSkip,nvFast,nvCancel,nvApply);nvCancel.hidden=true;nvAdd.disabled=true;
   nvContent.append(nvText,nvControls,nvActions,nvQueue);nvInner.append(nvContent);nvBar.append(nvInner);tabs.before(nvToggle);
-  nvPick.onchange=()=>chooseNV(nv.labels.find(i=>String(i.id)===nvPick.value)||null);
+  nvPick.onchange=()=>{nvAdd.disabled=!nvPick.value;if(!nv.tpl)chooseNV(nv.labels.find(i=>String(i.id)===nvPick.value)||null);};
   nvTpl.onchange=()=>chooseTemplate(nvTpl.value);
   // GUARDA: a suavizacao fica na estacao e vale para toda estrutura inserida, sem voltar a zero entre elas.
-  function setNVSmooth(x,dir){x=Math.round(Math.max(0,Math.min(10,Number(x)||0))*2)/2;const first=!nvDigits.dataset.text;if(x===nv.smooth&&!first)return;nv.smooth=x;
+  function setNVSmooth(x,dir){x=Math.round(Math.max(.5,Math.min(10,Number(x)||1))*2)/2;const first=!nvDigits.dataset.text;if(x===nv.smooth&&!first)return;nv.smooth=x;
    try{localStorage.setItem('radai.editor.nvSmooth',String(x))}catch(_){}
    paintDigits(nvDigits,Number(x).toLocaleString(document.documentElement.lang||'pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}),dir||1);
-   nvSmoothOut.setAttribute('aria-valuenow',String(x));nvSmoothOut.setAttribute('aria-valuetext',x?formatMM(x):t('smoothOff'));nvSmoothOut.title=x?formatMM(x):t('smoothOff');nvSmoothOut.dataset.off=String(!x);nvLess.disabled=x<=0;nvMore.disabled=x>=10;}
+   nvSmoothOut.setAttribute('aria-valuenow',String(x));nvSmoothOut.setAttribute('aria-valuetext',x?formatMM(x):t('smoothOff'));nvSmoothOut.title=x?formatMM(x):t('smoothOff');nvSmoothOut.dataset.off=String(!x);nvLess.disabled=x<=.5;nvMore.disabled=x>=10;}
   nvLess.onclick=()=>setNVSmooth(nv.smooth-.5,-1);nvMore.onclick=()=>setNVSmooth(nv.smooth+.5,1);
   nvSmoothOut.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowUp'||k==='ArrowRight'){e.preventDefault();setNVSmooth(nv.smooth+.5,1)}else if(k==='ArrowDown'||k==='ArrowLeft'){e.preventDefault();setNVSmooth(nv.smooth-.5,-1)}else if(k==='Home'){e.preventDefault();setNVSmooth(0,-1)}else if(k==='End'){e.preventDefault();setNVSmooth(10,1)}});
   setNVSmooth(nv.smooth,1);
-  function nvAuth(){return {s:E.session.session,csrf:E.session.csrf,revision:E.session.revision,lang:document.documentElement.lang||'en'}}
+  function nvAuth(){return {s:E.session.session,csrf:E.session.csrf,revision:E.session.revision,lang:document.documentElement.lang||'pt-BR'}}
   function queueCall(path,data){return call(path,Object.assign({s:E.session.session,csrf:E.session.csrf},data))}
   function tplName(tp){return tp.origin!=='proprio'&&window.radaiFrase?window.radaiFrase(tp.name):tp.name}
   async function setupNV(){
@@ -142,7 +160,7 @@ JS = r"""
     nv.labels=data.labels||[];const auto=node('option','',t('nvAuto'));auto.value='';nvPick.replaceChildren(auto);
     for(const key of ['anatomy','chest','bones','findings']){
      const group=node('optgroup');group.label=t('nv_'+key);if(key==='findings')group.className='rce-nv-findings';
-     for(const item of nv.labels.filter(i=>i.group===key).sort((a,b)=>a.name.localeCompare(b.name,document.documentElement.lang||'en'))){const o=node('option','',item.name);o.value=String(item.id);group.append(o)}
+     for(const item of nv.labels.filter(i=>i.group===key).sort((a,b)=>a.name.localeCompare(b.name,document.documentElement.lang||'pt-BR'))){const o=node('option','',item.name);o.value=String(item.id);group.append(o)}
      if(group.children.length)nvPick.append(group);
     }
     nv.templates=(data.templates||[]).filter(tp=>(tp.labels||[]).some(i=>nv.labels.some(l=>l.id===i)));
@@ -153,45 +171,61 @@ JS = r"""
      if(group.children.length)nvTpl.append(group);
     }
     nvTplLabel.hidden=!nv.templates.length;paintQueue();
-    // No Click, a IA é a ferramenta principal: a barra abre sozinha quando o modelo está disponível.
+    // Só o atalho explícito de segmentação abre o painel de IA.
     if(cfg.nvFirst&&!nv.open&&!E.closed)toggleNV(true);
    }catch(err){nvToggle.title=err.message;}
   }
   function toggleNV(open){
    open=!!open&&!nvToggle.disabled&&!!E.session&&E.initialReady;
    if(!open&&nvBar.contains(document.activeElement))nvToggle.focus({preventScroll:true});
-   nv.open=open;nvBar.dataset.open=String(open);nvBar.inert=!open;nvToggle.setAttribute('aria-expanded',String(open));
-   if(open){closeMenu(false);inter.hidden=true;if(nv.tpl){resetNV(false,true);nv.active=true;d.dataset.wand='true';paintQueue();}else chooseNV(null);}else resetNV(true);
+   nv.open=open;syncDock();nvBar.dataset.open=String(open);nvBar.inert=!open;nvToggle.setAttribute('aria-expanded',String(open));
+   if(open){E.showClickPlane?.();closeMenu(false);inter.hidden=true;if(nv.tpl){resetNV(false,true);nv.active=true;d.dataset.wand='true';paintQueue();}else chooseNV(null);}else resetNV(true);
    refreshControls();
   }
   function stopNVThinking(){nv.thinking?.parar();nv.thinking=null}
-  function queueBusy(){for(const c of nv.jobs.values())if(['queued','running','ready','applying'].includes(c.state))return true;return false}
+  function queueBusy(){for(const c of nv.tpl?.cards||[])if(['queued','running','ready','applying'].includes(c.state))return true;return false}
   function resetNV(release,quiet){
-   stopNVThinking();
+   stopNVThinking();clearInterval(nv.manualTimer);nv.manualTimer=null;nv.review=null;
+   nvCancel.hidden=true;nvExclude.setAttribute('aria-pressed','false');nvBar.removeAttribute('aria-busy');
    nv.serial++;nv.request?.abort();nv.request=null;nv.points=[];nv.active=false;nv.choice=null;nv.automatic=false;nv.roi=0;
    nvApply.disabled=true;d.dataset.wand='false';E.preview=null;nvInfo.textContent='';
-   // GUARDA: com a fila trabalhando, fechar a barra nao derruba o motor; o resultado ainda entra na lista.
-   if(release&&E.session&&!queueBusy())call('nv-release',nvAuth()).catch(()=>{});if(!quiet&&E.initialReady&&!E.closed&&!E.suspended)showPlanes();
+   // A fila pode terminar em segundo plano. Só uma confirmação adiciona a sugestão à sessão.
+   if(release&&E.session&&!queueBusy())nv.releasing=call('nv-release',nvAuth()).catch(()=>{});if(!quiet&&E.initialReady&&!E.closed&&!E.suspended)showPlanes();
   }
   function chooseNV(item,quiet){
-   resetNV(false,quiet);nv.active=nv.open;nv.automatic=!item;nv.choice=item;d.dataset.wand=String(nv.open);nvPick.value=item?String(item.id):'';
+   resetNV(false,quiet);nv.active=nv.open;nv.automatic=!item;nv.choice=item;d.dataset.wand=String(nv.open);nvPick.value=item?String(item.id):'';nvAdd.disabled=!item;
+   nvExclude.disabled=!item||!!(item.parts?.length&&!item.point);
    nvBanner.textContent=item?t('nvClick')+' · '+item.name:t('nvAuto');
    if(nv.open&&!quiet)E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
-  function chooseTemplate(id){
-   const tp=nv.templates.find(x=>x.id===id)||null;
-   if(nv.tpl){
-    const drop=nv.tpl.cards.filter(c=>c.job&&['queued','running','ready'].includes(c.state)).map(c=>c.job);
-    drop.forEach(j=>nv.jobs.delete(j));if(drop.length&&E.session)queueCall('nv-queue-cancel',{jobs:drop}).catch(()=>{});
-   }
-   nvCards.replaceChildren();
-   nv.tpl=tp?{id:tp.id,name:tplName(tp),cards:tp.labels.map(i=>nv.labels.find(l=>l.id===i)).filter(Boolean).map(item=>({item,state:'todo',job:null,roi:null,error:'',el:null}))}:null;
-   // A lista carregada fica armada: o Fast Click (ou o primeiro clique na imagem) começa a fila.
-   nvTpl.value=nv.tpl?tp.id:'';nv.cur=-1;nv.fast=false;
-   if(nv.tpl){resetNV(false,true);nv.active=nv.open;d.dataset.wand=String(nv.open);}else chooseNV(null,true);
-   paintQueue();if(nv.open)E.planes[E.active]?.canvas.focus({preventScroll:true});
+  function clearReview(){
+   nv.review=null;E.preview=null;nvApply.disabled=true;nvCancel.hidden=true;nvInfo.textContent='';paintQueue();showPlanes();
   }
-  function cardMark(state){return {todo:'nvStateTodo',queued:'nvStateQueued',running:'nvStateRunning',ready:'nvStateRunning',applying:'nvStateRunning',done:'nvStateDone',failed:'nvStateFailed',skipped:'nvStateSkipped'}[state]||'nvStateTodo'}
+  function appendLabels(ids,title){
+   if(nv.applying||E.busy||nv.request)return;
+   if(!nv.tpl){resetNV(false,true);nv.tpl={name:title,cards:[]};nv.fast=false;nv.cur=-1;nv.active=nv.open;d.dataset.wand=String(nv.open);}
+   const cards=nv.tpl.cards,seen=new Set(cards.map(c=>c.item.id));
+   for(const id of ids){
+    const item=nv.labels.find(l=>l.id===id);if(!item||seen.has(id))continue;
+    seen.add(id);cards.push({item,state:'todo',job:null,roi:null,error:'',el:null});
+   }
+   if(title!==nv.tpl.name)nv.tpl.name=t('nvTemplate');
+   if(nv.fast&&nv.cur<0)advanceCard();
+   nvPick.value='';nvAdd.disabled=true;nvTpl.value='';paintQueue();showPlanes();
+  }
+  function clearJobs(){
+   nv.batch++;clearTimeout(nv.poll);
+   const jobs=[...nv.jobs.keys()];nv.jobs.clear();
+   if(jobs.length&&E.session)queueCall('nv-queue-cancel',{jobs}).catch(()=>{});
+   nv.tpl=null;nv.cur=-1;nv.fast=false;nv.review=null;nv.lastCur=-1;nvCards.replaceChildren();
+  }
+  function chooseTemplate(id){
+   if(nv.applying||E.busy)return;
+   const tp=nv.templates.find(x=>x.id===id);
+   if(tp)appendLabels(tp.labels,tplName(tp));
+   else if(!id){clearJobs();nvTpl.value='';chooseNV(null);paintQueue();}
+  }
+  function cardMark(state){return {todo:'nvStateTodo',queued:'nvStateQueued',running:'nvStateRunning',ready:'nvReview',applying:'nvStateRunning',done:'nvStateDone',failed:'nvStateFailed',skipped:'nvStateSkipped'}[state]||'nvStateTodo'}
   function firstOpen(){const cards=nv.tpl?nv.tpl.cards:[];let i=cards.findIndex(c=>['todo','failed'].includes(c.state));if(i<0)i=cards.findIndex(c=>c.state==='skipped');return i}
   function beginFast(focus){
    if(!nv.tpl)return false;const i=firstOpen();if(i<0){status(t('nvQueueDone'));return false}
@@ -203,98 +237,144 @@ JS = r"""
    c.state='skipped';advanceCard();paintQueue();E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
   function paintQueue(){
-   const on=!!nv.tpl;nvQueue.hidden=!on;nvPickLabel.hidden=on;nvApply.hidden=on;nvFast.hidden=!on;nvSkip.hidden=!on;nvBar.dataset.queue=String(on);nvHint.textContent=t(on?'nvQueueHint':'nvHint');
+   const on=!!nv.tpl;nvQueue.hidden=!on;
+   nvBar.dataset.review=String(!!nv.review);
+   if(nvTpl.options.length)nvTpl.options[0].textContent=on?'+ '+t('nvTemplate'):t('nvNoTemplate');
+   nvPickLabel.hidden=false;nvExclude.hidden=on;nvApply.hidden=on&&!nv.review;nvQueueClear.disabled=nv.applying;nvFast.hidden=!on;nvSkip.hidden=!on;nvBar.dataset.queue=String(on);nvHint.textContent=t(on?'nvQueueHint':'nvHint');
    if(!on){nvBar.dataset.armed='false';return;}
-   const cards=nv.tpl.cards,done=cards.filter(c=>c.state==='done').length,work=cards.filter(c=>['queued','running','ready','applying'].includes(c.state)).length,skipped=cards.filter(c=>c.state==='skipped').length;
+   const cards=nv.tpl.cards,done=cards.filter(c=>c.state==='done').length,ready=cards.filter(c=>c.state==='ready').length,work=cards.filter(c=>['queued','running','applying'].includes(c.state)).length,skipped=cards.filter(c=>c.state==='skipped').length;
    const armed=!nv.fast&&firstOpen()>=0;nvBar.dataset.armed=String(armed);nvFast.disabled=firstOpen()<0||(nv.fast&&nv.cur>=0);nvSkip.disabled=!(nv.fast&&nv.cur>=0);
-   nvQueueTitle.textContent=nv.tpl.name;nvQueueCount.textContent=done+' / '+cards.length+(work?' · '+work+' '+t('nvInProgress'):'')+(skipped?' · '+skipped+' '+t('nvSkippedCount'):'');
+   nvQueueTitle.textContent=nv.tpl.name;nvQueueCount.textContent=done+' / '+cards.length+(ready?' · '+t('nvReview')+' '+ready:'')+(work?' · '+work+' '+t('nvInProgress'):'')+(skipped?' · '+skipped+' '+t('nvSkippedCount'):'');
    cards.forEach((c,i)=>{
     if(!c.el){c.el=node('button','rce-nv-card');c.el.type='button';const dot=node('i','rce-nv-card-dot');dot.style.background='rgb('+(c.item.color||[255,197,67]).join(',')+')';
      c.el.append(dot,node('span','rce-nv-card-name',c.item.card||c.item.name),node('span','rce-nv-card-mark'));c.el.onclick=()=>pickCard(i);nvCards.append(c.el);}
-    c.el.dataset.state=c.state;if(i===nv.cur)c.el.setAttribute('aria-current','step');else c.el.removeAttribute('aria-current');
-    const mark=c.el.lastChild;mark.textContent=c.state==='done'?'\u2713':c.state==='failed'?'!':c.state==='skipped'?'\u00bb':'';
-    c.el.title=(c.item.label||c.item.roi)+' · '+t(cardMark(c.state))+(c.state==='failed'&&c.error?' · '+c.error:'');c.el.setAttribute('aria-label',(c.item.card||c.item.name)+' · '+t(cardMark(c.state)));
+    c.el.dataset.state=c.state;c.el.dataset.truncated=String(!!c.truncated);c.el.setAttribute('aria-pressed',String(nv.review===c));if(i===nv.cur)c.el.setAttribute('aria-current','step');else c.el.removeAttribute('aria-current');
+    const mark=c.el.lastChild;mark.textContent=c.state==='ready'?(c.truncated?'!':'＋'):c.state==='done'?'\u2713':c.state==='failed'?'!':c.state==='skipped'?'\u00bb':'';
+    c.el.title=(c.item.label||c.item.roi)+' · '+t(cardMark(c.state))+(c.truncated?' · '+t('nvTruncated'):'')+(c.state==='failed'&&c.error?' · '+c.error:'');c.el.setAttribute('aria-label',(c.item.card||c.item.name)+' · '+t(cardMark(c.state)));
    });
-   nv.tpl.cards[nv.cur]?.el?.scrollIntoView({block:'nearest',inline:'nearest'});
-   nvBanner.textContent=nv.cur>=0?t('nvClick')+' · '+(nv.tpl.cards[nv.cur].item.card||nv.tpl.cards[nv.cur].item.name):t(armed?'nvFastHint':work?'nvQueueWait':'nvQueueDone');
+   if(!nv.review&&nv.lastCur!==nv.cur)nv.tpl.cards[nv.cur]?.el?.scrollIntoView({block:'nearest',inline:'nearest'});nv.lastCur=nv.cur;
+   nvBanner.textContent=nv.review?t('nvReview')+' · '+nv.review.item.name:nv.cur>=0?t('nvClick')+' · '+(nv.tpl.cards[nv.cur].item.card||nv.tpl.cards[nv.cur].item.name):t(armed?'nvFastHint':work?'nvQueueWait':ready?'nvReview':'nvQueueDone');
   }
   function pickCard(i){
-   const c=nv.tpl?.cards[i];if(!c||['queued','running','ready','applying'].includes(c.state))return;
+   const c=nv.tpl?.cards[i];if(!c||E.busy||nv.applying||['queued','running','applying','done'].includes(c.state))return;
+   if(c.state==='ready'&&c.preview){
+    nv.review=c;E.preview=c.preview;nv.roi=0;nv.shown=null;nvApply.disabled=true;
+    if(c.sample){const pane=E.planes[c.sample.plane];pane.index=c.sample.index;activate(c.sample.plane);}
+    nvCancel.hidden=false;nvCancel.textContent=t('nvBack');
+    nvInfo.textContent=nvResult(c);nvInfo.dataset.warning=String(!!c.truncated);paintQueue();dock.scrollTop=0;showPlanes();return;
+   }
+   if(nv.review)clearReview();
    if(!nv.open)toggleNV(true);nv.fast=true;nv.cur=i;nv.active=nv.open;d.dataset.wand=String(nv.open);paintQueue();E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
   function advanceCard(){const cards=nv.tpl.cards,n=cards.length;for(let k=1;k<=n;k++){const j=(nv.cur+k)%n;if(['todo','failed'].includes(cards[j].state)){nv.cur=j;return}}nv.cur=-1}
   async function queueClick(a,e){
    e.preventDefault();if(e.button!==0||e.altKey||!E.session||E.closed)return;
-   if(!nv.fast&&!beginFast(false))return;
+   if(nv.review||nv.applying||E.busy||(!nv.fast&&!beginFast(false)))return;
    const card=nv.tpl.cards[nv.cur];if(!card){status(t('nvQueueDone'));return;}
    const p=E.planes[a],f=point(p,e);if(!p.loaded||!f)return;
    p.canvas.focus({preventScroll:true});
    card.state='queued';card.error='';card.job=null;advanceCard();paintQueue();
-   try{const r=await queueCall('nv-queue',{label:card.item.id,lang:document.documentElement.lang||'en',sample:{plane:a,index:p.index,x:f[0],y:f[1],label:1}});
-    if(E.closed)return;card.job=r.job;nv.jobs.set(r.job,card);syncQueue(r);
-   }catch(err){if(E.closed)return;card.state='failed';card.error=err.message;status(err.message,true);if(nv.cur<0)nv.cur=nv.tpl?.cards.indexOf(card)??-1;paintQueue();}
+   const batch=nv.batch,revision=E.session.revision;card.sample={plane:a,index:p.index};
+   try{await nv.releasing;if(batch!==nv.batch||E.closed)return;const r=await queueCall('nv-queue',{revision,smooth_mm:nv.smooth,label:card.item.id,lang:document.documentElement.lang||'pt-BR',sample:{plane:a,index:card.sample.index,x:f[0],y:f[1],label:1}});
+    if(E.closed||batch!==nv.batch){if(!E.closed)queueCall('nv-queue-cancel',{jobs:[r.job]}).catch(()=>{});return;}
+    card.job=r.job;nv.jobs.set(r.job,card);syncQueue(r,false);
+   }catch(err){if(E.closed||batch!==nv.batch)return;card.state='failed';card.error=err.message;status(err.message,true);if(nv.cur<0)nv.cur=nv.tpl?.cards.indexOf(card)??-1;paintQueue();}
   }
-  function syncQueue(r){
-   const seen=new Set(),drop=[];
-   for(const j of (r&&r.jobs)||[]){const c=nv.jobs.get(j.job);if(!c)continue;seen.add(j.job);
+  function syncQueue(r,polled){
+   const drop=[];
+   for(const j of (r&&r.jobs)||[]){const c=nv.jobs.get(j.job);if(!c||c.state==='ready')continue;
     if(['applying','done'].includes(c.state))continue;
+    c.truncated=j.truncated;c.smooth_mm=j.smooth_mm;c.blocks=j.blocks;c.max_blocks=j.max_blocks;
     c.state=j.state==='cancelled'?'failed':j.state;c.preview=j.preview_id;c.seconds=j.seconds;c.device=j.device;c.grouped=!!j.group;
     if(c.state==='failed'){c.error=errorText(j.error_code||'NV_ERROR');drop.push(j.job);}
    }
    for(const [id,c] of nv.jobs){
-    if(!seen.has(id)&&['queued','running','ready'].includes(c.state)){c.state='failed';c.error=errorText('NV_CANCEL');}
+    if(polled&&polled.has(id)&&!r.jobs.some(j=>j.job===id)&&['queued','running'].includes(c.state)){c.state='failed';c.error=errorText('NV_CANCEL');}
     if(c.state==='failed')nv.jobs.delete(id);
    }
    if(drop.length)queueCall('nv-queue-cancel',{jobs:drop}).catch(()=>{});
    if(nv.tpl&&nv.fast&&nv.cur<0)advanceCard();
-   paintQueue();applyQueue();schedulePoll();
+   if(!nv.review){
+    const running=[...nv.jobs.values()].find(x=>x.state==='running');
+    const ready=[...nv.jobs.values()].filter(x=>x.state==='ready');
+    nvInfo.textContent=running?.blocks?nvResult(running):ready.length?t('nvReview')+' · '+ready.length:'';
+   }
+   paintQueue();schedulePoll();
   }
   function schedulePoll(){
-   clearTimeout(nv.poll);nv.poll=0;if(E.closed||!E.session)return;
-   for(const c of nv.jobs.values())if(['queued','running','ready'].includes(c.state)){nv.poll=setTimeout(pollQueue,1200);return}
+   clearTimeout(nv.poll);nv.poll=0;if(E.closed||E.suspended||!E.session)return;
+   for(const c of nv.jobs.values())if(['queued','running'].includes(c.state)){nv.poll=setTimeout(pollQueue,1200);return}
   }
   async function pollQueue(){
    nv.poll=0;if(E.closed||!E.session)return;
-   try{const r=await queueCall('nv-queue-state',{});nv.pollFails=0;syncQueue(r);}
-   catch(err){if(++nv.pollFails>=5){for(const c of nv.jobs.values()){c.state='failed';c.error=err.message;}nv.jobs.clear();nv.pollFails=0;paintQueue();status(err.message,true);return;}schedulePoll();}
+   const batch=nv.batch,ids=new Set(nv.jobs.keys());
+   try{const r=await queueCall('nv-queue-state',{});if(batch!==nv.batch||E.closed)return;nv.pollFails=0;syncQueue(r,ids);}
+   catch(err){if(batch!==nv.batch||E.closed)return;if(++nv.pollFails>=5){
+     const pending=[];
+     for(const [id,c] of nv.jobs)if(['queued','running'].includes(c.state)){
+      pending.push(id);c.state='failed';c.error=err.message;nv.jobs.delete(id);
+     }
+     if(pending.length)queueCall('nv-queue-cancel',{jobs:pending}).catch(()=>{});
+     nv.pollFails=0;paintQueue();status(err.message,true);return;
+    }schedulePoll();}
   }
   async function applyQueue(){
    if(nv.applying||E.closed||E.suspended||!E.session||!E.initialReady||E.busy||hasDrag())return;
-   let c=null;for(const x of nv.jobs.values())if(x.state==='ready'&&x.preview){c=x;break}
-   if(!c)return;
+   const c=nv.review;if(!c||c.state!=='ready'||!c.preview||E.preview!==c.preview)return;
    nv.applying=true;c.state='applying';paintQueue();
    try{
-    const before=new Set((E.session.rois||[]).map(r=>r.id)),r=await mutate('nv-apply',{preview_id:c.preview,smooth_mm:nv.smooth});
+    const before=new Set((E.session.rois||[]).map(r=>r.id)),r=await mutate('nv-apply',{preview_id:c.preview});
     if(E.closed)return;
     if(!r){c.state='failed';c.error=t('failed');queueCall('nv-queue-cancel',{jobs:[c.job]}).catch(()=>{});}
-    else{const added=(r.rois||[]).find(i=>!before.has(i.id));c.state='done';c.roi=added?.id??null;if(added)E.visible.add(added.id);consume(r);
+    else{const added=(r.rois||[]).find(i=>!before.has(i.id));c.state='done';c.roi=added?.id??null;if(added){E.roi=added.id;E.visible.add(added.id);setTab(false);}consume(r);
      nvInfo.textContent=t('nvTime')+' · '+c.seconds+' s · '+String(c.device||'').toUpperCase()+(c.grouped?' · '+t('nvBatched'):'');
      if(added)status(t('nvInserted')+' · '+added.name);}
     nv.jobs.delete(c.job);
-   }finally{nv.applying=false;}
-   paintQueue();
-   for(const x of nv.jobs.values())if(x.state==='ready'){setTimeout(applyQueue,0);break}
+   }finally{nv.applying=false;if(!E.closed)clearReview();}
   }
-  async function nvClick(a,e){
+  function nvResult(item){
+   const blocks=item.blocks?t('nvBlocks')+' '+item.blocks+(item.max_blocks?' / '+item.max_blocks:''):'';
+   return [item.truncated?t('nvTruncated'):'',blocks,item.smooth_mm?formatMM(item.smooth_mm):'',item.seconds!=null?item.seconds+' s':'',String(item.device||'').toUpperCase()].filter(Boolean).join(' · ');
+  }
+  function previewDrawn(token,layer,plane){
+   if(!nv.active||!token||E.preview!==token||E.closed||E.suspended||nv.request||nv.applying)return;
+   if((layer.polygons?.length||layer.points?.length)&&E.planes[plane].canvas.clientWidth){
+    nv.shown=token;nvApply.disabled=false;
+   }
+  }
+  function previewFailed(token){
+   if(!token||token!==E.preview||!nv.active||E.closed||E.suspended)return;
+   if(nv.shown!==token){nvApply.disabled=true;status(t('failed'),true);}
+  }
+  async function nvClick(a,e,fixed){
    if(nv.tpl){queueClick(a,e);return;}
-   e.preventDefault();if(![0,2].includes(e.button)||!E.session||E.busy||nv.request)return;
-   const p=E.planes[a],f=point(p,e);if(!p.loaded||!f)return;
-   p.canvas.focus();const sample={plane:a,index:p.index,x:f[0],y:f[1],label:e.button===2||e.altKey?0:1};
-   if(!sample.label&&!nv.points.length){status(t('NV_POINT'),true);return;}
+   e.preventDefault();if(e.button!==0||!E.session||E.busy||nv.request)return;
+   const p=E.planes[a],f=fixed?null:point(p,e);if(!fixed&&(!p.loaded||!f))return;
+   const revision=E.session.revision;
+   p.canvas.focus();const sample=fixed||{plane:a,index:p.index,x:f[0],y:f[1],label:e.altKey||nvExclude.getAttribute('aria-pressed')==='true'?0:1};
+   if(!sample.label&&(nvExclude.disabled||!nv.points.length)){status(t('NV_POINT'),true);return;}
    const samples=[...nv.points,sample],seq=++nv.serial,ctrl=new AbortController();nv.request=ctrl;
    nvApply.disabled=true;nvInfo.textContent=t('busy');nvBar.setAttribute('aria-busy','true');if(window.uiPensando){nv.thinking=window.uiPensando(nvInfo);nv.thinking.dizer([t('busy')]);}
-   try{const resp=await fetch('/api/contour-edit/ai-point',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify(Object.assign(nvAuth(),{samples,label:nv.choice?.id??null,roi:0}))});
+   nvCancel.hidden=false;nvCancel.textContent=t('cancel');nvInfo.dataset.warning='false';
+   const timer=nv.manualTimer=setInterval(async()=>{
+    if(seq!==nv.serial||!nv.request||nv.pollingManual)return;
+    nv.pollingManual=true;
+    try{const state=await queueCall('nv-queue-state',{});if(seq===nv.serial&&nv.request&&state.manual?.blocks){stopNVThinking();nvInfo.textContent=nvResult(state.manual);}}
+    catch(_){}finally{nv.pollingManual=false;}
+   },1200);
+   try{await nv.releasing;if(seq!==nv.serial||E.closed)return;const resp=await fetch('/api/contour-edit/ai-point',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify(Object.assign(nvAuth(),{samples,label:nv.choice?.id??null,roi:0,smooth_mm:nv.smooth}))});
     const data=await resp.json();if(seq!==nv.serial||E.closed)return;if(!resp.ok)throw Error(errorText(data.error));
     nv.request=null;stopNVThinking();
     if(data.identified){chooseNV(data.identified);nvInfo.textContent=data.identified.name;
-     if(!data.cached)await nvClick(a,e);
-    }else{nv.points=samples;E.preview=data.preview_id;nvApply.disabled=false;nvInfo.textContent=t('nvTime')+' · '+data.seconds+' s · '+data.device.toUpperCase();showPlanes();}
+     if(!data.cached&&!fixed&&revision===E.session.revision)await nvClick(a,e,sample);
+    }else{nv.points=samples;E.preview=data.preview_id;nv.shown=null;nvApply.disabled=true;nvInfo.textContent=nvResult(data);nvInfo.dataset.warning=String(!!data.truncated);showPlanes();}
    }catch(err){if(seq===nv.serial&&err.name!=='AbortError'){status(err.message,true);stopNVThinking();nvInfo.textContent=err.message;E.preview=null;nvApply.disabled=true;showPlanes()}}
-   finally{if(seq===nv.serial)nv.request=null;nvBar.removeAttribute('aria-busy')}
+   finally{clearInterval(timer);if(seq===nv.serial){nv.request=null;nvCancel.hidden=true;nvBar.removeAttribute('aria-busy')}}
   }
   async function applyNV(){
-   if(nv.tpl||nvApply.disabled||!E.preview||!nv.open)return;
-   const before=new Set((E.session.rois||[]).map(r=>r.id)),r=await mutate('nv-apply',{preview_id:E.preview,smooth_mm:nv.smooth});
+   if(nvApply.disabled||!E.preview||!nv.open||nv.shown!==E.preview||E.busy)return;
+   if(nv.tpl)return applyQueue();
+   const before=new Set((E.session.rois||[]).map(r=>r.id)),r=await mutate('nv-apply',{preview_id:E.preview});
    if(!r)return;const added=(r.rois||[]).find(i=>!before.has(i.id));
    if(added){E.roi=added.id;E.visible.add(added.id);}
    chooseNV(null,true);setTab(false);consume(r);
@@ -302,5 +382,5 @@ JS = r"""
    E.planes[E.active]?.canvas.focus({preventScroll:true});
   }
   d.addEventListener('contextmenu',e=>{if(nv.active&&e.target.classList.contains('rce-canvas'))e.preventDefault()});
-  d.addEventListener('keydown',e=>{if(!nv.open||floating||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(nv.tpl&&nv.fast&&nv.cur>=0)skipCard();else toggleNV(false)}if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();applyNV()}},true);
+  d.addEventListener('keydown',e=>{if(!nv.open||floating||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(nv.review)clearReview();else if(nv.tpl&&nv.fast&&nv.cur>=0)skipCard();else toggleNV(false)}if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();applyNV()}},true);
 """
