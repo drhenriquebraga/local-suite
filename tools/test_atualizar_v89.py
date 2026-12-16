@@ -367,9 +367,17 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
         r=subprocess.run([node,"-e",antes+js+depois],capture_output=True,text=True,encoding="utf-8",timeout=20)
         self.assertEqual(r.returncode,0,r.stdout+r.stderr)
 
+    def _estacao_para_reabrir(self, t, base, pac):
+        _, inst=t._instalacao_leve(base,"8.8",pac,t._porta_livre())
+        (Path(inst)/"python"/"python.exe").touch()
+        (Path(pac)/"build"/"galeria_publica.py").write_text("raise SystemExit(0)\n")
+        (Path(pac)/"packager"/"TERMOS_SUITE.ps1").write_text(
+            "function Solicitar-TermosSuite { return 'fixture' }\n")
+        return inst
+
     def test_update_confirma_pid_e_versao_em_http(self):
         t=inicio(); base=str(self.pasta("painel"));pac=t._pacote_leve(base,"8.9")
-        _,inst=t._instalacao_leve(base,"8.8",pac,t._porta_livre())
+        inst=self._estacao_para_reabrir(t,base,pac)
         rc,saida=t._rodar_ps(str(Path(pac)/"packager"/"UPDATE.ps1"),["-Destino",inst,"-Python",sys.executable,"-SemPerguntar","-Reabrir","-TetoReabrirS","8"],{"RADAI_ATALHOS_NA_RAIZ":"1","LOCALAPPDATA":str(Path(base)/"ad")})
         self.assertEqual(rc,0,saida[-1500:])
         self.assertIn("Painel da v8.9 confirmado",saida)
@@ -379,7 +387,7 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
     def test_update_sem_painel_nao_anuncia_sucesso(self):
         t=inicio();base=str(self.pasta("sem_painel"));pac=t._pacote_leve(base,"8.9")
         (Path(pac)/"app"/"radai_lancador.py").write_text("pass\n",encoding="utf-8")
-        _,inst=t._instalacao_leve(base,"8.8",pac,t._porta_livre())
+        inst=self._estacao_para_reabrir(t,base,pac)
         rc,saida=t._rodar_ps(str(Path(pac)/"packager"/"UPDATE.ps1"),["-Destino",inst,"-Python",sys.executable,"-SemPerguntar","-Reabrir","-TetoReabrirS","1"],{"RADAI_ATALHOS_NA_RAIZ":"1","LOCALAPPDATA":str(Path(base)/"ad")})
         self.assertNotEqual(rc,0,saida[-1000:])
         self.assertIn("reabertura nao foi confirmada",saida)
@@ -387,7 +395,7 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
 
     def test_falha_do_sinal_aborta_antes_de_encerrar_ou_copiar(self):
         t=inicio();base=str(self.pasta("sinal_sem_pasta"));pac=t._pacote_leve(base,"8.9")
-        _,inst=t._instalacao_leve(base,"8.8",pac,t._porta_livre())
+        inst=self._estacao_para_reabrir(t,base,pac)
         pronto=Path(pac)/"nao_existe"/"pronto.json"
         rc,saida=t._rodar_ps(str(Path(pac)/"packager"/"UPDATE.ps1"),["-Destino",inst,"-Python",sys.executable,"-SemPerguntar","-Reabrir","-SinalPronto",str(pronto),"-ChavePronto","prova"],{"RADAI_ATALHOS_NA_RAIZ":"1","LOCALAPPDATA":str(Path(base)/"ad")})
         self.assertNotEqual(rc,0,saida[-1000:])
@@ -399,7 +407,7 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
     def test_preflight_reprova_antes_de_copiar(self):
         if os.name!="nt": self.skipTest("permissao de escrita Win32")
         t=inicio();base=str(self.pasta("preflight"));pac=t._pacote_leve(base,"8.9")
-        _,inst=t._instalacao_leve(base,"8.8",pac,t._porta_livre())
+        inst=self._estacao_para_reabrir(t,base,pac)
         alvo=Path(inst)/"engine.py";alvo.chmod(stat.S_IREAD)
         pronto=Path(pac)/"_atualizador_pronto.json"
         try:

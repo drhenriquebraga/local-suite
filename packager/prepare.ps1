@@ -37,6 +37,7 @@ $script:AQUI     = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $script:AQUI 'TERMOS_SUITE.ps1')
 $script:CatalogoDeTermos = Join-Path (Split-Path -Parent $script:AQUI) 'app/data/licencas_suite.json'
 $script:ReciboIndividual = ''
+$script:RevisarAceite = $false
 $script:TransporteLiberado = $false
 function PerfilParaTermos {
     if ($script:PerfilPreparo) { return $script:PerfilPreparo }
@@ -62,9 +63,10 @@ function LimparTermosDoPacote($Dados) {
 
 function ContinuarComTermos {
     param([string]$Acao, [hashtable]$Dados = @{}, [string]$Arquivo = $script:CatalogoDeTermos,
-          [string]$Perfil = (PerfilParaTermos), [string[]]$Omitidos = @(), [string[]]$Plugins=@())
+          [string]$Perfil = (PerfilParaTermos), [string[]]$Omitidos = @(), [string[]]$Plugins=@(), [switch]$Revisar)
     if ($script:Ocupado) { return }
     $script:TransporteLiberado=$false
+    $script:RevisarAceite=$false
     if ($script:AcaoDosTermos) { LimparTermosDoPacote $script:AcaoDosTermos.dados }
     $script:AcaoDosTermos = @{ acao = $Acao; dados = $Dados }
     $script:TemFalha = $false
@@ -76,7 +78,7 @@ function ContinuarComTermos {
             foreach ($id in $Plugins) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfis[$id] }
         )
         $contextos=@(ContextosDosTermos $catalogos)
-        if (RecibosDosContextos $contextos) { RetomarAcaoDosTermos $contextos[0].recibo }
+        if (-not $Revisar -and (RecibosDosContextos $contextos)) { RetomarAcaoDosTermos $contextos[0].recibo }
         else { MostrarTermosNaAba $Arquivo $Perfil -Omitidos $Omitidos -Contextos $contextos }
     } catch {
         LimparTermosDoPacote $Dados
@@ -272,6 +274,8 @@ $script:PlanoPlugins = $null
 # GUARDA: RADAI_ATUALIZAR_APP e RADAI_ATUALIZAR_APP_DE sao o contrato com o instalador anterior que baixou este; nao renomear.
 $script:SetupSemRede = $env:RADAI_SETUP_OFFLINE -eq '1'
 $env:RADAI_SETUP_OFFLINE = $null
+$script:SinalSetup = [string]$env:RADAI_SETUP_SINAL
+$env:RADAI_SETUP_SINAL = $null
 $script:PastaDaCascata = [string]$env:RADAI_ATUALIZAR_APP
 $script:CascataVeioDe = [string]$env:RADAI_ATUALIZAR_APP_DE
 $env:RADAI_ATUALIZAR_APP = $null
@@ -446,7 +450,7 @@ function MostrarRetentativa {
     $abas.SelectedTab = $aba3
     $script:BtRodar.Visible = $true
     $script:BtRodar.Enabled = $true
-    $script:BtRodar.Text = (T 'Tentar novamente')
+    $script:BtRodar.Text = $(if ($script:RevisarAceite) { T 'Revisar termos e tentar novamente' } else { T 'Tentar novamente' })
 }
 function Falhar {
     param([string]$Texto)
@@ -2018,11 +2022,13 @@ function AtualizarApp {
         do {
             $opcoes = @('-SemPerguntar')
             if ($setupLocal -or -not $rede) { $opcoes += '-SomenteLocal' }
+            if ($script:SetupSemRede -and $script:PastaDaCascata) { $opcoes += '-Reabrir' }
             $rc = RodarAtualizador $pasta $opcoes
         } while ($rc -eq 4 -and (PerguntarSeTentaDeNovo $pasta))
     }
     Registrar ''
     if ($rc -eq 0) {
+        if ($script:SetupSemRede -and $script:PastaDaCascata) { return 'novo' }
         $nJ = FecharJanelasDoApp
         if ($nJ -gt 0) { Registrar ('  a janela do app antigo foi fechada (' + $nJ + ')') }
         Registrar 'ATUALIZADO: a impressao bateu, e so o codigo foi trocado, sem internet.' 'ok'
@@ -2093,6 +2099,10 @@ function IniciarAtualizarApp {
         return $fim
     }
     if ($fim -eq 'pacote') {
+        if ($script:SetupSemRede -and $script:PastaDaCascata) {
+            Registrar (T 'Este SETUP exige outro bundle. A Suite será fechada. Selecione o ZIP do pacote completo para continuar sem internet.') 'alerta'
+            if (-not (GarantirAppFechado ([string]$Inst.pasta))) { MostrarRetentativa; return 'aberto' }
+        }
         $r = [string](UltimoDaSaida (AtualizarDePacote $Inst (T 'Sem internet: escolha o .zip de um pacote completo que você trouxe')))
         Registrar ('  pacote trazido: ' + $(if ($r) { $r } else { 'sem resposta' }))
         if ($r -eq 'selecionado') { return $r }
@@ -2234,6 +2244,10 @@ $btModo1.Add_Click({ [void](InstalarOuAtualizar) })
 
 function RetomarAtualizarApp {
     Sessao ('Atualizar app: continuo a partir do instalador v' + $script:CascataVeioDe)
+    if ($script:SetupSemRede -and -not (MarcaDeInstalacao $script:PastaDaCascata)) {
+        Falhar (T 'Não consegui identificar a instalação que recebeu este ZIP. Abra o SETUP diretamente e selecione a pasta correta.')
+        return
+    }
     if (MarcaDeInstalacao $script:PastaDaCascata) {
         $script:Instalado = @{ pasta = $script:PastaDaCascata
                                versao = (VersaoDaPasta $script:PastaDaCascata)
@@ -2477,7 +2491,7 @@ AjustarLarguraDaCapa
 
 function AplicarModo {
     if (-not $script:Modo) { return }
-    if ($script:BtRodar) { $script:BtRodar.Text = (T 'Tentar novamente') }
+    if ($script:BtRodar) { $script:BtRodar.Text = $(if ($script:RevisarAceite) { T 'Revisar termos e tentar novamente' } else { T 'Tentar novamente' }) }
 }
 
 $aba2 = NovaAba 'Termos de uso'
@@ -2595,7 +2609,7 @@ function AtualizarSugestaoPasta {
     }
 }
 
-$btRodar = NovoBotao 'Tentar novamente' 20 116 220 36 $script:Cor.Ok
+$btRodar = NovoBotao 'Tentar novamente' 20 116 320 36 $script:Cor.Ok
 $btRodar.Visible = $false
 $script:BtRodar = $btRodar
 
@@ -2672,6 +2686,14 @@ $aba3.Controls.Add($script:CaixaLog)
 
 $btRodar.Add_Click({
     if ($script:Ocupado) { return }
+    if ($script:RevisarAceite) {
+        ContinuarComTermos 'preparar' -Revisar
+        return
+    }
+    if ($script:SetupSemRede -and $script:PastaDaCascata) {
+        RetomarAtualizarApp
+        return
+    }
     if ($cxPasta.Text.Trim() -and $script:Modo -in @('1','2','3')) { $script:PastaEscolhida[$script:Modo] = $cxPasta.Text.Trim() }
     switch ($script:UltimaAcao) {
         'portatil' { IniciarPacotePortatil }
@@ -2862,7 +2884,10 @@ function GravarAceites {
 
     $arq = Join-Path $Pasta 'LICENCAS_ACEITAS.txt'
     $catalogo = Ler-CatalogoSuite $script:CatalogoDeTermos (PerfilParaTermos)
-    if (-not (Testar-ReciboInstalador $script:ReciboIndividual $catalogo)) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
+    if (-not (Testar-ReciboInstalador $script:ReciboIndividual $catalogo)) {
+        $script:RevisarAceite=$true
+        throw (T 'Não foi possível validar o comprovante desta conta e estação. Clique em Revisar termos e tentar novamente.')
+    }
     $registro = [IO.File]::ReadAllText($script:ReciboIndividual, [Text.Encoding]::UTF8) | ConvertFrom-Json
     $l = [Collections.Generic.List[string]]::new()
     $l.Add('Local Suite | Não é dispositivo médico')
@@ -2890,7 +2915,8 @@ function GravarAceites {
             }
         } catch { }
     }
-    [System.IO.File]::WriteAllLines($arq, $l, (New-Object System.Text.UTF8Encoding($false)))
+    try { [System.IO.File]::WriteAllLines($arq, $l, (New-Object System.Text.UTF8Encoding($false))) }
+    catch { throw (Mensagem-GravacaoSuite $_ 'LICENCAS_ACEITAS.txt na pasta de destino') }
     return $arq
 }
 
@@ -3119,7 +3145,8 @@ function Preparar {
 
         Registrar ''
         Registrar '1/4  Gravando o aceite das licencas' 'titulo'
-        $arqAceite = GravarAceites $trab
+        try { $arqAceite = GravarAceites $trab }
+        catch { Falhar $_.Exception.Message; return }
         Registrar ('  gravado: ' + (Split-Path -Leaf $arqAceite)) 'ok'
 
         Registrar ''
@@ -4312,7 +4339,16 @@ if (-not $script:PastaDaCascata) {
     }
 }
 if ($script:PastaDaCascata -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
-    $form.Add_Shown({ RetomarAtualizarApp })
+    $form.Add_Shown({
+        if ($script:SetupSemRede -and $script:SinalSetup -cmatch '^[a-f0-9]{32}$') {
+            try {
+                $arqSinal = Join-Path (Split-Path -Parent $script:AQUI) '_preparador_pronto.json'
+                $sinal = @{pronto=$true;pid=$PID;chave=$script:SinalSetup} | ConvertTo-Json -Compress
+                [IO.File]::WriteAllText($arqSinal,$sinal,[Text.UTF8Encoding]::new($false))
+            } catch { Falhar $_.Exception.Message; return }
+        }
+        RetomarAtualizarApp
+    })
 }
 Sessao ('tamanho do pacote: ~' + (GBInteiro $script:PacoteGB) + ' GB, de ' +
         $script:TamanhoDeOnde)

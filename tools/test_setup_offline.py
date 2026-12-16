@@ -217,7 +217,7 @@ $r=AtualizarApp $inst
             root=Path(tmp)
             (root/'entrega.txt').write_text('PROJETO=LOCAL_SUITE\nVERSAO=8.30.9\n')
             for digest_correto in (True, False):
-                etapa=root/'temp'
+                etapa=root/('temp-'+str(digest_correto))
                 etapa.mkdir()
                 zip_path=etapa/'setup.zip'
                 with ZipFile(zip_path,'w') as z:
@@ -225,12 +225,124 @@ $r=AtualizarApp $inst
                         z.writestr(k,'PROJETO=LOCAL_SUITE\nPRODUTO=RADIOTERAPIA_AI_LOCAL_SUITE\nVERSAO=8.30.11\n'
                                    if k==offline.ENTREGA else '')
                 digest=hashlib.sha256(zip_path.read_bytes()).hexdigest()
-                with patch.object(update,'lancar_preparador',return_value=Mock()) as preparar:
-                    if digest_correto:
-                        offline.executar(tmp,str(etapa),digest)
-                        preparar.assert_called_once_with(str(etapa/'extraido'/'programa'),tmp,'8.30.9',offline=True)
-                    else:
-                        with self.assertRaises(ValueError):
-                            offline.executar(tmp,str(etapa),'0'*64)
-                        preparar.assert_not_called()
-                    self.assertFalse(etapa.exists())
+                if digest_correto:
+                    self.assertEqual(offline.preparar(tmp,str(etapa),digest),
+                                     (str(etapa/'extraido'/'programa'), '8.30.9', '8.30.11'))
+                    self.assertFalse(zip_path.exists())
+                else:
+                    with self.assertRaises(ValueError):
+                        offline.preparar(tmp,str(etapa),'0'*64)
+                    self.assertFalse((etapa/'extraido').exists())
+
+    def test_arraste_chama_o_atualizador_com_o_sinal_e_sem_rede(self):
+        self._fluxo('codigo')
+
+    def test_arraste_exige_pacote_abre_interface_sem_rede(self):
+        self._fluxo('pacote')
+
+    def test_sem_prontidao_nao_fecha_motor(self):
+        for modo in ('codigo','pacote'):
+            self._fluxo(modo, pronto=False)
+
+    def test_ocupacao_durante_conferencia_preserva_motor(self):
+        self._fluxo('codigo', ocupado=True)
+
+    def test_decisao_inconclusiva_preserva_motor(self):
+        self._fluxo(None)
+
+    def _fluxo(self, modo, pronto=True, ocupado=False):
+        from contextlib import ExitStack
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            def mock(obj, nome, **kw):
+                return stack.enter_context(patch.object(obj, nome, **kw))
+            stack.enter_context(patch.dict(update._E, etapa=update.LIVRE))
+            stack.enter_context(patch.dict(update._CTX, porta=8876, segurei=False))
+            mock(offline,'preparar',return_value=('origem','9.0','9.1'))
+            mock(update,'decidir',return_value=(modo,'teste'))
+            mock(update,'campo_da_entrega',return_value='9.0')
+            mock(update,'_impedimento_offline',return_value='ocupado' if ocupado else None)
+            mock(update,'_segurar_a_fila')
+            mock(update.threading,'Thread')
+            mock(update,'esperar_atualizador_pronto',return_value=pronto)
+            processo=Mock(pid=810, radai_resultado_pronto='saiu')
+            processo.poll.return_value=None
+            abrir=mock(update,'lancar_atualizador',return_value=processo)
+            interface=mock(update,'lancar_preparador',return_value=processo)
+            fechar=mock(update,'_encerrar_o_motor')
+            import radai_pulso
+            mock(radai_pulso,'poupar')
+            mock(radai_pulso,'poupar_enquanto_vivo')
+            resp=update.abrir_setup_offline('instalada',tmp,'teste')
+            if ocupado or not modo or not pronto:
+                self.assertIn('erro',resp)
+                fechar.assert_not_called()
+                if ocupado or not modo:
+                    abrir.assert_not_called()
+                    interface.assert_not_called()
+            elif modo=='codigo':
+                self.assertEqual(resp['modo'], modo)
+                abrir.assert_called_once_with('origem','instalada',update.os.getpid(),offline=True)
+                fechar.assert_called_once_with(8876)
+                interface.assert_not_called()
+            else:
+                self.assertEqual(resp['modo'], modo)
+                interface.assert_called_once_with('origem','instalada','9.0',offline=True)
+                abrir.assert_not_called()
+                fechar.assert_not_called()
+
+    def test_aceite_anterior_migra_sem_trocar_data_ou_recriar_decisao(self):
+        ps = (ROOT/'packager'/'TERMOS_SUITE.ps1').resolve()
+        self.assertEqual(ps.read_bytes(),(ROOT/'app'/'maintenance'/'TERMOS_SUITE.ps1').read_bytes())
+        cat = (ROOT/'app'/'data'/'licencas_suite.json').resolve()
+        with tempfile.TemporaryDirectory() as tmp:
+            body = r"""
+$script:teste='__TMP__'
+$fonte=[IO.File]::ReadAllText('__PS__').Replace("[Environment]::GetFolderPath('LocalApplicationData')",'$script:teste')
+if ($fonte -match 'GetFolderPath') {throw 'perfil externo'}
+. ([scriptblock]::Create($fonte))
+function UsuarioDosTermos {return $script:operador}
+$script:operador='QA'
+$arquivo='__CAT__'
+foreach($perfil in 'full','lung-rt','plugin-lung','plugin-neuro') {
+ $c=Ler-CatalogoSuite $arquivo $perfil
+ $recibo=Gravar-DecisaoSuite $c @($c.opcionais.Keys)
+ $antigo=Join-Path $script:teste ('Radioterapia.AI\LocalSuite\Termos\instalador\'+$perfil+'\vigente\LICENCAS_COMPONENTES.json')
+ [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($antigo))
+ [IO.File]::Move($recibo,$antigo)
+ $original=[IO.File]::ReadAllText($antigo)
+ $script:operador='QA-OUTRO'
+ if (Obter-ReciboVigente $arquivo $perfil) {throw 'operador incorreto'}
+ $script:operador='QA'
+ $ctx=@(ContextosDosTermos @($c))
+ if ($perfil -eq 'full') {
+   if (-not (RecibosDosContextos $ctx)) {throw 'migração de contexto'}
+   if ($ctx[0].recibo -ne $recibo) {throw 'destino incorreto'}
+ }
+ if ((Obter-ReciboVigente $arquivo $perfil) -ne $recibo) {throw 'sem migração'}
+ if (-not (Testar-ReciboInstalador $recibo $c)) {throw 'recibo inválido'}
+ if ([IO.File]::ReadAllText($antigo) -cne $original) {throw 'origem alterada'}
+ $a=$original | ConvertFrom-Json
+ $b=[IO.File]::ReadAllText($recibo) | ConvertFrom-Json
+ if ($a.utc -ne $b.utc -or @(Compare-Object @($a.omitidos) @($b.omitidos)).Count) {throw 'seleção ou data alterada'}
+ [IO.File]::WriteAllText($recibo,'{}')
+ if (Obter-ReciboVigente $arquivo $perfil) {throw 'recibo inválido foi ignorado'}
+}
+@{ok=$true}|ConvertTo-Json -Compress
+"""
+            for tag, path in [('__TMP__', tmp), ('__PS__', ps), ('__CAT__', cat)]:
+                body=body.replace(tag,str(path).replace("'","''"))
+            self.assertTrue(ps_run(body,['PerfilParaTermos'])['ok'])
+
+    def test_bundle_abaixo_do_minimo_nao_pode_receber_so_codigo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            station=Path(tmp)
+            (station/'entrega.txt').write_text('PROJETO=LOCAL_SUITE\nVERSAO=8.30.9\n')
+            (station/'python').mkdir()
+            (station/'python/python.exe').touch()
+            (station/'_requisitos.json').write_text(json.dumps(dict(requisitos.calcular(ROOT),versao='8.30.9')))
+            r={'schema':'local-suite/resource-package/1','component':'principal','version':'1.0'}
+            (station/'pacote.json').write_text(json.dumps(r))
+            self.assertFalse(requisitos.comparar_estacao(str(ROOT),tmp)[0])
+
+
+if __name__=='__main__':unittest.main()

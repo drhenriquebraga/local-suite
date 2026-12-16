@@ -113,6 +113,21 @@ function Testar-ReciboInstalador([string]$Arquivo,$Catalogo) {
     return [bool]($decisao -and @(PendenciasDosTermos $Catalogo $decisao $decisao.omitidos).Count -eq 0)
 }
 
+function Mensagem-GravacaoSuite($Falha,[string]$Nome) {
+    $causa=$Falha.Exception.GetBaseException()
+    $codigo=$causa.HResult -band 65535
+    if ($causa -is [UnauthorizedAccessException] -or $codigo -eq 5) {
+        return "Acesso negado ao gravar $Nome. Peça à TI acesso de gravação nessa pasta com a sua conta e tente novamente."
+    }
+    if ($causa -is [IO.IOException] -and $codigo -in @(32,33)) {
+        return "O arquivo $Nome está em uso. Feche outras cópias do instalador ou o programa que está usando o arquivo e tente novamente."
+    }
+    if ($causa -is [IO.IOException] -and $codigo -in @(39,112)) {
+        return "Sem espaço para gravar $Nome. Libere espaço na unidade e tente novamente."
+    }
+    return $Falha.Exception.Message
+}
+
 function Gravar-DecisaoSuite($Catalogo,[string[]]$Omitidos=@(),$Anterior=$null,[switch]$Migrar) {
     $destino=Caminho-ReciboInstalador $Catalogo
     $provas=@{}
@@ -140,19 +155,36 @@ function Gravar-DecisaoSuite($Catalogo,[string[]]$Omitidos=@(),$Anterior=$null,[
             try { [IO.File]::Replace($tmp,$destino,$bak) } finally { if ([IO.File]::Exists($bak) -and [IO.File]::Exists($destino)) { [IO.File]::Delete($bak) } }
         } else {
             try { [IO.File]::Move($tmp,$destino) } catch [IO.IOException] {
-                if (-not (Testar-ReciboInstalador $destino $Catalogo)) { throw }
+                $concorrente=Ler-DecisaoInstalador $destino $Catalogo
+                if (-not $concorrente -or @(Compare-Object @($concorrente.omitidos) @($registro.omitidos)).Count -or
+                    -not (Testar-ReciboInstalador $destino $Catalogo)) { throw }
             }
         }
     } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
     return $destino
 }
 
+function Resolver-ReciboSuite($Catalogo,$Anterior,[string[]]$Omitidos=@(),[switch]$Confirmado) {
+    $destino=Caminho-ReciboInstalador $Catalogo
+    $mesmaDecisao=($Anterior -and -not @(PendenciasDosTermos $Catalogo $Anterior $Omitidos).Count -and
+        -not @(Compare-Object @($Anterior.omitidos) @($Omitidos)).Count)
+    if (-not $mesmaDecisao -and -not $Confirmado) { throw 'Revise e confirme os termos de uso desta instalação.' }
+    # GUARDA: uma decisão antiga válida não garante que o arquivo do perfil atual já exista.
+    if ($mesmaDecisao -and $Anterior.origem -eq 'local-suite/aceite/2' -and (Testar-ReciboInstalador $destino $Catalogo)) {
+        $ativo=Ler-DecisaoInstalador $destino $Catalogo
+        if ($ativo -and -not @(Compare-Object @($ativo.omitidos) @($Omitidos)).Count) { return $destino }
+    }
+    try { $recibo=Gravar-DecisaoSuite $Catalogo $Omitidos $Anterior -Migrar:$mesmaDecisao }
+    catch { throw (Mensagem-GravacaoSuite $_ 'LICENCAS_COMPONENTES.json no perfil do Windows') }
+    if (-not (Testar-ReciboInstalador $recibo $Catalogo)) { throw 'O comprovante não pôde ser conferido. Revise os termos antes de continuar.' }
+    return $recibo
+}
+
 function Obter-ReciboVigente([string]$Arquivo,[string]$Perfil='full',[string[]]$Omitidos=@(),[string[]]$Recursos=@()) {
     $c=Ler-CatalogoSuite $Arquivo $Perfil $Omitidos $Recursos
     $anterior=DecisaoAnteriorSuite $c
     if (-not $anterior -or @(PendenciasDosTermos $c $anterior $anterior.omitidos).Count) { return $null }
-    if ($anterior.origem -eq 'local-suite/aceite/1') { return (Gravar-DecisaoSuite $c $anterior.omitidos $anterior -Migrar) }
-    return (Caminho-ReciboInstalador $c)
+    return (Resolver-ReciboSuite $c $anterior $anterior.omitidos)
 }
 
 
@@ -177,18 +209,13 @@ function RecibosDosContextos([object[]]$Contextos,[switch]$Confirmado) {
         $c=$ctx.cat
         if ($c.perfil -like 'plugin-*' -and -not $c.condicoes.Count) { continue }
         $faltam=@(PendenciasDosTermos $c $ctx.anterior $ctx.omitidos)
-        if (-not $Confirmado -and ($faltam.Count -or -not $ctx.anterior)) { return $false }
+        if (-not $Confirmado -and ($faltam.Count -or -not $ctx.anterior -or
+            @(Compare-Object @($ctx.anterior.omitidos) @($ctx.omitidos)).Count)) { return $false }
     }
     foreach ($ctx in $Contextos) {
         $c=$ctx.cat
         if ($c.perfil -like 'plugin-*' -and -not $c.condicoes.Count) { continue }
-        if ($ctx.anterior -and $ctx.anterior.origem -eq 'local-suite/aceite/2' -and
-            -not @(PendenciasDosTermos $c $ctx.anterior $ctx.omitidos).Count -and
-            -not @(Compare-Object @($ctx.anterior.omitidos) @($ctx.omitidos)).Count) {
-            $ctx.recibo=Caminho-ReciboInstalador $c
-        } else {
-            $ctx.recibo=Gravar-DecisaoSuite $c $ctx.omitidos $ctx.anterior -Migrar:(-not $Confirmado)
-        }
+        $ctx.recibo=Resolver-ReciboSuite $c $ctx.anterior $ctx.omitidos -Confirmado:$Confirmado
     }
     return $true
 }

@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import stat
 import shutil
-import sys
 from zipfile import ZipFile
 
 import radai_atualizar as atualizador
@@ -78,37 +77,25 @@ def confirmar(atual, nova, digest, idioma):
     aviso = next(linha[indice] for linha in TABELA if linha[0] == CONFIRMAR)
     janelas = radai_janela.guardadas()
     dono = ctypes.c_void_p(janelas[0]) if janelas else None
-    # A confirmação local já existente protege a execução de SETUPs offline.
-    # Topmost, em primeiro plano, "Não" por padrão e saída por inatividade.
+
+
     flags = 0x40000 | 0x10000 | 0x124
     texto = f"{aviso}\n\n{atual} → {nova}\nSHA-256: {digest}"
     return ctypes.windll.user32.MessageBoxTimeoutW(dono, texto, "Local Suite", flags, 0, 120000) == 6
 
 
-def executar(estacao, pasta, digest):
-    # pasta é criada pelo servidor em mkdtemp, nunca vem do pedido do navegador.
+def preparar(estacao, pasta, digest):
     copia = Path(pasta) / "setup.zip"
     destino = Path(pasta) / "extraido"
-    try:
-        with copia.open("rb") as arquivo:
-            soma = hashlib.sha256()
-            for bloco in iter(lambda: arquivo.read(1024 * 1024), b""):
-                soma.update(bloco)
-            if soma.hexdigest() != digest:
-                raise ValueError(INVALIDO)
-            arquivo.seek(0)
-            atual, _ = conferir(arquivo, estacao, destino)
-            arquivo.seek(0)
-            atualizador.extrair(arquivo, destino)
-        processo = atualizador.lancar_preparador(str(destino / "programa"), estacao, atual, offline=True)
-        processo.wait()
-    finally:
-        shutil.rmtree(pasta, ignore_errors=True)
-
-
-if __name__ == "__main__":
-    try:
-        executar(*sys.argv[1:])
-    except Exception:
-        ctypes.windll.user32.MessageBoxW(None, atualizador.M_ABRIR, "Local Suite", 0x40010)
-        sys.exit(1)
+    with copia.open("rb") as arquivo:
+        soma = hashlib.sha256()
+        for bloco in iter(lambda: arquivo.read(1024 * 1024), b""):
+            soma.update(bloco)
+        if soma.hexdigest() != digest:
+            raise ValueError(INVALIDO)
+        arquivo.seek(0)
+        atual, nova = conferir(arquivo, estacao, destino)
+        arquivo.seek(0)
+        atualizador.extrair(arquivo, destino)
+    copia.unlink()
+    return str(destino / "programa"), atual, nova
