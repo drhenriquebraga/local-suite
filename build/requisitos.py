@@ -183,6 +183,19 @@ def ler(pasta):
 
 def comparar_estacao(raiz_fonte, pasta):
     """A exceção offline exige requisitos compatíveis E checkpoints presentes."""
+    import importlib.util
+    import re
+    regra = re.search(r"(?m)^BUNDLE_MINIMO=([0-9]+(?:\.[0-9]+){1,3})\s*$", _ler(raiz_fonte, "entrega.txt"))
+    fonte_recibo = os.path.join(raiz_fonte, "app", "radai_pacote.py")
+    if regra and os.path.isfile(fonte_recibo):
+        spec = importlib.util.spec_from_file_location("recibo_da_entrega", fonte_recibo)
+        recibo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(recibo)
+        versao_bundle = recibo.ler(pasta).get("version")
+        def partes(numero):
+            return (tuple(map(int, numero.split("."))) + (0, 0, 0))[:4]
+        if versao_bundle and partes(versao_bundle) < partes(regra[1]):
+            return False, ["Bundle instalado %s. Mínimo desta entrega %s." % (versao_bundle, regra[1])]
     pacote = calcular(raiz_fonte)
     instalado = ler(pasta)
     compativel, motivos = comparar(instalado, pacote)
@@ -190,7 +203,6 @@ def comparar_estacao(raiz_fonte, pasta):
 
 
     if compativel and instalado.get("impressao") == pacote.get("impressao"):
-        import re
         versao = instalado.get("versao")
         selo = dict(linha.split("=", 1) for linha in _ler(pasta, "entrega.txt").splitlines()
                     if "=" in linha and not linha.startswith("#"))
@@ -205,7 +217,6 @@ def comparar_estacao(raiz_fonte, pasta):
     if not compativel and not comparar(instalado, base)[0]:
         return False, motivos
 
-    import importlib.util
     fonte = os.path.join(raiz_fonte, "app", "radai_tasks.py")
     spec = importlib.util.spec_from_file_location("radai_tasks_da_entrega", fonte)
     tasks = importlib.util.module_from_spec(spec)

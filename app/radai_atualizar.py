@@ -268,7 +268,7 @@ def tempo_estimado_min(download_gib, bps):
     return int(round(download_gib * 1024 ** 3 / float(bps) / 60.0)) or 1
 
 
-def lancar_atualizador(raiz, programa, pid, popen=None):
+def lancar_atualizador(raiz, programa, pid, popen=None, *, offline=False):
     popen = popen or subprocess.Popen
     upd = os.path.join(raiz, "packager", "UPDATE.ps1")
     fd, pronto = tempfile.mkstemp(prefix="_atualizador_pronto_", suffix=".json", dir=raiz)
@@ -279,6 +279,8 @@ def lancar_atualizador(raiz, programa, pid, popen=None):
            upd, "-Destino", programa, "-SemPerguntar", "-EsperarPid",
            str(int(pid)), "-Reabrir", "-SinalPronto",
            pronto, "-ChavePronto", chave]
+    if offline:
+        cmd.append("-SomenteLocal")
     kw = dict(close_fds=True, cwd=os.path.dirname(upd),
               env=ambiente_do_atualizador())
     base = CREATE_NEW_CONSOLE if os.name == "nt" else 0
@@ -329,6 +331,7 @@ def lancar_preparador(raiz, programa, versao_aqui, popen=None, *, offline=False)
     amb = ambiente_do_atualizador()
     if offline:
         amb["RADAI_SETUP_OFFLINE"] = "1"
+        amb["RADAI_SETUP_SINAL"] = secrets.token_hex(16)
     amb["RADAI_ATUALIZAR_APP"] = programa
     amb["RADAI_ATUALIZAR_APP_DE"] = versao_aqui or u"0"
     cmd = [powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA",
@@ -337,13 +340,17 @@ def lancar_preparador(raiz, programa, versao_aqui, popen=None, *, offline=False)
               cwd=os.path.dirname(prep), env=amb)
     base = CREATE_NEW_CONSOLE if os.name == "nt" else 0
     try:
-        return popen(cmd, creationflags=base | (
+        processo = popen(cmd, creationflags=base | (
             CREATE_BREAKAWAY_FROM_JOB if os.name == "nt" else 0), **kw)
     except OSError:
         import radai_job
         if radai_job.flags_de_saida():
             raise
-        return popen(cmd, creationflags=base, **kw)
+        processo = popen(cmd, creationflags=base, **kw)
+    if offline:
+        processo.radai_sinal_pronto = os.path.join(raiz, "_preparador_pronto.json")
+        processo.radai_chave_pronto = amb["RADAI_SETUP_SINAL"]
+    return processo
 
 
 def _minimizar_as_janelas():
@@ -472,8 +479,13 @@ def _fluxo(interromper, apenas_codigo=False):
     if _CTX.get("cancelar"):
         _limpar_pasta()
         return None
+    return _aplicar_codigo(raiz, programa)
+
+
+def _aplicar_codigo(raiz, programa, *, offline=False):
     try:
-        p = lancar_atualizador(raiz, programa, os.getpid())
+        opcoes = {"offline": True} if offline else {}
+        p = lancar_atualizador(raiz, programa, os.getpid(), **opcoes)
     except Exception as e:
         return _falhar(M_ABRIR, u"%s: %s" % (type(e).__name__, str(e)[:120]))
     try:
@@ -481,6 +493,8 @@ def _fluxo(interromper, apenas_codigo=False):
         radai_pulso.poupar(p.pid)
     except Exception:
         pass
+    if offline:
+        _CTX["setup_offline"] = p
     if not esperar_atualizador_pronto(raiz, p):
         if getattr(p, "radai_resultado_pronto", "tempo") == "tempo":
             try:
@@ -558,26 +572,51 @@ def _impedimento_offline(programa):
 
 
 def abrir_setup_offline(programa, pasta, digest):
-    import sys
+    import radai_setup_offline as offline
+    raiz, atual, nova = offline.preparar(programa, pasta, digest)
+    decisao, saida = decidir(raiz, programa)
+    if decisao not in ("codigo", "pacote"):
+        _log(M_DECISAO + " " + saida)
+        return {"erro": M_DECISAO}
     with _TRAVA:
         motivo = _impedimento_offline(programa)
         if motivo:
             return {"erro": motivo}
-        helper = os.path.join(os.path.dirname(__file__), "radai_setup_offline.py")
-        args = [sys.executable, "-B", helper, programa, pasta, digest]
-        opcoes = dict(close_fds=True, stdin=subprocess.DEVNULL, cwd=programa, env=ambiente_do_atualizador())
-        try:
+        if not mesma_versao(campo_da_entrega(programa, "VERSAO"), atual):
+            return {"erro": offline.INVALIDO}
+        if decisao == "codigo":
+            if not _CTX.get("porta"):
+                return {"erro": M_ABRIR}
+            _mudar(etapa=PREPARANDO, progresso=100, versao_nova=nova, motivo_chave="", detalhe="")
+            _segurar_a_fila(True)
+        else:
             try:
-                p = subprocess.Popen(args, creationflags=CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, **opcoes)
+                processo = lancar_preparador(raiz, programa, atual, offline=True)
             except OSError:
-                import radai_job
-                if radai_job.flags_de_saida():
-                    raise
-                p = subprocess.Popen(args, creationflags=CREATE_NO_WINDOW, **opcoes)
-        except OSError:
-            return {"erro": M_ABRIR}
-        _CTX["setup_offline"] = p
-        return {"ativo": True}
+                return {"erro": M_ABRIR}
+            _CTX["setup_offline"] = processo
+            try:
+                import radai_pulso
+                radai_pulso.poupar_enquanto_vivo(processo)
+            except Exception:
+                pass
+    if decisao == "pacote" and not esperar_atualizador_pronto(raiz, processo, teto_s=120):
+        if getattr(processo, "radai_resultado_pronto", "") == "tempo" and processo.poll() is None:
+            processo.terminate()
+            processo.wait(timeout=5)
+        return {"erro": M_ABRIR}
+    if decisao == "codigo":
+        _aplicar_codigo(raiz, programa, offline=True)
+        if etapa() != FECHANDO:
+            return {"erro": _E.get("motivo_chave") or M_ABRIR}
+        processo = _CTX["setup_offline"]
+
+    def limpar_ao_sair():
+        processo.wait()
+        shutil.rmtree(pasta, ignore_errors=True)
+
+    threading.Thread(target=limpar_ao_sair, daemon=True, name="setup-local").start()
+    return {"ativo": True, "modo": decisao}
 
 
 def iniciar_no_arranque(info, porta):
@@ -767,10 +806,17 @@ def montar(app, ler_vigia=None, registrar=None):
             motivo = "Aguarde a conclusão da atualização." if _offline_ativo() else _impedimento_offline(programa)
             if motivo:
                 return JSONResponse({"erro": motivo}, status_code=409)
+            servidor = request.scope.get("server")
+            if servidor and servidor[1]:
+                _CTX["porta"] = int(servidor[1])
             _CTX["recebendo_setup"] = True
         pasta = None
         try:
-            pasta = tempfile.mkdtemp(prefix="local-suite-setup-")
+            base = pasta_de_trabalho(programa)
+            if not base:
+                return JSONResponse({"erro": M_PASTA}, status_code=500)
+            os.makedirs(base, exist_ok=True)
+            pasta = tempfile.mkdtemp(prefix="local-suite-setup-", dir=base)
             copia = Path(pasta) / "setup.zip"
             if shutil.disk_usage(pasta).free < tamanho:
                 return JSONResponse({"erro": "Não há espaço livre suficiente para copiar o ZIP local."}, status_code=507)
@@ -800,7 +846,10 @@ def montar(app, ler_vigia=None, registrar=None):
             if entrega.get("erro"):
                 return JSONResponse(entrega, status_code=409)
             pasta = None
-            return {"versao": nova, "sha256": digest}
+            resultado = {"versao": nova, "sha256": digest}
+            if entrega.get("modo"):
+                resultado["modo"] = entrega["modo"]
+            return resultado
         except ClientDisconnect:
             return Response(status_code=499)
         except (ValueError, zipfile.BadZipFile, RuntimeError):
@@ -1082,6 +1131,8 @@ JS = u"""<script id="radai-atualizar-js">
    const d=xhr.response||{};
    if(xhr.status!==200 || d.erro)mostrar(d.erro||'O app não respondeu.','error');
    else if(d.cancelado)mostrar('Atualização cancelada.');
+   else if(d.modo==='codigo')mostrar('Atualizando o aplicativo…','ok',d.versao);
+   else if(d.modo==='pacote')mostrar('Instalador aberto','ok',d.versao);
    else mostrar('Pacote conferido','ok',d.versao);
   };
   xhr.onerror=()=>mostrar('O app não respondeu.','error');

@@ -21,6 +21,7 @@ class Atualizador810(unittest.TestCase):
    with self.subTest(igual=igual):
     base=tempfile.mkdtemp(prefix="radai810_decisor_",dir=BASE)
     pacote=t._pacote_leve(base,"8.10");_,inst=t._instalacao_leve(base,"8.9",pacote,t._porta_livre(),igual=igual)
+    (Path(inst)/"python"/"python.exe").touch()
     def rodar(cmd,**kw):return subprocess.run(cmd+["-Python",sys.executable],**kw)
     decisao,saida=A.decidir(pacote,inst,rodar=rodar)
     self.assertEqual(decisao,"codigo" if igual else "pacote",saida)
@@ -29,7 +30,7 @@ class Atualizador810(unittest.TestCase):
  def test_consulta_manual_dispara_rede_sem_iniciar_atualizacao(self):
   with patch.object(V,"iniciar_consulta") as consultar,patch.object(A,"_iniciar") as atualizar:
    A.agir("consultar")
-   consultar.assert_called_once_with(forcar=True);atualizar.assert_not_called()
+   consultar.assert_called_once_with(forcar=True,ambas=True);atualizar.assert_not_called()
  def test_consultas_simultaneas_compartilham_thread(self):
   iniciou=threading.Event();fim=threading.Event()
   def consulta(*a,**k):iniciou.set();fim.wait(5);return {"estado":"atual","versao":"8.10"}
