@@ -8,7 +8,7 @@ LANGUAGES = ["pt-BR","en","es","de","fr","it","pl","ja","zh-CN","ar","ko","bn"]
 
 TEXT = {
     "pt-BR": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Voltar ao visor",
         "save": "Salvar novo RTSTRUCT",
         "saved": "RTSTRUCT salvo. O original foi preservado.",
@@ -57,7 +57,7 @@ TEXT = {
         "unsupportedROI": "Esta estrutura pode ser preservada e renomeada, mas sua geometria não é editável."
     },
     "en": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Return to viewer",
         "save": "Save new RTSTRUCT",
         "saved": "RTSTRUCT saved. The original was preserved.",
@@ -106,7 +106,7 @@ TEXT = {
         "unsupportedROI": "This structure can be preserved and renamed, but its geometry cannot be edited."
     },
     "es": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Volver al visor",
         "save": "Guardar nuevo RTSTRUCT",
         "saved": "RTSTRUCT guardado. Se conservó el original.",
@@ -155,7 +155,7 @@ TEXT = {
         "unsupportedROI": "Esta estructura se puede conservar y renombrar, pero su geometría no se puede editar."
     },
     "de": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Zurück zum Viewer",
         "save": "Neues RTSTRUCT speichern",
         "saved": "RTSTRUCT gespeichert. Das Original wurde beibehalten.",
@@ -204,7 +204,7 @@ TEXT = {
         "unsupportedROI": "Diese Struktur kann beibehalten und umbenannt werden, ihre Geometrie ist jedoch nicht bearbeitbar."
     },
     "fr": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Retour à la visionneuse",
         "save": "Enregistrer un nouveau RTSTRUCT",
         "saved": "RTSTRUCT enregistré. L’original a été conservé.",
@@ -253,7 +253,7 @@ TEXT = {
         "unsupportedROI": "Cette structure peut être conservée et renommée, mais sa géométrie ne peut pas être modifiée."
     },
     "it": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Torna al visualizzatore",
         "save": "Salva nuovo RTSTRUCT",
         "saved": "RTSTRUCT salvato. L’originale è stato conservato.",
@@ -302,7 +302,7 @@ TEXT = {
         "unsupportedROI": "Questa struttura può essere conservata e rinominata, ma la sua geometria non è modificabile."
     },
     "pl": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "Wróć do przeglądarki",
         "save": "Zapisz nowy RTSTRUCT",
         "saved": "Zapisano RTSTRUCT. Oryginał zachowano.",
@@ -351,7 +351,7 @@ TEXT = {
         "unsupportedROI": "Tę strukturę można zachować i zmienić jej nazwę, ale jej geometrii nie można edytować."
     },
     "ja": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "ビューアーに戻る",
         "save": "新しいRTSTRUCTを保存",
         "saved": "RTSTRUCTを保存しました。元のファイルは保持されています。",
@@ -400,7 +400,7 @@ TEXT = {
         "unsupportedROI": "この構造は保持や名前変更ができますが、幾何形状は編集できません。"
     },
     "zh-CN": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "返回查看器",
         "save": "保存新的RTSTRUCT",
         "saved": "RTSTRUCT已保存。原文件已保留。",
@@ -449,7 +449,7 @@ TEXT = {
         "unsupportedROI": "此结构可以保留和重命名，但无法编辑其几何形状。"
     },
     "ar": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "العودة إلى العارض",
         "save": "حفظ RTSTRUCT جديد",
         "saved": "تم حفظ RTSTRUCT مع الاحتفاظ بالأصل.",
@@ -498,7 +498,7 @@ TEXT = {
         "unsupportedROI": "يمكن الاحتفاظ بهذه البنية وإعادة تسميتها، لكن لا يمكن تحرير هندستها."
     },
     "ko": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "뷰어로 돌아가기",
         "save": "새 RTSTRUCT 저장",
         "saved": "RTSTRUCT를 저장했습니다. 원본은 보존되었습니다.",
@@ -547,7 +547,7 @@ TEXT = {
         "unsupportedROI": "이 구조물은 보존하거나 이름을 바꿀 수 있지만 형상은 편집할 수 없습니다."
     },
     "bn": {
-        "title": "Click AI Segmentation",
+        "title": "Click AI Studio",
         "close": "ভিউয়ারে ফিরুন",
         "save": "নতুন RTSTRUCT সংরক্ষণ করুন",
         "saved": "RTSTRUCT সংরক্ষিত হয়েছে। মূল ফাইলটি অক্ষত রাখা হয়েছে।",

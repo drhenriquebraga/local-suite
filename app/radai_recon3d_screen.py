@@ -2787,7 +2787,11 @@ def montar(app):
             raise HTTPException(404, "Revisão NEURO indisponível") from exc
 
     @app.get("/recon3d/anatomia", response_class=HTMLResponse)
-    def _tela(modo: str = "geral"):
+    def _tela(modo: str = "geral", b: str = "", ficha: str = ""):
+
+        if not (b or ficha) and modo == "geral":
+            from fastapi.responses import RedirectResponse
+            return RedirectResponse("/contourlab/editor", status_code=307)
         if modo == "vascular":
             import radai_recon3d_vascular
             conteudo = radai_recon3d_vascular.pagina()

@@ -60,7 +60,7 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 #vr_est{margin:8px 0 0}
 """
 
-PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
+PAGINA = u"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Ver segmentação · Local Suite</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -281,7 +281,7 @@ document.addEventListener('DOMContentLoaded',function(){
  if(!root)return;
  const header=document.querySelector('.rce-entry'),note=root.nextElementSibling;
  const help=header.querySelector('[data-rce-help]');
- if(help&&window.RadaiContourEditor)help.textContent=RadaiContourEditor.text('scenePartial');
+ if(help&&window.RadaiContourEditor)help.textContent=['studioHelp','nvQueueHelp','scenePartial'].map(RadaiContourEditor.text).join(' ');
  function fit(){
   const tail=note?Math.max(0,note.offsetHeight+parseFloat(getComputedStyle(note).marginTop||0)+parseFloat(getComputedStyle(note).marginBottom||0)):0;
   const dock=matchMedia('(max-width:1100px)').matches&&document.querySelector('aside.radai-tarefas')?43:0;
@@ -360,6 +360,14 @@ function vrAbrirSerie(lista, i){
  if(!vrSerieDisponivel(s)) return;
  var pp = vrPopup(); if(pp) pp.fechar();
  var editor=vrEl('editor_conteudo');
+ if(editor){
+   const current=window.RadaiContourEditor.current();
+   if(current?.cfg.b===s.b&&current.initialReady)return;
+   if(current){
+    if(current.busy||current.dirty&&!window.confirm(window.RadaiContourEditor.text('discard')))return;
+    current.close(true);if(window.RadaiContourEditor.current())return;
+   }
+ }
  if(window.uiCartaoRotulo){
   if(editor) uiCartaoRotulo('vr_cartao', [vrDataBr(s.date), s.pid, s.desc]
    .filter(function(x){ return x }).join(' · '));
@@ -367,10 +375,10 @@ function vrAbrirSerie(lista, i){
  }
  VR.pedido++;const review=vrEl('vr_revisao');if(review){review.hidden=true;vrEl('cx_verseg').hidden=false;}
  if(editor){
-   const active=window.RadaiContourEditor.current();
-   if(active){if(active.dirty&&!window.confirm(window.RadaiContourEditor.text('discard')))return;active.close(true);if(window.RadaiContourEditor.current())return;}
    window.uiLado?.('0');window.uiDireita?.('1',false);
-   window.RadaiContourEditor.open({inlineRoot:editor,nvFirst:true,b:s.b,source:'thumbnail',rs:(s.rs||[]).find(r=>r.arquivo&&r.arquivo!=='@rotulos')?.arquivo||''});return;
+   editor.replaceChildren();
+   const choose=()=>{if(!window.RadaiContourEditor.current()){const b=document.createElement('button');b.type='button';b.className='ui-bt op';b.textContent=window.radaiFrase?.('Escolha a série')||'Escolha a série';b.onclick=vrEscolherDeNovo;editor.replaceChildren(b);}};
+   window.RadaiContourEditor.open({inlineRoot:editor,onClose:choose,nvFirst:new URLSearchParams(location.search).get('tool')==='click',b:s.b,source:'thumbnail',rs:(s.rs||[]).find(r=>r.arquivo&&!r.mapa&&r.cod!=='rotulos'&&r.arquivo!=='@rotulos'&&!/[.]npz$/i.test(r.arquivo))?.arquivo||''});return;
  }
  vrImportar(true);
  vrCarregandoVisor(false);
@@ -426,7 +434,7 @@ def _cartao_editor(radai_ui):
             u'href="/contourlab/editor" %s>'
             u'<span class="ui-cartao-ic" aria-hidden="true">%s</span>'
             u'<span class="ui-cartao-tx"><span class="ui-cartao-tit" '
-            u'data-radai-frase>Click AI Segmentation</span>'
+            u'data-radai-frase>Click AI Studio</span>'
             u'<span class="ui-cartao-rot" data-radai-frase>Segmente com a IA e salve um novo '
             u'RTSTRUCT</span></span>'
             u'<span class="ui-cartao-seta" aria-hidden="true">%s</span></a>'
@@ -455,12 +463,14 @@ def _pagina(editor=False):
     import radai_rt_importar
     pagina = PAGINA
     if editor:
-        pagina=pagina.replace('<title>Ver segmentação','<title>Click AI Segmentation').replace(
+        pagina=pagina.replace('<title>Ver segmentação','<title>Click AI Studio').replace(
             '@CABECA@','<div class="rce-entry">@CABECA@<div id="cx_vr0">@CARTAO@</div></div>').replace(
             '<div class="vr-serie" id="cx_vr0">@CARTAO@</div>','')
-        cabeca=radai_ui.cabeca_de_funcao(ICONE,u"Click AI Segmentation",u"",radai_ui.ajuda(u"Clique em cada estrutura e a IA contorna; edite o que precisar e salve um novo RTSTRUCT."),u"autocontorno")
+        cabeca=radai_ui.cabeca_de_funcao(ICONE,u"Click AI Studio",u"",radai_ui.ajuda(u"Clique em cada estrutura e a IA contorna; edite o que precisar e salve um novo RTSTRUCT."),u"autocontorno")
         cabeca=cabeca.replace('</p></span></span>', '</p><p data-rce-help></p></span></span>', 1)
-        bloco='<div id="editor_conteudo"></div>'
+        cartao = ('<div class="rce-series-actions">' + cartao +
+                  '<a class="ui-bt op" href="/lote" data-radai-frase>Segmentar novo caso</a><a class="ui-bt op" href="/ver?comparar=1" data-radai-frase>Comparar segmentações</a></div>')
+        bloco='<div id="editor_conteudo"><div class="rce-empty-studio"><button type="button" class="rce-start" onclick="vrEscolherDeNovo()">' + radai_ui.icone(u"contornos") + '<span data-radai-frase>Escolha a série</span></button></div></div>'
         alerta=''
     else:
         bloco += '<section id="vr_revisao" hidden></section>'
@@ -617,8 +627,10 @@ def montar(app):
         return {"serie": s}
 
     @app.get("/ver", response_class=HTMLResponse)
-    def _tela():
-        return radai_menu.aplicar(_pagina(), "ver")
+    def _tela(comparar: bool = False):
+        if comparar:
+            return radai_menu.aplicar(_pagina(), "ver")
+        return editor_page()
 
     registrar_varredura()
 

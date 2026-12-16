@@ -2,6 +2,7 @@
 import atexit
 import contextlib
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -17,15 +18,15 @@ import numpy as np
 from radai_contour_edit import EditError, fail, nome_livre, suavizar_mascara, validar_suavizacao
 
 LIMIT = 128
+MAX_BLOCKS = 8
+DEFAULT_SMOOTH_MM = 1.0
 IDLE_SECONDS = 600
 _workers = {}
 _queues = {}
 _guard = threading.RLock()
 QUEUE_MAX = 32
 GROUP_MAX = 6
-# GUARDA: o composto sai de uma inferencia so, com as classes das partes. A caixa
-# de 19 cm corta o que passa dela, por isso as costelas e as vertebras toracicas
-# e lombares ficam de fora.
+# GUARDA: cada bloco do composto pede apenas as classes das partes autorizadas.
 CLICK_COMPOUNDS = ("lung_right", "lung_left", "lungs", "bone_pelvic", "vertebrae_cervical")
 # GUARDA: o NV-Segment-CT só roda estas classes com o ponto dentro do modelo
 # (Vista3dEvaluator.check_prompts_format). O pedido delas vai sozinho para a fila,
@@ -70,8 +71,7 @@ CLICK_PROTOCOLS = (
       "common_carotid_artery_left", "common_carotid_artery_right", "vertebrae_cervical")),
     ("torax", u"Tórax",
      ("lung_right", "lung_left", "heart", "esophagus", "trachea", "spinal_cord", "aorta",
-      "superior_vena_cava")),
-    ("mama", u"Mama", ("heart", "lung_left", "lung_right", "spinal_cord", "sternum")),
+      "superior_vena_cava", "sternum")),
     ("abdome", u"Abdome superior",
      ("liver", "stomach", "duodenum", "pancreas", "spleen", "kidney_left", "kidney_right",
       "gallbladder", "spinal_cord", "small_intestine", "colon")),
@@ -173,6 +173,7 @@ def templates(labels):
         keep = [by_key[k]["id"] for k in keys if k in by_key]
         if keep:
             out.append({"id": u"click:%s" % cod, "name": name, "origin": "click", "labels": keep})
+    factory = {frozenset(t["labels"]) for t in out}
     for origin, p in sources:
         if p.get("modalidade") != "CT":
             continue
@@ -192,6 +193,10 @@ def templates(labels):
             if parts and parts <= smaller:
                 continue
             keep.append(item["id"])
+        if origin == "padrao":
+            if p.get("cod") in ("mama", "torax", "torax_mama") or frozenset(keep) in factory:
+                continue
+            factory.add(frozenset(keep))
         if keep:
             ident = u"%s:%s" % (origin, p.get("cod") or p.get("id") or p.get("nome"))
             out.append({"id":ident, "name":p.get("nome") or ident, "origin":origin, "labels":keep})
@@ -253,6 +258,24 @@ def cached(session, point, lookup):
     return next(iter(found.values())) if len(found)==1 else None
 
 
+def _touches_internal_face(mask, slices, shape):
+    """Sinal de possível truncamento. Ignora a borda natural da série."""
+    for axis, part in enumerate(slices):
+        planes = np.moveaxis(mask, axis, 0)
+        if (part.start > 0 and planes[0].any()) or (part.stop < shape[axis] and planes[-1].any()):
+            return True
+    return False
+
+
+def _measure_crop(mode, device, elapsed, masks, slices, shape):
+
+    with contextlib.suppress(Exception):
+        from radai_station_report import note_click
+        count = sum(mask if isinstance(mask, bool) else _touches_internal_face(mask, slices, shape)
+                    for mask in masks if mask is not None)
+        note_click(mode, device, elapsed, len(masks), count)
+
+
 def crop_geometry(session, anchor):
     shape = np.array(session.geo["volume"].shape)
     native_spacing=np.asarray(session.geo["spacing"],float)
@@ -266,20 +289,31 @@ def crop_geometry(session, anchor):
     return start, slices, np.diag([-1,-1,1,1]) @ affine
 
 
+def _model_grid(native_shape, native_spacing):
+    step=1.5/np.asarray(native_spacing,float)
+    shape=np.maximum(1,np.minimum(LIMIT,np.floor((np.array(native_shape)-1)/step+1.e-6).astype(int)+1))
+    return shape, step
+
+
+def _model_points(local, shape, step):
+    return np.clip(np.rint(local/step).astype(int), 0, shape-1)
+
+
 def model_input(vol,native_spacing,affine,local):
     from scipy.ndimage import affine_transform
-    step=1.5/np.asarray(native_spacing,float)
-    shape=np.maximum(1,np.minimum(LIMIT,np.floor((np.array(vol.shape)-1)/step+1.e-6).astype(int)+1))
+    shape,step=_model_grid(vol.shape,native_spacing)
     sampled=affine_transform(vol,np.diag(step),output_shape=tuple(shape),order=1,mode='nearest',prefilter=False)
     model_affine=affine.copy()
     model_affine[:3,:3]=affine[:3,:3]@np.diag(step[::-1])
-    model_points=np.clip(np.rint(local/step).astype(int),0,shape-1)
+    model_points=_model_points(local,shape,step)
     return sampled,model_affine,model_points,step
 
 
 def restore_binary(binary,step,shape):
     from scipy.ndimage import affine_transform
-    return affine_transform(binary.astype(np.float32),np.diag(1/step),output_shape=shape,order=1,mode='constant',cval=0,prefilter=False)>=.5
+    # GUARDA: o último centro amostrado pode ficar a uma fração do passo
+    # da face nativa. Zerar essa faixa esconderia o contato com a face.
+    return affine_transform(binary.astype(np.float32),np.diag(1/step),output_shape=shape,order=1,mode='nearest',prefilter=False)>=.5
 
 
 class Worker:
@@ -334,7 +368,10 @@ class Worker:
             self.stop_process()
             fail("NV_CANCEL" if self.closed else "NV_ERROR","Motor encerrado.",409)
 
-        line = proc.stdout.readline()
+        try:
+            line = proc.stdout.readline()
+        except (OSError, ValueError):
+            line = ""
         if not line:
             self.stop_process()
             fail("NV_CANCEL" if self.closed else "NV_ERROR","O motor local foi encerrado.",409)
@@ -350,8 +387,68 @@ class Worker:
 def release_request(key,execution):
     with _guard:
         w=_workers.get(key)
-        if w is None or w.execution!=execution: return
-    release(key,w)
+        if w is None:
+            return
+        with w.guard:
+            if w.execution != execution:
+                return
+            _workers.pop(key)
+            w.closed = True
+    w.close()
+
+
+def cancel_manual(session, execution):
+
+    release_request(session.id, execution)
+    with session.lock:
+        session.previews = {k: v for k, v in session.previews.items() if v.get("execution") != execution}
+
+
+def _expire(key, worker):
+    with _guard, worker.guard:
+        if _workers.get(key) is not worker or worker.timer is not threading.current_thread():
+            return
+        _workers.pop(key)
+        worker.closed = True
+    worker.close()
+
+
+@contextlib.contextmanager
+def _lease(session, execution, check, wait=False):
+    """A fila aguarda o clique manual. Cancelar um pedido não encerra o próximo."""
+    while True:
+        with session.lock:
+            check()
+            with _guard:
+                worker = _workers.get(session.id)
+                if worker is None:
+                    worker = _workers[session.id] = Worker()
+        if not worker.lock.acquire(timeout=.25 if wait else 0):
+            if not wait:
+                fail("NV_BUSY", "Inferência em curso.", 409)
+            continue
+        with worker.guard:
+            if worker.closed:
+                worker.lock.release()
+                continue
+            worker.execution = execution
+            if worker.timer:
+                worker.timer.cancel()
+                worker.timer = None
+            break
+    try:
+        check()
+        yield worker
+    finally:
+        with worker.guard:
+            worker.execution = None
+            if not worker.closed:
+                worker.timer = threading.Timer(IDLE_SECONDS, _expire, args=(session.id, worker))
+                worker.timer.daemon = True
+                worker.timer.start()
+        worker.lock.release()
+        if worker.closed:
+            shutil.rmtree(worker.folder, ignore_errors=True)
 
 
 def memory(key):
@@ -393,118 +490,450 @@ def _release_all():
     for key in list(_workers): release(key)
 
 
-def infer(session, data, parar=None):
-    stop = parar
+def invalidate(session):
+    """Invalida também pedidos em trânsito e reimportações do mesmo RTSTRUCT."""
+    session.nv_epoch = getattr(session, "nv_epoch", 0) + 1
+    session.nv_progress = None
+    close_queue(session.id)
+    session.nv_results = {}
+    session.previews = {k: p for k, p in session.previews.items() if "nv" not in p}
+    release(session.id)
+
+
+def _smooth_mm(data):
+    return validar_suavizacao(data.get("smooth_mm", 0), zero=True) or DEFAULT_SMOOTH_MM
+
+
+def _check_epoch(session, epoch):
+    if getattr(session, "closed", False) or epoch != getattr(session, "nv_epoch", 0):
+        fail("NV_CANCEL", "Prévia cancelada.", 409)
+
+
+def _predict(session, worker, geometry, check, codes, points=(), labels=(), identify=False):
     import nibabel as nib
+    start, slices, affine = geometry
+    volume = session.geo["volume"][slices]
+    local = np.asarray(points, dtype=int).reshape(-1, 3) - start
+    if np.any(local < 0) or np.any(local >= volume.shape):
+        fail("NV_POINT", "Refinamento fora da caixa.")
+    check()
+    sampled, affine, model_points, step = model_input(volume, session.geo["spacing"], affine, local)
+    nib.save(nib.Nifti1Image(np.asarray(sampled.T, dtype=np.float32), affine),
+             str(worker.folder / "crop.nii.gz"))
+    params = {"label_prompt": list(codes)}
+    if len(points) and not identify:
+        params.update(points=model_points[:, ::-1].tolist(), point_labels=list(labels))
+    check()
+    result, device = worker.run(params)
+    check()
+    if result.shape != sampled.shape:
+        fail("NV_ERROR", "Geometria de saída incompatível.")
+    return result, step, device, model_points
+
+
+def _uses_points(item):
+    return not item.get("parts") or item.get("point")
+
+
+def _indices_in_block(points, slices):
+    return [i for i, p in enumerate(points)
+            if all(s.start <= x < s.stop for s, x in zip(slices, p))]
+
+
+def _prompts(points, labels, indices, seed=None):
+    positions, values = ([], []) if seed is None else ([seed], [1])
+    for i in indices:
+        if seed is not None and labels[i] and np.array_equal(seed, points[i]):
+            continue
+        positions.append(points[i])
+        values.append(labels[i])
+    return positions, values
+
+
+def _avoid_exclusions(seed, exclusions, mask, source, target, spacing):
+    """Prioriza a exclusão mesmo se dois centros nativos coincidirem no modelo."""
+    if not exclusions:
+        return seed
+    origin = np.array([s.start for s in target])
+    shape, step = _model_grid(mask[target].shape, spacing)
+    blocked = set(map(tuple, _model_points(np.asarray(exclusions) - origin, shape, step)))
+    if tuple(_model_points(seed - origin, shape, step)) not in blocked:
+        return seed
+    code = mask[tuple(seed)]
+    for axis, (a, b) in enumerate(zip(source, target)):
+        for direction in (-1, 1):
+            point = seed.copy()
+            point[axis] += direction
+            while max(a.start, b.start) <= point[axis] < min(a.stop, b.stop):
+                if mask[tuple(point)] != code:
+                    break
+                if tuple(_model_points(point - origin, shape, step)) not in blocked:
+                    return point
+                point[axis] += direction
+    fail("NV_POINT", "Não há ponto de continuidade fora das exclusões no bloco vizinho.")
+
+
+def _block_labels(prediction, step, shape, item, seeds=None):
+    """Mantém cada parte com sua classe para conferir a continuidade no recobrimento."""
+    from scipy.ndimage import label
+    out = np.zeros(shape, dtype=np.uint8)
+    for code in item.get("parts") or [item["id"]]:
+        bits = restore_binary(prediction == code, step, shape)
+        if seeds is not None:
+            components, n = label(bits)
+            if not n:
+                continue
+            hits = {int(components[tuple(p)]) for p in seeds} - {0}
+            if not hits:
+                if _uses_points(item):
+
+                    continue
+
+                counts = np.bincount(components.ravel())
+                hits = {int(counts[1:].argmax()) + 1}
+            if n > 1:
+                bits = np.isin(components, list(hits))
+            del components
+        out[bits] = code
+    return out
+
+
+def _relative(slices, origin):
+    return tuple(slice(max(0, s.start - o.start), max(0, s.stop - o.start))
+                 for s, o in zip(slices, origin))
+
+
+def _frontiers(mask, covered):
+    """Faces com previsão positiva e um vizinho ainda sem inferência."""
+    for source in covered:
+        if not _touches_internal_face(mask[source], source, mask.shape):
+            continue
+        for axis, part in enumerate(source):
+            for sign in (-1, 1):
+                beyond = part.start - 1 if sign < 0 else part.stop
+                if not 0 <= beyond < mask.shape[axis]:
+                    continue
+                face = list(source)
+                face[axis] = slice(beyond, beyond + 1)
+                contact = np.moveaxis(mask[source], axis, 0)[0 if sign < 0 else -1] != 0
+                for other in covered:
+                    if other[axis].start <= beyond < other[axis].stop:
+                        bounds = _relative(other, face)
+                        contact[bounds[:axis] + bounds[axis + 1:]] = False
+                if contact.any():
+                    yield source, axis, sign, contact
+
+
+def _neighbor(session, source, axis, sign, contact):
+    start = np.array([s.start for s in source])
+    size = np.array([s.stop - s.start for s in source])
+    center = start + size // 2
+
+    center[axis] += sign * max(1, 2 * size[axis] // 3)
+    geometry = crop_geometry(session, center)
+    coords = np.argwhere(contact)
+    point = coords[np.argmin(np.sum((coords - coords.mean(0)) ** 2, axis=1))]
+    seed = np.insert(point, axis, 0 if sign < 0 else size[axis] - 1) + start
+    return geometry, seed
+
+
+def _missing_component(part, crossing):
+    from scipy.ndimage import label
+    components, count = label(part)
+    return len(np.unique(components[crossing])) < count
+
+
+def _lost_frontier(mask, covered, target):
+    """Confere todas as frentes que a nova caixa vai ocultar, inclusive as laterais."""
+    for source, axis, sign, contact in _frontiers(mask, covered):
+        beyond = source[axis].start - 1 if sign < 0 else source[axis].stop
+        if not target[axis].start <= beyond < target[axis].stop:
+            continue
+        bounds = _relative(target, source)
+        region = bounds[:axis] + bounds[axis + 1:]
+        exposed = contact[region]
+        if not exposed.any():
+            continue
+        face = list(source)
+        face[axis] = beyond - sign
+        old = mask[tuple(face)][region]
+        face[axis] = beyond
+        joined = mask[tuple(face)][region]
+        for code in np.unique(old[exposed]):
+            part = exposed & (old == code)
+            if _missing_component(part, part & (joined == code)):
+                return True
+    return False
+
+
+def _extend(mask, covered, target, candidate, source, axis, sign, contact):
+    """Só atravessa a face com a mesma classe e suporte em dois planos."""
+    from scipy.ndimage import binary_dilation, binary_propagation
+    old = np.moveaxis(mask[target], axis, 0)
+    new = np.moveaxis(candidate, axis, 0)
+    k = (source[axis].start if sign < 0 else source[axis].stop - 1) - target[axis].start
+    if not 0 <= k - sign < len(new) or not 0 <= k + sign < len(new):
+        return False, True
+    crossings = {}
+    incomplete = False
+    for code in np.unique(old[k][contact]):
+        part = contact & (old[k] == code)
+        behind = (old[k - sign] == code) & (new[k - sign] == code)
+        crossing = part & (new[k] == code) & binary_dilation(behind) & (new[k + sign] == code)
+        # GUARDA: duas partes podem se tocar na face e só uma continuar no bloco vizinho.
+        incomplete |= _missing_component(part, crossing)
+        if crossing.any():
+            crossings[code] = crossing
+    if not crossings:
+        return False, True
+
+
+    for prior in covered:
+        candidate[_relative(prior, target)] = 0
+    seed = np.zeros_like(candidate, dtype=bool)
+    plane = np.moveaxis(seed, axis, 0)[k + sign]
+    for code, crossing in crossings.items():
+        plane[:] = crossing
+        joined = binary_propagation(seed, mask=candidate == code)
+        mask[target][joined] = code
+    incomplete |= _lost_frontier(mask, covered, target)
+    covered.append(target)
+    return True, incomplete
+
+
+def _tight_box(mask, margin):
+    box = []
+    for axis in range(3):
+        occupied = np.flatnonzero(np.any(mask, axis=tuple(k for k in range(3) if k != axis)))
+        box.append(slice(max(0, int(occupied[0]) - margin[axis]),
+                         min(mask.shape[axis], int(occupied[-1]) + 1 + margin[axis])))
+    return tuple(box)
+
+
+def _suggest(session, worker, check, progress, item, points, labels, mm, first, prediction):
+    """Expande o rascunho na grade original e suaviza só após a última união."""
+    result, step, device, _ = prediction
+    start, slices, _ = first
+    shape = session.geo["volume"].shape
+    block_shape = session.geo["volume"][slices].shape
+    total = session.geo["volume"].size
+    estimate = total + int(np.prod(block_shape)) * 14 + LIMIT**3 * 16
+    check(estimate)
+    mask = np.zeros(shape, dtype=np.uint8)
+    processed = set(_indices_in_block(points, slices))
+    seeds = [points[i] - start for i in processed if labels[i]]
+    mask[slices] = _block_labels(result, step, block_shape, item, seeds)
+    if not any(mask[tuple(start + seed)] for seed in seeds):
+        fail("NV_UNKNOWN", "Nenhum contorno neste ponto.", 422)
+    covered = [slices]
+    initial_contact = _touches_internal_face(mask[slices], slices, shape)
+    seen = {tuple(start)}
+    partial = False
+    blocks = 1
+    while blocks < MAX_BLOCKS:
+        check()
+
+        next_block = None
+        area = 0
+        for source, axis, sign, contact in _frontiers(mask, covered):
+            count = np.count_nonzero(contact)
+            if count <= area:
+                continue
+            geometry, seed = _neighbor(session, source, axis, sign, contact)
+            if tuple(geometry[0]) in seen:
+                continue
+            next_block = source, axis, sign, contact, geometry, seed
+            area = count
+        if next_block is None:
+            break
+        source, axis, sign, contact, geometry, seed = next_block
+        origin, target, _ = geometry
+        seen.add(tuple(origin))
+        indices, prompts = [], ()
+        if _uses_points(item):
+            indices = _indices_in_block(points, target)
+            exclusions = [points[i] for i in indices if not labels[i]]
+            seed = _avoid_exclusions(seed, exclusions, mask, source, target, session.geo["spacing"])
+            prompts = _prompts(points, labels, indices, seed)
+        try:
+            check(estimate)
+        except EditError as exc:
+            if exc.code != "RESOURCE_LIMIT":
+                raise
+            partial = True
+            break
+        blocks += 1
+        progress(blocks)
+        extra, scale, device, _ = _predict(session, worker, geometry, check,
+                                          item.get("parts") or [item["id"]], *prompts)
+        processed.update(indices)
+        candidate = _block_labels(extra, scale, block_shape, item)
+        _, incomplete = _extend(mask, covered, target, candidate, source, axis, sign, contact)
+        partial |= incomplete
+        del candidate, extra
+    if len(processed) != len(points):
+        fail("NV_POINT", "Um refinamento ficou fora dos blocos analisados.")
+    partial |= next(_frontiers(mask, covered), None) is not None
+    spacing = np.asarray(session.geo["spacing"])
+    box = _tight_box(mask, np.ceil(3 * mm / spacing).astype(int) + 2)
+    n = mask[box].size
+
+
+    check(total + n * (72 if n <= 512 * 1024 else 32))
+    bits = suavizar_mascara(mask[box] != 0, mm, spacing)
+    check()
+    return dict(bits=bits, slices=box, nv=item, clicks=len(points), blocks=blocks,
+                max_blocks=MAX_BLOCKS, truncated=bool(partial), smooth_mm=mm, device=device,
+                initial_contact=initial_contact)
+
+
+def infer(session, data, parar=None):
     start_time = time.monotonic()
+    epoch = data.get("_epoch", getattr(session, "nv_epoch", 0))
+    execution = data.get("_execution") or secrets.token_urlsafe(18)
+
+    def check(extra=0):
+        with session.lock:
+            _check_epoch(session, epoch)
+            session.check(data.get("csrf"), data.get("revision"))
+            if parar and parar():
+                fail("NV_CANCEL", "Operação cancelada.", 409)
+            if extra:
+                session._memory(extra)
+
+    progress = dict(blocks=1, max_blocks=MAX_BLOCKS)
+
+    def update(blocks):
+        with session.lock:
+            progress["blocks"] = blocks
+
     with session.lock:
-        session.check(data.get("csrf"),data.get("revision"))
-        options = catalog(session,data.get("lang","en"))
-        if options.get("error_code"): fail(options["error_code"],"Modelo indisponível.",409)
-        items = {item["id"]:item for item in options["labels"]}
+        check()
+        if data.get("roi") not in (None, 0) or data.get("mode", "new") != "new":
+            fail("NV_POINT", "A sugestão deve entrar como uma nova estrutura.")
+        mm = _smooth_mm(data)
+        options = catalog(session, data.get("lang", "en"))
+        if options.get("error_code"):
+            fail(options["error_code"], "Modelo indisponível.", 409)
+        items = {item["id"]: item for item in options["labels"]}
         samples = data.get("samples")
-        if not isinstance(samples,list) or not 1 <= len(samples) <= 32: fail("NV_POINT","Pontos inválidos.")
-        points, labels = zip(*(voxel(session,p) for p in samples))
-        if labels[0] != 1: fail("NV_POINT","Comece pelo interior da estrutura.")
+        if not isinstance(samples, list) or not 1 <= len(samples) <= 32:
+            fail("NV_POINT", "Pontos inválidos.")
+        points, labels = zip(*(voxel(session, p) for p in samples))
+        if labels[0] != 1:
+            fail("NV_POINT", "Comece pelo interior da estrutura.")
         wanted = data.get("label")
         if wanted is not None and (type(wanted) is not int or wanted not in items):
-            fail("NV_POINT","Classe não autorizada.")
+            fail("NV_POINT", "Classe não autorizada.")
+        if wanted is not None and not _uses_points(items[wanted]) and 0 in labels:
+            fail("NV_POINT", "Esta estrutura composta não aceita pontos de exclusão.")
         if wanted is None:
-
-            lookup = {i["roi"].casefold():i for i in items.values()}
-            lookup.update((i["label"].casefold(),i) for i in items.values() if i.get("label"))
-            cache_names={i["key"].casefold():i for i in items.values()}
-            match=cached(session,points[0],cache_names)
-            if match: return {"identified":match,"cached":True}
+            lookup = {i["roi"].casefold(): i for i in items.values()}
+            lookup.update((i["label"].casefold(), i) for i in items.values() if i.get("label"))
+            match = cached(session, points[0], {i["key"].casefold(): i for i in items.values()})
+            if match:
+                check()
+                return {"identified": match, "cached": True}
             matches = []
             for number, roi in session.rois.items():
                 item = lookup.get(roi["name"].casefold())
-                if item is None or not roi.get("editable"): continue
+                if item is None or not roi.get("editable"):
+                    continue
                 previously_loaded = number in session.masks
                 try:
-                    if session.mask(number)[tuple(points[0])]: matches.append(item)
+                    if session.mask(number)[tuple(points[0])]:
+                        matches.append(item)
                 finally:
-                    if not previously_loaded and number not in session.dirty: session.masks.pop(number,None)
-            if len(matches)==1:
-                return {"identified":matches[0],"cached":True}
-        start,slices,affine = crop_geometry(session,points[0])
-        volume = session.geo["volume"][slices]
-        local = np.array(points)-start
-        if np.any(local<0) or np.any(local>=volume.shape): fail("NV_POINT","Refinamento fora da caixa.")
-        revision = session.revision
-        epoch=getattr(session,"nv_epoch",0)
-        session._memory(volume.nbytes*4 + LIMIT**3*12)
-    with _guard:
-        w = _workers.get(session.id)
-        if w is None:
-            w = _workers[session.id] = Worker()
-    if not w.lock.acquire(blocking=False): fail("NV_BUSY","Inferência em curso.",409)
-    try:
-        with w.guard:
-            if w.closed: fail("NV_CANCEL","Operação cancelada.",409)
-            w.execution=data.get("_execution")
-            if w.timer: w.timer.cancel()
-        if stop and stop(): fail("NV_CANCEL","Operação cancelada.",409)
-        model_volume,model_affine,model_local,step=model_input(volume,session.geo["spacing"],affine,local)
-        model_shape=model_volume.shape
-        nib.save(nib.Nifti1Image(np.asarray(model_volume.T,dtype=np.float32),model_affine),str(w.folder/"crop.nii.gz"))
-        parts = items[wanted].get("parts") if wanted is not None else None
-        # GUARDA: identificar pelo clique pede todas as classes sem ponto; as que exigem ponto e os achados ficam fora.
-        params = {"label_prompt":[i for i in items if i > 0 and not items[i].get("point") and not items[i].get("finding")]
-                  if wanted is None else (parts or [wanted])}
-        if wanted is not None and (not parts or items[wanted].get("point")):
-            params.update(points=model_local[:,::-1].tolist(),point_labels=labels)
-
-        if stop and stop(): fail("NV_CANCEL","Operação cancelada.",409)
-        result,device = w.run(params)
-        elapsed=round(time.monotonic()-start_time,2)
-        import logging
-        _,peak=memory(session.id)
-        logging.getLogger(__name__).info("NV-Segment-CT: %s, %.2f s, %d MiB",device,elapsed,peak//(1024**2))
-        if stop and stop(): fail("NV_CANCEL","Operação cancelada.",409)
-        if result.shape != model_shape: fail("NV_ERROR","Geometria de saída incompatível.")
-        if wanted is None:
-            code = int(result[tuple(model_local[0])])
-            if code not in items: fail("NV_UNKNOWN","Nenhuma estrutura reconhecida neste ponto.",422)
-            return {"identified":items[code],"cached":False,"device":device}
-        bits=restore_binary(np.isin(result,parts or [wanted]),step,volume.shape)
-        if not bits.any(): fail("NV_UNKNOWN","Nenhum contorno neste ponto.",422)
+                    if not previously_loaded and number not in session.dirty:
+                        session.masks.pop(number, None)
+            if len(matches) == 1:
+                check()
+                return {"identified": matches[0], "cached": True}
+        geometry = crop_geometry(session, points[0])
+        check(session.geo["volume"][geometry[1]].nbytes * 4 + LIMIT**3 * 12)
+    with _lease(session, execution, check) as worker:
         with session.lock:
-            session.check(data["csrf"],revision)
-            if getattr(session,"closed",False) or epoch!=getattr(session,"nv_epoch",0): fail("NV_CANCEL","Prévia cancelada.",409)
-            number = int(data.get("roi") or 0)
-            if number and (number not in session.rois or not session.rois[number]["editable"]): fail("NV_POINT","ROI indisponível.")
-            session._memory(session.geo["volume"].size)
-            mask = session.mask(number).copy() if number else np.zeros(session.geo["volume"].shape,dtype=bool)
-            mode=data.get("mode","add" if number else "new")
-            if mode not in ("add","new","replace"): fail("NV_POINT","Modo inválido.")
-            if mode=="add": mask[slices]|=bits
-            else: mask[slices]=bits
-            token = secrets.token_urlsafe(24)
-            session.previews = {token:{"mask":mask,"roi":number,"revision":revision,"nv":items[wanted],"clicks":len(samples)}}
-            return {"preview_id":token,"device":device,"seconds":round(time.monotonic()-start_time,2)}
-    finally:
-        with w.guard:
-            w.execution=None
-            if not w.closed:
-                w.timer = threading.Timer(IDLE_SECONDS,release,args=(session.id,w))
-                w.timer.daemon = True
-                w.timer.start()
-        w.lock.release()
-        if w.closed: shutil.rmtree(w.folder,ignore_errors=True)
+            check()
+            session.nv_progress = progress
+            session.previews = {k: v for k, v in session.previews.items() if "nv" not in v}
+        try:
+            if wanted is None:
+                codes = [i for i in items if i > 0 and not items[i].get("point") and not items[i].get("finding")]
+                result, _, device, local = _predict(session, worker, geometry, check, codes, points[:1], labels[:1],
+                                                    identify=True)
+                code = int(result[tuple(local[0])])
+                if code not in codes:
+                    fail("NV_UNKNOWN", "Nenhuma estrutura reconhecida neste ponto.", 422)
+                check()
+                return {"identified": items[code], "cached": False, "device": device}
+            item = items[wanted]
+            indices = _indices_in_block(points, geometry[1])
+            prompts = _prompts(points, labels, indices) if _uses_points(item) else ()
+            first = _predict(session, worker, geometry, check, item.get("parts") or [wanted], *prompts)
+            preview = _suggest(session, worker, check, update, item, points, labels, mm, geometry, first)
+            elapsed = round(time.monotonic() - start_time, 2)
+            _, peak = memory(session.id)
+            logging.getLogger(__name__).info("NV-Segment-CT: %s, %.2f s, %d MiB",
+                                             preview["device"], elapsed, peak // (1024**2))
+            with session.lock:
+                check(session.geo["volume"].size + preview["bits"].nbytes)
+                mask = np.zeros(session.geo["volume"].shape, dtype=bool)
+                mask[preview["slices"]] = preview["bits"]
+                check()
+                token = secrets.token_urlsafe(24)
+                session.previews = {token: dict(mask=mask, roi=0, revision=session.revision, nv=item,
+                                                clicks=len(points), smooth_mm=mm, epoch=epoch, execution=execution)}
+                _measure_crop("single", preview["device"], elapsed, [preview["initial_contact"]],
+                              geometry[1], session.geo["volume"].shape)
+                return dict(preview_id=token, seconds=elapsed, **_details(preview))
+        except MemoryError:
+            fail("RESOURCE_LIMIT", "Memória insuficiente para o rascunho.", 409)
+        finally:
+            with session.lock:
+                if getattr(session, "nv_progress", None) is progress:
+                    session.nv_progress = None
+
+
+def _details(proposal):
+    return {key: proposal[key] for key in ("blocks", "max_blocks", "truncated", "smooth_mm", "device")}
+
+
+def _queued(session, token):
+    entry = getattr(session, "nv_results", {}).get(token)
+    if entry is not None:
+        _check_epoch(session, entry["epoch"])
+    return entry
+
+
+def _sample_queued(grid, entry, axis, index):
+    """Amostra só o plano da prévia, mesmo com orientação oblíqua."""
+    from scipy.ndimage import affine_transform
+    order = [axis] + [k for k in range(3) if k != axis]
+    origin = np.array([s.start for s in entry["slices"]])
+    offset = grid.offset + grid.matrix[:, axis] * index - origin
+    shape = (1,) + tuple(grid.shape[k] for k in order[1:])
+    return affine_transform(entry["bits"], grid.matrix[:, order], offset,
+                            output_shape=shape, order=0, mode="grid-constant", prefilter=False)[0]
 
 
 def overlay(session, token, plane, axis, index):
     from skimage.measure import find_contours
-    p = session.previews.get(token)
-    if not p or "nv" not in p or p["revision"] != session.revision:
-        fail("STALE_PREVIEW","A prévia expirou.",409)
-    arr=session.display.sample(p["mask"],axis,index)
-    if axis: arr=arr[::-1]
-    h,w=arr.shape
-    polys=[np.column_stack(((c[:,1]-.5)/w,(c[:,0]-.5)/h)).tolist()
-           for c in find_contours(np.pad(arr.astype(np.uint8),1),.5)]
-    return dict(width=w,height=h,color=p["nv"].get("color",[255,197,67]),polygons=polys,revision=session.revision)
+    p = _queued(session, token)
+    if p is not None:
+        arr = _sample_queued(session.display, p, axis, index)
+    else:
+        p = session.previews.get(token)
+        if not p or "nv" not in p or p["revision"] != session.revision:
+            fail("STALE_PREVIEW", "A prévia expirou.", 409)
+        _check_epoch(session, p.get("epoch", 0))
+        arr = session.display.sample(p["mask"], axis, index)
+    if axis:
+        arr = arr[::-1]
+    h, w = arr.shape
+    polys = [np.column_stack(((c[:, 1] - .5) / w, (c[:, 0] - .5) / h)).tolist()
+             for c in find_contours(np.pad(arr.astype(np.uint8), 1), .5)]
+    return dict(width=w, height=h, color=p["nv"].get("color", [255, 197, 67]),
+                polygons=polys, revision=session.revision)
 
 
 def restore(packed, shape):
@@ -515,25 +944,29 @@ def restore(packed, shape):
 
 def apply(session, token, smooth_mm=0):
     import zlib
+    if not isinstance(token, str):
+        fail("STALE_PREVIEW", "A prévia expirou.", 409)
+    mm = validar_suavizacao(smooth_mm, zero=True)
     p=session.previews.get(token)
-    queued=getattr(session,"nv_results",{}).get(token) if p is None else None
+    queued = _queued(session, token) if p is None else None
     if queued is not None:
         # GUARDA: o resultado da fila nao depende da revisao; entra sempre como estrutura nova.
+        session._memory(session.geo["volume"].size * 2)
         mask=np.zeros(session.geo["volume"].shape,dtype=bool)
         mask[queued["slices"]]=queued["bits"]
-        p=dict(mask=mask,roi=0,nv=queued["nv"],clicks=queued["clicks"],revision=session.revision)
+        p=dict(queued, mask=mask, roi=0, revision=session.revision)
     if not p or "nv" not in p or session.revision!=p["revision"]:
         fail("STALE_PREVIEW","A prévia expirou.",409)
-    mm=validar_suavizacao(smooth_mm, zero=True)
-    mask=suavizar_mascara(p["mask"],mm,session.geo["spacing"]) if mm else p["mask"]
+    _check_epoch(session, p.get("epoch", 0))
+    mask = p["mask"]
+    if "smooth_mm" in p:
+        if mm and mm != p["smooth_mm"]:
+            fail("STALE_PREVIEW", "O grau de suavização mudou. Gere outra prévia.", 409)
+    elif mm and not p["roi"]:
+
+        mask = suavizar_mascara(mask, mm, session.geo["spacing"])
     if p["roi"]:
-        marker=session.rois[p["roi"]].get("nv_clicks",0)
-        previous=session.revision
-        session._record(p["roi"],session.mask(p["roi"]),mask)
-        if previous!=session.revision:
-            session.rois[p["roi"]]["nv_clicks"]=p["clicks"]
-            session.undo_stack[-1] += (marker,p["clicks"])
-        return session.state()
+        fail("STALE_PREVIEW", "A prévia expirou.", 409)
     # GUARDA: a sugestao aceita entra como estrutura nova; nome repetido ganha " (n)" no fim.
     name=nome_livre(session.rois,p["nv"].get("label") or p["nv"]["roi"])
     number=max(session.rois,default=0)+1
@@ -556,9 +989,12 @@ class Queue:
         self.jobs = []
         self.thread = None
         self.closed = False
+        self.execution = None
 
 
 def _token(session, csrf):
+    if getattr(session, "closed", False):
+        fail("NV_CANCEL", "Operação cancelada.", 409)
     if not isinstance(csrf,str) or not secrets.compare_digest(csrf,session.csrf):
         fail("INVALID_TOKEN","A sessão de edição expirou.",403)
 
@@ -572,23 +1008,29 @@ def _queue_of(key, create=False):
 
 
 def _public(job):
-    return {k:job.get(k) for k in ("job","label","state","error_code","preview_id","seconds","device","roi","group")}
+    return {k:job.get(k) for k in ("job","label","state","error_code","preview_id","seconds","device","roi","group",
+                                   "blocks","max_blocks","truncated","smooth_mm")}
 
 
 def queue_state(session, data):
     """Fila de cliques: o estado de cada pedido, sem depender da revisao."""
     with session.lock:
         _token(session,data.get("csrf"))
-    q = _queue_of(session.id)
-    if q is None:
-        return {"jobs":[]}
-    with q.lock:
-        return {"jobs":[_public(j) for j in q.jobs]}
+        progress = getattr(session, "nv_progress", None)
+        status = {"jobs": [], "manual": dict(progress) if progress else None}
+        q = _queue_of(session.id)
+        if q is not None:
+            with q.lock:
+                status["jobs"] = [_public(j) for j in q.jobs]
+        return status
 
 
 def enqueue(session, data):
     with session.lock:
         _token(session,data.get("csrf"))
+        if "revision" in data:
+            session.check(data.get("csrf"), data["revision"])
+        mm = _smooth_mm(data)
         options = catalog(session,data.get("lang","en"))
         if options.get("error_code"): fail(options["error_code"],"Modelo indisponível.",409)
         items = {item["id"]:item for item in options["labels"]}
@@ -596,19 +1038,20 @@ def enqueue(session, data):
         if type(wanted) is not int or wanted not in items: fail("NV_POINT","Classe não autorizada.")
         point, label = voxel(session,data.get("sample") or {})
         if label != 1: fail("NV_POINT","Comece pelo interior da estrutura.")
-    q = _queue_of(session.id,create=True)
-    with q.lock:
-        if q.closed: fail("NV_CANCEL","Operação cancelada.",409)
-        if sum(j["state"] in ("queued","running") for j in q.jobs) >= QUEUE_MAX:
-            fail("NV_BUSY","Inferência em curso.",409)
-        job = {"job":secrets.token_urlsafe(9),"label":wanted,"item":items[wanted],"point":point,
-               "state":"queued","error_code":None,"preview_id":None,"seconds":None,"device":None,"roi":None,
-               "group":None,"queued_at":time.monotonic()}
-        q.jobs.append(job)
-        if q.thread is None:
-            q.thread = threading.Thread(target=_serve_queue,args=(session,q),daemon=True)
-            q.thread.start()
-        return {"job":job["job"],"jobs":[_public(j) for j in q.jobs]}
+        q = _queue_of(session.id,create=True)
+        with q.lock:
+            if q.closed: fail("NV_CANCEL","Operação cancelada.",409)
+            if len(q.jobs) >= QUEUE_MAX:
+                fail("NV_BUSY","Aplique ou descarte uma sugestão antes de continuar.",409)
+            job = {"job":secrets.token_urlsafe(9),"label":wanted,"item":items[wanted],"point":point,
+                   "state":"queued","error_code":None,"preview_id":None,"seconds":None,"device":None,"roi":None,
+                   "group":None,"epoch":getattr(session,"nv_epoch",0),"smooth_mm":mm,
+                   "blocks":0,"max_blocks":MAX_BLOCKS,"truncated":False}
+            q.jobs.append(job)
+            if q.thread is None:
+                q.thread = threading.Thread(target=_serve_queue,args=(session,q),daemon=True)
+                q.thread.start()
+            return {"job":job["job"],"jobs":[_public(j) for j in q.jobs]}
 
 
 def queue_cancel(session, data):
@@ -632,7 +1075,11 @@ def queue_cancel(session, data):
                     job["state"] = "cancelled"
                     keep.append(job)
             q.jobs = keep
-            return {"jobs":[_public(j) for j in q.jobs]}
+            interrupt = q.execution if not any(j["state"] == "running" for j in keep) else None
+            state = {"jobs":[_public(j) for j in q.jobs]}
+    if interrupt is not None:
+        release_request(session.id, interrupt)
+    return state
 
 
 def close_queue(key):
@@ -678,119 +1125,97 @@ def group_jobs(session, pending):
     return group
 
 
-def _main_component(bits, point):
-    from scipy.ndimage import label
-    labels, n = label(bits)
-    if n <= 1:
-        return bits
-    hit = labels[tuple(point)]
-    if hit:
-        return labels == hit
-    sizes = np.bincount(labels.ravel())
-    sizes[0] = 0
-    return labels == int(sizes.argmax())
-
-
 def _serve_queue(session, q):
-    import logging
     while True:
         with q.lock:
             pending = [j for j in q.jobs if j["state"] == "queued"]
-            if q.closed or not pending or getattr(session,"closed",False):
+            if q.closed or not pending or getattr(session, "closed", False):
                 q.thread = None
                 return
-            group = group_jobs(session,pending)
-            tag = secrets.token_urlsafe(6)
+            group = group_jobs(session, pending)
+            q.execution = secrets.token_urlsafe(18)
+            tag = q.execution if len(group) > 1 else None
             for job in group:
-                job["state"], job["group"] = "running", (tag if len(group) > 1 else None)
+                job.update(state="running", group=tag)
+        error = "NV_ERROR"
         try:
-            results, slices, device, seconds = _run_group(session,q,group)
-            with session.lock:
-                epoch_ok = not getattr(session,"closed",False)
-                stored = {}
-                if epoch_ok:
-                    if not hasattr(session,"nv_results"): session.nv_results = {}
-                    for job in group:
-                        bits = results.get(job["job"])
-                        if bits is not None:
-                            token = secrets.token_urlsafe(24)
-                            session.nv_results[token] = {"bits":bits,"slices":slices,"nv":job["item"],"clicks":1}
-                            stored[job["job"]] = token
-            with q.lock:
-                for job in group:
-                    token = stored.get(job["job"])
-                    if job["state"] != "running" or q.closed:
-                        if token: getattr(session,"nv_results",{}).pop(token,None)
-                        continue
-                    if token:
-                        job.update(state="ready",preview_id=token,seconds=seconds,device=device)
-                    else:
-                        job.update(state="failed",error_code="NV_UNKNOWN",seconds=seconds,device=device)
+            _run_group(session, q, group)
         except EditError as exc:
-            with q.lock:
-                for job in group:
-                    if job["state"] == "running": job.update(state="failed",error_code=exc.code)
+            error = exc.code
+        except MemoryError:
+            error = "RESOURCE_LIMIT"
         except Exception:
             logging.getLogger(__name__).exception("NV-Segment-CT: fila de cliques")
+        finally:
             with q.lock:
+                q.execution = None
                 for job in group:
-                    if job["state"] == "running": job.update(state="failed",error_code="NV_ERROR")
-        with q.lock:
-            q.jobs = [j for j in q.jobs if j["state"] != "cancelled"]
+                    if job["state"] == "running":
+                        job.update(state="failed", error_code=error)
+                q.jobs = [j for j in q.jobs if j["state"] != "cancelled"]
 
 
 def _run_group(session, q, group):
-    import nibabel as nib
     start_time = time.monotonic()
-    with session.lock:
-        if getattr(session,"closed",False): fail("NV_CANCEL","Operação cancelada.",409)
-        points = np.array([j["point"] for j in group])
-        center = np.rint((points.min(0)+points.max(0))/2).astype(int)
-        start, slices, affine = crop_geometry(session,center)
-        volume = session.geo["volume"][slices]
-        local = points-start
-        if np.any(local<0) or np.any(local>=volume.shape): fail("NV_POINT","Refinamento fora da caixa.")
-        session._memory(volume.nbytes*4 + LIMIT**3*12)
-    with _guard:
-        w = _workers.get(session.id)
-        if w is None:
-            w = _workers[session.id] = Worker()
-    # GUARDA: a fila espera o clique interativo em curso; o interativo recusa com NV_BUSY.
-    while not w.lock.acquire(timeout=.5):
-        if q.closed or getattr(session,"closed",False): fail("NV_CANCEL","Operação cancelada.",409)
-    try:
-        with w.guard:
-            if w.closed: fail("NV_CANCEL","Operação cancelada.",409)
-            if w.timer: w.timer.cancel()
-        model_volume,model_affine,model_local,step = model_input(volume,session.geo["spacing"],affine,local)
-        nib.save(nib.Nifti1Image(np.asarray(model_volume.T,dtype=np.float32),model_affine),str(w.folder/"crop.nii.gz"))
-        first = group[0]["item"]
-        single = len(group) == 1 and (not first.get("parts") or first.get("point"))
-        if single:
-            params = {"label_prompt":(first.get("parts") or [group[0]["label"]])[:1],
-                      "points":model_local[:1,::-1].tolist(),"point_labels":[1]}
-        else:
+    epoch = group[0]["epoch"]
+    execution = q.execution
 
-            wanted = sorted({c for j in group for c in (j["item"].get("parts") or [j["label"]])})
-            params = {"label_prompt":wanted}
-        result, device = w.run(params)
-        if result.shape != model_volume.shape: fail("NV_ERROR","Geometria de saída incompatível.")
-        out = {}
-        for job, point in zip(group,local):
-            parts = job["item"].get("parts")
-            bits = restore_binary(np.isin(result,parts or [job["label"]]),step,volume.shape)
-            if not single and not parts:
-                bits = _main_component(bits,point)
-            out[job["job"]] = bits if bits.any() else None
-        import logging
+    def check(extra=0, current=None):
+        with session.lock:
+            _check_epoch(session, epoch)
+            with q.lock:
+                active = [current] if current is not None else group
+                if q.closed or not any(j["state"] == "running" for j in active):
+                    fail("NV_CANCEL", "Operação cancelada.", 409)
+            if extra:
+                session._memory(extra)
+
+    points = np.array([j["point"] for j in group])
+    center = np.rint((points.min(0) + points.max(0)) / 2).astype(int)
+    first = crop_geometry(session, center)
+    volume = session.geo["volume"][first[1]]
+    check(volume.nbytes * 4 + LIMIT**3 * 12)
+    with _lease(session, execution, check, wait=True) as worker:
+        single = len(group) == 1 and _uses_points(group[0]["item"])
+        wanted = sorted({c for j in group for c in (j["item"].get("parts") or [j["label"]])})
+        with q.lock:
+            for job in group:
+                job["blocks"] = 1
+        prompts = (points[:1], [1]) if single else ()
+        prediction = _predict(session, worker, first, check, wanted, *prompts)
+        measured = []
+        for job in group:
+
+
+            def validate(extra=0):
+                check(extra, job)
+
+            def progress(blocks):
+                with q.lock:
+                    job["blocks"] = blocks
+
+            try:
+                validate()
+                preview = _suggest(session, worker, validate, progress, job["item"],
+                                   [job["point"]], [1], job["smooth_mm"], first, prediction)
+                with session.lock:
+                    validate(preview["bits"].nbytes)
+                    token = secrets.token_urlsafe(24)
+                    with q.lock:
+                        if q.closed or job["state"] != "running":
+                            continue
+                        if not hasattr(session, "nv_results"):
+                            session.nv_results = {}
+                        session.nv_results[token] = dict(preview, epoch=epoch)
+                        job.update(state="ready", preview_id=token, seconds=round(time.monotonic() - start_time, 2),
+                                   **_details(preview))
+                    measured.append(preview["initial_contact"])
+            except (EditError, MemoryError) as exc:
+                with q.lock:
+                    if job["state"] == "running":
+                        job.update(state="failed", error_code=getattr(exc, "code", "RESOURCE_LIMIT"))
+                measured.append(False)
+        elapsed = round(time.monotonic() - start_time, 2)
         logging.getLogger(__name__).info("NV-Segment-CT fila: %d estrutura(s), %s, %.2f s",
-                                         len(group),device,time.monotonic()-start_time)
-        return out, slices, device, round(time.monotonic()-start_time,2)
-    finally:
-        with w.guard:
-            if not w.closed:
-                w.timer = threading.Timer(IDLE_SECONDS,release,args=(session.id,w))
-                w.timer.daemon = True
-                w.timer.start()
-        w.lock.release()
-        if w.closed: shutil.rmtree(w.folder,ignore_errors=True)
+                                         len(group), prediction[2], elapsed)
+        _measure_crop("queue", prediction[2], elapsed, measured, first[1], session.geo["volume"].shape)

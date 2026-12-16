@@ -61,6 +61,9 @@ class Backend:
         self.fila = []
         self.nomes = {51: "Heart_ai", 52: "SpinalCord_ai", -1: "Lung_R_ai"}
 
+        self.overlay_error = False
+        self.auto = False
+
     def estado(self, **extra):
         self.rev += 1
         d = dict(revision=self.rev, rois=[dict(r) for r in self.rois])
@@ -74,6 +77,8 @@ class Backend:
         self.pedidos.append((nome, corpo))
         if nome == "image":
             return route.fulfill(body=self.png, content_type="image/png")
+        if nome == "overlay" and self.overlay_error and "preview_id=" in url.query:
+            return route.fulfill(status=409, json=dict(error="STALE_PREVIEW"))
         if nome == "overlay":
             return route.fulfill(json=dict(polygons=[[[.3, .3], [.7, .3], [.7, .7], [.3, .7]]],
                                            color=[255, 60, 60], points=[]))
@@ -106,6 +111,8 @@ class Backend:
             ids = corpo.get("jobs")
             self.fila = [j for j in self.fila if ids is not None and j["job"] not in ids]
             return route.fulfill(json=dict(jobs=[dict(j) for j in self.fila]))
+        if nome == "ai-point" and self.auto and corpo.get("label") is None:
+            return route.fulfill(json=dict(identified=dict(id=5, name="Liver"), cached=False))
         if nome == "ai-point":
             return route.fulfill(json=dict(preview_id="P1", seconds=2, device="cpu"))
         if nome == "nv-apply" and str(corpo.get("preview_id", "")).startswith("Q"):
@@ -152,7 +159,7 @@ def _centro(pagina, plano, fx=.5, fy=.5):
 
 
 def teste_menu_do_cursor(pagina, movimento=False):
-    print("-- o menu do cursor explode em sete icones e recolhe no sentido oposto%s --"
+    print("-- o menu do cursor explode em oito icones e recolhe no sentido oposto%s --"
           % (" (com movimento)" if movimento else ""))
     x, y = _centro(pagina, "axial", .4, .45)
     pagina.mouse.click(x, y, button="right")
@@ -162,7 +169,7 @@ def teste_menu_do_cursor(pagina, movimento=False):
     itens = pagina.evaluate("""([ox,oy])=>[...document.querySelectorAll('.rce-radial button')].map(b=>{
         const r=b.getBoundingClientRect();return {label:b.getAttribute('aria-label'),dx:r.left+r.width/2-ox,dy:r.top+r.height/2-oy}})""", [x, y])
     nomes = [i["label"] for i in itens]
-    checar("sete itens: pincel, borracha, contornos, pan, zoom +, zoom -, interpolar", len(itens) == 7, nomes)
+    checar("oito itens com nível e janela no menu radial", len(itens) == 8, nomes)
     checar("o seletor de contornos e o terceiro", len(nomes) > 2 and nomes[2] == "Contornos", nomes)
     dist = [round((i["dx"] ** 2 + i["dy"] ** 2) ** .5) for i in itens]
     checar("todos a 64 px do cursor", all(abs(d - 64) <= 2 for d in dist), dist)
@@ -170,12 +177,12 @@ def teste_menu_do_cursor(pagina, movimento=False):
     if movimento:
         abrir = pagina.evaluate("[...document.querySelectorAll('.rce-radial button')].map(e=>getComputedStyle(e).transitionDelay.split(',')[0].trim())")
         checar("ao abrir, sai do centro em ordem (atraso crescente)",
-               abrir and abrir[0] == "0s" and abrir[-1] in ("0.132s", "0.13s"), abrir)
+               abrir and abrir[0] == "0s" and abrir[-1] in ("0.154s", "0.15s"), abrir)
         atrasos = pagina.evaluate("""()=>{const m=document.querySelector('.rce-radial');m.dataset.closing='true';m.dataset.open='false';
             const b=[...m.querySelectorAll('button')].map(e=>getComputedStyle(e).transitionDelay.split(',')[0].trim());
             m.dataset.closing='';m.dataset.open='true';return b}""")
         checar("ao recolher, o ultimo a abrir e o primeiro a voltar (atraso invertido)",
-               atrasos and atrasos[-1] == "0s" and atrasos[0] in ("0.108s", "0.11s"), atrasos)
+               atrasos and atrasos[-1] == "0s" and atrasos[0] in ("0.126s", "0.13s"), atrasos)
         pagina.wait_for_timeout(500)
     indice = pagina.evaluate("RadaiContourEditor.current().planes.axial.index")
     pagina.mouse.wheel(0, 120)
@@ -200,7 +207,7 @@ def teste_seletor_e_zoom(pagina):
     antes = pagina.evaluate("(()=>{const p=RadaiContourEditor.current().planes.axial;return [p.zoom,p.pan[0],p.pan[1]]})()")
     pagina.mouse.click(x, y, button="right")
     pagina.wait_for_selector(".rce-radial[data-open=true]")
-    zoom = pagina.locator(".rce-radial button").nth(4)
+    zoom = pagina.locator(".rce-radial button").nth(5)
     zoom.click()
     depois = pagina.evaluate("(()=>{const p=RadaiContourEditor.current().planes.axial;return [p.zoom,p.pan[0],p.pan[1]]})()")
     checar("o zoom + aumenta 25%", abs(depois[0] - antes[0] * 1.25) < 1e-6, (antes, depois))
@@ -276,17 +283,17 @@ def teste_suavizar_pela_lista(pagina, back):
 
 
 def teste_barra_da_ia(pagina, back):
-    print("-- Segmentar com IA: barra inferior exclusiva --")
+    print("-- Segmentar com IA: painel lateral --")
     pagina.locator('[data-dicom-tool="fit"]').click()
     pagina.locator(".rce-nv-toggle").click()
     pagina.wait_for_function("document.querySelector('.rce-nv-bar').dataset.open==='true'")
     estado = pagina.evaluate("""()=>{const t=k=>document.querySelector('[data-dicom-tool="'+k+'"]');const bar=document.querySelector('.rce-nv-bar');
         const r=bar.getBoundingClientRect(),f=document.querySelector('.rce-plane-frame').getBoundingClientRect();
         return {inert:bar.inert,brush:t('brush').disabled,zoom:t('zoomIn').disabled,fit:t('fit').disabled,
-         abaixo:r.top>=f.bottom-1,linha:document.querySelector('.rce-roi-row button').disabled,
+         lateral:r.left>f.left+f.width*.5&&r.top<f.bottom&&r.right<=f.right+1,linha:document.querySelector('.rce-roi-row button').disabled,
          olho:document.querySelector('.rce-roi-row .rce-eye').disabled}}""")
-    checar("a barra abre embaixo dos planos", estado["abaixo"] and not estado["inert"], estado)
-    checar("so o zoom e o ajustar ficam na barra de ferramentas",
+    checar("os controles abrem à direita", estado["lateral"] and not estado["inert"], estado)
+    checar("as ferramentas de edição ficam bloqueadas e o zoom continua ativo",
            estado["brush"] and not estado["zoom"] and not estado["fit"], estado)
     checar("a lista fica so para ver (o olho continua)", estado["linha"] and not estado["olho"], estado)
     opcoes = pagina.locator(".rce-nv-pick select option").all_inner_texts()
@@ -297,10 +304,11 @@ def teste_barra_da_ia(pagina, back):
            and any("Tórax / Mama" in m for m in modelos), modelos)
     digitos = lambda: pagina.locator(".rce-nv-smooth .rce-digits").get_attribute("data-text")
     menos = pagina.locator(".rce-nv-smooth .rce-nv-step").nth(0)
-    checar("a suavizacao da IA fica sempre visivel na barra", pagina.locator(".rce-nv-smooth").is_visible())
-    checar("comeca em 0,0 mm e o - desliga", menos.is_disabled() and digitos() == "0,0", digitos())
-    pagina.locator(".rce-nv-smooth .rce-nv-step").nth(1).click()
-    checar("o + soma 0,5 mm sem abrir menu", digitos() == "0,5" and not pagina.locator(".rce-menu").count(), digitos())
+    checar("a IA sempre inicia com suavizacao no backend", digitos() == "1,0", digitos())
+    pagina.locator(".rce-nv-help summary").click()
+    menos.click()
+    checar("suavizacao da IA permanece positiva", menos.is_disabled() and digitos() == "0,5", digitos())
+    pagina.locator(".rce-nv-help summary").click()
     pagina.locator(".rce-nv-pick select").select_option("5")
     checar("escolher uma estrutura muda o aviso", "Liver" in pagina.locator(".rce-nv-banner").inner_text())
     x, y = _centro(pagina, "axial", .5, .5)
@@ -312,7 +320,7 @@ def teste_barra_da_ia(pagina, back):
     with pagina.expect_response(lambda r: r.url.endswith("/nv-apply")):
         pagina.locator(".rce-nv-actions .rce-primary").click()
     aplicado = [c for n, c in back.pedidos if n == "nv-apply"][-1]
-    checar("aceitar manda a previa com a suavizacao", aplicado.get("preview_id") == "P1" and aplicado.get("smooth_mm") == .5, aplicado)
+    checar("suaviza antes da previa, sem reaplicar", aplicado.get("preview_id") == "P1" and "smooth_mm" not in aplicado and pedido["smooth_mm"] == .5, aplicado)
     pagina.wait_for_function("RadaiContourEditor.current().roi===3")
     lista = pagina.locator(".rce-roi-name").all_inner_texts()
     checar("a estrutura entra na lista com o nome livre", "Heart_ai (2)" in lista, lista)
@@ -344,7 +352,7 @@ def teste_lista_de_cliques(pagina, back):
     pagina.locator(".rce-nv-fast").click()
     checar("o Fast Click realca o primeiro cartao", atual() == 0, atual())
     checar("o aviso pede o primeiro", "Coração" in pagina.locator(".rce-nv-banner").inner_text())
-    checar("o seletor de uma estrutura sai de cena", not pagina.locator(".rce-nv-pick").is_visible())
+    checar("o seletor aceita estruturas adicionais", pagina.locator(".rce-nv-pick").is_visible())
     for i, (fx, fy) in enumerate(((.5, .55), (.3, .45), (.5, .8))):
         x, y = _centro(pagina, "axial", fx, fy)
         with pagina.expect_response(lambda r: r.url.endswith("/nv-queue")):
@@ -356,12 +364,19 @@ def teste_lista_de_cliques(pagina, back):
     pedidos = [c for n, c in back.pedidos if n == "nv-queue"]
     checar("tres cliques, tres pedidos na ordem dos cartoes", [c["label"] for c in pedidos] == [51, -1, 52],
            [c["label"] for c in pedidos])
-    checar("sem revisao no pedido da fila", all("revision" not in c for c in pedidos), pedidos[-1])
+    checar("revisao e suavizacao no pedido da fila", all(c["revision"] and c["smooth_mm"] == .5 for c in pedidos), pedidos[-1])
     checar("depois do ultimo, nenhum cartao fica ativo", atual() == -1, atual())
-    pagina.wait_for_function("[...document.querySelectorAll('.rce-nv-card')].every(c=>c.dataset.state==='done')", timeout=15000)
+    pagina.wait_for_function("[...document.querySelectorAll('.rce-nv-card')].every(c=>c.dataset.state==='ready')", timeout=15000)
+    checar("nenhuma estrutura da fila é aplicada sem confirmação", not any(n=='nv-apply' and c['preview_id'].startswith('Q') for n,c in back.pedidos))
+    for i in range(3):
+        cartoes.nth(i).click()
+        pagina.locator(".rce-nv-actions .rce-primary").click()
+        pagina.wait_for_function("i=>document.querySelectorAll('.rce-nv-card')[i].dataset.state==='done'", arg=i)
+    checar("adicionar à sessão não grava um arquivo", not any(n=='save' for n, _ in back.pedidos))
+
     aplicados = [c for n, c in back.pedidos if n == "nv-apply" and str(c.get("preview_id", "")).startswith("Q")]
-    checar("cada resultado entra sozinho, com a suavizacao da barra",
-           len(aplicados) == 3 and all(c.get("smooth_mm") == .5 for c in aplicados), aplicados)
+    checar("três confirmações individuais, sem segunda suavização",
+           len(aplicados) == 3 and all("smooth_mm" not in c for c in aplicados), aplicados)
     lista = pagina.locator(".rce-roi-name").all_inner_texts()
     checar("as tres estruturas entram na lista", all(n in lista for n in ("Heart_ai", "Lung_R_ai", "SpinalCord_ai")), lista)
     checar("o contador fecha a lista", "3 / 3" in pagina.locator(".rce-nv-queue-count").inner_text())
@@ -382,8 +397,47 @@ def teste_lista_de_cliques(pagina, back):
     pagina.locator(".rce-nv-card").nth(0).click()
     checar("clicar no cartao pulado volta a ele", atual() == 0, atual())
     checar("o Fast Click nao repete pedido ao pular", len([n for n, _ in back.pedidos if n == "nv-queue"]) == 3)
+    pagina.locator(".rce-nv-tpl select").select_option("padrao:torax_mama")
+    checar("repetir protocolo não duplica os cartões", cartoes.count() == 3)
+    pagina.locator(".rce-nv-pick select").select_option("5")
+    pagina.get_by_role("button",name="Adicionar à fila").click()
+    checar("estrutura avulsa acrescentada sem perder o protocolo", cartoes.count() == 4)
     pagina.locator(".rce-nv-queue-head button").click()
     pagina.keyboard.press("Escape")
+
+
+def teste_seguranca_studio(pagina, back):
+    print("-- Studio, continuidade da seleção e bloqueios --")
+    pagina.locator(".rce-nv-toggle").click()
+    back.auto = True
+    back.overlay_error = True
+    inicio = len(back.pedidos)
+    pagina.evaluate("""() => {
+        const original=window.fetch;
+        window.fetch=async function(...args){
+          const r=await original.apply(window,args);
+          if(String(args[0]).endsWith('/ai-point')&&JSON.parse(args[1].body).label===null){
+            const p=RadaiContourEditor.current().planes.axial;
+            p.range.value=Number(p.range.value)+1;
+            p.range.dispatchEvent(new Event('input'));
+          }
+          return r;
+        }
+    }""")
+    x,y=_centro(pagina,"axial")
+    pagina.mouse.click(x,y,button="right")
+    pagina.wait_for_selector(".rce-radial[data-open=true]")
+    pagina.keyboard.press("Escape")
+    checar("direito abre o radial sem enviar exclusão", not any(n=="ai-point" for n,_ in back.pedidos[inicio:]))
+    with pagina.expect_response(lambda r: "/overlay?" in r.url and "preview_id=" in r.url and r.status==409):
+        pagina.mouse.click(x,y)
+    pagina.wait_for_function("document.querySelector('.rce-main>.rce-status').dataset.error==='true'")
+    pontos=[d for n,d in back.pedidos[inicio:] if n=="ai-point"]
+    checar("identificação e previsão usam a mesma amostra após rolagem",
+           len(pontos)==2 and pontos[0]['samples']==pontos[1]['samples'] and pontos[1]['label']==5,pontos)
+    checar("prévia com erro permanece bloqueada",pagina.locator(".rce-nv-actions .rce-primary").is_disabled())
+    pagina.keyboard.press("Enter")
+    checar("Enter não aceita prévia invisível",not any(n=="nv-apply" for n,_ in back.pedidos[inicio:]))
 
 
 def teste_digitos_animados(pagina):
@@ -422,6 +476,7 @@ def main():
             teste_suavizar_pela_lista(pagina, back)
             teste_barra_da_ia(pagina, back)
             teste_lista_de_cliques(pagina, back)
+            teste_seguranca_studio(pagina, back)
             checar("nenhum erro de JS na pagina", not erros, erros)
         finally:
             nav.close()

@@ -1,5 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
+set "LS_DIAG_FEEDBACK_COUNTS="
 set "LS_DIAG_SOURCE=%~f0"
 set "LS_DIAG_ROOT=%~1"
 set "LS_DIAG_OUT=%~2"
@@ -342,11 +343,11 @@ function Get-EngineHistory {
 
 function Add-Signals($Summary, [string]$Body, [string]$Source) {
     if (!$Body) { return }
-    $memoryError = '(?<![a-z])(?:_Array)?MemoryError\b|Unable to allocate|not enough memory|std::bad_alloc'
+    $memoryError = '(?<![a-z])(?:_Array)?MemoryError\b|Unable to allocate|not enough memory|std::bad_alloc|WinError (?:8|14|1455)\b|Errno 12\b|cannot allocate memory|commit limit'
     $gpuError = 'CUDA(?: error:)? out of memory|torch\.cuda\.OutOfMemoryError'
     $patterns = [ordered]@{allocation=$memoryError;
-        gpu_memory=$gpuError; disk_full='WinError 112|ENOSPC|No space left on device';
-        access_denied='PermissionError|WinError 5\b'; invalid_dicom='InvalidDicomError';
+        gpu_memory=$gpuError; disk_full='WinError 112\b|Errno 28\b|ENOSPC|No space left on device';
+        access_denied='PermissionError|WinError 5\b|Errno 13\b|acesso negado'; invalid_dicom='InvalidDicomError';
         missing_referenced_image='not present for creating 3D Image'; invalid_decimal='Invalid value for VR DS|exceeds the maximum length of 16 allowed for VR DS';
         upload_size='HTTP\s*413|413 Request Entity Too Large'; download_failed='\bDOWNLOAD_FAILED\b';
         install_failed='\bINSTALL_FAILED\b'; delivery_failed='O CONJUNTO ENTREGUE NAO SAIU'}
@@ -388,7 +389,6 @@ function Add-Signals($Summary, [string]$Body, [string]$Source) {
             $traceFamily = 'aorta_great_arteries'
             continue
         }
-        # Python frames/source lines are indented; an unindented line ends this traceback.
         $exception = $line -match '^\s*(?:[A-Za-z_]\w*\.)*(?:[A-Za-z_]\w*(?:Error|Exception)|Exception|KeyboardInterrupt|SystemExit)(?::|\s*$)'
         if ($inTrace -and $line -match '^\s' -and !$exception) { continue }
         $wasTrace = $inTrace -and $exception
@@ -422,8 +422,6 @@ function Add-Signals($Summary, [string]$Body, [string]$Source) {
 }
 
 function Get-PerformanceSamples([string]$Body) {
-    # Only reconstituted codes, durations and counters may leave this function.
-    # In particular no original line, filename prefix, ROI label or free text.
     $events = New-Object 'Collections.Generic.List[object]'
     $tasks = @('total_v2','total_v3','total_mr','head_glands_cavities','headneck_muscles',
         'headneck_bones_vessels','head_muscles','craniofacial_structures','oculomotor_muscles','teeth',
@@ -440,9 +438,15 @@ function Get-PerformanceSamples([string]$Body) {
         gravacao='writing'}
     $pending = 0
     foreach ($line in $Body.Split([char]10)) {
-        if ($events.Count -ge 256) { break }
+        if ($events.Count -gt 512) { $events.RemoveRange(0,256) }
         if ($line.Length -gt 8192 -or $line -match '===\s*s[eé]rie') { continue }
-        if ($line -match 'arranque local \[(cache_tasks|pid|registro|registros_antigos|fila|acervo|status)\] (\d{1,5}(?:\.\d{1,3})?) s') {
+        if ($line -match '\bNV-Segment-CT fila: (\d{1,3}) estrutura\(s\), (cpu|cuda(?::\d+)?|gpu), (\d{1,5}(?:\.\d{1,4})?) s\b') {
+            $device=if ($Matches[2] -eq 'cpu') {'cpu'} else {'gpu'}
+            $events.Add(@{kind='click_ai_queue';device=$device;seconds=[double]$Matches[3];structures=[int]$Matches[1]})
+        } elseif ($line -match '\bNV-Segment-CT: (cpu|cuda(?::\d+)?|gpu), (\d{1,5}(?:\.\d{1,4})?) s, (\d{1,7}) MiB\b') {
+            $device=if ($Matches[1] -eq 'cpu') {'cpu'} else {'gpu'}
+            $events.Add(@{kind='click_ai';device=$device;seconds=[double]$Matches[2];peak_mib=[int]$Matches[3]})
+        } elseif ($line -match 'arranque local \[(cache_tasks|pid|registro|registros_antigos|fila|acervo|status)\] (\d{1,5}(?:\.\d{1,3})?) s') {
             $events.Add(@{kind='startup_local';step=$Matches[1];seconds=[double]$Matches[2]})
         } elseif ($line -match 'arranque \[(\d{1,2})/(\d{1,2})\]' -and [int]$Matches[1] -le [int]$Matches[2]) {
             $pending = [int]$Matches[1]
@@ -467,7 +471,7 @@ function Get-PerformanceSamples([string]$Body) {
             $timings=$Matches[1]
             foreach ($step in $steps.Keys) {
                 $pattern='(?:^|;\s*)'+[regex]::Escape($step)+'\s+(\d{1,5}(?:\.\d+)?) s(?:;|$)'
-                if ($events.Count -lt 256 -and $timings -match $pattern) {
+                if ($timings -match $pattern) {
                     $events.Add(@{kind='post_step';step=$steps[$step];seconds=[double]$Matches[1]})
                 }
             }
@@ -480,7 +484,16 @@ function Get-PerformanceSamples([string]$Body) {
             if ($datasets -contains $dataset) { $events.Add(@{kind='windows';dataset=$dataset;count=$windows}) }
         }
     }
+    if ($events.Count -gt 256) { return $events.GetRange($events.Count-257,257).ToArray() }
     return $events.ToArray()
+}
+
+function Add-PerformanceLog($Summary, [string]$Source, [string]$Body) {
+    $samples = @(Get-PerformanceSamples $Body)
+    if (!$samples.Count) { return }
+    $capped = $samples.Count -gt 256
+    if ($capped) { $samples = $samples[-256..-1] }
+    $Summary.performance_logs.Add(@{source=$Source;events=$samples;capped=$capped})
 }
 
 function Get-PerformanceFiles([string]$Pattern, [int]$Limit=16) {
@@ -557,7 +570,6 @@ function Get-DeliverySamples {
                     $sample.model_events=@(foreach ($evt in @($v.eventos) | Select-Object -First 40) {
                         if ($null -eq $evt -or @('pacote_incompleto','inelegivel','lateralidade_recusada','erro_execucao') -cnotcontains $evt.classe) { continue }
                         $san=@{classe=$evt.classe}
-                        # Somente ROIs com lateralidade conferida. Nunca exporta texto de erro livre.
                         if ($evt.classe -eq 'lateralidade_recusada' -and $evt.roi -cmatch '^(?:cochlea|eye|optic_nerve|inner_ear|parotid_gland|tmj|submandibular_gland|heart_ventricle)_(?:left|right)$') { $san.roi=$evt.roi }
                         $san
                     })
@@ -614,8 +626,102 @@ function Get-OpeningSamples {
     } catch {}
 }
 
+function Get-ClickStats {
+    $statistics = [ordered]@{samples=0; requested=0; edge_contacts=0; groups=@()}
+    $file = Get-PerformanceFiles 'click-ai.json' 1
+    if (!$file) { return $statistics }
+    $doc = Read-Object $file.FullName
+    if ($doc.schema -cne 'local-suite.click-stats/1') { return $statistics }
+    $groups = [ordered]@{}
+    foreach ($sample in @($doc.samples) | Select-Object -Last 64) {
+        if ($sample.mode -isnot [string] -or $sample.mode -cnotin 'queue','single' -or
+            $sample.device -isnot [string] -or $sample.device -cnotin 'cpu','gpu','unknown') { continue }
+        $ms = Get-CountValue $sample.ms
+        $count = Get-CountValue $sample.requested
+        $contacts = Get-CountValue $sample.edge_contacts
+        if ($null -eq $ms -or $ms -gt 86400000 -or !$count -or $count -gt 512 -or
+            $null -eq $contacts -or $contacts -gt $count) { continue }
+        $key = $sample.mode + '_' + $sample.device
+        if (!$groups.Contains($key)) {
+            $groups[$key] = [ordered]@{mode=$sample.mode;device=$sample.device;times=@();requested=0;edge_contacts=0}
+        }
+        $group = $groups[$key]
+        $group.times += $ms
+        $group.requested += $count
+        $group.edge_contacts += $contacts
+        $statistics.samples++
+        $statistics.requested += $count
+        $statistics.edge_contacts += $contacts
+    }
+    foreach ($group in $groups.Values) {
+        $times = @($group.times | Sort-Object)
+        $statistics.groups += [ordered]@{mode=$group.mode;device=$group.device;samples=$times.Count;
+            requested=$group.requested;edge_contacts=$group.edge_contacts;
+            p50_ms=$times[[int][Math]::Ceiling(.5*$times.Count)-1];p95_ms=$times[[int][Math]::Ceiling(.95*$times.Count)-1]}
+    }
+    return $statistics
+}
+
+
+function Get-FeedbackSummary {
+    $state = [ordered]@{automatic_enabled=$null; external_enabled=$null;
+        local_history_present=(Test-PlainPath (Join-Path $InstallRoot 'registro\feedback-v1.sqlite3')); last_30_days=$null}
+    $body = Read-BoundedText (Join-Path $InstallRoot 'radai_watcher.config') 1048576
+    if ($null -ne $body -and ![IO.File]::Exists((Join-Path $InstallRoot '.suite-config-pendente.json'))) {
+        $external=$false; $scope=$false
+        foreach ($line in ($body -split '\r?\n')) {
+            if ($line -cmatch '^\s*ENVIO_EXTERNO\s*=(.*)$') {
+                $external=($Matches[1].Split('#')[0].Trim().Trim('"') -ceq '1')
+            } elseif ($line -cmatch '^\s*RELATOS_FALHA_ESCOPO\s*=(.*)$') {
+                $scope=($Matches[1].Trim() -cmatch '^1:[a-f0-9]{32}$')
+            }
+        }
+        $state.external_enabled=$external
+        $state.automatic_enabled=$external -and $scope
+    }
+    if ($state.local_history_present -and $env:LS_DIAG_FEEDBACK_COUNTS -cmatch '\A([0-9]{1,9}):([0-9]{1,9})\z') {
+        $state.last_30_days=[ordered]@{receiver_confirmed=[int]$Matches[1]; unconfirmed=[int]$Matches[2]}
+    }
+    return $state
+}
+
+function Get-ForgeSummary {
+    $root = Join-Path $InstallRoot 'forge\web'
+    $html = Read-BoundedText (Join-Path $root 'index.html') 32768
+    $missing = @()
+    $unlinked = @()
+    foreach ($file in 'forge.css','portal.css','validacao.js','portal.js','forja.js','forge.js') {
+        if (!(Test-PlainPath (Join-Path $root $file))) { $missing += $file }
+        $pattern = '(?:src|href)\s*=\s*["''](?:\./)?' + [regex]::Escape($file) + '(?:\?[^"'']*)?["'']'
+        if ($html -notmatch $pattern) { $unlinked += $file }
+    }
+    $status = if (!$html) {'index_unavailable'} elseif ($missing.Count) {'missing_assets'}
+              elseif ($unlinked.Count) {'stale_index'} else {'ready'}
+    return [ordered]@{portal=$status;missing=$missing;unlinked=$unlinked}
+}
+
+function Get-FailureCategory($row, $details) {
+    if ($row.interrompido -eq $true -or $details.resultado.interrompido -eq $true) { return 'interrupted' }
+    $reason = [string]$row.erro + ' ' + [string]$details.resultado.erro
+    if ($reason.Length -gt 4096) { $reason=$reason.Substring(0,4096) }
+    switch -Regex ($reason) {
+        'cuda(?: error:)? out of memory|torch\.cuda\.OutOfMemoryError|cuda oom' { return 'gpu_memory' }
+        'WinError 112\b|Errno 28\b|ENOSPC|no space left|TemporarioCurto' { return 'disk' }
+        'WinError 5\b|Errno 13\b|access denied|acesso negado|PermissionError|DestinoSemEscrita' { return 'permissions' }
+        'MemoryError|WinError (8|14|1455)\b|Errno 12\b|bad_alloc|unable to allocate|out of memory|cannot allocate memory|commit limit|paging file' { return 'memory' }
+        'timeout|tempo limite|TaskTravada' { return 'timeout' }
+        'pacote_incompleto|PesoIncompleto|missing_weights|modelo ausente' { return 'model' }
+        'InvalidDicomError|Invalid value for VR DS|not present for creating 3D Image' { return 'input' }
+        'O CONJUNTO ENTREGUE NAO SAIU' { return 'delivery' }
+    }
+    return 'unknown'
+}
+
 function Get-Incidents {
     $r = [ordered]@{sources_read=0; records_sampled=0; recorded_success=0; recorded_failure=0; case_logs_read=0;
+        age_bands=[ordered]@{}; records_with_task_failures=0
+        current_version=[ordered]@{success=0;failure=0;unknown_version=0}
+        failure_categories=[ordered]@{interrupted=0;gpu_memory=0;disk=0;permissions=0;memory=0;timeout=0;model=0;input=0;delivery=0;unknown=0}
         performance_logs=(New-Object 'Collections.Generic.List[object]');
         oom_lines_by_source=[ordered]@{station_log=0;case_log=0;case_result=0;index_error=0}; oom_family_unknown=0; oom_stage_unknown=0;
         sampled_local_day=[ordered]@{day=$now.ToLocalTime().ToString('yyyy-MM-dd'); dated_attempts=0;
@@ -625,12 +731,14 @@ function Get-Incidents {
         oom_lines_by_stage=[ordered]@{smoothing=0;construction=0;cropping=0;finishing=0;single_contour=0;delivery=0};
         matches=[ordered]@{allocation=0;gpu_memory=0;disk_full=0;access_denied=0;
         invalid_dicom=0;missing_referenced_image=0;invalid_decimal=0;upload_size=0;download_failed=0;install_failed=0;delivery_failed=0}}
+    foreach ($band in 'today','previous_6_days','days_7_to_29','older','unknown','future') {
+        $r.age_bands[$band]=[ordered]@{success=0;failure=0}
+    }
     foreach ($leaf in 'INSTALL_LOG.txt','radai_atualizar.log','radai_lancador.log','preparar_log.txt','radai_vigia.log','calibracao\radai_vigia.log','_instalacao\configurar_ambiente_log.txt') {
         $text = Read-BoundedText (Join-Path $InstallRoot $leaf) 262144 -Tail
         if ($null -ne $text) {
             $r.sources_read++; Add-Signals $r $text 'station_log'
-            $samples=@(Get-PerformanceSamples $text)
-            if ($samples.Count) { $r.performance_logs.Add(@{source='station';events=$samples}) }
+            Add-PerformanceLog $r 'station' $text
         }
     }
     $indexPath = Join-Path $InstallRoot 'registro\indice.jsonl'
@@ -659,12 +767,21 @@ function Get-Incidents {
         }
         $r.records_sampled++
         if ($row.ok) { $r.recorded_success++ } else { $r.recorded_failure++ }
-        $today = $false
+        $outcome = if ($row.ok) { 'success' } else { 'failure' }
+        if ((Get-CountValue $row.tasks_falharam) -gt 0) { $r.records_with_task_failures++ }
+        $recordVersion = Get-VersionValue $row.app
+        if (!$recordVersion -or !$version) { $r.current_version.unknown_version++ }
+        elseif ($recordVersion -ceq $version) { $r.current_version[$outcome]++ }
+        $band='unknown'
         $stamp = [DateTimeOffset]::MinValue
         if ($row.quando -is [string] -and [DateTimeOffset]::TryParseExact($row.quando, 'yyyy-MM-ddTHH:mm:sszzz',
             [Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$stamp)) {
-            $today = $stamp.LocalDateTime.ToString('yyyy-MM-dd') -eq $day.day
+            $days = ($now.ToLocalTime().Date - $stamp.LocalDateTime.Date).Days
+            $band = if ($days -lt 0) {'future'} elseif ($days -eq 0) {'today'} elseif ($days -lt 7) {'previous_6_days'}
+                    elseif ($days -lt 30) {'days_7_to_29'} else {'older'}
         } else { $day.undated_index_rows++ }
+        $r.age_bands[$band][$outcome]++
+        $today=$band -eq 'today'
         if ($today) {
             $day.dated_attempts++
             if ($row.ok) { $day.success++ } else { $day.failure++ }
@@ -672,11 +789,12 @@ function Get-Incidents {
         }
         $orderedRows.Add([pscustomobject]@{index=$row;valid=$valid;today=$today})
     }
-    # Read failures first. A series that completed after a failure must not consume its log slot.
     $detailsRead = 0
     foreach ($entry in @($orderedRows | Where-Object { !$_.index.ok }) + @($orderedRows | Where-Object { $_.index.ok })) {
         $row = $entry.index
         if (!$entry.valid -or $clock.Elapsed.TotalSeconds -ge 38) {
+            if (!$row.ok) { $r.failure_categories[(Get-FailureCategory $row $null)]++ }
+            if ($clock.Elapsed.TotalSeconds -ge 38) { $day.bounded = $true }
             Add-Signals $r ([string]$row.erro) 'index_error'
             continue
         }
@@ -689,6 +807,7 @@ function Get-Incidents {
                 if ($raw) { $details = ConvertFrom-Json -InputObject $raw }
             } catch {}
         }
+        if (!$row.ok) { $r.failure_categories[(Get-FailureCategory $row $details)]++ }
         if ($entry.today -and $details.serie.modalidade_origem -eq 'dicom' -and $details.serie.modalidade -match '^[a-z]{2,4}$') {
             $day.unknown_modality--
             if ($details.serie.modalidade -eq 'CT') {
@@ -701,8 +820,7 @@ function Get-Incidents {
         }
         if ($null -ne $caseLog) {
             $r.case_logs_read++; Add-Signals $r $caseLog 'case_log'
-            $samples=@(Get-PerformanceSamples $caseLog)
-            if ($samples.Count) { $r.performance_logs.Add(@{source='case';events=$samples}) }
+            Add-PerformanceLog $r 'case' $caseLog
         }
         $detailError = [string]$details.resultado.erro
         $indexError = [string]$row.erro
@@ -777,7 +895,8 @@ try {
         disk=(Get-Drives); graphics=(Get-Graphics); suite_processes=(Get-Workers);
         installation=[ordered]@{suite_version=$version; minimum_bundle=$minimum; installed_bundle=(Get-BundleVersion); python_binary_version=$pythonVersion;
             files=$files; ts_dataset_directory_count=$catalog; packages=(Get-Packages);
-            neuro=(Get-Plugin 'NEURO RT'); lung=(Get-Plugin 'LUNG RT')};
+            forge=(Get-ForgeSummary); neuro=(Get-Plugin 'NEURO RT'); lung=(Get-Plugin 'LUNG RT')};
+        feedback=(Get-FeedbackSummary); click_ai=(Get-ClickStats)
         incident_signals=(Get-Incidents); engine_phase_history=(Get-EngineHistory)
         opening_samples_ms=@(Get-OpeningSamples); delivery_samples=@(Get-DeliverySamples)
     }

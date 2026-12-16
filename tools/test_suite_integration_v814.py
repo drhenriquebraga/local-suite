@@ -28,8 +28,8 @@ class Isolated(unittest.TestCase):
         self.stack.enter_context(patch.object(Archive, 'marcar_em_uso'))
         self.stack.enter_context(patch.object(Archive, 'soltar_em_uso'))
         self.stack.enter_context(patch.object(Scan, '_VARREDURAS', {}))
-        self.stack.enter_context(patch.object(Thumb, '_MAPA', {}))
-        self.stack.enter_context(patch.object(Thumb, '_SERIES', {}))
+        self.stack.enter_context(patch.object(Thumb, '_MAPA', type(Thumb._MAPA)()))
+        self.stack.enter_context(patch.object(Thumb, '_SERIES', type(Thumb._SERIES)()))
         def extraction(**_):
             p = self.root / ('extract-' + uuid.uuid4().hex)
             p.mkdir()

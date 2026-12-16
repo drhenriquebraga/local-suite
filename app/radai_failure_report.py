@@ -25,13 +25,27 @@ for _side, _pt in (('left', 'e'), ('right', 'd')):
         for _alias in _aliases:
             for _suffix in (_side, _pt):
                 STRUCTURES[_alias + '_' + _suffix] = _roi + '_' + _side
+
+_TG = {'spinalcord': 'spinal_cord', 'opticchiasm': 'optic_chiasm', 'brainstem': 'brainstem'}
+for _code, _key in (('eye', 'eye'), ('lens', 'lens'), ('opticnrv', 'optic_nerve'), ('orbit', 'orbit')):
+    for _abbr, _side in (('l', 'left'), ('r', 'right')):
+        _TG[_code + '_' + _abbr] = _key + '_' + _side
+for _code, _key in _TG.items():
+    for _suffix in ('', '_ai', '_ts', '_nv', '_cds', '_cub', '_558'):
+        STRUCTURES[_code + _suffix] = _key
+
+_CODES = re.compile(r'\b(winerror|errno)\s+([0-9]{1,5})\b')
+_SYSTEM = {'winerror': {'5': 'permissions', '8': 'memory', '14': 'memory', '112': 'disk', '1455': 'memory'},
+           'errno': {'12': 'memory', '13': 'permissions', '28': 'disk'}}
+_SKIP = ('inelegivel', 'not_applicable', 'cancelled', 'cancelado', 'canceled')
+_HINTS = ('memory', 'permissions', 'timeout', 'disk', 'model', 'laterality')
 _CATEGORIES = (
-    ('disk', ('disk_full', 'enospc', 'no space left', 'winerror 112', 'temporariocurto', 'espaço em disco')),
-    ('permissions', ('permissionerror', 'access denied', 'winerror 5]', 'destinosemescrita', 'acesso negado')),
-    ('memory', ('memoryerror', 'out of memory', 'unable to allocate', 'memória', 'memoria', 'cuda oom')),
+    ('disk', ('disk_full', 'enospc', 'no space left', 'temporariocurto', 'espaço em disco')),
+    ('permissions', ('permissionerror', 'access denied', 'destinosemescrita', 'acesso negado')),
+    ('memory', ('memoryerror', 'out of memory', 'unable to allocate', 'memória', 'memoria', 'cuda oom', 'bad_alloc', 'cannot allocate memory', 'paging file', 'commit limit')),
     ('timeout', ('timeout', 'tempo limite', 'travou', 'travada')),
     ('laterality', ('lateralidade_recusada', 'lateralidade')),
-    ('model', ('pacote_incompleto', 'peso incompleto', 'missing_weights', 'modelo ausente')),
+    ('model', ('pacote_incompleto', 'peso incompleto', 'missing_weights', 'modelo ausente', 'pesoincompleto')),
 )
 _VERSION = re.compile(r'[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}\Z')
 _HOST = 'drhenriquebraga.com.br'
@@ -216,9 +230,12 @@ def report(card, source, *, tasks=(), structures=(), reason='', memory=False, ca
         if not scope:
             return
         reason = reason[:1000].casefold() if isinstance(reason, str) else ''
-        category = next((name for name, patterns in _CATEGORIES if any(p in reason for p in patterns)),
-                        'incomplete' if outcome == 'partial' else 'unknown')
-        if category_hint in ('memory', 'permissions', 'timeout', 'disk'):
+        category = next((c for family, code in _CODES.findall(reason)
+                         if (c := _SYSTEM[family].get(code))), None)
+        if not category:
+            category = next((name for name, patterns in _CATEGORIES if any(p in reason for p in patterns)),
+                            'incomplete' if outcome == 'partial' else 'unknown')
+        if category_hint in _HINTS:
             category = category_hint
         clean_tasks = sorted({t.lower() for t in tasks if isinstance(t, str) and t.lower() in TASKS})
         clean_rois = sorted({STRUCTURES[t.lower()] for t in structures if isinstance(t, str) and t.lower() in STRUCTURES})
@@ -239,19 +256,32 @@ def report(card, source, *, tasks=(), structures=(), reason='', memory=False, ca
 def report_result(card, source, details=None):
     details = _object(details)
     tasks, structures = [], list(card.get('faltou') or ())
-    reasons = []
+    reasons = [details[k][:300] for k in ('erro', 'classe', 'classe_retry', 'motivo')
+               if isinstance(details.get(k), str)]
     technical = False
-    category = None
+    category = details.get('categoria_tecnica')
+    if category not in _HINTS:
+        category = None
     for field in ('eventos_motores', 'tasks_falharam', 'faltou'):
-        for raw in (details.get(field) or ())[:128]:
+        items = details.get(field)
+        if not isinstance(items, (list, tuple)):
+            continue
+        for raw in items[:128]:
             item = _object(raw)
+            if item.get('classe') in _SKIP:
+                continue
             if field == 'eventos_motores':
                 technical |= item.get('classe') in ('pacote_incompleto', 'erro_execucao', 'lateralidade_recusada')
             elif field == 'tasks_falharam':
-                technical |= bool(item.get('task')) and item.get('classe') not in ('inelegivel', 'not_applicable', 'cancelled')
-            if item.get('categoria_tecnica') in ('memory', 'permissions', 'timeout', 'disk'):
+                technical |= bool(item.get('task'))
+            if not category and item.get('categoria_tecnica') in _HINTS:
                 category = item['categoria_tecnica']
             tasks.append(item.get('task'))
+            if field == 'faltou' and isinstance(item.get('porque'), str):
+
+                prefix, sep, _ = item['porque'][:65].partition(':')
+                if sep and prefix.lower() in TASKS:
+                    tasks.append(prefix)
             structures.extend((item.get('roi'), item.get('estrutura')))
             for key in ('classe', 'classe_retry', 'erro', 'porque'):
                 value = item.get(key)

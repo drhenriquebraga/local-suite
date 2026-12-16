@@ -144,8 +144,11 @@ body{margin-left:var(--ui-lado) !important}
 
 ALIAS = {
     "elastic": "elastic_fusao",
-    "recon_torax": "recon_anatomia",
-    "recon_vascular": "recon_anatomia",
+    "ver": "editor_contornos",
+    "recon3d": "editor_contornos",
+    "recon_torax": "editor_contornos",
+    "recon_anatomia": "editor_contornos",
+    "recon_vascular": "editor_contornos",
     "neuro_glioma": "neuro_anatomia",
     "neuro_meningioma": "neuro_anatomia",
     "neuro_metastasis": "neuro_anatomia",
@@ -368,7 +371,8 @@ def html(ativo=""):
     def _filhos(pai, cor):
         ordem = [f[0] for f in radai_modules.FERRAMENTAS.get(pai, ())]
         filhos = [c for c in dict.fromkeys(ordem + radai_breadcrumb.filhos(pai))
-                  if c in por_chave and c not in ("nidus_projecao", "elastic")]
+                  if c in por_chave and c not in ("nidus_projecao", "elastic")
+                  and not (pai == "autocontorno" and c in ("ver", "recon3d"))]
         filhos.sort(key=lambda c: ordem.index(c) if c in ordem else len(ordem))
         if not filhos:
             return

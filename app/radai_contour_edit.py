@@ -466,6 +466,8 @@ class Session:
         return self._replace_source(rois, ds, path, _digest(path))
 
     def _replace_source(self, rois, ds, path, digest):
+        from radai_nv_click import invalidate
+        invalidate(self)
         self.rois,self.original,self.source_path,self.source_hash=rois,ds,path,digest
         self.masks.clear(); self.redo_stack.clear(); self.undo_stack.clear();self.previews.clear()
         self.dirty.clear();self.renamed.clear();self.anchors.clear()

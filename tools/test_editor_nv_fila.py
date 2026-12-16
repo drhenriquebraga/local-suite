@@ -119,13 +119,15 @@ class Fila(unittest.TestCase):
     def test_cancelar_tira_da_fila_e_descarta_o_resultado(self):
         auth = dict(csrf=self.session.csrf)
         gate = threading.Event()
+        started = threading.Event()
 
         def slow(worker, params):
+            started.set()
             gate.wait(10)
             return self.fake_run(worker, params)
         with patch.object(nv, 'catalog', return_value=CATALOG), patch.object(nv.Worker, 'run', slow):
             running = nv.enqueue(self.session, dict(auth, label=52, sample=sample(.5, .5)))['job']
-            time.sleep(.3)
+            self.assertTrue(started.wait(10))
             queued = nv.enqueue(self.session, dict(auth, label=51, sample=sample(.45, .5)))['job']
             left = nv.queue_cancel(self.session, dict(auth, jobs=[running, queued]))['jobs']
             self.assertEqual([(j['job'], j['state']) for j in left], [(running, 'cancelled')])
@@ -147,6 +149,21 @@ class Fila(unittest.TestCase):
 
 
 class NomeECor(unittest.TestCase):
+    def test_torax_inclui_esterno_e_deduplica_apenas_modelos_de_fabrica(self):
+        import radai_config
+        sternum = dict(id=64, key='sternum', roi='Sternum_ai')
+        labels = CATALOG['labels'] + [sternum]
+        copy = dict(cod='torax_mama', nome='Tórax / Mama', modalidade='CT',
+                    estruturas=['Heart_ai', 'Sternum_ai', 'Lung_R_ai', 'Lung_L_ai', 'SpinalCord_ai'])
+        with patch.object(radai_config, 'protocolos_padrao_como_proprios', return_value=[copy]), \
+                patch.object(radai_config, 'protocolos_proprios', return_value=[copy, dict(copy, cod='meu')]):
+            out = nv.templates(labels)
+        ids = {p['id']: p['labels'] for p in out}
+        self.assertEqual(ids['click:torax'], [-1, -2, 51, 52, 64])
+        self.assertNotIn('click:mama', ids)
+        self.assertNotIn('padrao:torax_mama', ids)
+        self.assertEqual(ids['proprio:torax_mama'], ids['proprio:meu'])
+
     def test_nome_tg263_e_cor_da_suite(self):
         import engine
         item = nv._item(5, 'heart', 'Coração', {'modo': 'padrao', 'nomes': {}, 'cores': {}}, {})
@@ -180,7 +197,6 @@ class NomeECor(unittest.TestCase):
         self.assertEqual(out[:len(click)], click, 'os protocolos do Click vêm primeiro')
         out = out[len(click):]
         self.assertEqual(out, [
-            dict(id='padrao:torax', name='Tórax', origin='padrao', labels=[51, -2, -1, 52]),
             dict(id='proprio:p1', name='Meu', origin='proprio', labels=[-3, 51]),
         ])
 

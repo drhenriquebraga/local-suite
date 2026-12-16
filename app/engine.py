@@ -8749,6 +8749,8 @@ _CORES_PULMONARES = {
 
 _CORES_EXATAS = {
     "prv_da": (255, 0, 255),
+    **dict.fromkeys(("cochlea_left", "cochlea_right", "cochlea_l", "cochlea_r",
+                     "cochlea_l_ai", "cochlea_r_ai", "cochlea_l_558", "cochlea_r_558"), (255, 0, 0)),
 }
 
 _CLARO = 0.75
@@ -11836,11 +11838,17 @@ def _aneis_nativos_plano(corte):
 def aneis_subpixel_plano(corte):
     """Anéis em coordenadas (coluna, linha), com centros dos pixels inteiros."""
     for xy in _aneis_nativos_plano(corte):
-        yield _suavizar_anel_vascular(xy, corte.shape, np.asarray, centros_exatos=True)
+        yield _suavizar_anel_subpixel(xy, corte.shape, np.asarray, centros_exatos=True)
 
 
 def _suavizar_anel_vascular(xy, forma_yx, para_releitura, centros_exatos=False, reduzir=False, nivel=2,
                            acabamento_vaso_fino=False):
+    return _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos, reduzir, nivel,
+                                   preservar_area=acabamento_vaso_fino)
+
+
+def _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos=False, reduzir=False,
+                             nivel=2, preservar_area=False):
     from scipy.ndimage import gaussian_filter1d
     import radai_geom
     from radai_rt import SessaoRT, rasterizar_poligono_xy, centros_no_poligono
@@ -11864,7 +11872,7 @@ def _suavizar_anel_vascular(xy, forma_yx, para_releitura, centros_exatos=False, 
 
 
     centros_originais = referencia if centros_exatos else centros_no_poligono(original, *janela)
-    area = radai_geom.area_poligono(original) if acabamento_vaso_fino else None
+    area = radai_geom.area_poligono(original) if preservar_area else None
 
     def preserva_anel(candidato):
         relido = para_releitura(candidato)
@@ -11876,10 +11884,9 @@ def _suavizar_anel_vascular(xy, forma_yx, para_releitura, centros_exatos=False, 
             return False
         return not cruza_a_si_mesmo(candidato)
 
-    if acabamento_vaso_fino:
-
-
-
+    if preservar_area:
+        # GUARDA: aplique Taubin na curva, sem filtrar a máscara 3D. Assim a
+        # junção e os ramos finos mantêm os centros e o limite de área de 0,5%.
         deslocamento = radai_geom.suavizar_anel_de_entrega(xy, leve=(nivel == 1)) - xy
         for peso in (1.0, 0.5, 0.25):
             candidato = xy + peso * deslocamento
@@ -11898,6 +11905,23 @@ def _suavizar_anel_vascular(xy, forma_yx, para_releitura, centros_exatos=False, 
         if preserva_anel(candidato):
             return candidato
     return xy
+
+
+def _aneis_suaves_do_plano(corte, para_releitura, nivel):
+    """Mantém o raster convencional, os centros exatos e o aninhamento dos furos."""
+    import radai_geom
+    nativos = list(_aneis_nativos_plano(corte))
+    novos = [_suavizar_anel_subpixel(xy, corte.shape, para_releitura, nivel=nivel, preservar_area=True)
+             for xy in nativos]
+    relidos = [para_releitura(xy) for xy in novos]
+    for i, xy in enumerate(relidos):
+        if (radai_geom.sentido_poligono(xy) != radai_geom.sentido_poligono(nativos[i])
+                or radai_geom.aneis_em_contato(xy)
+                or any(radai_geom.aneis_em_contato(xy, outro) for outro in relidos[:i])):
+            return nativos
+    if len(novos) > 1 and aninhamento(relidos)[1] != aninhamento(nativos)[1]:
+        return nativos
+    return novos
 
 
 def _chave_do_anel_vascular(px, forma_yx):
@@ -12041,7 +12065,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
                             descricao=None, derivada=False, fatias=None,
                             medida_vascular=None, tps_recuo=None, fontes_vasculares=(),
                             por_imagem=False, reduzir_vertices=False, nivel=2, aneis_medula=None,
-                            acabamento_vaso_fino=False):
+                            acabamento_vaso_fino=False, suavizar_aneis=False):
     import copy
     from rt_utils import ds_helper, image_helper
     from rt_utils.utils import ROIData
@@ -12068,8 +12092,11 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
     origens = None
     transplantar = []
     arcos = []
+    if (medida_vascular is not None or suavizar_aneis) and not geometria_por_sop:
+        inversa = image_helper.get_patient_to_pixel_transformation_matrix(serie_matriz)
+    else:
+        inversa = None
     if medida_vascular is not None:
-        inversa = None if geometria_por_sop else image_helper.get_patient_to_pixel_transformation_matrix(serie_matriz)
         if fontes_vasculares:
             imagens = {str(im.SOPInstanceUID): im for im in cabecalhos} if geometria_por_sop else None
             origens = _AneisVascularesDeOrigem(ds, fontes_vasculares, inversa, plano, m.shape[1:], imagens)
@@ -12110,7 +12137,9 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
             plano_imagem = PlanoDaImagem(fatia)
         if medida_vascular is not None:
             medida_vascular["cortes_redesenhados"] += 1
-        for xy in _aneis_nativos_plano(corte):
+        aneis = (_aneis_suaves_do_plano(corte, lambda p: para_releitura(p, z), nivel)
+                 if suavizar_aneis and nivel else _aneis_nativos_plano(corte))
+        for xy in aneis:
             if medida_vascular is not None:
                 fonte = (origens.buscar(str(fatia.SOPInstanceUID), para_releitura(xy, z), True)
                          if origens is not None else None)
@@ -12142,7 +12171,10 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
             c = pydicom.dataset.Dataset()
             c.ContourGeometricType = "CLOSED_PLANAR"
             c.NumberOfContourPoints = len(pontos)
-            _gravar_pontos(c, [float(v) for v in pontos.ravel()])
+            if suavizar_aneis and nivel and plano is None:
+                _gravar_pontos(c, _formatar_pontos(pontos))
+            else:
+                _gravar_pontos(c, [float(v) for v in pontos.ravel()])
             imagem = pydicom.dataset.Dataset()
             imagem.ReferencedSOPClassUID = fatia.SOPClassUID
             imagem.ReferencedSOPInstanceUID = fatia.SOPInstanceUID
@@ -14354,8 +14386,10 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
             if juncao_no_arquivo:
                 from radai_juncao import finalizar
                 try:
+                    nivel_juncao = fast_nivel if perfil_contornos == "fast" else 4
                     resultado = finalizar(dataset, _cabecalhos_terminais, grade, mapa_nomes, ossos_juncao,
-                                          _plano, _dxdy, laudo.get("tps"))
+                                          _plano, _dxdy, laudo.get("tps"),
+                                          nivel=nivel_juncao if mm_acabamento > 0 else 0)
                 except (ValueError, KeyError, AttributeError) as erro:
                     resultado = {"aplicada": False, "motivo": "geometria incompatível (%s)" % erro}
                 if meta is not None:

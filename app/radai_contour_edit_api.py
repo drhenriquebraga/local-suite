@@ -101,6 +101,7 @@ def montar(app):
             with session.lock:
                 session.check(data.get('csrf'),data.get('revision'))
                 if data.get('apply') is True: return nv.apply(session,data.get('preview_id'))
+                data['_epoch']=getattr(session,'nv_epoch',0)
             if 'samples' not in data and isinstance(data.get('points'),list):
                 labels=data.get('labels',[])
                 if len(data['points'])!=len(labels):core.fail('NV_POINT','Pontos inválidos.')
@@ -112,15 +113,12 @@ def montar(app):
                 job=asyncio.create_task(run_in_threadpool(nv.infer,session,data,stop.is_set))
                 try:
                     await asyncio.wait((job,disconnected),return_when=asyncio.FIRST_COMPLETED)
-                    if job.done(): return await job
-                    stop.set()
-                    await run_in_threadpool(nv.release_request,session.id,data['_execution'])
-                    await asyncio.gather(job,return_exceptions=True)
+                    if not disconnected.done(): return await job
                     core.fail('NV_CANCEL','Inferência interrompida.',409)
                 finally:
-                    if not job.done():
+                    if not job.done() or disconnected.done():
                         stop.set()
-                        await run_in_threadpool(nv.release_request,session.id,data['_execution'])
+                        await run_in_threadpool(nv.cancel_manual,session,data['_execution'])
                         await asyncio.gather(job,return_exceptions=True)
         except Exception as exc: return error(exc)
 
@@ -148,11 +146,7 @@ def montar(app):
                     if not data.get('error_code'): data['templates']=nv.templates(data['labels'])
                     return data
                 if name=='nv-release':
-                    session.nv_epoch=getattr(session,"nv_epoch",0)+1
-                    nv.close_queue(session.id)
-                    session.nv_results={}
-                    nv.release(session.id)
-                    session.previews={k:p for k,p in session.previews.items() if 'nv' not in p}
+                    nv.invalidate(session)
                     return {'released':True}
                 if name=='nv-apply': return nv.apply(session,d.get('preview_id'),d.get('smooth_mm',0))
             if name=='import':
