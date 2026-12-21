@@ -4,6 +4,10 @@ import radai_config
 ROTA = "/primeiro-uso"
 ROTA_API = "/api/primeiro-uso"
 PORTAS = ("/", "/suite")
+INICIAR = frozenset(("/api/vigia/ligar", "/api/overnight/iniciar", "/api/pipeline/iniciar",
+                      "/api/lote/enfileirar", "/api/lote/refazer_pos", "/api/lote/iniciar",
+                      "/api/forge/abrir"))
+ERRO_NOME = u"Informe seu nome ou o da clínica para continuar."
 
 
 def _favorita(valores):
@@ -15,8 +19,9 @@ def estado(caminho):
     tps = radai_config.tps_canonico(valores.get("TPS_DESTINO", u""))
     envio = radai_config.envio_externo(caminho)
     # GUARDA: estação atualizada sem a resposta das conexões externas volta ao primeiro uso para responder.
-    return {"feito": bool(tps) and envio is not None, "tps": tps, "pasta": _favorita(valores),
-            "envio": envio, "rebuild": radai_config.identificacao_local(valores),
+    rebuild = radai_config.identificacao_local(valores)
+    return {"feito": bool(tps) and envio is not None and bool(rebuild["clinica"]), "tps": tps, "pasta": _favorita(valores),
+            "envio": envio, "rebuild": rebuild,
             "rotulo": radai_config.rotulo_do_tps(tps),
             "tps_validos": list(radai_config.TPS_VALIDOS)}
 
@@ -64,38 +69,43 @@ def gravar_envio(caminho, permitir, modelo=u""):
     return True, {"ok": True, "envio": valor == "1", "mudou": [radai_config.CHAVE_ENVIO_EXTERNO]}
 
 
-def gravar(caminho, pasta=u"", modelo=u"", validar=None, pular=False, rebuild=None):
+def gravar(caminho, pasta=None, modelo=u"", validar=None, pular=False, rebuild=None):
     validar = validar or radai_config.validar_favorita
     _t, valores = radai_config.ler_arquivo(caminho)
     mudancas = {}
-    if not pular and rebuild is not None:
-        if not isinstance(rebuild, dict) or type(rebuild.get("ativo")) is not bool:
-            return False, {"ok": False, "erro": "Confira a identificação da instalação."}
+    anterior = radai_config.identificacao_local(valores)["clinica"]
+    if pular or rebuild is None:
+        if not anterior:
+            return False, {"ok": False, "erro": ERRO_NOME}
+    else:
+        if not isinstance(rebuild, dict) or rebuild.get("ativo") is not True:
+            return False, {"ok": False, "erro": ERRO_NOME}
         try:
-            nome = radai_config.nome_da_clinica(rebuild.get("clinica", "")) if rebuild["ativo"] else ""
-        except ValueError as erro:
-            return False, {"ok": False, "erro": str(erro)}
-        if rebuild["ativo"] or valores.get("IN_HOUSE_REBUILD") == "1":
-            mudancas["IN_HOUSE_REBUILD"] = "1" if rebuild["ativo"] else "0"
-            mudancas["CLINICA_REBUILD"] = nome
+            nome = radai_config.nome_da_clinica(rebuild.get("clinica", ""))
+        except ValueError:
+            nome = ""
+        if not nome:
+            return False, {"ok": False, "erro": ERRO_NOME}
+        if nome != anterior:
+            mudancas.update(IN_HOUSE_REBUILD="1", CLINICA_REBUILD=nome)
     if radai_config.envio_externo(caminho) is None:
         mudancas[radai_config.CHAVE_ENVIO_EXTERNO] = "0"
     tps = radai_config.tps_canonico(valores.get("TPS_DESTINO", u""))
     if not tps:
         tps = radai_config.TPS_PADRAO
         mudancas["TPS_DESTINO"] = tps
+    editar_pasta = pasta is not None and not pular
     pasta = u"%s" % (pasta or u"")
     pasta = pasta.strip().strip('"')
     atual = _favorita(valores)
     laudo = None
-    if not pular:
+    if editar_pasta and pasta != atual:
         if pasta:
             laudo = validar(pasta)
             if not (laudo.get("existe") and laudo.get("leitura")):
                 return False, {"ok": False, "laudo": laudo,
                                "erro": u"pasta recusada"}
-            if pasta != atual:
-                mudancas["PASTA_FAVORITA"] = pasta
+            mudancas["PASTA_FAVORITA"] = pasta
         elif atual:
             mudancas["PASTA_FAVORITA"] = u""
     if mudancas:
@@ -109,6 +119,11 @@ def gravar(caminho, pasta=u"", modelo=u"", validar=None, pular=False, rebuild=No
 
 
 CSS = u"""
+#rebuild .pu-linha{align-items:center}
+#rebuild label{font-size:13px;font-weight:600}
+#rebuild #pu_clinica{font-family:inherit}
+#rebuild #pu_previa{overflow-wrap:anywhere;color:var(--accent,#4da3ff)}
+#pu_pular[hidden]{display:none}
 .pu-passos{display:flex;flex-wrap:wrap;gap:8px 18px;margin:22px 0 0;padding:0;
  list-style:none;font-size:12px;color:var(--text-dim,#72829b)}
 .pu-passos li{display:flex;align-items:center;gap:7px}
@@ -160,12 +175,12 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
 <style>@CSS@</style></head><body><div class="ac">
 <div class="ac-lang"><span data-radai-idiomas></span></div>
 <h1 data-radai-frase>Seu ponto de partida</h1>
-<p class="pp" data-radai-frase>A pasta favorita é onde os seletores de pasta abrem. Ela não muda a pasta que o vigia varre.</p>
+<p class="pp" data-radai-frase>Informe seu nome ou o da clínica para continuar.</p>
 
 <ol class="pu-passos">
  <li class="feito"><span class="n">1</span><span data-radai-frase>Termos de uso</span></li>
  <li class="agora" id="pu_passo_envio"><span class="n">2</span><span data-radai-frase>Conexões externas</span></li>
- <li><span class="n">3</span><span data-radai-frase>Pasta favorita</span></li>
+ <li><span class="n">3</span><span data-radai-frase>Identificação da instalação</span></li>
 </ol>
 
 <section class="pu-cx" aria-labelledby="pu_te">
@@ -184,9 +199,20 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
  </div>
 </div></template>
 
+<section class="pu-cx" id="rebuild" aria-labelledby="pu_origem">
+ <h2 id="pu_origem" data-radai-frase>Identificação da instalação</h2>
+ <p data-radai-frase>Este nome aparecerá na tela inicial desta instalação.</p>
+ <div class="pu-linha">
+  <label for="pu_clinica" data-radai-frase>Seu nome ou o da clínica</label>
+  <input id="pu_clinica" maxlength="60" autocomplete="off" type="text" required
+         aria-describedby="pu_previa pu_msg" dir="auto">
+ </div>
+ <p id="pu_previa" aria-live="polite" translate="no" dir="auto"></p>
+</section>
+
 <section class="pu-cx" aria-labelledby="pu_t" id="pu_cx_pasta">
  <h2><span id="pu_t" data-radai-frase>Pasta favorita</span><span class="pu-tag" data-radai-frase>Opcional</span></h2>
- <p data-radai-frase>Você pode escolher agora ou continuar e configurar depois.</p>
+ <p data-radai-frase>A pasta favorita é onde os seletores de pasta abrem. Ela não muda a pasta que o vigia varre.</p>
  <div class="pu-linha">
   <input id="pu_pasta" type="text" spellcheck="false" autocomplete="off" aria-labelledby="pu_t" placeholder="Nenhuma pasta selecionada">
   @FAV@
@@ -195,22 +221,11 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
  <div class="pu-laudo" id="pu_laudo" aria-live="polite"></div>
 </section>
 
-<section class="pu-cx" id="rebuild" aria-labelledby="pu_origem">
- <h2 id="pu_origem" data-radai-frase>Identificação da instalação</h2>
- <label><input type="checkbox" id="pu_rebuild"> <span data-radai-frase>Esta é uma versão recompilada pela clínica</span></label>
- <div id="pu_rebuild_dados" hidden>
-  <p data-radai-frase>A clínica responde pela sua compilação. O crédito identifica a origem do código.</p>
-  <div class="pu-linha"><label for="pu_clinica" data-radai-frase>Nome da clínica (opcional)</label>
-   <input id="pu_clinica" maxlength="60" autocomplete="off" type="text"></div>
-  <p id="pu_previa" aria-live="polite" translate="no"></p>
- </div>
-</section>
-
 <p class="pu-anel" data-radai-frase>Os contornos em anel saem no padrão Eclipse / Monaco. Usa Xio / Focal? Ajuste em Configurações, na seção Geral.</p>
 
 <div class="pu-acoes">
- <button class="pu-bt" id="pu_pular" type="button" data-radai-frase>Pular por agora</button>
- <button class="bt" id="pu_salvar" type="button" data-radai-frase>Salvar e continuar</button>
+ <button class="pu-bt" id="pu_pular" hidden type="button" data-radai-frase>Pular por agora</button>
+ <button class="bt" id="pu_salvar" disabled type="button" data-radai-frase>Salvar e continuar</button>
 </div>
 <p class="msg" id="pu_msg" aria-live="polite"></p>
 <p class="mini" data-radai-frase>Você pode mudar a pasta favorita em Configurações, na seção Geral.</p>
@@ -275,27 +290,35 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
     frase(msg, 'Nada foi gravado: confira a pasta acima.', 'ruim');
    } else {
     frase(msg, (d && d.erro) || 'Não consegui gravar.', 'ruim');
-    if(window.uiErroCampo && rebuild.checked && d && d.erro) window.uiErroCampo(clinica);
+    if(window.uiErroCampo && d && d.erro) window.uiErroCampo(clinica);
    }
   }).catch(function(){
    salvar.disabled = false; pular.disabled = false;
    frase(msg, 'Não consegui gravar.', 'ruim');
   });
  }
- var rebuild = document.getElementById('pu_rebuild'), clinica = document.getElementById('pu_clinica');
- var mudouRebuild = false;
+ var clinica = document.getElementById('pu_clinica'), mudouRebuild = false;
+ var pastaInicial = '';
  function mostrarRebuild(){
-  document.getElementById('pu_rebuild_dados').hidden = !rebuild.checked;
-  var nome = clinica.value.trim();
+  var nome = clinica.value.trim().replace(/\\s+/g, ' ');
   document.getElementById('pu_previa').textContent = (nome ? nome + ' • ' : '') + 'In-house rebuild from @ORIGEM@';
  }
- function editarRebuild(){ mudouRebuild = true; mostrarRebuild() }
- rebuild.addEventListener('change', editarRebuild);
- clinica.addEventListener('input', editarRebuild);
+ clinica.addEventListener('input', function(){
+  mudouRebuild = true; mostrarRebuild(); frase(msg, '');
+ });
+ clinica.addEventListener('keydown', function(e){
+  if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); salvar.click() }
+ });
  salvar.addEventListener('click', function(){
-  var dados = {pasta: pasta.value};
-  if(mudouRebuild) dados.rebuild = {ativo: rebuild.checked, clinica: clinica.value};
-  enviar(dados)
+  if(!clinica.value.trim()){
+   frase(msg, 'Informe seu nome ou o da clínica para continuar.', 'ruim');
+   clinica.focus();
+   if(window.uiErroCampo) window.uiErroCampo(clinica);
+   return;
+  }
+  var dados = {rebuild:{ativo:true, clinica:clinica.value}};
+  if(pasta.value !== pastaInicial) dados.pasta = pasta.value;
+  enviar(dados);
  });
  pular.addEventListener('click', function(){ enviar({pular: true}) });
  var envioEstado = document.getElementById('pu_envio_estado');
@@ -329,14 +352,17 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
  }
  rever.addEventListener('click', perguntarEnvio);
  fetch('/api/primeiro-uso').then(function(r){ return r.json() }).then(function(d){
-  if(d && d.pasta && !pasta.value) pasta.value = d.pasta;
-  if(d && d.rebuild && !mudouRebuild){
-   rebuild.checked = d.rebuild.ativo; clinica.value = d.rebuild.clinica; mostrarRebuild();
-  }
+  pastaInicial = d.pasta || '';
+  if(!pasta.value) pasta.value = pastaInicial;
+  if(!mudouRebuild) clinica.value = d.rebuild.clinica;
+  pular.hidden = !d.rebuild.clinica;
+  salvar.disabled = false;
+  mostrarRebuild();
   var v = d ? d.envio : null;
   pintarEnvio(v);
   if(v === null || v === undefined) perguntarEnvio();
- }).catch(function(){});
+  else if(!clinica.value) clinica.focus();
+ }).catch(function(){ frase(msg, 'Não consegui conferir a identificação. Reabra esta tela.', 'ruim') });
 })();
 </script></body></html>"""
 
@@ -373,17 +399,30 @@ def montar(app, caminho, modelo=u"", registrar=None, recarregar=None):
 
     from fastapi.responses import RedirectResponse
 
-    # GUARDA: a porta desvia enquanto o primeiro uso nao rodou (sem TPS_DESTINO
-    # no arquivo); o aceite tambem leva ate aqui.
+    from urllib.parse import quote
+    import radai_consent
+
+
     @app.middleware("http")
     async def _desvio_da_porta(request, call_next):
-        try:
-            _rota = request.url.path or "/"
-            if (request.method == "GET" and _rota in PORTAS
-                    and not estado(caminho)["feito"]):
-                return RedirectResponse(ROTA + "?de=" + _rota, status_code=303)
-        except Exception:
-            pass
+        rota = request.url.path.rstrip("/") or "/"
+        pagina_local = (request.method == "GET" and rota != ROTA
+                        and rota not in radai_consent.LIVRES and not rota.startswith("/api/")
+                        and "." not in rota.rsplit("/", 1)[-1])
+        iniciar = request.method == "POST" and rota in INICIAR
+        if pagina_local or iniciar:
+            try:
+                dados = estado(caminho)
+            except Exception:
+                return JSONResponse({"erro": "Não consegui conferir a identificação. Reabra esta tela."},
+                                    status_code=503)
+            if not dados["rebuild"]["clinica"]:
+                if iniciar:
+                    return JSONResponse({"erro": ERRO_NOME, "destino": ROTA}, status_code=409)
+                destino = rota + ("?" + request.url.query if request.url.query else "")
+                return RedirectResponse(ROTA + "?de=" + quote(destino, safe="/"), status_code=303)
+            if rota in PORTAS and not dados["feito"]:
+                return RedirectResponse(ROTA + "?de=" + rota, status_code=303)
         return await call_next(request)
 
     @app.get(ROTA, response_class=HTMLResponse)

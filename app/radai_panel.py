@@ -772,6 +772,9 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p data-radai-frase>Verificar atualizações consulta a versão publicada. Se houver uma versão nova, clique em Atualizar agora para baixar e conferir o instalador.</p><p data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
+  <p class="sub" id="versoesPatch"><strong>Local Suite @VERSAO_CONFIG@</strong>
+   · <span data-radai-frase>Pacote de dependências</span> <strong id="versaoBundlePatch">@RECURSOS_PATCH@</strong>
+   · <span data-radai-frase>Base mínima</span> <strong>@BASE_PATCH@</strong></p>
   <p class="sub" style="margin:0 0 10px" data-radai-frase>Esta estação está na
    versão indicada acima. O instalador preserva a configuração, o acervo e
    os logs desta estação.</p>
@@ -790,7 +793,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
      <button type="button" class="ui-envio pi-drop" id="btSetupOffline">
       <span class="ui-envio-ic" aria-hidden="true">@CFG_ICO_SUBIR@</span>
       <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
-      <span class="ui-envio-dica">Local Suite · SETUP (.zip)</span>
+      <span class="ui-envio-dica">Local Suite · PATCH / SETUP (.zip) · LOCAL_SUITE_PELVE_C19.zip</span>
      </button>
      <output id="setupOfflineStatus" class="pi-source" role="status" aria-live="polite"></output>
     </div>
@@ -807,7 +810,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
      <li><span>GitHub</span><output data-versao-origem="github" data-radai-frase>Ainda não consultado</output></li>
      <li><span data-radai-frase>Espelho</span><output data-versao-origem="espelho" data-radai-frase>Ainda não consultado</output></li>
     </ul>
-    <p class="pi-muted" data-radai-frase>Espelho indisponível para o pacote de dependências.</p>
+    <p class="pi-muted" data-radai-frase>O espelho fornece o programa e os adicionais autorizados. Para uma instalação nova, use o pacote completo.</p>
    </div>
   </div>
   <pre class="sub" id="consultaVersaoErro" style="margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere" hidden></pre>
@@ -1961,7 +1964,11 @@ def montar(app, ler_vigia=None, config=None):
         p = p.replace('id="cfgBuild">'+versao_local+'</b>',
                       'id="cfgBuild">'+versao_local+'</b> · <span data-radai-frase>Pacote de dependências</span> <b>'+
                       _html.escape(recursos.get("version") or "—")+'</b>')
-        p = p.replace("@VERSAO_CONFIG@", versao_local)
+        import radai_atualizar
+        base = radai_atualizar.campo_da_entrega(os.path.dirname(os.path.abspath(__file__)), "BUNDLE_MINIMO")
+        p = (p.replace("@VERSAO_CONFIG@", versao_local)
+              .replace("@RECURSOS_PATCH@", _html.escape(recursos.get("version") or "—"))
+              .replace("@BASE_PATCH@", _html.escape(base or "—")))
 
         desligada = False
         try:

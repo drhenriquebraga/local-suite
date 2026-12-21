@@ -75,6 +75,8 @@ def confirmar(atual, nova, digest, idioma):
     idiomas = ["pt-BR", *radai_phrases.CODIGOS]
     indice = idiomas.index(idioma) if idioma in idiomas else 0
     aviso = next(linha[indice] for linha in TABELA if linha[0] == CONFIRMAR)
+    if (atual, nova) == ("Pelve", "C19"):
+        aviso = "Instalar os pesos conferidos da pelve nesta estação? As drenagens pélvicas dependem também dos componentes do bundle."
     janelas = radai_janela.guardadas()
     dono = ctypes.c_void_p(janelas[0]) if janelas else None
 

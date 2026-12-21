@@ -709,6 +709,17 @@ def escolha_da_serie(serie):
     e["protocolos_3d"] = tuple(md.normalizar_protocolos_3d(
         fonte.get("protocolos_3d"), mod))
     e["tasks"] = dict(md.normalizar_chaves(s.get("tasks")))
+    import radai_pelve
+    if mod == "CT":
+        bases, pedido = radai_pelve.selecao(
+            md.normalizar_escolhidas(fonte.get("protocolos")) if not e["protocolo_proprio"] else (),
+            e["tasks"])
+        e["protocolos"] = tuple(md.normalizar_protocolos(bases, mod))
+        if pedido:
+            e["pelve_c19"] = pedido
+    else:
+        for tarefa in radai_pelve.CHAVES:
+            e["tasks"].pop(tarefa, None)
     e["acabamento"] = "fast" if s.get("acabamento") == "fast" else "padrao"
     antigas = set(md.normalizar_escolhidas(s.get("protocolos_3d")))
     e["anatomia_geral_full"] = s.get("anatomia_geral_full") is True or bool(
@@ -1578,6 +1589,10 @@ def opcoes_da_tela(modalidade="CT"):
     niveis = _item_dos_niveis(mod)
     if niveis is not None:
         tasks.append(niveis)
+    if mod == "CT":
+        import radai_pelve
+        protos = list(protos)
+        radai_pelve.estender(protos, tasks)
     tasks.extend(_itens_dos_motores_do_full(mod))
     if mod == "CT":
         import radai_models
@@ -2164,9 +2179,20 @@ def previa_da_entrega(serie):
         _pp, coracao_na_entrega, prv_do_protocolo, marcada_na_serie)
     if plugin_disponivel and (coracao_na_entrega or pedido_explicito or "prv_da" in e["oar_fora"]):
         (ests if prv_pedido else fora).append({"chave": "prv_da", "nome": engine.nome_clinico("prv_da")})
-    ests, fora = _com_os_nomes_proprios(ests, fora)
     arq_oar = next((a for a in arquivos if a.get("entregue")), None)
     anat = e["modo"] != md.MODO_PERSO
+    pelve_auto = e["modo"] == md.MODO_AUTO and mod == "CT"
+    if pelve_auto:
+        import engine
+        condicao = "Pelve identificada na TC e indicação masculina concordante no DICOM"
+        if not any(it["chave"] == "seminal_vesicles" for it in ests + fora):
+            vesiculas = {"chave": "seminal_vesicles", "nome": engine.nome_clinico("seminal_vesicles"),
+                         "construcao": False, "condicao": condicao}
+            ests.append(vesiculas)
+        for it in ests:
+            if it["chave"] in ("prostate", "seminal_vesicles"):
+                it["condicao"] = condicao
+    ests, fora = _com_os_nomes_proprios(ests, fora)
     custo = custo_das_tasks_3d(tasks, _CFG.get("device")) if e.get("protocolos_3d") else None
     pelve_prevista = ("pelve" in e["protocolos"] or "pelve" in (s.get("regioes") or ())
                       or _pp is not None or "jhu_rectum" in e["tasks_marcadas"])
@@ -2200,7 +2226,10 @@ def previa_da_entrega(serie):
             "motores": mot, "arquivos": arquivos,
             "oar": {"arquivo": arq_oar, "estruturas": ests, "fora": fora},
             "depende_da_anatomia": True,
-            "nota": (u"a base mede a anatomia da série e decide quais tasks "
+            "nota": ("Na TC, o AUTO seleciona as tarefas pela anatomia. Na pelve, o campo PatientSex "
+                     "orienta o perfil de próstata com vesículas ou o ginecológico. Se faltar informação "
+                     "ou houver conflito, revise a pelve geral." if pelve_auto else
+                     u"a base mede a anatomia da série e decide quais tasks "
                      u"rodam; aqui está o que esta escolha pode produzir"
                      if anat else
                      u"o que existe na série depende da anatomia: aqui está "
@@ -4285,6 +4314,11 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             for cod in ("hnlnl", "cranio_ct"):
                 _mot[cod] = cod in (s.get("so_pos_motores") or {})
         import radai_v9_motores as _v9m
+        if _origem == _md.MODO_AUTO and not adicional:
+            from radai_topography import rotear_pelve_auto
+            _esc = rotear_pelve_auto(_esc, _anat["regioes"], stage, s["uid"], log)
+            if "pelve_auto" in _esc:
+                _escolha_da_serie["pelve_auto"] = _esc["pelve_auto"]
         if _mot.get("cranio_ct"):
             depende = _v9m.buti_necessario(_esc, _anat["regioes"],
                 destinos_do_esforco(_esc, _pp_da_vez) if _pp_da_vez else None)
@@ -4398,6 +4432,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                               reto_jhu=_esc["modalidade"] == "CT" and bool(_esc["tasks"].get("jhu_rectum", 1)),
                               prv_da=prv_da_solicitado(_esc),
                               dispositivo_modelos=dev, python_modelos=python_exe)
+        if "pelve_auto" in _esc:
+            _opcoes_entrega["pelve_auto"] = _esc["pelve_auto"]
         if _snc_pedido(_esc, _anat["regioes"]):
             _registrar_tarefas(["SynthSeg"], "running")
             _opcoes_entrega["snc"] = _segmentar_snc(stage, s["uid"], _esc["oar_fora"], log)
@@ -4462,6 +4498,35 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
 
         sd.uid_execucao = s["uid"]
         sd.ao_progresso = progresso_saida
+        pedido_pelve = _esc.get("pelve_c19")
+        if _esc.get("pelve_auto"):
+            import radai_pelve
+            if radai_pelve.disponivel():
+                pedido_pelve = dict(auto=_esc["pelve_auto"], avulsa=False)
+        if pedido_pelve and not adicional and not s.get("so_pos"):
+            import radai_pelve
+            tarefa = radai_pelve.PERFIS.get(pedido_pelve.get("perfil"), ("","","pelve_c19"))[2]
+            _registrar_tarefas([tarefa], "running")
+            _passo("Drenagens pélvicas", rotulo)
+            try:
+                from radai_pelve_exec import processar as executar_pelve
+                adicionais = executar_pelve(ref, cruas, pedido_pelve, python_exe, dev, log,
+                                            lambda: bool(_JOB.get("cancelar")))
+                if not adicionais:
+                    raise ValueError("Sem cadeias válidas para esta TC.")
+                extras_da_vez = radai_pelve.juntar(extras_da_vez, adicionais)
+                if "PELVIS_UNION_ai" not in adicionais and log:
+                    log("Drenagens pélvicas. União omitida por incerteza anatômica. Revise as cadeias.")
+                _registrar_tarefas([tarefa], "completed")
+            except engine.Cancelado:
+                raise
+            except Exception as erro_pelve:
+                _registrar_tarefas([tarefa], "failed")
+                _tasks_falharam.append({"task": tarefa, "classe": _classe_do_erro(erro_pelve),
+                                       "erro": _motivo_do_erro(erro_pelve)})
+                if log:
+                    log("Drenagens pélvicas indisponíveis nesta série. Demais estruturas preservadas. " +
+                        type(erro_pelve).__name__)
         progresso_saida("__pos", "running")
         entrega = sd.full_e_oar(cruas_ent, volume_hu=_hu, cads=cads_da_vez,
                                 cervicais=(None if _hnl_so_estudo
@@ -4560,8 +4625,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 plano=_do_job.get("plano"), dispositivo=dev,
                 gravados=getattr(sd, "gravados", None),
                 travamentos=_travamentos, regioes=_anat.get("regioes"),
-                protocolos=(list(_esc["protocolos"])
-                            + list(_esc["protocolos_3d"])),
+                protocolos=([_esc["pelve_auto"]] if "pelve_auto" in _esc else
+                            list(_esc["protocolos"]) + list(_esc["protocolos_3d"])),
                 tasks_sem_estrutura=_sem_estrutura, faltou=_faltou,
                 tasks_do_cache=_do_cache,
                 receita_pos=getattr(engine, "VERSAO_DA_RECEITA_POS", u""),
@@ -6563,6 +6628,12 @@ function ligarSelecaoLivre(s, e, ligar){
 }
 function chaveDaTask(s, e, t, ligar){
  var item = _porTask(_opcDaSerie(s))[t];
+ if(item && item.permitida === false) return;
+ if(ligar && item && item.pelve){
+  (_opcDaSerie(s).tasks || []).forEach(function(other){
+   if(other.pelve && other.task !== t){e.mao[other.task]=0;delete e.marcadas[other.task]}
+  });
+ }
  if(!e.livre) ligarSelecaoLivre(s, e, true);
  e.marcadas[t] = !!ligar;
  if(t === 'prv_da'){
@@ -6855,7 +6926,7 @@ function painelPerso(i){
   h += '<div class="p4-ln">'
     + _swHTML('p4-prot-ck', 'data-prot="' + esc(p.cod) + '"', !e.livre && !!e.prot[p.cod], p.disponivel === false,
               p.rotulo || p.cod, true)
-    + (p.disponivel === false ? '<span class="p4-trava" data-radai-frase>NEURO RT indisponível</span>' : '')
+    + (p.disponivel === false ? '<span class="p4-trava" data-radai-frase>'+esc(p.bloqueio || 'NEURO RT indisponível')+'</span>' : '')
     + _ajHTML('prot', p.cod, p.rotulo || p.cod) + '</div>';
  });
  h += '</div>';

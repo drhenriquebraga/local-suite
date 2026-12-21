@@ -4977,11 +4977,11 @@ GRUPOS_DISJUNTOS = {
     "cardiomediastinal": [
         "heart", "heart_model", "pericardium", "trachea",
         "esophagus",
-          
+
          "brachiocephalic_trunk",
         "brachiocephalic_vein_left", "brachiocephalic_vein_right",
-         
-         
+
+
         "lung_vessels", "lung_trachea_bronchia",
     ],
     "esqueleto_toracico": (
@@ -9065,7 +9065,7 @@ TG263_A_CONFERIR = {
   "hard_palate",  "auditory_canal_left",
     "auditory_canal_right",   "ribs_left", "ribs_right",
  "vertebrae_cervical", "vertebrae_thoracic", "vertebrae_lumbar",
-   
+
 
  "thoracic_cavity", "abdominal_cavity",
 
@@ -9194,6 +9194,10 @@ def tg263_a_conferir():
 
 
 TG263_SO_NOSSO = {
+    "PELVIS_UNION": "PELVIS_UNION",
+    "LNL_PELVIS": "LNL_PELVIS",
+    "ProstateSV": "ProstateSV",
+    "UterusRef": "UterusRef",
     "prostate": "ProstaticArea",
     "lung_airways_wall": "AirwayWall",
     "ventricle_temporal_horn_left": "VentTmpHorn_L",
@@ -10195,7 +10199,7 @@ for _n in (
         "subclavian_artery_left", "subclavian_artery_right",
         "brachiocephalic_trunk", "brachiocephalic_vein_left",
         "brachiocephalic_vein_right", "portal_vein_and_splenic_vein",
-        
+
     ):
     SUAVIZACAO[_n] = _S_VASO
 for _n in (

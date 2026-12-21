@@ -781,7 +781,7 @@ def teste_landing_no_ar():
         print(u"  AVISO  %s" % _aviso_porta)
     cfg = os.path.join(base, "landing.config")
     with open(cfg, "w", encoding="utf-8") as f:
-        f.write("ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
+        f.write("ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\nPORT=%d\nLOG_DIR=%s\n"
                 % (root, porta, os.path.join(base, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, COMPUTERNAME="PC_TESTE", RADAI_MACHINE="PC_LANDING",
                RADAI_CALIB_DIR=acervo, LOCALAPPDATA=os.path.join(base, "ad"),
@@ -937,7 +937,7 @@ def teste_tela_de_config_no_ar():
     cfg = os.path.join(base, "tela.config")
     with open(cfg, "w", encoding="utf-8") as f:
         f.write("# Pasta-raiz no servidor.\n# Preencha so depois de combinar com o TI.\n"
-                "ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nPORT=%d\nLOG_DIR=%s\n"
+                "ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\nPORT=%d\nLOG_DIR=%s\n"
                 % (porta, os.path.join(base, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, COMPUTERNAME="PC_TESTE", RADAI_MACHINE="PC_TELA",
                RADAI_CALIB_DIR=os.path.join(base, "calibracao"),
@@ -1066,6 +1066,7 @@ def teste_reiniciar_aplica_sem_fechar_o_programa():
     cfg = os.path.join(base, "rec.config")
     with open(cfg, "w", encoding="utf-8") as f:
         f.write("ROOT=\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nSCAN_EVERY_MIN=1\n"
+                "IN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\n"
                 "PORT=%d\nLOG_DIR=%s\n" % (porta, os.path.join(base, "log")))
     aceitar_no_acervo(os.path.join(base, "calibracao"))
     env = dict(os.environ, RADAI_CONFIG=cfg, COMPUTERNAME="PC_TESTE", RADAI_MACHINE="PC_REC",
@@ -2577,8 +2578,9 @@ _MEDIR_BLOCOS = u"""() => {
       return !!b && !!c && b.getAttribute('data-ui-fav') === 'f_PASTA_FAVORITA'
              && b.closest('.campo') === c.closest('.campo') && !!b._uiFav
              && !!document.getElementById('fav_procurar'); })(),
-    processamento_so_device: !!dev && dev.id === 'ps_processamento'
-                             && dev.querySelectorAll('input,select').length === 1,
+    processamento_configurado: !!dev && dev.id === 'ps_processamento'
+                             && Array.from(dev.querySelectorAll('input,select'), e=>e.id).sort().join(',')
+                                === 'f_DEVICE,f_MODO_DEDICADO,f_PRIORIDADE_BAIXA_CPU',
     sem_varredura: !document.getElementById('f_ROOT')
                    && !document.getElementById('f_MODALITIES')
                    && !document.getElementById('f_DAYS_BACK')
@@ -2686,7 +2688,7 @@ def medir_config_no_navegador(pagina_config=None):
         return None
     arq = os.path.join(novo_temp(), "t.config")
     with io.open(arq, "w", encoding="utf-8") as f:
-        f.write(u"# teste\nROOT=\nDRY_RUN=1\nDEVICE=cpu\n")
+        f.write(u"# teste\nROOT=\nDRY_RUN=1\nDEVICE=cpu\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     guardado = radai_panel.PAGINA_CONFIG
     if pagina_config is not None:
         radai_panel.PAGINA_CONFIG = pagina_config
@@ -2776,8 +2778,8 @@ def teste_config_no_navegador():
                           ("estrela_na_favorita",
                            u"a PASTA_FAVORITA tem a estrela da casca, ligada, ao "
                            u"lado do Procurar (o explorador com o Mapear)"),
-                          ("processamento_so_device",
-                           u"o Processamento e so o DEVICE (v8.3)"),
+                          ("processamento_configurado",
+                           u"Processamento reúne apenas dispositivo, modo dedicado e prioridade da CPU"),
                           ("sem_varredura",
                            u"ROOT, MODALITIES, DAYS_BACK e TASKS fora da tela (v8.3)"),
                           ("min_slices_no_ritmo",
@@ -2893,7 +2895,9 @@ _LAUDO_FIXO = {"memoria": {"total_mb": 16000, "livre_mb": 5000,
 def _dublagem_do_limpador():
     import radai_cleaner as LP
     import radai_station_check as CE
+    import radai_station_report as SR
     return _Dublagem([
+        (SR,"collect",lambda: {"ok":True,"file":"diagnostico_teste.json"}),
         (LP, "processos", _sessao_inventada),
         (LP, "laudo", lambda device=None: dict(_LAUDO_FIXO)),
         (LP, "ler_em_uso", lambda caminho=None: {}),
@@ -2925,7 +2929,7 @@ def teste_as_rotas_de_diagnosticar():
         return
     arq = os.path.join(novo_temp(), "t.config")
     with io.open(arq, "w", encoding="utf-8") as f:
-        f.write(u"# teste\nROOT=\nDEVICE=auto\n")
+        f.write(u"# teste\nROOT=\nDEVICE=auto\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     velho = os.environ.get("LOCALAPPDATA")
     os.environ["LOCALAPPDATA"] = novo_temp(u"radai_p_lad_")
     linhas = []
@@ -2982,11 +2986,10 @@ _FLUXO_DIAG = u"""
   if (card) card.click();
   await espera(600);
   document.getElementById('btDiag').click();
-  out.diag_ok = await ate(() => /em ordem/.test(txt('cfBarra')), 15000);
-  out.barra = txt('cfBarra');
-  out.aberta_depois = !document.documentElement.classList.contains('dir-recolhida');
-  out.falta_na_tela = /trunk_cavities/.test(txt('cfRel'));
-  out.ok_fora_da_tela = !/total_v3/.test(txt('cfRel'));
+  out.diag_ok = await ate(() => /diagnostico_teste.json/.test(txt('diagStatus')), 5000);
+  out.barra = txt('diagStatus');
+  out.livre = !document.getElementById('btDiag').disabled
+               && !document.getElementById('btDiag').hasAttribute('aria-busy');
   const secao = document.getElementById('ps_limpar');
   out.botoes = secao ? Array.prototype.map.call(
       secao.querySelectorAll('button'), function(b){
@@ -3005,7 +3008,7 @@ def medir_diagnosticar_no_navegador(prints=None):
         return None
     arq = os.path.join(novo_temp(), "t.config")
     with io.open(arq, "w", encoding="utf-8") as f:
-        f.write(u"# teste\nROOT=\nDEVICE=auto\n")
+        f.write(u"# teste\nROOT=\nDEVICE=auto\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     velho = os.environ.get("LOCALAPPDATA")
     os.environ["LOCALAPPDATA"] = novo_temp(u"radai_p_lad_")
     linhas = []
@@ -3058,15 +3061,12 @@ def teste_diagnosticar_no_navegador():
         return
     checar(u"a barra estava recolhida antes do clique (o cenario da medida)",
            m.get("recolhida_antes") is True, m.get("recolhida_antes"))
-    checar(u"o Diagnosticar responde com o resumo", m.get("diag_ok") is True,
+    checar(u"o Diagnosticar mostra o arquivo devolvido pelo coletor", m.get("diag_ok") is True,
            m.get("barra"))
-    checar(u"  e ABRE a barra da direita, onde o log mostra o relatorio",
-           m.get("aberta_depois") is True, m.get("aberta_depois"))
-    checar(u"  e ao lado do botao fica so o que falta (e nao o que esta em "
-           u"ordem)", m.get("falta_na_tela") is True
-           and m.get("ok_fora_da_tela") is True, m)
-    checar(u"  e o relatorio foi para o log do vigia",
-           any(u"diagnostico: [FALTA]" in x for x in m.get("linhas") or []),
+    checar(u"  identifica Downloads como destino", "Downloads" in m.get("barra",""), m)
+    checar(u"  libera o botão ao terminar", m.get("livre") is True, m)
+    checar(u"  o diagnóstico fica fora do log do vigia",
+           not any(u"diagnostico_teste.json" in x for x in m.get("linhas") or []),
            (m.get("linhas") or [])[:3])
     checar(u"a secao abre com o Diagnosticar e nao tem o Otimizar (o Otimizar "
            u"saiu; o registro de casos vem depois, na mesma secao)",
@@ -3166,9 +3166,10 @@ def teste_o_primeiro_uso_grava_tps_e_pasta():
         u"# a pasta do share\nROOT=\n\n# idioma da tela\nIDIOMA=\nPASTA_FAVORITA=\n")
     checar(u"sem TPS_DESTINO no arquivo, o primeiro uso nao rodou",
            PU.estado(cfg)["feito"] is False)
-    ok, r = PU.gravar(cfg, u"")
+    identidade = {"ativo": True, "clinica": "Teste"}
+    ok, r = PU.gravar(cfg, u"", rebuild=identidade)
     texto = io.open(cfg, encoding="utf-8").read()
-    checar(u"«Salvar e continuar» com o campo vazio avanca e grava o padrao "
+    checar(u"«Salvar e continuar» com nome e pasta vazia avanca e grava o padrao "
            u"Eclipse / Monaco, com os comentarios preservados",
            ok and u"TPS_DESTINO=eclipse" in texto and u"# a pasta do share" in texto,
            texto)
@@ -3176,7 +3177,7 @@ def teste_o_primeiro_uso_grava_tps_e_pasta():
            PU.estado(cfg)["feito"] is True and PU.estado(cfg)["tps"] == u"eclipse")
     checar(u"  e nao mexe no ROOT nem na favorita",
            u"ROOT=\n" in texto and u"PASTA_FAVORITA=\n" in texto, texto)
-    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=monaco\nPASTA_FAVORITA=\nENVIO_EXTERNO=1\n")
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=monaco\nPASTA_FAVORITA=\nENVIO_EXTERNO=1\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     ok, r = PU.gravar(cfg, u"", pular=True)
     checar(u"a estacao que ja escolheu continua com a escolha (o pular nao troca "
            u"Xio / Focal pelo padrao nem desfaz o sim das conexões externas)",
@@ -3218,12 +3219,14 @@ def teste_o_primeiro_uso_grava_tps_e_pasta():
     c = TestClient(app, raise_server_exceptions=False)
     checar(u"GET /api/primeiro-uso diz que o primeiro uso nao rodou",
            c.get(u"/api/primeiro-uso").json().get("feito") is False)
-    r = c.post(u"/api/primeiro-uso", json={u"pasta": os.path.join(base, u"nao_existe")})
+    r = c.post(u"/api/primeiro-uso", json={"rebuild": identidade, u"pasta": os.path.join(base, u"nao_existe")})
     checar(u"POST com pasta que nao existe: 400, com o laudo, e o TPS nao e gravado",
            r.status_code == 400 and (r.json().get("laudo") or {}).get("codigo")
            == u"nao_existe" and PU.estado(cfg)["feito"] is False, r.status_code)
     r = c.post(u"/api/primeiro-uso", json={u"pular": True})
-    checar(u"POST de pular: grava o padrao, registra no log e pede a recarga",
+    checar("Sem nome não se pode pular", r.status_code == 400 and not rec)
+    r = c.post("/api/primeiro-uso", json={"rebuild": identidade})
+    checar(u"Com nome grava o padrao, registra no log e pede a recarga",
            r.status_code == 200 and PU.estado(cfg)["tps"] == u"eclipse"
            and any(l.startswith(u"primeiro uso:") and u"TPS_DESTINO=eclipse" in l
                    and u"conexoes externas desligadas" in l for l in log)
@@ -3314,13 +3317,13 @@ def teste_a_porta_leva_ao_primeiro_uso_sem_tps():
     r = c.get(u"/", follow_redirects=False)
     checar(u"  e de novo na abertura seguinte, se saiu sem salvar",
            r.status_code in (302, 303, 307))
-    checar(u"  a /config nao e desviada (o refazer mora la)",
-           c.get(u"/config", follow_redirects=False).status_code == 200)
+    checar(u"  a /config aguarda identificação",
+           c.get(u"/config", follow_redirects=False).status_code == 303)
     checar(u"  a API nao e desviada",
            c.get(u"/api/primeiro-uso", follow_redirects=False).status_code == 200)
-    PU.gravar(cfg, u"", pular=True)
+    PU.gravar(cfg, u"", rebuild={"ativo": True, "clinica": "Teste"})
     r = c.get(u"/", follow_redirects=False)
-    checar(u"depois do pular (que grava o padrao), a porta abre",
+    checar(u"depois da identificação, a porta abre",
            r.status_code == 200 and r.text == u"PORTA", r.status_code)
 
 
@@ -3398,7 +3401,7 @@ def _primeiro_uso_no_navegador(pagina=None):
                 pg.goto(u"http://127.0.0.1:%d/primeiro-uso?de=/config" % porta,
                         wait_until="networkidle")
                 medida["salvar_antes"] = pg.locator(u"#pu_salvar").is_disabled()
-                medida["pular_antes"] = pg.locator(u"#pu_pular").is_disabled()
+                medida["pular_antes"] = pg.locator(u"#pu_pular").is_visible()
                 medida["botoes_tps"] = pg.locator(u"[data-tps]").count()
                 medida["passos"] = pg.evaluate(
                     u"Array.prototype.map.call(document.querySelectorAll('.pu-passos li'),"
@@ -3414,7 +3417,8 @@ def _primeiro_uso_no_navegador(pagina=None):
                         medida["explorador"] = False
                     pg.keyboard.press(u"Escape")
                     pg.wait_for_timeout(400)
-                pg.locator(u"#pu_pular").click()
+                pg.fill("#pu_clinica", "Teste")
+                pg.locator("#pu_salvar").click()
                 try:
                     from urllib.parse import urlsplit as _us
                     pg.wait_for_url(lambda u: _us(u).path == u"/config", timeout=6000)
@@ -3466,6 +3470,7 @@ def _erro_da_pasta_em_ingles(pagina=None):
                 pg.add_init_script(u"try{localStorage.setItem('radai_idioma','en')}catch(e){}")
                 pg.goto(u"http://127.0.0.1:%d/primeiro-uso?de=/config" % porta,
                         wait_until="networkidle")
+                pg.fill("#pu_clinica", "Teste")
                 pg.fill(u"#pu_pasta", falta)
                 pg.locator(u"#pu_salvar").click()
                 pg.wait_for_function(
@@ -3575,7 +3580,7 @@ def teste_a_pergunta_das_conexoes_externas():
     secao(u"o primeiro uso: a pergunta das conexões externas")
     import radai_primeiro_uso as PU
     cfg = os.path.join(novo_temp(), "e.config")
-    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\n")
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     checar(u"sem a resposta, o primeiro uso não conta como feito (a estação atualizada volta para responder)",
            PU.estado(cfg)["feito"] is False and PU.estado(cfg)["envio"] is None, repr(PU.estado(cfg)))
     ok, r = PU.gravar_envio(cfg, u"sim")
@@ -3584,7 +3589,7 @@ def teste_a_pergunta_das_conexoes_externas():
     ok, r = PU.gravar_envio(cfg, True)
     checar(u"  e o true grava a permissão e fecha o primeiro uso",
            ok and radai_config.envio_externo(cfg) is True and PU.estado(cfg)["feito"] is True, repr(r))
-    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\n")
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     ok, r = PU.gravar(cfg, u"", pular=True)
     checar(u"o pular sem resposta grava a recusa (conexões desligadas)",
            ok and r.get("mudou") == [radai_config.CHAVE_ENVIO_EXTERNO]
@@ -3598,7 +3603,7 @@ def teste_a_pergunta_das_conexoes_externas():
     except Exception as e:
         checar(u"cliente de teste disponivel", False, u"PULADO -- %s" % e)
         return
-    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\n")
+    io.open(cfg, "w", encoding="utf-8").write(u"TPS_DESTINO=eclipse\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\n")
     app = FastAPI()
     log = []
     PU.montar(app, cfg, registrar=log.append, recarregar=lambda: None)
@@ -3628,14 +3633,14 @@ def teste_o_primeiro_uso_no_navegador():
     if m is None:
         print(u"    PULADO o navegador: sem Playwright ou sem Chromium")
         return
-    checar(u"o salvar e o pular nascem ligados (a pasta e opcional)",
+    checar(u"salvar está disponível e pular fica oculto sem nome",
            m.get("salvar_antes") is False and m.get("pular_antes") is False, repr(m))
     checar(u"  e nao ha mais botao de TPS na tela", m.get("botoes_tps") == 0, repr(m))
-    checar(u"os passos: Termos e Conexões externas feitos, Pasta favorita agora",
+    checar(u"os passos: Termos e Conexões externas feitos, Identificação agora",
            m.get("passos") == [u"feito", u"feito", u"agora"], repr(m.get("passos")))
     checar(u"o Procurar abre o explorador da casca (com a estrela e o mapear dela)",
            m.get("procurar_visivel") is True and m.get("explorador") is True, repr(m))
-    checar(u"«Pular por agora» grava o padrao TPS_DESTINO=eclipse e nenhuma pasta",
+    checar(u"Identificar grava o padrão TPS_DESTINO=eclipse e nenhuma pasta",
            u"TPS_DESTINO=eclipse" in m.get("arquivo", u"")
            and u"PASTA_FAVORITA" not in m.get("arquivo", u""), m.get("arquivo"))
     from urllib.parse import urlsplit as _us
@@ -3643,11 +3648,11 @@ def teste_o_primeiro_uso_no_navegador():
            _us(m.get("foi_para", u"")).path == u"/config", m.get("foi_para"))
     import radai_primeiro_uso as PU
     isca = PU.PAGINA.replace(
-        u"pular.addEventListener('click', function(){ enviar({pular: true}) });",
-        u"0;")
+        u"salvar.addEventListener('click', function(){",
+        u"salvar.addEventListener('click', function(){ return;")
     checar(u"  (isca) a troca existe no fonte", isca != PU.PAGINA)
     mi = _primeiro_uso_no_navegador(isca)
-    checar(u"  (isca) sem o clique ligado ao pular, nada grava e a tela nao sai",
+    checar(u"  (isca) sem o clique ligado a Salvar, nada grava e a tela nao sai",
            mi is not None and u"TPS_DESTINO" not in mi.get("arquivo", u"")
            and _us(mi.get("foi_para", u"")).path == u"/primeiro-uso", repr(mi))
     import re as _re

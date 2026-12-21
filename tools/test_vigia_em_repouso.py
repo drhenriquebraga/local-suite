@@ -206,6 +206,9 @@ class Repouso(unittest.TestCase):
             g.enter_context(patch.object(acervo, "_e_rede",return_value=False))
             g.enter_context(patch.object(acervo, "em_pasta_sincronizada",return_value=(False,"")))
             g.enter_context(patch.object(acervo, "conferir_espaco_da_serie",return_value=(1,1000)))
+
+
+            g.enter_context(patch("radai_rotas.precarga_permitida", return_value=True))
             g.enter_context(patch.object(engine.shutil,"copy",side_effect=copiar))
             g.enter_context(patch.object(lote,"_pre_carga",pre))
             pre.iniciar("lote",serie,lambda s: arquivos,engine.copy_sorted,0)
@@ -224,7 +227,7 @@ class Repouso(unittest.TestCase):
                 self.assertIsNone(pre.atual)
             finally:
                 lote.pausar(False)
-        # A cópia em primeiro plano segue disponível depois da interrupção.
+
         normal = Mock(return_value="concluida")
         self.assertEqual(pre.copiar("lote",serie,arquivos,str(self.raiz/"saida"),normal), "concluida")
 

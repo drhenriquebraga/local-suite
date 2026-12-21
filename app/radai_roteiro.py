@@ -15,7 +15,7 @@ MARCA = "radai-roteiro-js"
 DATA = Path(__file__).resolve().parent / "data"
 ARQUIVO_DICAS = "local-suite-dicas-vistas.json"
 
-# IDs persistentes independem da ordem visual e do idioma.
+
 DESTINOS = {
     "fast": "/config#ps_fast", "liver": "/lote", "jpeg": "/bridge/laudo",
     "destination": "/lote", "custom": "/lote", "neck": "/lote", "motion": "/lote",
@@ -70,8 +70,8 @@ class Sessao:
         self.convite = None
 
     def convidar_reabertura(self):
-        # Ler a página de reabertura não consome uma dica. O clique em
-        # Continuar leva o convite à aba escolhida, que o consome uma vez.
+
+
         with self.trava:
             self.convite = uuid4().hex
             return self.convite
@@ -160,6 +160,18 @@ def montar(app, caminho=None):
         dados = _catalogo().get(lingua, _catalogo()["en"])
         return JSONResponse(dict(dados, passos=PASSOS, sessao=sessao.id, idioma=lingua),
                             headers=sem_cache)
+
+    @app.get("/api/roteiro/avatar/{nome}")
+    def avatar(nome: str):
+        if nome not in ("avatar", "boas-vindas", "dicas", "atualizar"):
+            return JSONResponse({"ok": False}, status_code=404)
+        return FileResponse(DATA / ("guia-" + nome + ".webp"), media_type="image/webp",
+                            headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/roteiro/telas")
+    def guias_das_telas():
+        return FileResponse(DATA / "guias-telas.json", media_type="application/json",
+                            headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/roteiro/interface.js")
     def script():

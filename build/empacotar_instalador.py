@@ -417,6 +417,10 @@ def main():
         _entrega_txt = (carimbo.texto(projeto, versao, produto, RAIZ) +
                         u"BUNDLE_MINIMO=%s\n" % bundle_minimo)
         z.writestr("programa/entrega.txt", _entrega_txt)
+        if "programa/_requisitos.json" not in z.namelist():
+            import requisitos
+            assinatura = dict(requisitos.calcular(RAIZ), versao=versao)
+            z.writestr("programa/_requisitos.json", json.dumps(assinatura, sort_keys=True))
         z.writestr("programa/VERSION.txt",
                    carimbo.version_txt(projeto, versao, produto, RAIZ))
         _aviso = carimbo.aviso_de_arvore_suja(_entrega_txt)
@@ -428,6 +432,9 @@ def main():
                                     "versao": versao,
                                     "tamanho": tam_txt,
                                     "disco": u"%.0f" % disco_gib})
+
+    import patch_bundle
+    patch_bundle.indexar(tmp)
     conferir_montado(tmp, bundle_minimo)
     # GUARDA: o nome oficial e o LATEST (o asset da release) so recebem o .zip ja conferido.
     if os.path.exists(saida):
@@ -481,6 +488,9 @@ def conferir_montado(caminho, bundle_minimo):
             _ruim = _z.testzip()
             conferir_versoes_da_capa(_z)
             _originais = set(_z.namelist())
+            if "programa/build/patch_bundle.py" in _originais:
+                import patch_bundle
+                patch_bundle.validar_indice(_z)
             _n = {n[len("programa/"):] if n.startswith("programa/") else n
                   for n in _originais}
             if any(not entra(n) for n in _originais):
@@ -504,14 +514,19 @@ def conferir_montado(caminho, bundle_minimo):
                          u"— `%s` esta corrompido dentro do .zip." % _ruim)
     _faltam = [x for x in ("START_HERE_TO_INSTALL_LOCAL_SUITE.cmd", "entrega.txt",
                            "LICENSE", "NOTICE", "PACKAGE_SIZE.txt",
-                           "build/requisitos.py", "build/galeria_publica.py", "app/radai_tasks.py",
+                           "build/requisitos.py", "build/patch_bundle.py", "build/galeria_publica.py", "app/radai_tasks.py",
                            "app/radai_models.py", "app/radai_validar_pesos_instalacao.py",
                            "app/radai_batch.py", "app/radai_prv_da.py", "app/prv_lad_coronary/da_sulco.py", "app/prv_lad_coronary/canonico.py",
                            "app/prv_lad_coronary/LICENSE", "app/radai_forge.py", "app/forge/forge_servidor.py",
                            "app/forge/web/index.html", "build/forge_fonte.py", "app/radai_plugins_ui.py",
                            "app/radai_pos_filho.py", "app/radai_rotas.py",
                            "app/radai_roteiro.py", "app/data/dicas-suite.json",
+                           "app/radai_pelve.py", "app/radai_pelve_patch.py", "app/data/pelve-fontes.json",
+                           "app/radai_pelve_compor.py", "app/radai_pelve_inferir.py", "app/data/pelve-regras.json",
+                           "app/radai_pelve_exec.py",
                            "app/data/roteiro-suite.js", "app/data/roteiro-suite.css",
+                           "app/data/guias-telas.json", "app/data/guia-avatar.webp", "app/data/guia-atualizar.webp",
+                           "app/data/guia-boas-vindas.webp", "app/data/guia-dicas.webp",
                            "app/radai_fast_config.py", "app/radai_fast_ui.py", "app/radai_fast_i18n.py",
                            "packager/PACOTES_PORTATEIS.ps1", "packager/BUNDLES_ESTACAO.ps1", "build/pacotes_portateis.py", "build/atualizar_carga_offline.py",
                            "build/pesos_ct_offline.py",

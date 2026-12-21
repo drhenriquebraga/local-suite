@@ -125,22 +125,25 @@ def teste_a_pausa_de_servicos_saiu():
 def teste_o_parcial_leva_o_nome_de_quem_escreve():
     secao(u"o rascunho leva o nome de quem escreve")
     import radai_sets as rc
-    alvo = "RS_RadAI_20260904_12345678.dcm"
+    alvo = os.path.join(temp(), "RS_RadAI_20260904_12345678.dcm")
     p = rc.nome_parcial(alvo)
-    checar(u"comeca pelo alvo", p.startswith(alvo))
+    checar(u"parcial reservada na pasta de trabalho do destino",
+           os.path.dirname(p) == os.path.join(os.path.dirname(alvo), "_RadAI", "parcial")
+           and os.path.basename(p).startswith("rs-") and os.path.isfile(p))
     checar(u"e termina em .parcial", p.endswith(".parcial"))
     checar(u"e nao e o nome fixo antigo", p != alvo + ".parcial",
            u"nome fixo e o defeito")
     checar(u"leva o pid deste processo", ("%d" % os.getpid()) in p)
-    meio = p[len(alvo) + 1:-len(".parcial") - 1]
+    meio = os.path.basename(p)[:-len(".parcial")]
     checar(u"e so caractere seguro no nome",
-           all(c.isalnum() or c in "-_." for c in meio), meio)
+           meio.isascii() and all(c.isalnum() or c in "-_." for c in meio), meio)
     velho = os.environ.get("COMPUTERNAME")
     try:
         os.environ["COMPUTERNAME"] = u"SALA 2 · RÁDIO/CT"
         sujo = rc.nome_parcial(alvo)
         checar(u"nome de maquina com acento, espaco e barra nao vaza",
-               all(c not in sujo[len(alvo):] for c in u" ·/Á"), sujo)
+               os.path.dirname(sujo) == os.path.dirname(p) and
+               all(c not in os.path.basename(sujo) for c in u" ·/Á"), sujo)
     finally:
         if velho is None:
             os.environ.pop("COMPUTERNAME", None)
@@ -226,6 +229,12 @@ def teste_o_parcial_leva_o_nome_de_quem_escreve():
             for sub in _ast.walk(no):
                 dentro.add(id(sub))
                 marca = _marca(sub)
+
+
+                if marca == "os.replace(" and (no.name, _ast.unparse(sub)) in {
+                        ("_nifti_da_task", "os.replace(parcial, destino)"),
+                        ("copy_sorted", "os.replace(local, dest / ('slice_%04d.dcm' % i))")}:
+                    continue
                 if marca and no.name not in PODEM_TROCAR_ARQUIVO:
                     achados.append("%s: %s" % (no.name, marca))
         for sub in _ast.walk(arv):
@@ -752,7 +761,7 @@ def teste_a_calibracao_abre_cada_turno():
         mod.preparar_primeiro_processamento=Mock()
         mod._pre_carga=Mock()
         mod._pre_carga.durante_serie.side_effect=lambda *a: nullcontext()
-        mod._fila_da_estacao=lambda nome,*a,padrao=None: padrao
+        mod._fila_da_estacao=lambda nome,*a,padrao=None,identificacao=None: padrao
         mod.claim=Mock(return_value=True)
         mod.has_marker=Mock(return_value=False)
         mod.process_series=Mock()
@@ -1109,6 +1118,8 @@ def teste_o_card_que_voltou_do_disco_abre_e_a_estacao_fica_acordada():
     os.makedirs(root)
     falso, velho = _com_turno_dublado()
     guarda_estado = L.estado
+    guarda_config = dict(L._CFG)
+    guarda_job = dict(L._JOB)
     try:
         mod = _vigia_da_noite(base, root)
         fila.limpar()
@@ -1122,10 +1133,13 @@ def teste_o_card_que_voltou_do_disco_abre_e_a_estacao_fica_acordada():
         checar(u"card incluído sem INICIAR não abre ao voltar do disco",
                mod.abrir_o_turno_que_voltou_da_fila() is None
                and not mod.STATE["overnight"])
+        L._CFG["abrir_turno"] = mod.abrir_turno_pela_fila
+        L._JOB.update(rodando=False, pausar=False, cancelar=False, erro="")
+        checar("a fila sem autorização continua em espera", L._turno_na_vez() is None)
         fila.autorizar_turno()
-        r = mod.abrir_o_turno_que_voltou_da_fila()
+        r = L._turno_na_vez()
         c = _card_do_turno(fila)
-        checar(u"sem nada na frente, o card que voltou do disco abre o turno",
+        checar(u"depois de Iniciar, a fila sem nada na frente abre o turno",
                bool(r and r.get("ok")) and mod.STATE["overnight"] is True,
                str(r)[:200])
         checar(u"  e o card fica «rodando»", c and c.get("estado") ==
@@ -1144,6 +1158,10 @@ def teste_o_card_que_voltou_do_disco_abre_e_a_estacao_fica_acordada():
                str(fila.cards()))
     finally:
         L.estado = guarda_estado
+        L._CFG.clear()
+        L._CFG.update(guarda_config)
+        L._JOB.clear()
+        L._JOB.update(guarda_job)
         _devolver_turno(velho)
         fila.limpar()
 
@@ -1706,8 +1724,9 @@ def teste_stream_do_turno_e_raizes():
 
 
 def teste_lote_parcial_e_parar():
-    secao(u"Rodar agora: mostra dois cortes e parar termina só o que encontrou")
+    secao(u"Rodar agora: uma série parcial interrompida nunca recebe bilhete")
     from types import SimpleNamespace
+    from unittest.mock import patch
     import radai_batch as B
     import radai_varrer as V
     root = temp()
@@ -1728,15 +1747,24 @@ def teste_lote_parcial_e_parar():
     V.publicar = publicar
     try:
         B._lote_iniciar(job)
-        B._lote_ler(job, root, ["A1", "A2", "B1", "A3"])
+        def ler(fp, nome, indice, ignorados, aceitar_cabecalho):
+            return aceitar_cabecalho(B._cabecalho(fp))
+        with patch("radai_dicom._ler_arquivo", side_effect=ler):
+            B._lote_ler(job, root, ["A1", "A2", "B1", "A3"])
         linhas = B._lote_linhas(job)
         checar(u"depois de dois cortes a linha parcial aparece sem bilhete",
                parciais and parciais[0][0].get("cortes") == 2
                and parciais[0][0].get("carregando") is True
                and parciais[0][0].get("bilhete") is None, parciais[:1])
-        checar(u"parar completa os cortes da série já encontrada, sem iniciar outra",
-               len(linhas) == 1 and linhas[0]["cortes"] == 3
-               and not linhas[0]["carregando"] and linhas[0].get("bilhete"), linhas)
+        checar(u"parar não enfileira uma série incompleta nem abre outra",
+               len(linhas) == 1 and linhas[0]["cortes"] == 2
+               and linhas[0]["carregando"] and not linhas[0].get("bilhete"), linhas)
+        encontrados = {}
+        B.ler_pasta_do_lote(encontrados, [], root, ["A1", "A2", "B1", "A3"],
+                            parar=lambda: any(s["cortes"] >= 2 for s in encontrados.values()),
+                            finalizar_encontradas=True)
+        checar("o leitor com finalização explícita completa só a série iniciada",
+               len(encontrados) == 1 and encontrados["1.2.826.9.1"]["cortes"] == 3)
     finally:
         B._CFG.clear()
         B._CFG.update(velhos[0])

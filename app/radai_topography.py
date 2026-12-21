@@ -4,6 +4,58 @@ import re
 import unicodedata
 
 
+def _perfil_pelve_dicom(pasta, uid):
+    """Usa só PatientSex nos cortes da série já copiada. Nunca deduz pelo nome."""
+    from pathlib import Path
+    import pydicom
+    from pydicom.errors import InvalidDicomError
+    perfis = {"m": "prostata", "male": "prostata", "masc": "prostata",
+              "masculino": "prostata", "f": "ginecologica", "female": "ginecologica",
+              "fem": "ginecologica", "feminino": "ginecologica"}
+    encontrados = set()
+    for arquivo in Path(pasta).glob("slice_*.dcm"):
+        try:
+            ds = pydicom.dcmread(arquivo, stop_before_pixels=True,
+                                 specific_tags=["PatientSex", "SeriesInstanceUID", "Modality"])
+        except InvalidDicomError:
+            return "pelve", "cabeçalho DICOM inválido"
+        if (not uid or str(ds.get("SeriesInstanceUID", "")) != str(uid)
+                or str(ds.get("Modality", "")).strip().upper() != "CT"):
+            return "pelve", "série ou modalidade divergente"
+        valor = str(ds.get("PatientSex") or "").strip().casefold()
+        if valor in ("masc.", "fem."):
+            valor = valor[:-1]
+        if not valor:
+            continue
+        if valor not in perfis:
+            return "pelve", "valor não reconhecido em PatientSex"
+        encontrados.add(perfis[valor])
+        if len(encontrados) > 1:
+            return "pelve", "cortes com PatientSex divergente"
+    if not encontrados:
+        return "pelve", "PatientSex ausente"
+    return encontrados.pop(), "PatientSex concordante"
+
+
+def rotear_pelve_auto(escolha, regioes, pasta, uid, log=None):
+    """Decisão local da série. Preserva as demais regiões e protocolos manuais."""
+    if (escolha.get("modo") != "auto" or escolha.get("modalidade") != "CT"
+            or "pelve" not in (regioes or ()) or escolha.get("protocolo_proprio")):
+        return escolha
+    try:
+        perfil, motivo = _perfil_pelve_dicom(pasta, uid)
+    except (OSError, ValueError, EOFError, TypeError, KeyError, ImportError, RuntimeError):
+        perfil, motivo = "pelve", "não foi possível conferir todos os cabeçalhos"
+    if log:
+        texto = {
+            "prostata": "Pelve com próstata. Conferir glândula e vesículas.",
+            "ginecologica": "Pelve ginecológica. Conferir anatomia e delinear o útero no Click AI Studio.",
+            "pelve": "Pelve geral. Revisar o protocolo e os órgãos específicos antes de usar.",
+        }[perfil]
+        log("AUTO · %s (%s) Rascunho para revisão médica." % (texto, motivo))
+    return dict(escolha, pelve_auto=perfil)
+
+
 TOTAL = "total"
 CABECA_PESCOCO = "cabeca_pescoco"
 
