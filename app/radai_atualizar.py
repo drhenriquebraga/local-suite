@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -453,6 +454,14 @@ def _fluxo(interromper, apenas_codigo=False):
     if decisao is None:
         return _falhar(M_DECISAO, saida)
     if decisao == u"pacote":
+        adicional = re.search(r"(?m)^MOTIVO=PATCH_BYTES=([1-9][0-9]{0,14})\s*$", saida or "")
+        if adicional:
+            n = int(adicional[1])
+            _mudar(etapa=BUNDLE, patch_bytes=n, tamanho_gib=n / 1024**3,
+                   disco_gib=2 * n / 1024**3, tempo_min=tempo_estimado_min(n / 1024**3, _CTX.get("bps")))
+            _soltar_se_segurei()
+            _log(u"Adicionais de patch disponíveis. Aguardando confirmação no instalador.")
+            return None
         if apenas_codigo:
             return _falhar(M_DECISAO, u"Esta versão requer um ambiente novo. "
                            u"A instalação atual foi preservada. "
@@ -533,7 +542,7 @@ def _rodar_fluxo(interromper, apenas_codigo=False):
 def _iniciar(interromper, apenas_codigo=False):
     _CTX["cancelar"] = False
     _mudar(etapa=BAIXANDO, motivo_chave=u"", detalhe=u"", progresso=0,
-           tamanho_gib=None, disco_gib=None, tempo_min=None)
+           tamanho_gib=None, disco_gib=None, tempo_min=None, patch_bytes=None)
     _segurar_a_fila(True)
     args = (bool(interromper), True) if apenas_codigo else (bool(interromper),)
     threading.Thread(target=_rodar_fluxo, args=args,
@@ -541,7 +550,6 @@ def _iniciar(interromper, apenas_codigo=False):
 
 
 def _registrar_tentativa_no_arranque(programa, versao):
-    import re
     if not re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}", versao):
         return False
     try:
@@ -798,7 +806,10 @@ def montar(app, ler_vigia=None, registrar=None):
             tamanho = int(request.headers.get("content-length", ""))
         except ValueError:
             tamanho = 0
-        if not 0 < tamanho <= offline.MAX_ZIP:
+        pelve = request.headers.get("x-radai-patch") == "pelve-c19"
+        if pelve:
+            import radai_pelve_patch as patch
+        if not 0 < tamanho <= (patch.LIMITE if pelve else offline.MAX_ZIP):
             return JSONResponse({"erro": offline.INVALIDO}, status_code=413)
         idioma = request.headers.get("x-radai-idioma", "pt-BR")[:12]
         programa = pasta_do_programa()
@@ -834,7 +845,13 @@ def montar(app, ler_vigia=None, registrar=None):
                         await run_in_threadpool(gravar, bloco)
             if recebido != tamanho:
                 return JSONResponse({"erro": offline.INVALIDO}, status_code=400)
-            atual, nova = await run_in_threadpool(offline.conferir, copia, programa, Path(pasta) / "extraido")
+            if pelve:
+                if not patch.compativel(programa):
+                    return JSONResponse({"erro":"Confira a instalação completa da base 9.0 ou superior."}, status_code=409)
+                await run_in_threadpool(patch.conferir, copia)
+                atual, nova = "Pelve", "C19"
+            else:
+                atual, nova = await run_in_threadpool(offline.conferir, copia, programa, Path(pasta) / "extraido")
             digest = soma.hexdigest()
             if await request.is_disconnected():
                 return Response(status_code=499)
@@ -842,6 +859,12 @@ def montar(app, ler_vigia=None, registrar=None):
                 return {"cancelado": True}
             if await request.is_disconnected():
                 return Response(status_code=499)
+            if pelve:
+                motivo = _impedimento_offline(programa)
+                if motivo:
+                    return JSONResponse({"erro":motivo}, status_code=409)
+                await run_in_threadpool(patch.instalar, copia, programa)
+                return {"versao":nova, "modo":"pelve", "sha256":digest}
             entrega = await run_in_threadpool(abrir_setup_offline, programa, pasta, digest)
             if entrega.get("erro"):
                 return JSONResponse(entrega, status_code=409)
@@ -853,6 +876,8 @@ def montar(app, ler_vigia=None, registrar=None):
         except ClientDisconnect:
             return Response(status_code=499)
         except (ValueError, zipfile.BadZipFile, RuntimeError):
+            if pelve:
+                return JSONResponse({"erro":"Patch pélvico divergente. Confira os arquivos de origem e a instalação existente."}, status_code=422)
             return JSONResponse({"erro": offline.INVALIDO}, status_code=422)
         except OSError as exc:
             if exc.errno == errno.ENOSPC:
@@ -1074,7 +1099,12 @@ JS = u"""<script id="radai-atualizar-js">
    var txt = (d.tamanho_gib ? T('Cerca de %s GB de download.').replace('%s', String(Math.round(d.tamanho_gib))) + ' ' : '')
     + tempo(d.tempo_min) + ' '
     + T('O instalador abre na tela de licenças: aceite as licenças e clique em Atualizar tudo. O app continua funcionando até lá.');
-   quadro(T('Esta versão precisa de um pacote novo de modelos e bibliotecas.'), txt, '', false);
+   if(d.patch_bytes){
+    var mb=(d.patch_bytes/1000000).toLocaleString(undefined,{maximumFractionDigits:2});
+    quadro('Local Suite · PATCH · '+mb+' MB', T('O instalador confere a base e baixa apenas os adicionais que faltam. Revise os termos para continuar.'), '', false);
+   }else{
+    quadro(T('Esta versão precisa de um pacote novo de modelos e bibliotecas.'), txt, '', false);
+   }
    barra(null);
    botoes([{rot:'Abrir o instalador', cls:'pri', fn:function(){ pedir('bundle').then(pintar) }},
            {rot:'Agora não', fn:function(){ pedir('cancelar'); fechar() }}]);
@@ -1111,7 +1141,8 @@ JS = u"""<script id="radai-atualizar-js">
    msg.textContent=T(frase)+(sufixo?' · '+sufixo:'');
   }
   const arquivo=files[0];
-  if(files.length!==1 || !arquivo.name.toLowerCase().endsWith('.zip') || !arquivo.size || arquivo.size>256*1024*1024){
+  const pelve=arquivo && arquivo.name.toUpperCase()==='LOCAL_SUITE_PELVE_C19.ZIP';
+  if(files.length!==1 || !arquivo.name.toLowerCase().endsWith('.zip') || !arquivo.size || (pelve?arquivo.size>1350*1024*1024:arquivo.size>256*1024*1024)){
    mostrar('Escolha um SETUP mais recente da Local Suite.','error');return;
   }
   const xhr=new XMLHttpRequest();
@@ -1122,17 +1153,19 @@ JS = u"""<script id="radai-atualizar-js">
   xhr.responseType='json';
   xhr.setRequestHeader('Content-Type','application/zip');
   xhr.setRequestHeader('X-RadAI-Setup','local-zip');
+  if(pelve)xhr.setRequestHeader('X-RadAI-Patch','pelve-c19');
   xhr.setRequestHeader('X-RadAI-Idioma',document.documentElement.lang||'pt-BR');
   xhr.upload.onprogress=e=>{
    if(e.lengthComputable && e.loaded<e.total)mostrar('Enviando ZIP local…','',Math.round(100*e.loaded/e.total)+'%');
   };
-  xhr.upload.onload=()=>mostrar('Confirme a origem do instalador antes de atualizar.');
+  xhr.upload.onload=()=>mostrar(pelve?'Verificando os pesos da pelve…':'Confirme a origem do instalador antes de atualizar.');
   xhr.onload=()=>{
    const d=xhr.response||{};
    if(xhr.status!==200 || d.erro)mostrar(d.erro||'O app não respondeu.','error');
    else if(d.cancelado)mostrar('Atualização cancelada.');
    else if(d.modo==='codigo')mostrar('Atualizando o aplicativo…','ok',d.versao);
    else if(d.modo==='pacote')mostrar('Instalador aberto','ok',d.versao);
+   else if(d.modo==='pelve')mostrar('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.','ok',d.versao);
    else mostrar('Pacote conferido','ok',d.versao);
   };
   xhr.onerror=()=>mostrar('O app não respondeu.','error');

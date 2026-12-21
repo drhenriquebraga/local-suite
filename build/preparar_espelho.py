@@ -19,13 +19,18 @@ CABECALHOS = """Options -Indexes
 """
 
 
-def preparar(arquivo, destino):
+def preparar(arquivo, destino, *, adicionais=None, destaques=()):
     arquivo, destino = Path(arquivo), Path(destino)
     m = re.fullmatch(PRODUTO + r"_SETUP_v([0-9]{1,4}(?:\.[0-9]{1,4}){1,3})\.zip",
                      arquivo.name)
     if not m or not 0 < arquivo.stat().st_size <= 256 * 1024 * 1024:
         raise ValueError("A entrada deve ser o SETUP leve e versionado da Local Suite.")
     v = m.group(1)
+    patch = None
+    if (not isinstance(destaques, (list, tuple)) or len(destaques) > 3
+            or any(not isinstance(d, str) or not 1 <= len(d.strip()) <= 130
+                   or any(c in d for c in ('<', '>', '\n', '\r', '://')) for d in destaques)):
+        raise ValueError("Use até três destaques públicos de uma linha, com até 130 caracteres.")
     with zipfile.ZipFile(arquivo) as z:
         if (not ({"START_HERE.cmd","START_HERE_TO_INSTALL_LOCAL_SUITE.cmd"} & set(z.namelist()))
                 or "programa/packager/UPDATE.ps1" not in z.namelist()
@@ -36,11 +41,28 @@ def preparar(arquivo, destino):
         entrega = z.read("programa/entrega.txt").decode("utf-8-sig").splitlines()
         if "PROJETO=LOCAL_SUITE" not in entrega or ("VERSAO=" + v) not in entrega:
             raise ValueError("O carimbo do SETUP não corresponde ao nome.")
+        if "programa/build/patch_bundle.py" in z.namelist():
+            import patch_bundle as patch
+            if patch.INDICE not in z.namelist():
+                raise ValueError("Falta indexar o SETUP antes de publicar o patch.")
+            patch.validar_indice(z)
+            if patch.APROVADOS and adicionais is None:
+                raise ValueError("Falta indicar a origem dos adicionais autorizados.")
+        if adicionais is not None and (not patch or not patch.APROVADOS):
+            raise ValueError("Esta versão não autoriza adicionais no espelho.")
     raiz = destino / SUBPASTA
     if raiz.exists():
         raise FileExistsError("Use uma pasta de publicação local nova.")
     p = raiz / ("v" + v)
     p.mkdir(parents=True)
+    if patch and patch.APROVADOS:
+        fonte = Path(__file__).resolve().parents[1]
+        patch.plano(fonte)
+        with zipfile.ZipFile(arquivo) as z:
+            if (patch.selo(fonte)["VERSAO"] != v or z.read("programa/NOTICE") != (fonte / "NOTICE").read_bytes()
+                    or z.read("programa/build/patch_bundle.py") != Path(patch.__file__).read_bytes()):
+                raise ValueError("A procedência dos adicionais diverge da versão empacotada.")
+        patch.materializar(fonte, p / "patch", patch.APROVADOS, cache=adicionais, objetos=True)
     shutil.copyfile(arquivo, p / LATEST)
     sha = hashlib.sha256()
     with (p / LATEST).open("rb") as f:
@@ -49,7 +71,8 @@ def preparar(arquivo, destino):
     (raiz / ".htaccess").write_text(CABECALHOS, encoding="ascii", newline="\n")
     (raiz / "latest.json").write_text(json.dumps(
         {"schema": "local-suite-update/1", "version": v,
-         "size": (p / LATEST).stat().st_size, "sha256": sha.hexdigest()},
+         "size": (p / LATEST).stat().st_size, "sha256": sha.hexdigest(),
+         **({"highlights": list(destaques)} if destaques else {})},
         separators=(",", ":")) + "\n", encoding="ascii", newline="\n")
     return raiz, sha.hexdigest()
 
@@ -95,8 +118,14 @@ def main():
     ap.add_argument("setup")
     ap.add_argument("destino")
     ap.add_argument("--plugin",choices=("neuro-rt","lung-rt"))
+    ap.add_argument("--adicionais", type=Path, help="Pasta de origem dos adicionais aprovados.")
+    ap.add_argument("--destaque", action="append", default=[], help="Comece pelo benefício para o usuário em uma frase, igual ao primeiro item das notas da versão. Use até três destaques.")
     args = ap.parse_args()
-    raiz, sha = preparar_plugin(args.setup,args.destino,args.plugin) if args.plugin else preparar(args.setup, args.destino)
+    if args.plugin and args.adicionais:
+        ap.error("Os adicionais do patch pertencem à suíte principal.")
+    if args.plugin and args.destaque:
+        ap.error("Os destaques são do SETUP da suíte.")
+    raiz, sha = preparar_plugin(args.setup,args.destino,args.plugin) if args.plugin else preparar(args.setup, args.destino, adicionais=args.adicionais, destaques=args.destaque)
     print(f"{raiz}\nSHA-256 {sha}")
 
 

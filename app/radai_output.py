@@ -708,7 +708,7 @@ class Saida(object):
                    snc=None, comparadores=None, snc_modelo="anatomy_synthseg", regioes=None,
                    arcos_costais_moose=True, reto_jhu=True, dispositivo_modelos="auto", python_modelos=None,
                    prv_da=True, fast_nivel=2, base_tc_mm="1.5", esforco=None,
-                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=()):
+                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), pelve_auto=None):
         opcoes = dict(locals())
         del opcoes["cruas"], opcoes["self"]
         tem_protocolo = (opcoes.get("protocolos") or opcoes.get("protocolos_3d")
@@ -743,7 +743,7 @@ class Saida(object):
                    snc=None, comparadores=None, snc_modelo="anatomy_synthseg", regioes=None,
                    arcos_costais_moose=True, reto_jhu=True, dispositivo_modelos="auto", python_modelos=None,
                    prv_da=True, fast_nivel=2, base_tc_mm="1.5", esforco=None,
-                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), study_pronto=None):
+                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), study_pronto=None, pelve_auto=None):
         import radai_sets
         import radai_modes as md
         modo = normalizar_modo(modo)
@@ -778,13 +778,20 @@ class Saida(object):
             marcadas=marcadas if tasks_explicitas is None else tasks_explicitas,
             desligadas=tasks_desligadas, full=full, proprio=bool(protocolo), regioes=regioes)
         fora_do_protocolo = exclusoes_do_contexto_study(modo, self.modalidade, protocolos, regioes, full)
-        if modo == MODO_AUTO or "cads_556_prostate" in (tasks_desligadas or ()):
+        if modo != MODO_AUTO or self.modalidade != "CT" or "pelve" not in (regioes or ()):
+            pelve_auto = None
+        auto_prostata = pelve_auto == "prostata"
+        if pelve_auto in ("ginecologica", "pelve"):
+            fora_do_protocolo.add("prostate")
+        if (modo == MODO_AUTO and not auto_prostata) or "cads_556_prostate" in (tasks_desligadas or ()):
             fora_do_protocolo.add("seminal_vesicles")
         _unioes_proprias = []
         figado_sbrt = (modo == MODO_PERSO and self.modalidade == "CT"
                        and "sbrt_figado" in md.normalizar_protocolos(protocolos, "CT"))
         adicionais = niveis_no_study(modo, self.modalidade, protocolos,
                                      cervicais or {}, niveis_pedidos=niveis_pedidos)
+        if auto_prostata:
+            adicionais |= {"seminal_vesicles"}
         from radai_study_modelos import PRV_DA, GRUPOS_COSTAIS
         if self.modalidade == "CT" and "moose_ribs" in marcadas:
             adicionais |= GRUPOS_COSTAIS
@@ -959,7 +966,8 @@ class Saida(object):
                 marcadas=marcadas)
             vesiculas_jhu = enriquecimento.get("vesiculas_jhu")
             descricao_prostata = None
-            if (personalizado and self.modalidade == "CT" and "prostata" in (protocolos or ())
+            protocolo_prostata = personalizado and self.modalidade == "CT" and "prostata" in (protocolos or ())
+            if ((auto_prostata or protocolo_prostata)
                     and "cads_556_prostate" not in (tasks_desligadas or ())
                     and ("prostate" in permitidos or "prostate" in membros or vesiculas_jhu is not None)):
                 descricao_prostata = _unir_prostata_do_protocolo(engine, cruas, masks, origem, self.log, vocab)
@@ -1134,6 +1142,11 @@ class Saida(object):
                 permitidos.difference_update(excluir_fontes)
                 observacoes.update(notas_fontes)
                 sufixo_por_roi.update(sufixos_fontes)
+            if not full:
+                pelve_c19 = set((extras or {}).get("pelve_c19", ())) - set(oar_fora or ())
+                if pelve_c19:
+                    permitidos = set(permitidos) | pelve_c19
+                    sufixo_por_roi.update({k: "_ai" for k in pelve_c19})
             _juntar_alvos_dos_motores(masks, origem, construcoes,
                                       observacoes, extras, permitidos,
                                       self.log)

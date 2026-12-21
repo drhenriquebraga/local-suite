@@ -37,11 +37,11 @@ APROVADOS = {
     u"local-suite-vidros-v2.png":
         u"f0c5df68106b9f84321bd6350706cd9ffab1b7fbfad900353ca36894fe7c4e10",
 }
-RENDERER_APROVADO = u"22dcdf755971bdd9e29d057798dbf2668b08ae59122a6eae052c81ab78bda00e"
+RENDERER_APROVADO = u"c6aed3b865ba50ce3c0f67e073e10408e859b1f09eb6aaed2951ae6c943f7213"
 LOCKFILE_APROVADO = u"d6419887d9d9ef944a9289f9b979a49e999709bf14cebd72f797fe7a7617143c"
 # GUARDA: o porta.js aprovado, fixo aqui; sem node o rebuild pula, e e' este
 # hash (e nao o carimbo, que se regrava junto) que prova o arquivo servido.
-PORTA_JS_APROVADO = u"064e95b52b89f86fb57c16a49401a6ff3613673039bb95503eb9bfc8ea67eebf"
+PORTA_JS_APROVADO = u"73a8cdf5e6f4cad43e7e78416b904c8fa561128e6dbfec2b806a7488cce6cc8a"
 
 ORDEM = ((u"bridge", u"/bridge", u"DicomBridge"),
          (u"autocontorno", u"/autocontorno", u"ContourLab"),
@@ -58,7 +58,7 @@ PROIBIDOS_NO_SCRIPT = (u"8777", u"8788", u"127.0.0.1", u"module-dialog",
                        u"XMLHttpRequest", u"localStorage", u"setInterval",
                        u"innerHTML", u"eval(")
 PAGEHIDE_DO_RENDERER = re.compile(
-    r'addEventListener\("pagehide",\(\)=>\{cancelAnimationFrame\(\w+\),\w+=0,\w+=0\}\)')
+    r'addEventListener\("pagehide",\(\)=>\{\w+=!1,\w+\(\)\}\)')
 
 
 def secao(t):
@@ -636,6 +636,12 @@ def _servir(ctx, paginas, reg, sem=()):
                               else u"image/png")
             else:
                 route.fulfill(status=204, body=u"")
+        elif c == "/api/desempenho/uso/painel_pronto":
+            route.fulfill(status=200, content_type="application/json", body='{"ok":true}')
+        elif c in ("/api/roteiro/estilo.css", "/api/roteiro/interface.js"):
+            css = c.endswith(".css")
+            route.fulfill(status=200, content_type="text/css" if css else "application/javascript",
+                          body=_ler(os.path.join(APP, "data", "roteiro-suite." + ("css" if css else "js"))))
         elif c == u"/api/versao":
             route.fulfill(status=200, content_type=u"application/json",
                           body=u'{"estado":"nunca","nova":false}')
@@ -649,7 +655,7 @@ def _servir(ctx, paginas, reg, sem=()):
                           body=u'{"pid": 4321}')
         elif c == u"/api/janela/registrar":
             route.fulfill(status=200, content_type=u"application/json", body=u'{"ok": true}')
-        elif c in (u"/api/atualizar", u"/api/roteiro"):
+        elif c in (u"/api/atualizar", u"/api/roteiro", u"/api/roteiro/interface"):
             route.fulfill(status=200, content_type=u"application/json", body=u"{}")
         elif c == u"/api/encerrar":
             reg["encerrar"] = reg.get("encerrar", 0) + 1
@@ -904,9 +910,9 @@ def teste_nunca_recorta_a_fronteira():
                    % (w, h, e, idioma), ok, repr(r))
         isca = p.replace(u"</head>", u'<style>html body[data-tela="inicio"]'
                                      u'{overflow:hidden!important}</style></head>')
-        r = _medir_corte(nav, p, 390, 440, 1, u"de")
+        r = _medir_corte(nav, p, 390, 270, 1, u"de")
         checar(u"  (a isca usa um caso que transborda)", r["sh"] > r["ih"], repr(r))
-        r = _medir_corte(nav, isca, 390, 440, 1, u"de")
+        r = _medir_corte(nav, isca, 390, 270, 1, u"de")
         checar(u"  (isca) overflow:hidden de volta deixa a fronteira fora",
                not _alcancavel(r), repr(r))
     _com_navegador(f)
@@ -1152,7 +1158,8 @@ def _sair_do_menu_pelo_tab(pg):
 
 PERMITIDOS = re.compile(r"^(/|/porta/[A-Za-z0-9.\-]+|/radai-idiomas\.js|/favicon\.\w+"
                         r"|/api/versao|/api/pulso|/api/janela/estado|/api/janela/registrar"
-                        r"|/api/atualizar|/api/roteiro)$")
+                        r"|/api/desempenho/uso/painel_pronto|/api/roteiro/estilo\.css|/api/roteiro/interface\.js"
+                        r"|/api/atualizar|/api/roteiro|/api/roteiro/interface)$")
 
 
 def _pedidos_da_porta(nav, porta):
@@ -1206,6 +1213,90 @@ def teste_a_porta_entra_na_pilha_do_voltar():
         r = medir(nav, isca)
         checar(u"  (isca) a porta fora da pilha faz o Voltar apontar para /lote",
                r and r[0] == u"/lote", repr(r))
+    _com_navegador(f)
+
+
+def teste_cena_e_entrada_forge():
+    secao(u"LND-26: luz sem interação, registro dos vidros e símbolo na primeira entrada")
+    import radai_forge
+
+    def f(nav):
+        ctx = _ctx(nav, {"/": _porta(), "/forge": radai_forge.pagina()}, {}, 1366, 768)
+        destino = "http://127.0.0.1:8765/"
+        ctx.route(_BASE + "/api/forge/abrir", lambda r: r.fulfill(json={"ok": True, "url": destino}))
+        ctx.route(destino + "**", lambda r: r.fulfill(
+            content_type="text/html",
+            body="<script>parent.postMessage('forge:pronta','" + _BASE + "')</script>"))
+        try:
+            pg = _abrir(ctx, espera=0)
+            pg.set_default_timeout(5000)
+            def estado():
+                return pg.evaluate("""() => {
+                    const d = document.querySelector('#scene').dataset;
+                    return [d.motion, Number(d.beamTick), Number(d.opticalPhase), d.beamSample];
+                }""")
+
+            inicio = estado()
+            pg.wait_for_timeout(4500)
+            a = estado()
+            pg.wait_for_timeout(450)
+            b = estado()
+            checar("a onda avança após 4 s sem mouse ou teclado",
+                   a[0] == b[0] == "running" and inicio[1] < a[1] < b[1]
+                   and a[2] < b[2] and a[3] != b[3], repr((inicio, a, b)))
+
+
+            centros = [(460, 312), (605, 326), (754, 340), (914, 360), (1089, 373), (1254, 391)]
+            for w, h in [(1366, 768), (1920, 1000), (390, 844)]:
+                pg.set_viewport_size({"width": w, "height": h})
+                pg.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))")
+                medidos = pg.evaluate("""() => {
+                  const inv = document.querySelector('.ls-arte').getScreenCTM().inverse();
+                  return [...document.querySelectorAll('#glass-layers .ls-anel')].map(el => {
+                    const p = new DOMPoint(el.cx.baseVal.value, el.cy.baseVal.value)
+                      .matrixTransform(el.getScreenCTM()).matrixTransform(inv);
+                    return [Math.round(p.x), Math.round(p.y)];
+                  });
+                }""")
+                checar("os seis reflexos coincidem com as placas em %dx%d" % (w, h),
+                       len(medidos) == 6 and all(abs(x-u) <= 3 and abs(y-v) <= 3
+                       for (x,y),(u,v) in zip(medidos, centros)), repr(medidos))
+            pg.set_viewport_size({"width": 1366, "height": 768})
+            pg.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))")
+            antes = estado()
+            pg.wait_for_timeout(250)
+            checar("a luz descansa fora da home", antes[1] == estado()[1])
+            pg.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+            pg.wait_for_timeout(350)
+            checar("a volta à home retoma a onda sozinha", estado()[2] > antes[2])
+            pg.emulate_media(reduced_motion="reduce")
+            pg.wait_for_timeout(200)
+            parado = estado()
+            pg.wait_for_timeout(300)
+            checar("reduzir movimento durante o uso congela a luz",
+                   parado[0] == "paused" and estado()[2] == parado[2])
+            pg.emulate_media(reduced_motion="no-preference")
+            pg.wait_for_timeout(350)
+            checar("desativar movimento reduzido retoma a luz", estado()[2] > parado[2])
+
+            cartao = pg.locator('.ls-card[data-mod="forge"]')
+            caminhos = "els => els.map(e=>e.getAttribute('d'))"
+            simbolo = cartao.locator('svg.tool-icon path').evaluate_all(caminhos)
+            pg.route("**/favicon.svg", lambda r: r.abort())
+            cartao.click()
+            pg.locator('.cg-nome').wait_for(state="visible")
+            pg.wait_for_timeout(450)
+            marca = pg.locator(".cg-marca svg")
+            checar("a abertura mostra a mesma bigorna e martelo mesmo sem o favicon",
+                   bool(simbolo) and marca.is_visible() and marca.locator('path').evaluate_all(caminhos) == simbolo)
+            pg.locator("iframe").wait_for(state="visible")
+            checar("a primeira entrada respeita a duração", pg.evaluate("performance.now()") >= 1500)
+            pg.goto(_BASE + "/forge?origem=home")
+            pg.locator("iframe").wait_for(state="visible")
+            checar("a segunda entrada dispensa a abertura", pg.locator(".cg-nome").is_hidden()
+                   and pg.evaluate("performance.now()") < 1500)
+        finally:
+            ctx.close()
     _com_navegador(f)
 
 
@@ -1476,6 +1567,7 @@ def main():
               teste_a_engrenagem_e_o_fechar,
               teste_a_porta_nao_consulta_estado_clinico,
               teste_a_porta_entra_na_pilha_do_voltar, teste_o_movimento_reduzido,
+              teste_cena_e_entrada_forge,
               teste_o_console_limpo, teste_a_porta_sem_o_script,
               teste_o_contraste, teste_os_menus_abertos_nos_dois_temas,
               teste_o_minimizar, teste_o_menu_anima_so_aberto,

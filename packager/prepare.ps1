@@ -103,6 +103,7 @@ function RetomarAcaoDosTermos([string]$Recibo) {
         switch ($pendente.acao) {
             'atualizar' { [void](IniciarAtualizarApp $dados.inst) }
             'preparar'  { if (VersaoDeixaPreparar) { Preparar } }
+            'patchPortatil' { MontarSelecaoPortatil @dados }
             'arquivo'   { InstalarArquivoSelecionado @dados }
             'pacote'    { AtualizarPacoteSelecionado @dados }
             'pluginsPortateis' {
@@ -2016,6 +2017,28 @@ function AtualizarApp {
         $rc = 3
     } else {
         $rc = RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar')
+    }
+    if ($rc -eq 3 -and !$script:TesteLocal -and $vInst -and
+        (MaisNovaQue $script:VERSAO_INSTALADOR $vInst) -and
+        (Test-Path -LiteralPath (Join-Path $pasta 'python/python.exe') -PathType Leaf)) {
+        $objetos=Join-Path (Split-Path -Parent (Split-Path -Parent $script:AQUI)) 'patch'
+        $argsPatch=@('--estacao',$pasta,'--cache',$objetos)
+        if (!$script:SetupSemRede) { $argsPatch+='--rede' }
+        $rcPatch=Rodar-PatchSuite (Join-Path $pasta 'python/python.exe') $argsPatch
+        if ($rcPatch -eq 5) {
+            $pastaPatch=[Windows.Forms.FolderBrowserDialog]::new()
+            try {
+                $pastaPatch.Description='Local Suite · PATCH · '+$script:VERSAO_INSTALADOR+' · \patch'
+                if ($pastaPatch.ShowDialog($form) -ne [Windows.Forms.DialogResult]::OK) { return 'erro' }
+                $rcPatch=Rodar-PatchSuite (Join-Path $pasta 'python/python.exe') @('--estacao',$pasta,'--cache',$pastaPatch.SelectedPath)
+            } finally { $pastaPatch.Dispose() }
+        }
+        if ($rcPatch -eq 0) {
+            $rc=RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar')
+        } elseif ($rcPatch -ne 3) {
+            Registrar 'Patch incompleto. Confira os requisitos e a pasta patch. A versao do programa foi preservada.' 'erro'
+            return 'erro'
+        }
     }
     if ($rc -eq 0) {
         if (-not (PerguntarSeProcessando $pasta)) { return 'aberto' }

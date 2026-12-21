@@ -108,6 +108,28 @@ body[data-tela="inicio"] .rv-aviso{top:76px;right:16px;bottom:auto;left:auto}
 body[data-tela="inicio"] .rv-aviso::before{left:auto;right:30px;top:-6px;bottom:auto;
  border-left:1px solid var(--line-strong,#2a3a55);border-top:1px solid var(--line-strong,#2a3a55);
  border-bottom:0}
+.rv-aviso{width:min(612px,calc(100vw - 32px));max-height:calc(100dvh - 94px);
+ overflow:auto;padding:0;border-radius:18px;background:#0b192d;color:#f3f8ff;
+ border-color:#35597e;box-shadow:0 18px 60px #01091585;line-height:1.4}
+.rv-aviso::before{display:none}
+.rv-aviso .rv-cover{display:flex;align-items:center;justify-content:space-between;
+ gap:8px;padding-inline-start:21px;background:radial-gradient(ellipse at 86% 65%,#1671b9 0%,#0d3866 34%,#10223d 72%)}
+.rv-cover img{flex:none;width:128px;height:130px;object-fit:contain;object-position:center bottom}
+.rv-aviso .rv-cab{color:#96e6ff;letter-spacing:.025em;font-size:13px}
+.rv-aviso .rv-v{display:flex;align-items:center;gap:5px;flex-wrap:wrap;direction:ltr}
+.rv-aviso .rv-v code{color:#c4d6ea;font:500 16px/1.1 system-ui}
+.rv-aviso .rv-v code:last-child{color:white;font-size:31px;letter-spacing:-.04em;font-weight:700}
+.rv-aviso .rv-v .rv-seta{color:#66ddff;margin:0 2px}
+.rv-aviso .rv-mb{font-size:12px;color:#c9dded;margin:9px 0 0}
+.rv-aviso .rv-body{padding:16px 20px}
+.rv-aviso .rv-body .rv-txt,.rv-aviso .rv-man a{color:#afc6dc}
+.rv-aviso .rv-news{margin:0 0 14px;padding-inline-start:18px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.rv-aviso .rv-news li:first-child{list-style:none;margin:0 0 10px -18px;color:#92e6ff;font-weight:700;font-size:16px;line-height:1.28;text-wrap:balance}
+.rv-aviso:dir(rtl) .rv-news li:first-child{margin:0 -18px 10px 0}
+.rv-news li+li{margin-top:7px}.rv-news li::marker{color:#63e0f0}
+.rv-aviso .rv-bts{flex-wrap:wrap}.rv-aviso .rv-pri,.rv-aviso .rv-sec{min-height:38px;height:auto;padding:8px 15px;border-radius:10px}
+.rv-aviso .rv-pri{background:#80e3fc;color:#072235}.rv-aviso .rv-sec{color:#ecf5ff;border-color:#405976}
+@media(max-width:470px){.rv-cover img{width:90px;height:116px}.rv-aviso .rv-v code:last-child{font-size:22px}}
 @media (prefers-reduced-motion:reduce){.rv-aviso{transition:none}}
 """
 
@@ -133,10 +155,14 @@ JS_AVISO_VERSAO = u"""<script id="radai-versao-js">
   cx.className='rv-aviso'; cx.id='rv-aviso';
   cx.setAttribute('role','status'); cx.setAttribute('aria-live','polite');
   var agora=(typeof window.radaiAtualizarAgora==='function');
-  cx.innerHTML='<div class="rv-cab"><span class="rv-marca" aria-hidden="true"></span>'
-   +'<span data-radai-frase>Versão nova disponível</span></div>'
+  var notas=Array.isArray(d.novidades)?d.novidades.filter(function(v){return typeof v==='string' && v.trim()}).slice(0,3):[];
+  var tam=Number.isSafeInteger(d.bytes_instalador)&&d.bytes_instalador>0?
+   '<p class="rv-mb"><span data-radai-frase>Instalador</span> · '+(d.bytes_instalador/1048576).toLocaleString(document.documentElement.lang||'pt-BR',{maximumFractionDigits:1})+' MiB</p>':'';
+  cx.innerHTML='<div class="rv-cover"><div><div class="rv-cab" data-radai-frase>Versão nova disponível</div>'
    +'<p class="rv-v"><code>'+esc(d.aqui||'?')+'</code><span class="rv-seta"'
    +' aria-hidden="true">&#8594;</span><code>'+esc(d.publicada)+'</code></p>'
+   +tam+'</div><img alt="" src="/api/roteiro/avatar/atualizar"></div><div class="rv-body">'
+   +(notas.length?'<ul class="rv-news">'+notas.map(function(v){return '<li>'+esc(v.slice(0,130))+'</li>'}).join('')+'</ul>':'')
    +(agora?'<p class="rv-txt" data-radai-frase>'
      +'O app fecha, o atualizador roda numa janela do Windows e o app reabre sozinho, com a sua configuração.'
      +'</p>':'')
@@ -147,7 +173,8 @@ JS_AVISO_VERSAO = u"""<script id="radai-versao-js">
        +'" data-radai-frase>Baixar o instalador mais recente</a>':''))
    +'</div>'
    +(agora&&d.link?'<p class="rv-man"><a target="_blank" rel="noopener" href="'+esc(d.link)
-     +'" data-radai-frase>Baixar o instalador mais recente</a></p>':'');
+     +'" data-radai-frase>Baixar o instalador mais recente</a></p>':'')+'</div>';
+  cx.querySelector('img').addEventListener('error',function(){this.hidden=true});
   document.body.appendChild(cx);
   cx.querySelector('[data-rv="fechar"]').addEventListener('click',function(){
    fechar(cx, d.publicada) });

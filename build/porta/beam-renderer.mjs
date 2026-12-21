@@ -20,15 +20,18 @@ export function createBeamRenderer({ canvas, scene, rig, panels, settings, getAc
   let ticks = 0;
   let width = 0;
   let height = 0;
-  // The last frame remains visible while the workstation is idle.
-  let activeUntil = performance.now() + 4000;
-  const canRun = () => performance.now() < activeUntil && motionAllowed() && !document.hidden && !dialogs.some(dialog => dialog.open);
+  // A visible home must not depend on keyboard or pointer input.
+  let onPage = true;
+  const visible = () => onPage && !document.hidden;
+  const canRun = () => visible() && motionAllowed() && !dialogs.some(dialog => dialog.open);
+  const first = panels[0], last = panels[panels.length - 1];
+  const slope = (last.y - first.y) / (last.x - first.x);
 
   function rayY(x, strand, t) {
     const spread = strand / 35 - .5;
     const incoming = 1 - smooth(80, 410, x);
     const outgoing = smooth(1280, 1620, x);
-    const axis = 261 + x * .113;
+    const axis = first.y + (x - first.x) * slope;
     const parallel = 20 * Math.sin((x - 1280) * .016 - t * .9)
       + 11 * Math.sin((x - 1280) * .028 - t * .65 + .7);
     // Shared outgoing displacement keeps all rays along one inclined volume.
@@ -209,21 +212,22 @@ export function createBeamRenderer({ canvas, scene, rig, panels, settings, getAc
     animationFrame = requestAnimationFrame(loop);
   }
 
+  function suspend() {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+    previous = 0;
+    scene.dataset.motion = 'paused';
+  }
+
   function render() {
+    if (!visible()) { suspend(); return; }
     draw();
-    if (canRun() && !animationFrame) { previous = 0; animationFrame = requestAnimationFrame(loop); }
-    if (!canRun() && animationFrame) { cancelAnimationFrame(animationFrame); animationFrame = 0; previous = 0; }
+    if (!canRun()) { suspend(); return; }
+    if (!animationFrame) animationFrame = requestAnimationFrame(loop);
   }
   scene.dataset.renderer = 'canvas2d';
-  function wake() {
-    activeUntil = performance.now() + 4000;
-    if (!animationFrame && canRun()) render();
-  }
-  scene.addEventListener('pointermove', wake, {passive:true});
-  document.addEventListener('focusin', wake);
-  document.addEventListener('keydown', wake);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) render(); else wake(); });
-  window.addEventListener('pagehide', () => { cancelAnimationFrame(animationFrame); animationFrame = 0; previous = 0; });
-  window.addEventListener('pageshow', render);
+  document.addEventListener('visibilitychange', render);
+  window.addEventListener('pagehide', () => { onPage = false; suspend(); });
+  window.addEventListener('pageshow', () => { onPage = true; render(); });
   return render;
 }

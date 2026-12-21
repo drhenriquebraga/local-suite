@@ -2,9 +2,10 @@
 
 TABELA = [
     ('Identificação da instalação', 'Installation identity', 'Identificación de la instalación', 'Installationskennung', 'Identification de l’installation', 'Identificazione dell’installazione', 'Identyfikacja instalacji', 'インストールの識別', '安装标识', 'تعريف التثبيت', '설치 정보', 'ইনস্টলেশন পরিচিতি'),
-    ('Esta é uma versão recompilada pela clínica', 'This version was rebuilt in-house by the clinic', 'La clínica recompiló esta versión', 'Die Klinik hat diese Version selbst kompiliert', 'La clinique a recompilé cette version', 'Questa versione è stata ricompilata dalla clinica', 'Ta wersja została ponownie skompilowana przez klinikę', '医療機関が独自に再ビルドしたバージョンです', '此版本由诊所内部重新构建', 'أعادت العيادة بناء هذا الإصدار داخليًا', '이 버전은 병원에서 자체적으로 다시 빌드했습니다', 'এই সংস্করণটি ক্লিনিক নিজে পুনর্নির্মাণ করেছে'),
-    ('Nome da clínica (opcional)', 'Clinic name (optional)', 'Nombre de la clínica (opcional)', 'Name der Klinik (optional)', 'Nom de la clinique (facultatif)', 'Nome della clinica (facoltativo)', 'Nazwa kliniki (opcjonalnie)', '医療機関名（任意）', '诊所名称（可选）', 'اسم العيادة (اختياري)', '병원 이름(선택 사항)', 'ক্লিনিকের নাম (ঐচ্ছিক)'),
-    ('A clínica responde pela sua compilação. O crédito identifica a origem do código.', 'The clinic is responsible for its build. The credit identifies the source of the code.', 'La clínica responde por su compilación. El crédito señala el origen del código.', 'Die Klinik ist für ihren Build verantwortlich. Die Angabe nennt die Quelle des Codes.', 'La clinique est responsable de sa compilation. Le crédit indique l’origine du code.', 'La clinica risponde della propria compilazione. Il credito indica la fonte del codice.', 'Klinika odpowiada za swoją kompilację. Informacja wskazuje źródło kodu.', 'ビルドの責任は医療機関にあります。クレジットはコードの出所を示します。', '诊所对自行构建的版本负责。署名表示代码来源。', 'تتحمل العيادة مسؤولية نسختها. يشير الإسناد إلى مصدر الكود.', '병원은 자체 빌드에 책임이 있습니다. 출처 표시는 코드의 원작자를 나타냅니다.', 'নিজেদের বিল্ডের জন্য ক্লিনিক দায়ী। কৃতিত্বে কোডের উৎস নির্দেশ করা হয়।'),
+    ('Seu nome ou o da clínica', 'Your name or clinic name', 'Tu nombre o el de la clínica', 'Ihr Name oder der Name der Klinik', 'Votre nom ou celui de la clinique', 'Il tuo nome o quello della clinica', 'Twoje imię i nazwisko lub nazwa kliniki', 'ご自身または医療機関の名前', '您的姓名或诊所名称', 'اسمك أو اسم العيادة', '본인 이름 또는 병원명', 'আপনার নাম বা ক্লিনিকের নাম'),
+    ('Este nome aparecerá na tela inicial desta instalação.', 'This name will appear on the home screen of this installation.', 'Este nombre aparecerá en la pantalla de inicio de esta instalación.', 'Dieser Name erscheint auf der Startseite dieser Installation.', 'Ce nom apparaîtra sur l’écran d’accueil de cette installation.', 'Questo nome comparirà nella schermata iniziale di questa installazione.', 'Ta nazwa pojawi się na ekranie startowym tej instalacji.', 'この名前はこの環境のホーム画面に表示されます。', '此名称将显示在本机的主屏幕上。', 'سيظهر هذا الاسم على الشاشة الرئيسية لهذا التثبيت.', '이 이름이 이 설치 환경의 홈 화면에 표시됩니다.', 'এই নামটি এই ইনস্টলেশনের হোম স্ক্রিনে দেখানো হবে।'),
+    ('Informe seu nome ou o da clínica para continuar.', 'Enter your name or clinic name to continue.', 'Escribe tu nombre o el de la clínica para continuar.', 'Geben Sie Ihren Namen oder den Namen der Klinik ein, um fortzufahren.', 'Saisissez votre nom ou celui de la clinique pour continuer.', 'Inserisci il tuo nome o quello della clinica per continuare.', 'Wpisz swoje imię i nazwisko lub nazwę kliniki, aby kontynuować.', '続行するには、ご自身または医療機関の名前を入力してください。', '请输入您的姓名或诊所名称以继续。', 'أدخل اسمك أو اسم العيادة للمتابعة.', '계속하려면 본인 이름이나 병원명을 입력하세요.', 'এগিয়ে যেতে আপনার বা ক্লিনিকের নাম লিখুন।'),
+    ('Não consegui conferir a identificação. Reabra esta tela.', 'Unable to verify the name. Reopen this screen.', 'No se pudo comprobar el nombre. Vuelve a abrir esta pantalla.', 'Name konnte nicht geprüft werden. Öffnen Sie diese Seite erneut.', 'Impossible de vérifier le nom. Rouvrez cet écran.', 'Non è stato possibile verificare il nome. Riapri la schermata.', 'Nie udało się sprawdzić nazwy. Otwórz ponownie ten ekran.', '名前を確認できませんでした。この画面を開き直してください。', '无法验证名称。请重新打开此页面。', 'تعذر التحقق من الاسم. أعد فتح هذه الشاشة.', '이름을 확인하지 못했습니다. 이 화면을 다시 여세요.', 'নাম যাচাই করা যায়নি। এই স্ক্রিনটি আবার খুলুন।'),
     ("Os seis níveis de esforço da TC são Leve, Médio, Alto, Extra, Máximo e Ultra.",
      "The six CT effort levels are Light, Medium, High, Extra, Maximum and Ultra.",
      "Los seis niveles de esfuerzo de TC son Ligero, Medio, Alto, Extra, Máximo y Ultra.",
@@ -28509,6 +28510,26 @@ TABELA.extend([
      'STUDY 및 위상별 윤곽 처리가 완료되었습니다.',
      'STUDY ও পর্যায়গুলির কনট্যুর সম্পন্ন হয়েছে।'),
 ])
+
+TABELA.extend([
+    ("Base mínima", "Minimum base", "Base mínima", "Mindestbasis", "Base minimale", "Base minima", "Minimalna baza", "最小ベース", "最低基础版本", "الحد الأدنى", "최소 기반 버전", "সর্বনিম্ন বেস"),
+    ("O espelho fornece o programa e os adicionais autorizados. Para uma instalação nova, use o pacote completo.", "The mirror provides the app and approved additions. Use the full package for a new installation.", "El espejo ofrece el programa y extras autorizados. Para instalar desde cero, use el paquete completo.", "Der Spiegel bietet die App und freigegebene Ergänzungen. Für Neuinstallationen das vollständige Paket verwenden.", "Le miroir fournit le logiciel et les ajouts autorisés. Utilisez le pack complet pour une nouvelle installation.", "Il mirror offre il programma e gli extra autorizzati. Per una nuova installazione usa il pacchetto completo.", "Serwer lustrzany udostępnia program i zatwierdzone dodatki. Nowa instalacja wymaga pełnego pakietu.", "ミラーはアプリと承認済みの追加ファイルを提供します。新規インストールには完全パッケージを使用してください。", "镜像提供程序和已批准的附加文件。新安装请使用完整包。", "يوفر الخادم البديل التطبيق والإضافات المعتمدة. استخدم الحزمة الكاملة للتثبيت الجديد.", "미러는 앱과 승인된 추가 항목을 제공합니다. 새로 설치하려면 전체 패키지를 사용하세요.", "মিররে অ্যাপ ও অনুমোদিত সংযোজনগুলি পাওয়া যায়। নতুন ইনস্টলেশনে সম্পূর্ণ প্যাকেজ ব্যবহার করুন।"),
+])
+
+
+TABELA.append(("O instalador confere a base e baixa apenas os adicionais que faltam. Revise os termos para continuar.",
+               "Setup checks the base and downloads only missing additions. Review the terms to continue.",
+               "El instalador verifica la base y solo descarga los extras que faltan. Revise los términos para continuar.",
+               "Das Setup prüft die Basis und lädt nur fehlende Ergänzungen. Prüfen Sie die Bedingungen.",
+               "L’installateur vérifie la base et télécharge uniquement les ajouts manquants. Vérifiez les conditions.",
+               "Il programma verifica la base e scarica solo gli extra mancanti. Verifica i termini per continuare.",
+               "Instalator sprawdzi bazę i pobierze tylko brakujące dodatki. Zapoznaj się z warunkami.",
+               "ベースを確認し、不足している追加ファイルのみを取得します。続けるには条件を確認してください。",
+               "安装程序将检查基础包并只下载缺少的附加文件。请查看条款以继续。",
+               "يتحقق المثبت من الحزمة الأساسية وينزل الإضافات الناقصة فقط. راجع الشروط للمتابعة.",
+               "기본 패키지를 확인하고 누락된 항목만 다운로드합니다. 계속하려면 약관을 검토하세요.",
+               "ইনস্টলার বেস পরীক্ষা করে শুধু অনুপস্থিত সংযোজনগুলি ডাউনলোড করে। চালিয়ে যেতে শর্ত দেখুন।"))
+
 
 def normalizar(texto):
     return u" ".join((texto or u"").split())

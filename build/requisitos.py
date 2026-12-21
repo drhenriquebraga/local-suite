@@ -122,7 +122,7 @@ def _pesos_de_resolucao_ct(raiz):
     return saida
 
 
-def calcular(raiz):
+def calcular(raiz, *, sem_adicionais=()):
     blocos = []
     req = _ler(raiz, _FONTES[0][1])
     req_n = u"\n".join(l.rstrip() for l in req.replace(u"\r\n", u"\n").split(u"\n")
@@ -133,6 +133,9 @@ def calcular(raiz):
     ver, pares = _versoes(raiz)
     blocos.append(u"[versoes]\n" + ver)
     modelos = _modelos_do_registro(raiz)
+    if sem_adicionais:
+        modelos = "\n".join(linha for linha in modelos.splitlines()
+                            if linha.split("=", 1)[0] not in sem_adicionais)
     blocos.append(u"[modelos]\n" + modelos)
     base_sem_perfis_ct = hashlib.sha256(u"\n".join(blocos).encode("utf-8")).hexdigest()
     pesos_ct = _pesos_de_resolucao_ct(raiz)
@@ -198,6 +201,13 @@ def comparar_estacao(raiz_fonte, pasta):
             return False, ["Bundle instalado %s. Mínimo desta entrega %s." % (versao_bundle, regra[1])]
     pacote = calcular(raiz_fonte)
     instalado = ler(pasta)
+
+
+    if instalado and os.path.isfile(os.path.join(raiz_fonte, "build", "patch_bundle.py")):
+        from patch_bundle import conferir_adicionais
+        veredito = conferir_adicionais(raiz_fonte, pasta, instalado, pacote)
+        if veredito is not None:
+            return veredito
     compativel, motivos = comparar(instalado, pacote)
 
 

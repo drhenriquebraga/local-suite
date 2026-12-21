@@ -55,7 +55,13 @@
     if (type === 'tip') { top.removeChild(top.firstChild); if (!top.hasChildNodes()) top.hidden=true; }
     const actions = el('div','','rt-actions'), status = el('p');
     status.setAttribute('role','status');
-    article.append(top,heading,status,actions);
+    const portrait = el('img','','rt-portrait');
+    portrait.alt = '';
+    portrait.src = '/api/roteiro/avatar/' + (type === 'guide' ? 'boas-vindas' : 'dicas');
+    portrait.addEventListener('error', () => portrait.hidden = true);
+    const head = el('div','','rt-head');
+    head.append(heading,portrait);
+    article.append(top,head,status,actions);
     panel.append(article);
     panel.addEventListener('cancel', e => { e.preventDefault(); cancel(); });
     document.body.append(panel);
@@ -189,7 +195,80 @@
       }
     } catch {} finally {starting=false;}
   }
-  function init(){prefs();start();}
+  let pages, launcher, route, help;
+  function dismissHelp() {
+    if (!help) return;
+    help.close(); help.remove(); help = null;
+    launcher.setAttribute('aria-expanded', 'false');
+    launcher.focus({preventScroll:true});
+  }
+  function openHelp() {
+    if (help) return dismissHelp();
+    const [name,...items] = pages[route];
+    const box = help = el('dialog','','rt-tour rt-help');
+    box.lang = 'pt-BR'; box.dir = 'ltr';
+    box.id = 'suite-page-help';
+    box.setAttribute('aria-labelledby','suite-help-title');
+    const article = el('article'), head = el('div','','rt-head');
+    const title = el('h2',name), portrait = el('img','','rt-portrait');
+    title.id = 'suite-help-title';
+    portrait.alt = ''; portrait.src = '/api/roteiro/avatar/dicas';
+    portrait.onerror = () => { portrait.hidden = true; };
+    const label = el('div');
+    label.append(el('small','GUIA OFFLINE'),title);
+    head.append(label,portrait);
+    const steps = el('ol');
+    items.slice(0,3).forEach(text => steps.append(el('li',text)));
+    article.append(head,steps,el('h3','Dúvidas frequentes'));
+    for (let i=3; i+1<items.length; i+=2) {
+      const faq = el('details');
+      faq.append(el('summary',items[i]),el('p',items[i+1]));
+      article.append(faq);
+    }
+    const closeButton = el('button','Voltar à tela','rt-next');
+    closeButton.type = 'button';
+    closeButton.onclick = dismissHelp;
+    article.append(closeButton);
+    box.append(article); document.body.append(box);
+    box.addEventListener('cancel', e => {e.preventDefault(); dismissHelp();});
+    box.addEventListener('click', e => {
+      if (e.target !== box) return;
+      const r = box.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) dismissHelp();
+    });
+    launcher.setAttribute('aria-expanded','true');
+    box.showModal();
+    title.tabIndex = -1; title.focus({preventScroll:true});
+  }
+  function showLauncher(path) {
+    if (route === path && launcher?.isConnected) return;
+    dismissHelp(); launcher?.remove(); route = path;
+    if (!pages || !Object.hasOwn(pages,path)) return;
+    launcher = el('button','','rt-launch');
+    launcher.id = 'suite-guide-launch'; launcher.type = 'button';
+    launcher.setAttribute('aria-expanded','false');
+    launcher.setAttribute('aria-haspopup','dialog');
+    launcher.title = 'Guia offline · ' + pages[path][0];
+    launcher.setAttribute('aria-label',launcher.title);
+    const face = el('img'); face.alt=''; face.src='/api/roteiro/avatar/avatar';
+    face.onerror=() => {launcher.textContent='?';};
+    launcher.append(face); launcher.onclick = openHelp;
+    document.body.append(launcher);
+  }
+  async function pageGuide() {
+    const path=location.pathname.replace(/\/+$/,'');
+    if (['','/suite','/autocontorno','/bridge','/bolus','/neuro','/lung','/primeiro-uso','/aceite','/termos'].includes(path)) return;
+    try {
+      const res = await fetch('/api/roteiro/telas',{cache:'no-cache'});
+      if(!res.ok) return;
+      pages = await res.json();
+      if (path==='/forge') {
+        const sync=()=>showLauncher('/forge/'+(document.body.dataset.guiaForge||''));
+        window.addEventListener('suite-forge-page',sync); sync();
+      } else showLauncher(path);
+    } catch { /* A ausência do guia não interrompe a tela de trabalho. */ }
+  }
+  function init(){pageGuide();if(location.pathname!=='/forge'){prefs();start();}}
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
   document.addEventListener('radai-janela',start);
   document.addEventListener('visibilitychange',start);

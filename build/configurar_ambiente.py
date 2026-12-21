@@ -2054,6 +2054,8 @@ def _montar_codigo(ctx):
             galeria_publica.instalar(dados, alvo_dados / "fast_previews", candidatas,
                                      ctx.get("cache"), baixar, log)
         recursos += [dados / "roteiro-suite.js", dados / "roteiro-suite.css"]
+        recursos += [dados / ("guia-" + nome + ".webp")
+                     for nome in ("avatar", "boas-vindas", "dicas", "atualizar")]
         for obsoleto in _FIGURAS_ANTIGAS:
             (alvo_dados / "ajuda-tasks" / obsoleto).unlink(missing_ok=True)
         recursos += [dados / "LICENCA-JHU-MICA.txt"]

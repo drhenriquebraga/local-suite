@@ -1,0 +1,77 @@
+{
+  "umtv/plans.json": [
+    11433,
+    "6c941f9fdd749a4144ab8616688c3cb4addd84a11551c5fd14396a5fba3faef7",
+    "https://drive.usercontent.google.com/download?id=18IpMHyKDaJq9u9CEIscEJ-7xoiMEY8Ws&export=download&confirm=t"
+  ],
+  "cervix/plans.json": [
+    10727,
+    "85336b42e2af73598ebde3277b764aaac7ac556c1a6ecbd77a121f60aba72cef",
+    "https://zenodo.org/records/19889617/files/Dataset_001_Baseline.zip"
+  ],
+  "umtv/dataset.json": [
+    239,
+    "55b9ca5ef745de0e082e9145be7fb0d0f38c5a9da52eab4e53e7ebdf2af294f4",
+    "https://drive.usercontent.google.com/download?id=19P-2jjn_WThTlp8fMXqod3sh6yTnmn7x&export=download&confirm=t"
+  ],
+  "cervix/dataset.json": [
+    230,
+    "a68fa6d4f70da3f85fb674b1f521d6fcc7755813c54033ee7cec528b20046287",
+    "https://zenodo.org/records/19889617/files/Dataset_001_Baseline.zip"
+  ],
+  "umtv/checkpoint_final.pth": [
+    246542075,
+    "a6559545fb51a684f934015f5fa2edc79f1b7ef0bbe6575a42ddd935faac90ac",
+    "https://drive.usercontent.google.com/download?id=1pvjTT8ckrWE4QADPCkCtz4_tzZgSYsum&export=download&confirm=t"
+  ],
+  "cervix/checkpoint_final.pth": [
+    246312432,
+    "05f46526342e8c3aa97e12457a55249488aac7b00c58eecaa12b68998a91a10c",
+    "https://zenodo.org/records/19889617/files/Dataset_001_Baseline.zip"
+  ],
+  "Choi/model_final_checkpoint.model": [
+    246621819,
+    "8cb429909c9f96e6f9bbfaf5947a29d9e86d7b5686f3bdd0f75a753a21241355",
+    "https://zenodo.org/records/7839889/files/nnUNetTrainerV2_noMirroring__nnUNetPlansv2.1.zip"
+  ],
+  "Choi/model_final_checkpoint.model.pkl": [
+    9365,
+    "1486cbe7a9ad40f5b8bcb54ed38858fa7ccdcbedf4971e6812d74f39edadadd3",
+    "https://zenodo.org/records/7839889/files/nnUNetTrainerV2_noMirroring__nnUNetPlansv2.1.zip"
+  ],
+  "Choi/postprocessing.json": [
+    2195,
+    "d10e2a0520c7808bf8d555b316965aa23d5f05aad01218592e58c1120b693c31",
+    "https://zenodo.org/records/7839889/files/nnUNetTrainerV2_noMirroring__nnUNetPlansv2.1.zip"
+  ],
+  "DRAW720/plans.json": [
+    11425,
+    "cee11e5b2bff89a3cddec3800e088e7f39d67193378bc50bd1e670e48912ead1",
+    "https://huggingface.co/CHAVI-India/DRAW_Prime/resolve/34f6746847b7368e9b8a5bcdf5beb153b1762095/Dataset720_TSPrime/nnUNetTrainerNoMirroring__nnUNetPlans__3d_fullres/plans.json?download=true"
+  ],
+  "DRAW720/dataset.json": [
+    317,
+    "976832ebbd387bf4152ce621baf9a22f88e377689dd67f6b911a2eaad66cd551",
+    "https://huggingface.co/CHAVI-India/DRAW_Prime/resolve/34f6746847b7368e9b8a5bcdf5beb153b1762095/Dataset720_TSPrime/nnUNetTrainerNoMirroring__nnUNetPlans__3d_fullres/dataset.json?download=true"
+  ],
+  "DRAW720/checkpoint_best.pth": [
+    246768929,
+    "e27d5b54b180e4e0e2f27bff5ed8d071cf2d431d4861a3b1fcee4f2f76ba0da8",
+    "https://huggingface.co/CHAVI-India/DRAW_Prime/resolve/34f6746847b7368e9b8a5bcdf5beb153b1762095/Dataset720_TSPrime/nnUNetTrainerNoMirroring__nnUNetPlans__3d_fullres/fold_0/checkpoint_best.pth?download=true"
+  ],
+  "DRAW722/plans.json": [
+    11427,
+    "44ac7d3087398f3d765306e3b1eefe56c337742d62a3a226cffed93938c77710",
+    "https://huggingface.co/CHAVI-India/DRAW_Prime/resolve/34f6746847b7368e9b8a5bcdf5beb153b1762095/Dataset722_TSPrimeCTVN/nnUNetTrainer__nnUNetPlans__3d_fullres/plans.json?download=true"
+  ],
+  "DRAW722/dataset.json": [
+    187,
+    "08b166af664502eac199b417e4fb89da18b2c8399c4746d5ed48afd45bdb30bf",
+    "https://huggingface.co/CHAVI-India/DRAW_Prime/resolve/34f6746847b7368e9b8a5bcdf5beb153b1762095/Dataset722_TSPrimeCTVN/nnUNetTrainer__nnUNetPlans__3d_fullres/dataset.json?download=true"
+  ],
+  "DRAW722/checkpoint_final.pth": [
+    246759422,
+    "f716be9baa2085228674a5398b3cacf26d7192ce45b752fcec7f8fc20f78e904",
+    "https://huggingface.co/CHAVI-India/DRAW_Prime/resolve/34f6746847b7368e9b8a5bcdf5beb153b1762095/Dataset722_TSPrimeCTVN/nnUNetTrainer__nnUNetPlans__3d_fullres/fold_0/checkpoint_final.pth?download=true"
+  ]
+}

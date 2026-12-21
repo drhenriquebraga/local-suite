@@ -1159,6 +1159,8 @@
     hashAnterior = location.hash;
     const [caminho, consulta] = (location.hash.replace(/^#/, '') || '/').split('?');
     const partes = caminho.split('/').filter(Boolean).map(decodeURIComponent);
+    const telas = ['projetos','projeto','novo','acervo','banco','publicos','gpu','forja'];
+    sinalizar('guia:' + (telas.includes(partes[0]) ? partes[0] : ''));
     const params = new URLSearchParams(consulta || '');
     document.title = 'THE FORGE';
     if (!partes.length) return landing();

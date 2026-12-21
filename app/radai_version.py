@@ -290,6 +290,48 @@ def link_do_instalador(url_pagina=None, nome=None):
             % (dono, repo, nome))
 
 
+_RESUMO_PT = {
+    "Segment pelvic lymph node regions for prostate and gynecological cases.":
+        "Segmentação de drenagens pélvicas para próstata e casos ginecológicos.",
+    "To enable this feature, build the Pelve C19 patch in the installer and import it in Settings.":
+        "Para ativar, monte o patch Pelve C19 no instalador e importe em Configurações.",
+    "Get offline instructions for each workspace.":
+        "O guia offline explica as opções de cada tela de trabalho.",
+}
+
+
+def _novidades(valor):
+    """Até três linhas públicas. Nunca interpretar HTML ou links no aviso."""
+    import re
+    if isinstance(valor, str):
+        linhas = valor[:4096].splitlines()
+    elif isinstance(valor, list):
+        linhas = valor[:12]
+    else:
+        return []
+    destaques = []
+    for linha in linhas:
+        if not isinstance(linha, str):
+            continue
+        linha = linha[:512].strip()
+        if linha.startswith(("#", "!", "<", "|", "~~~", "\x60", "SHA", "http")):
+            continue
+        linha = re.sub(r"^\s*(?:[-*•]+|\d+[.)])\s*", "", linha)
+        linha = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", linha)
+        linha = " ".join(linha.replace("**", "").split())
+        linha = _RESUMO_PT.get(linha, linha)
+        if (len(linha) < 6 or any(x in linha.lower() for x in
+                                 ("http", "://", "<", ">", "sha256", "sha-256", ".zip", "\u202e"))
+                or linha in destaques):
+            continue
+        if len(linha) > 130:
+            linha = linha[:127].rsplit(" ", 1)[0] + "…"
+        destaques.append(linha)
+        if len(destaques) == 3:
+            break
+    return destaques
+
+
 def consultar_espelho(timeout=None, forcar=False):
     import re
     import time
@@ -321,6 +363,7 @@ def consultar_espelho(timeout=None, forcar=False):
                 or type(tam) is not int or not 0 < tam <= TETO_DO_INSTALADOR_BYTES):
             raise ValueError("metadados da distribuição fora do formato")
         d.update(estado="nova" if _maior(tag, aqui) else "atual", versao=tag,
+                 novidades=_novidades(m.get("highlights")),
                  instalador={"nome": nome, "url": "%s/v%s/%s" % (ESPELHO, tag, nome),
                              "tamanho": tam, "sha256": sha, "fonte": "espelho"})
     except Exception as e:
@@ -392,6 +435,7 @@ def _consultar_primario(url_pagina=None, timeout=None, forcar=False):
             return fora
         fora["versao"] = tag
         fora["instalador"] = instalador_da_release(d)
+        fora["novidades"] = _novidades(d.get("body"))
         if not aqui:
             fora["estado"] = "erro"
             fora["erro"] = (u"achei a versao publicada (%s), mas nao sei a "
@@ -657,6 +701,10 @@ def para_a_tela():
             fora["aqui"] = u""
         if fora["estado"] == "nova":
             fora["nova"] = True
+            fora["novidades"] = _novidades(d.get("novidades"))
+            tamanho = (d.get("instalador") or {}).get("tamanho")
+            if type(tamanho) is int and 0 < tamanho <= TETO_DO_INSTALADOR_BYTES:
+                fora["bytes_instalador"] = tamanho
             fora["publicada"] = str(d.get("versao") or u"")
             if d.get("fonte") == "espelho":
                 fora["link"] = (d.get("instalador") or {}).get("url") or u""

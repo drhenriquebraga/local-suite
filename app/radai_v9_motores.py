@@ -518,13 +518,14 @@ def pedidos(escolha, regioes):
     chaves = escolha.get("tasks") or {}
     auto = normalizar_modo(escolha.get("modo")) == MODO_AUTO
     cp = ("cabeca_pescoco" in regioes if auto else bool(prot & {"cabeca_pescoco","cabeca_pescoco_simples"}))
-    prostata = not auto and "prostata" in prot
+    prostata = (escolha.get("pelve_auto") == "prostata" and "pelve" in regioes
+                if auto else "prostata" in prot)
     def hab(t, padrao):
         return chaves.get(t, padrao)
     retorno = {}
     # GUARDA: o ventrículo esquerdo do MOOSE saiu dos protocolos; roda só marcado à mão.
     for t, pres in (("cubero_hn",cp),("cads_558",cp),("moose_lv",False),("cads_556_prostate",prostata)):
-        if t == "cads_556_prostate" and auto:
+        if t == "cads_556_prostate" and auto and not prostata:
             continue
         if t == "cads_556_prostate" and CAIXA_DA_VESICULA is None and t not in avulsas:
             continue
@@ -668,7 +669,8 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
         else:
             alvos = set(estruturas(t)) - fora
         if t == "cads_556_prostate":
-            if "prostata" not in prot and not escolha.get("anatomia_geral_full"):
+            if ("prostata" not in prot and escolha.get("pelve_auto") != "prostata"
+                    and not escolha.get("anatomia_geral_full")):
                 alvos.discard("prostate")
             if not escolha.get("anatomia_geral_full"):
                 if {"seminal_vesicles", "SeminalVes_ai"} & fora:

@@ -1,0 +1,330 @@
+{
+  "/lote": [
+    "Rodar Agora",
+    "Escolha a pasta do exame e confira a modalidade e a série.",
+    "Selecione um protocolo ou AUTO. Na segunda coluna, confira as tarefas ligadas.",
+    "Confira o destino e envie à fila. Revise o STUDY antes de usar os contornos.",
+    "O que muda entre STUDY e FULL?",
+    "O STUDY reúne as estruturas pedidas. O FULL acrescenta a anatomia geral e pode exigir mais processamento e espaço.",
+    "Por que uma chave está apagada?",
+    "Abra o ponto de interrogação da tarefa. Confira a modalidade e os componentes instalados. Para as drenagens pélvicas, use uma TC e instale o patch Pelve C19 pelo menu Configurações. Revise os contornos antes de usar.",
+    "Posso combinar tarefas?",
+    "Escolha o protocolo primeiro. Acrescente depois as tarefas avulsas. Trocar o protocolo pode redefinir a seleção."
+  ],
+  "/vigia": [
+    "VIGIA",
+    "Escolha uma pasta de entrada e um destino diferente para os resultados.",
+    "Confira o modo de processamento e a programação antes de iniciar.",
+    "Acompanhe a fila e confira o histórico dos casos concluídos.",
+    "A série não entrou na fila. E agora?",
+    "Confirme a pasta monitorada, o horário e se a cópia do exame terminou. Consulte o último registro da série antes de reenviar.",
+    "Como evitar processar duas vezes?",
+    "Mantenha as saídas fora da pasta monitorada e confira a fila antes de copiar um caso novamente."
+  ],
+  "/config": [
+    "Configurações",
+    "Escolha uma seção no menu e confira os valores atuais.",
+    "Faça uma alteração de cada vez e salve quando a seção solicitar.",
+    "Volte à tela de trabalho e confira o efeito no próximo caso.",
+    "Como atualizar sem internet?",
+    "Leve o SETUP da Suite até a estação. Arraste o arquivo para a área de atualização por pacote. Confira versão e requisitos antes de confirmar.",
+    "Como preparar os pesos da pelve?",
+    "No instalador, escolha montar pacotes para levar e selecione Pelve C19. Reserve 2,6 GB. Use as fontes dos autores ou uma pasta local. Arraste LOCAL_SUITE_PELVE_C19.zip para Atualização offline e confirme. Não redistribua o ZIP.",
+    "Como retomar um download bloqueado?",
+    "Escolha novamente a mesma pasta de destino. Para completar com arquivos originais, use as subpastas umtv, cervix, Choi, DRAW720 e DRAW722 na origem. Os arquivos são conferidos por SHA-256. Aceitamos também os ZIPs originais do Zenodo para Choi e cervix.",
+    "Onde personalizo o STUDY?",
+    "Em Estruturas e Protocolos, configure nomes e uniões e guarde o protocolo próprio. Escolha esse protocolo ao rodar a série.",
+    "Como transferir as preferências?",
+    "Use Exportar configurações. Na outra estação, importe o arquivo e selecione o que deve ser aplicado."
+  ],
+  "/contourlab/editor": [
+    "Click AI Studio",
+    "Abra a série e confira se os três planos mostram o mesmo caso.",
+    "Marque o alvo com o clique esquerdo. Para retirar uma região, use Excluir ou Alt + clique esquerdo.",
+    "Confira a prévia nos três cortes, adicione à sessão e clique em Salvar quando terminar.",
+    "O clique direito apaga um ponto?",
+    "Ele abre o menu radial. Para corrigir a máscara, use as ferramentas de inclusão ou exclusão.",
+    "Adicionar ao caso já grava o arquivo?",
+    "A alteração fica na sessão. Revise as estruturas pendentes e use Salvar antes de sair."
+  ],
+  "/ver": [
+    "Comparar contornos",
+    "Abra a série de referência e selecione as estruturas que quer comparar.",
+    "Alterne as camadas para distinguir cada contorno.",
+    "Percorra os cortes e confirme o alinhamento nos outros planos.",
+    "Como vejo melhor uma diferença?",
+    "Deixe só as duas estruturas de interesse e aproxime a região. Alterne uma delas para ver o limite na imagem.",
+    "As estruturas estão deslocadas.",
+    "Confira a série de referência e as orientações. Volte à origem se os arquivos não estiverem no mesmo referencial."
+  ],
+  "/verseg": [
+    "Revisar a segmentação",
+    "Confira a série e escolha uma estrutura.",
+    "Oculte os outros contornos e percorra os cortes.",
+    "Confira as extremidades superior e inferior nos outros planos.",
+    "Como encontro uma estrutura?",
+    "Procure pelo nome na lista e verifique se está presente no arquivo que foi aberto.",
+    "Por que a estrutura some?",
+    "Ela pode terminar no corte atual. Volte alguns cortes e confira a extensão em outro plano."
+  ],
+  "/bridge/laudo": [
+    "DicomBridge",
+    "Abra a pasta ou use Carregar CD.",
+    "Confira a origem e selecione as séries que deseja levar.",
+    "Escolha o destino e confira os arquivos gerados antes da importação.",
+    "Por que não vejo meu exame?",
+    "Selecione a pasta que contém os arquivos DICOM. Em mídias removíveis, aguarde o fim da leitura.",
+    "Posso misturar exames?",
+    "Mantenha cada estudo em sua pasta de saída e confira a identificação antes de importar."
+  ],
+  "/bridge/elastic": [
+    "Fusão de imagens",
+    "Abra a série de referência e a série que será alinhada.",
+    "Confira a orientação e o campo comum antes de calcular a transformação.",
+    "Compare referências anatômicas nos três planos antes de aproveitar o resultado.",
+    "Qual série fica parada?",
+    "A referência define o espaço de destino. A série móvel é transformada para esse espaço.",
+    "O alinhamento parece errado.",
+    "Revise a ordem das séries, a lateralidade e o recorte. Suspenda a transferência até conferir o registro."
+  ],
+  "/diagnostico": [
+    "Diagnóstico",
+    "Reproduza a falha e anote a hora.",
+    "Abra o diagnóstico e localize o último evento da tarefa.",
+    "Confira o arquivo gerado antes de compartilhá-lo.",
+    "Que informação ajuda na análise?",
+    "Versão, tarefa, etapa e horário aproximado permitem localizar o erro. Evite incluir dados pessoais.",
+    "Posso enviar o exame junto?",
+    "O diagnóstico costuma ser suficiente para começar. Preserve os exames na estação."
+  ],
+  "/bibliografia": [
+    "Bibliografia",
+    "Localize a tarefa ou o modelo.",
+    "Confira autores, publicação e licença.",
+    "Veja se a versão descrita corresponde à instalada.",
+    "Como localizo a origem de uma estrutura?",
+    "Abra a ajuda da tarefa em Rodar Agora, anote o modelo e procure o mesmo nome aqui.",
+    "Os pesos têm a mesma licença do código?",
+    "Verifique a licença de cada componente separadamente na procedência."
+  ],
+  "/bolus/gerar": [
+    "Bólus 3D",
+    "Carregue a série e a superfície de referência.",
+    "Defina a área e as dimensões do bólus em milímetros.",
+    "Confira o encaixe nos cortes e o modelo 3D antes de exportar.",
+    "A superfície tem falhas.",
+    "Revise o contorno de origem e o campo da imagem antes de gerar o modelo novamente.",
+    "O tamanho parece incorreto.",
+    "Confirme a unidade do modelo e a escala adotada no software de impressão."
+  ],
+  "/bolus/aplicador": [
+    "Aplicador de superfície",
+    "Selecione a superfície e delimite a área de trabalho.",
+    "Confira o suporte e o percurso de cada canal em três dimensões.",
+    "Revise a geometria e as unidades antes de exportar.",
+    "Como examino um canal?",
+    "Gire a vista e acompanhe o percurso inteiro nos cortes, da entrada à saída.",
+    "Preciso gerar novamente?",
+    "Ao alterar a superfície, confira o encaixe e recalcule a geometria antes de exportar."
+  ],
+  "/lung/nodulos": [
+    "Nódulos pulmonares",
+    "Selecione a TC e confira a cobertura do tórax.",
+    "Confira os nódulos propostos nos cortes vizinhos.",
+    "Revise a seleção antes de gravar.",
+    "Como incluir a anatomia do tórax?",
+    "Na seleção da TC, associe o protocolo de tórax para reunir anatomia e nódulos no STUDY.",
+    "Uma marcação é um diagnóstico?",
+    "As marcações são propostas para revisão profissional. Confira a TC original."
+  ],
+  "/lung/4d": [
+    "TC 4D",
+    "Escolha as fases do mesmo exame.",
+    "Confira a ordem e a cobertura de cada fase.",
+    "Revise o movimento nos planos disponíveis.",
+    "Uma fase ficou de fora.",
+    "Confira a identificação da série e se todos os arquivos foram copiados.",
+    "Há saltos na imagem.",
+    "Reveja a ordem das fases e procure cortes ausentes antes de usar os resultados."
+  ],
+  "/lung/rastreio": [
+    "Rastreio Pulmonar",
+    "Abra o exame atual.",
+    "Quando houver exame anterior, confira a correspondência entre os estudos.",
+    "Revise as marcações em ambos os exames.",
+    "Posso comparar qualquer série?",
+    "Confira primeiro identificação, data e cobertura do tórax nos dois estudos.",
+    "Uma proposta não corresponde ao exame anterior.",
+    "Revise os cortes adjacentes e valide a correspondência antes de interpretar a comparação."
+  ],
+  "/recon3d/anatomia": [
+    "Reconstrução 3D",
+    "Abra a série e escolha as estruturas para reconstruir.",
+    "Comece com poucas estruturas e ligue as demais aos poucos.",
+    "Confira o resultado em mais de uma orientação antes de exportar.",
+    "Como vejo uma estrutura interna?",
+    "Oculte as estruturas da frente ou diminua sua opacidade.",
+    "A reconstrução ficou lenta.",
+    "Reduza o número de estruturas visíveis e aguarde o término da geração das superfícies."
+  ],
+  "/neuro/anatomia": [
+    "Anatomia na RM",
+    "Confira a sequência e o campo da RM.",
+    "Escolha o modelo e aguarde o processamento.",
+    "Revise a anatomia nos diferentes planos.",
+    "Onde encontro o módulo?",
+    "Confira a instalação do NEURO RT em Configurações.",
+    "Como comparo os resultados?",
+    "Abra os contornos com a RM de referência e alterne as estruturas."
+  ],
+  "/forge/novo": [
+    "Treinar um novo modelo",
+    "Dê um nome ao projeto e escolha quais estruturas criar ou retreinar.",
+    "Confira as tarefas que geram os contornos de partida.",
+    "Escolha o acervo e confira as permissões antes de iniciar.",
+    "Posso treinar várias estruturas?",
+    "Use o botão de adicionar para montar a lista. Revise as estruturas novas e as que já têm modelo.",
+    "O filtro não oferece opções.",
+    "Os valores vêm dos casos disponíveis. Confira a importação no DataBase Local."
+  ],
+  "/forge/banco": [
+    "DataBase Local",
+    "Selecione a origem e confira a lista de casos disponíveis.",
+    "Confira o vínculo entre imagem e estruturas.",
+    "Associe somente os casos revisados ao projeto.",
+    "Onde estão os casos públicos?",
+    "Abra Acervos Públicos e confira se o pacote foi importado.",
+    "Por que um caso não aparece?",
+    "Limpe os filtros e confira a origem e o estado da importação."
+  ],
+  "/forge/publicos": [
+    "Acervos Públicos",
+    "Escolha o acervo e confira seus termos.",
+    "Em uma estação conectada, prepare o pacote offline.",
+    "Na estação de destino, importe o pacote e confira o índice local.",
+    "O pacote precisa ser baixado de novo?",
+    "Confira se o arquivo está completo e se a versão já aparece no banco local.",
+    "O acervo veio com o instalador?",
+    "Os acervos são gerenciados separadamente da Suite."
+  ],
+  "/forge/gpu": [
+    "GPU na nuvem",
+    "Revise o objetivo e os recursos necessários.",
+    "Defina custos e limites antes de solicitar processamento.",
+    "Confirme as permissões e quais dados podem sair da estação.",
+    "O guia envia dados para a nuvem?",
+    "Este guia funciona na estação. Serviços de nuvem precisam de conexão e autorização próprias.",
+    "O que devo preparar?",
+    "Anote o número de casos, estruturas, orçamento e critérios de avaliação."
+  ],
+  "/forge/projeto": [
+    "Projeto da THE FORGE",
+    "Escolha o projeto e confira as estruturas.",
+    "Revise os casos e verifique as pendências.",
+    "Confira os grupos e a divisão de treino antes de prosseguir.",
+    "O que é um caso revisado?",
+    "É o caso cuja imagem e máscara foram conferidas e aprovadas para a revisão correspondente.",
+    "Quando revisar novamente?",
+    "Quando a imagem ou a máscara mudar, confira novamente os vínculos e a aprovação."
+  ],
+  "/forge/forja": [
+    "Revisão de máscaras",
+    "Selecione a estrutura e localize o contorno.",
+    "Revise os limites em cortes vizinhos e nos outros planos.",
+    "Salve a revisão e confira a versão antes de aprovar.",
+    "O que revisar no recorte?",
+    "Confira o começo e o fim da estrutura e as regiões junto às bordas.",
+    "O que faço após editar?",
+    "Revise o resultado salvo antes de aprovar a máscara para treino."
+  ],
+  "/procedencia": [
+    "Procedência",
+    "Localize a tarefa ou o modelo.",
+    "Confira autores, publicação e licença.",
+    "Veja se a versão descrita corresponde à instalada.",
+    "Como localizo a origem de uma estrutura?",
+    "Abra a ajuda da tarefa em Rodar Agora, anote o modelo e procure o mesmo nome aqui.",
+    "Os pesos têm a mesma licença do código?",
+    "Verifique a licença de cada componente separadamente na procedência."
+  ],
+  "/recon3d/vascular": [
+    "Reconstrução vascular",
+    "Abra a série e escolha as estruturas para reconstruir.",
+    "Comece com poucas estruturas e ligue as demais aos poucos.",
+    "Confira o resultado em mais de uma orientação antes de exportar.",
+    "Como vejo uma estrutura interna?",
+    "Oculte as estruturas da frente ou diminua sua opacidade.",
+    "A reconstrução ficou lenta.",
+    "Reduza o número de estruturas visíveis e aguarde o término da geração das superfícies."
+  ],
+  "/recon3d/toracica": [
+    "Reconstrução torácica",
+    "Abra a série e escolha as estruturas para reconstruir.",
+    "Comece com poucas estruturas e ligue as demais aos poucos.",
+    "Confira o resultado em mais de uma orientação antes de exportar.",
+    "Como vejo uma estrutura interna?",
+    "Oculte as estruturas da frente ou diminua sua opacidade.",
+    "A reconstrução ficou lenta.",
+    "Reduza o número de estruturas visíveis e aguarde o término da geração das superfícies."
+  ],
+  "/forge/projetos": [
+    "Meus projetos",
+    "Escolha o projeto e confira as estruturas.",
+    "Revise os casos e verifique as pendências.",
+    "Confira os grupos e a divisão de treino antes de prosseguir.",
+    "O que é um caso revisado?",
+    "É o caso cuja imagem e máscara foram conferidas e aprovadas para a revisão correspondente.",
+    "Quando revisar novamente?",
+    "Quando a imagem ou a máscara mudar, confira novamente os vínculos e a aprovação."
+  ],
+  "/forge/acervo": [
+    "Acervo do projeto",
+    "Selecione a origem e confira a lista de casos disponíveis.",
+    "Confira o vínculo entre imagem e estruturas.",
+    "Associe somente os casos revisados ao projeto.",
+    "Onde estão os casos públicos?",
+    "Abra Acervos Públicos e confira se o pacote foi importado.",
+    "Por que um caso não aparece?",
+    "Limpe os filtros e confira a origem e o estado da importação."
+  ],
+  "/neuro/glioma": [
+    "Glioma RT",
+    "Confira a sequência e o campo da RM.",
+    "Escolha o modelo e aguarde o processamento.",
+    "Revise a anatomia nos diferentes planos.",
+    "Onde encontro o módulo?",
+    "Confira a instalação do NEURO RT em Configurações.",
+    "Como comparo os resultados?",
+    "Abra os contornos com a RM de referência e alterne as estruturas."
+  ],
+  "/neuro/metastasis": [
+    "Metastasis RT",
+    "Confira a sequência e o campo da RM.",
+    "Escolha o modelo e aguarde o processamento.",
+    "Revise a anatomia nos diferentes planos.",
+    "Onde encontro o módulo?",
+    "Confira a instalação do NEURO RT em Configurações.",
+    "Como comparo os resultados?",
+    "Abra os contornos com a RM de referência e alterne as estruturas."
+  ],
+  "/neuro/nidus": [
+    "Nidus RT",
+    "Confira a sequência e o campo da RM.",
+    "Escolha o modelo e aguarde o processamento.",
+    "Revise a anatomia nos diferentes planos.",
+    "Onde encontro o módulo?",
+    "Confira a instalação do NEURO RT em Configurações.",
+    "Como comparo os resultados?",
+    "Abra os contornos com a RM de referência e alterne as estruturas."
+  ],
+  "/neuro/meningioma": [
+    "Meningioma RT",
+    "Confira a sequência e o campo da RM.",
+    "Escolha o modelo e aguarde o processamento.",
+    "Revise a anatomia nos diferentes planos.",
+    "Onde encontro o módulo?",
+    "Confira a instalação do NEURO RT em Configurações.",
+    "Como comparo os resultados?",
+    "Abra os contornos com a RM de referência e alterne as estruturas."
+  ]
+}

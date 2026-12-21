@@ -220,7 +220,11 @@ def pagina():
     """O host só inicia a Forge local. O editor e os dados continuam na origem do servidor da Forge."""
     import radai_ui
     import radai_carregando
-    return radai_ui.com_portao(PORTAL.replace("@CSS_ABERTURA@", radai_carregando.css_abertura()))
+    import radai_porta
+    import radai_roteiro
+    return radai_ui.com_portao(PORTAL.replace("@CSS_ABERTURA@", radai_carregando.css_abertura())
+                               .replace("</head>", radai_roteiro.PARA_A_CASCA + "</head>")
+                               .replace("@ICONE_FORGE@", radai_porta.icone("forge")))
 
 
 PORTAL = r"""<!doctype html>
@@ -230,6 +234,8 @@ PORTAL = r"""<!doctype html>
 <link rel="icon" href="/favicon.svg">
 <style>
 @CSS_ABERTURA@
+.cg-marca{color:#9ae4ff}
+.cg-marca .ls-detalhe{stroke-width:1.8}
 iframe{display:block;position:fixed;inset:0;width:100%;height:100%;border:0;background:#020917}
 [hidden]{display:none!important}
 a{font:inherit;color:var(--muted)}
@@ -237,7 +243,7 @@ a:hover,a:focus-visible{color:var(--text)}
 </style></head><body>
 <div class="cg-fundo" hidden aria-hidden="true"></div>
 <main hidden>
- <img class="cg-marca" src="/favicon.svg" width="76" height="76" alt="" hidden>
+ <div class="cg-marca" aria-hidden="true" hidden>@ICONE_FORGE@</div>
  <h1 class="cg-nome" translate="no" hidden>THE FORGE</h1>
  <div class="cg-linha"><div class="cg-st" role="status" aria-live="polite">Abrindo a THE FORGE…</div></div>
  <button type="button" class="cg-tentar" hidden>Tentar de novo</button>
@@ -285,6 +291,10 @@ a:hover,a:focus-visible{color:var(--text)}
  // Só a janela que acabamos de abrir pode sinalizar prontidão e retorno. Não trafegam casos aqui.
  window.addEventListener('message', e => {
    if (!origem || e.origin !== origem || e.source !== quadro.contentWindow) return;
+   if (typeof e.data === 'string' && /^forge:guia:[a-z]*$/.test(e.data)) {
+     document.body.dataset.guiaForge = e.data.slice('forge:guia:'.length);
+     window.dispatchEvent(new Event('suite-forge-page'));
+   }
    if (e.data === 'forge:inicio') location.assign('/');
    if (e.data === 'forge:pronta' && !pronta) {
      pronta = true;
@@ -302,7 +312,7 @@ a:hover,a:focus-visible{color:var(--text)}
    repetir.hidden = voltar.hidden = true;
    fundo.hidden = abertura.hidden = !primeira;
    abertura.className = primeira ? 'cg-cx' : '';
-   abertura.querySelector('img').hidden = abertura.querySelector('h1').hidden = !primeira;
+   abertura.querySelector('.cg-marca').hidden = abertura.querySelector('h1').hidden = !primeira;
    status.textContent = 'Abrindo a THE FORGE…';
    espera = setTimeout(mostrarEspera, primeira ? 1500 : 650);
    try {

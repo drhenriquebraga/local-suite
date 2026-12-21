@@ -1710,7 +1710,7 @@ def escolher_simulacao(series):
         wlog("nao consegui carregar a triagem (%s): vou contornar TODAS as "
              "series desta volta, em vez de pular alguma calado"
              % (str(e)[:120],))
-        return dict((u, u"triagem indisponivel: nao escolhi") 
+        return dict((u, u"triagem indisponivel: nao escolhi")
                     for u in (series or {}))
     return radai_triage.escolher_simulacao(series)
 
@@ -3701,6 +3701,10 @@ def process_series(s):
 
 
                 import radai_v9_motores as _v9m
+                from radai_topography import rotear_pelve_auto
+                escolha = rotear_pelve_auto(escolha, info.get("regioes"), stage, uid, wlog)
+                if "pelve_auto" in escolha:
+                    info["pelve_auto"] = escolha["pelve_auto"]
                 def _falha_v9(t,e):
                     _v9m.registrar_evento(info, info.setdefault("tasks_falharam", []), t, e)
                 tasks_ok.extend(_v9m.executar_selecao(
@@ -3756,6 +3760,8 @@ def process_series(s):
                 opcoes = {"regioes": info.get("regioes", ()), "dispositivo_modelos": dev,
                           "esforco": escolha["esforco"], "base_tc_mm": base_tc_mm,
                           "prv_da": prv_pedido, "python_modelos": sys.executable}
+                if "pelve_auto" in escolha:
+                    opcoes["pelve_auto"] = escolha["pelve_auto"]
                 if _batch._snc_pedido(escolha, info.get("regioes", ())):
                     opcoes["snc"] = _batch._segmentar_snc(stage, uid, (), wlog)
                 sd.uid_execucao = ("vigia", curto)
@@ -3862,6 +3868,7 @@ def process_series(s):
             gravados=info.get("gravados"),
             travamentos=info.get("travamentos"),
             regioes=info.get("regioes"),
+            protocolos=[info["pelve_auto"]] if info.get("pelve_auto") else (),
             etapas=_etapas_do_done(info),
             tasks_sem_estrutura=info.get("tasks_sem_estrutura"),
             faltou=info.get("faltou"),
@@ -6574,7 +6581,12 @@ class PortaoDoHost(object):
     def _teto_do_pedido(self, scope, cab):
         if scope.get("path") == "/api/setup-offline/pacote":
             import radai_setup_offline as setup
-            return setup.MAX_ZIP if setup.envio_local(scope, cab) else self.teto
+            if not setup.envio_local(scope, cab):
+                return self.teto
+            if cab.get("x-radai-patch") == "pelve-c19":
+                from radai_pelve_patch import LIMITE
+                return LIMITE
+            return setup.MAX_ZIP
 
         uploads = {
             "/api/plugins/neuro-rt/local/upload": ("neuro_plugin_entry", "x-neuro-plugin-token"),

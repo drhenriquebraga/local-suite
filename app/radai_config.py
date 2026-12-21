@@ -46,6 +46,8 @@ def nome_da_clinica(nome):
         raise ValueError("Informe o nome da clínica com até 60 caracteres.")
     if any(unicodedata.category(c)[0] not in "LMN" and c not in " .&'’()-/" for c in nome):
         raise ValueError("Use letras, números, espaços e pontuação simples no nome da clínica.")
+    if nome and not any(c.isalnum() for c in nome):
+        raise ValueError("Informe seu nome ou o da clínica para continuar.")
     return " ".join(nome.split())
 
 
