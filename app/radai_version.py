@@ -291,12 +291,18 @@ def link_do_instalador(url_pagina=None, nome=None):
 
 
 _RESUMO_PT = {
+    "Run Right Breast, Left Breast and Craniospinal examples from the first column.":
+        "Use Mama Direita, Mama Esquerda e Neuro-Eixo na primeira coluna de Rodar Agora.",
+    "Choose individual neck levels and filter the list when customizing protocols.":
+        "Escolha níveis cervicais separados e filtre as estruturas ao personalizar protocolos.",
+    "Open NIDUS RT without downloading the Neuro segmentation models.":
+        "Abra o NIDUS RT sem baixar os modelos de segmentação do Neuro.",
     "Segment pelvic lymph node regions for prostate and gynecological cases.":
         "Segmentação de drenagens pélvicas para próstata e casos ginecológicos.",
     "To enable this feature, build the Pelve C19 patch in the installer and import it in Settings.":
         "Para ativar, monte o patch Pelve C19 no instalador e importe em Configurações.",
     "Get offline instructions for each workspace.":
-        "O guia offline explica as opções de cada tela de trabalho.",
+        "A ajuda explica as opções de cada tela de trabalho.",
 }
 
 

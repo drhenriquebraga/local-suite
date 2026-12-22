@@ -6,6 +6,8 @@
     "Confira o destino e envie à fila. Revise o STUDY antes de usar os contornos.",
     "O que muda entre STUDY e FULL?",
     "O STUDY reúne as estruturas pedidas. O FULL acrescenta a anatomia geral e pode exigir mais processamento e espaço.",
+    "Onde vejo o resultado de outro modelo?",
+    "Em Tasks, abra Comparar modelos e marque as saídas para estudo. A montagem da anatomia final usa os modelos de apoio automaticamente.",
     "Por que uma chave está apagada?",
     "Abra o ponto de interrogação da tarefa. Confira a modalidade e os componentes instalados. Para as drenagens pélvicas, use uma TC e instale o patch Pelve C19 pelo menu Configurações. Revise os contornos antes de usar.",
     "Posso combinar tarefas?",
@@ -20,6 +22,134 @@
     "Confirme a pasta monitorada, o horário e se a cópia do exame terminou. Consulte o último registro da série antes de reenviar.",
     "Como evitar processar duas vezes?",
     "Mantenha as saídas fora da pasta monitorada e confira a fila antes de copiar um caso novamente."
+  ],
+  "/config#ps_geral": [
+    "1 · Geral",
+    "Escolha claro, escuro ou sistema para acompanhar o Windows.",
+    "Defina o idioma da interface e a pasta que você abre com frequência.",
+    "Confira a aparência do anel dos contornos. As mudanças deste cartão valem na hora.",
+    "O idioma altera o que envio para o planejamento?",
+    "Os nomes gravados nas estruturas seguem o item 5. O idioma muda os textos da interface.",
+    "Como volto à aparência da estação?",
+    "Selecione Sistema para seguir a preferência do Windows."
+  ],
+  "/config#ps_processamento": [
+    "2 · Processamento",
+    "Confira o resumo de memória e da placa de vídeo desta estação.",
+    "Prefira Auto para que o programa escolha GPU ou CPU conforme a tarefa e a memória disponível.",
+    "Depois de salvar, use Reiniciar agora quando a tela pedir e confira a próxima execução.",
+    "Por que aparece CPU com placa instalada?",
+    "A placa pode estar ocupada ou sem memória de vídeo suficiente. Algumas etapas, como preparar e gravar contornos, usam o processador.",
+    "Como investigar lentidão?",
+    "Gere o diagnóstico no item 9 depois de um exame e confira a memória disponível e o dispositivo registrado por tarefa."
+  ],
+  "/config#ps_ritmo": [
+    "3 · Ritmo da automação",
+    "Escolha o intervalo entre as buscas por novos exames.",
+    "Dê tempo para a transferência terminar antes de processar uma nova série.",
+    "Salve e reinicie o Vigia quando solicitado. Confira a próxima entrada da fila.",
+    "Um exame chega incompleto. O que conferir?",
+    "Verifique o tempo de espera após o último arquivo recebido e a duração habitual das transferências.",
+    "Devo reduzir o limite de travamento?",
+    "Compare primeiro com execuções normais. Um prazo curto pode interromper uma tarefa lenta que ainda está processando."
+  ],
+  "/config#ps_pastas": [
+    "4 · Pastas e porta",
+    "Confira os destinos de saída, registros e status.",
+    "Use pastas acessíveis pela conta que executa a Suite. Mantenha entrada e saída separadas.",
+    "Salve e verifique uma saída de teste antes de ativar a fila.",
+    "Quando mudar a porta?",
+    "Altere se houver conflito com outro serviço. Confira os atalhos que usam o endereço anterior.",
+    "A pasta de rede não aparece.",
+    "Confira o caminho e a permissão de gravação com a TI. Uma unidade mapeada pode existir só na sua sessão."
+  ],
+  "/config#ps_estruturas": [
+    "5 · Estruturas e protocolos",
+    "Revise como os nomes das estruturas aparecem no STUDY.",
+    "Em Protocolos, use Duplicar e escolha uma base. Dê à cópia um nome próprio.",
+    "Marque as estruturas da entrega, salve e selecione a cópia no Rodar Agora.",
+    "Como seleciono os níveis cervicais?",
+    "Busque níveis cervicais na lista de disponíveis. Confira a contagem e adicione o grupo ou marque apenas os níveis desejados. Cada tabela tem filtros e ordenação próprios.",
+    "Como criar Mama Esquerda?",
+    "Escolha o exemplo correspondente ao duplicar. Revise os ventrículos, a região da DA e os demais órgãos com a equipe antes de usar.",
+    "Posso reutilizar minha lista em outra estação?",
+    "No item 10, exporte apenas os protocolos. Inclua também os nomes se quiser o mesmo padrão de identificação."
+  ],
+  "/config#ps_atualizar": [
+    "6 · Atualizar o programa",
+    "Confira a versão da Suite, o pacote instalado e a base mínima. Esta instalação é consultada localmente ao abrir o cartão.",
+    "Com internet, clique em Verificar atualizações. Confira a novidade e confirme a atualização quando disponível.",
+    "Sem internet, traga o ZIP do SETUP ou PATCH de outra máquina. Arraste o arquivo fechado ou clique em Atualização offline.",
+    "Preciso de acesso ao GitHub?",
+    "O programa pode consultar o espelho se o GitHub estiver bloqueado. O ZIP local funciona sem conexão. Os dois indicadores se referem ao código.",
+    "Onde instalo as drenagens pélvicas?",
+    "Abra 8 · Plugins e Patchs e escolha Drenagens pélvicas. Use o ZIP da pelve ou peça a preparação com internet.",
+    "Por que minha instalação está atualizada e uma tarefa continua apagada?",
+    "O programa e os pesos têm versões próprias. Confira o componente no item 8. Se a base estiver incompleta, use o instalador completo.",
+    "O que acontece com a fila?",
+    "Aguarde os processamentos em andamento. Salve as edições antes de confirmar, pois a Suite pode fechar e reabrir."
+  ],
+  "/config#ps_fast": [
+    "7 · Esforço de processamento",
+    "Escolha um exemplo e compare a mesma estrutura em diferentes níveis de esforço.",
+    "Navegue pelos cortes mantendo a região de interesse visível.",
+    "Confirme a opção desejada e confira o nível no próximo processamento.",
+    "Um nível maior sempre é melhor?",
+    "O tempo e a memória podem aumentar. Compare o resultado em casos representativos antes de mudar a rotina.",
+    "O que muda nos exames anteriores?",
+    "A escolha não redesenha os arquivos já gravados. Reprocesse em separado se precisar comparar."
+  ],
+  "/config#ps_plugins": [
+    "8 · Plugins e Patchs",
+    "Escolha NEURO RT, Rastreio Pulmonar, Drenagens pélvicas ou o acervo da THE FORGE.",
+    "Sem internet, prepare o ZIP em outro computador pelo instalador e traga o arquivo fechado para o componente correspondente.",
+    "Para preparar nesta estação, escolha a instalação automática. O acesso aos repositórios dos autores é necessário durante o download.",
+    "Qual ZIP libera a pelve?",
+    "Em Drenagens pélvicas, solte LOCAL_SUITE_PELVE_C19.zip na área offline. Confirme a origem e aguarde a conferência. Reabra Rodar Agora.",
+    "Onde atualizo o programa?",
+    "Use o item 6. A atualização de código e a instalação dos pesos são independentes.",
+    "Posso usar o ZIP de outro componente?",
+    "Cada componente confere os próprios arquivos. Confira o nome e escolha a área correspondente."
+  ],
+  "/config#ps_limpar": [
+    "9 · Diagnósticos e registros",
+    "Depois de uma falha ou lentidão, clique em Diagnosticar.",
+    "Localize o resultado em Downloads e revise o conteúdo antes de compartilhá-lo.",
+    "Anote separadamente a ação e a fase em que ocorreu o problema, sem dados pessoais.",
+    "O que mostra o histórico de memória?",
+    "Resume o consumo observado em execuções anteriores. A leitura da memória no instante da coleta pode ser bem menor.",
+    "Devo esquecer o aprendizado?",
+    "Essa ação limpa as estimativas locais usadas pelo programa. Guarde o diagnóstico antes e só use se precisar reiniciar essas estimativas."
+  ],
+  "/config#ps_transferencia": [
+    "10 · Importar e exportar configurações",
+    "Exporte uma cópia das opções atuais antes de fazer mudanças.",
+    "Na origem, marque apenas as seções desejadas e salve o JSON.",
+    "Na outra estação, abra o JSON, revise a prévia e confirme as seções que deseja aplicar.",
+    "Como transferir só protocolos?",
+    "Marque Protocolos e deixe os caminhos e a aparência de fora. Revise as diferenças de nomes na estação de destino.",
+    "Isso inclui os modelos?",
+    "O JSON contém preferências. Para instalar pesos use o item 8."
+  ],
+  "/config#ps_sobre": [
+    "11 · Sobre",
+    "Confira a versão instalada e a identificação desta instalação.",
+    "Abra Referências e licenças para consultar as fontes dos modelos.",
+    "Use o item 6 para consultar atualizações do programa.",
+    "Como identifico esta estação?",
+    "Abra Identificação da instalação para conferir como o rebuild local está identificado.",
+    "Preciso de conexão?",
+    "Os dados locais aparecem offline. Os links externos, como GitHub, dependem de rede."
+  ],
+  "/config#secDesinst": [
+    "12 · Desinstalar",
+    "Salve o trabalho e aguarde a fila terminar.",
+    "Exporte as preferências no item 10 e confira as cópias de segurança necessárias.",
+    "Abra a ferramenta de remoção e confira a lista de arquivos antes de confirmar.",
+    "O clique já apaga o programa?",
+    "A Suite fecha e abre uma ferramenta separada. A remoção exige a confirmação indicada na janela.",
+    "Como guardar o que construí?",
+    "Use a opção de preservar acervo, configuração e registros. Confira o destino antes de prosseguir."
   ],
   "/config": [
     "Configurações",

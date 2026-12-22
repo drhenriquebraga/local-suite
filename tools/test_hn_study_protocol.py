@@ -111,7 +111,7 @@ class HeadNeckStudy(unittest.TestCase):
                                      protocolos=protocols, regioes=regions, anatomia_geral_full=True)
         return pydicom.dcmread(full["full"]), study, result
 
-    def test_advanced_protocol_delivers_levels_union_and_current_parotids_in_both_files(self):
+    def test_advanced_protocol_delivers_levels_and_current_parotids_in_both_files(self):
         full, study, result = self.deliver()
         full_names, full_contours, full_observations = rois(full)
         study_names, study_contours, study_observations = rois(study)
@@ -119,7 +119,7 @@ class HeadNeckStudy(unittest.TestCase):
         self.assertEqual(len(level_names), 18)
         self.assertTrue(level_names <= study_names, sorted(level_names - study_names))
         self.assertTrue(level_names <= full_names)
-        self.assertIn('LNL_UNION_ai', study_names)
+        self.assertNotIn('LNL_UNION_ai', study_names | full_names)
         self.assertIn('Parotid_L_ai', study_names)
         self.assertIn('Parotid_R_ai', study_names)
         for lado in ('L', 'R'):
@@ -127,7 +127,7 @@ class HeadNeckStudy(unittest.TestCase):
         self.assertNotIn('Lvl_VIII_L_ai', study_names)
         self.assertEqual(study.ApprovalStatus, 'UNAPPROVED')
         self.assertEqual(full.ApprovalStatus, 'UNAPPROVED')
-        for name in level_names | {'LNL_UNION_ai', 'Parotid_L_ai', 'Parotid_R_ai'}:
+        for name in level_names | {'Parotid_L_ai', 'Parotid_R_ai'}:
             self.assertEqual(study_contours[name].ContourSequence, full_contours[name].ContourSequence, name)
             self.assertEqual(study_observations[name].ROIObservationDescription,
                              full_observations[name].ROIObservationDescription, name)
@@ -148,14 +148,14 @@ class HeadNeckStudy(unittest.TestCase):
             self.assertEqual(advanced_observations[name].get('ROIObservationDescription'),
                              baseline_observations[name].get('ROIObservationDescription'), name)
 
-    def test_normal_auto_and_manual_hnl_do_not_add_individual_levels_to_study(self):
+    def test_auto_de_pescoco_inclui_niveis_selecao_livre_e_cranio_nao(self):
         for mode, protocols in [('auto', ('cabeca_pescoco',)), ('perso', ()), ('perso', ('cranio',))]:
             with self.subTest(mode=mode, protocols=protocols):
                 full, study, _ = self.deliver(mode=mode, protocols=protocols)
                 names = rois(study)[0]
-                self.assertFalse(any(name.startswith('Lvl_') for name in names))
+                self.assertEqual(sum(name.startswith('Lvl_') for name in names), 18 if mode == 'auto' else 0)
                 self.assertTrue(any(name.startswith('Lvl_') for name in rois(full)[0]))
-                self.assertEqual('LNL_UNION_ai' in names, protocols != ('cranio',))
+                self.assertNotIn('LNL_UNION_ai', names)
 
     def test_auto_de_pescoco_tem_mesmos_contornos_do_simples(self):
         cruas = {**self.crude, "cubero_hn":{"inner_ear_left":cube(5,30,30),"lips":cube(5,15,28)},
@@ -168,8 +168,9 @@ class HeadNeckStudy(unittest.TestCase):
                 resultado=saida.full_e_oar(cruas,cervicais=self.levels,modo=modo,protocolos=protocolos,
                                             regioes=("cabeca_pescoco",),prv_da=False)
                 nomes,contornos,_=rois(pydicom.dcmread(resultado["oar"]))
-                self.assertFalse(any(n.startswith(("InnerEar","Lvl_")) for n in nomes))
-                self.assertTrue({E.nome_clinico("lips"), E.nome_clinico("cochlea_left"),"LNL_UNION_ai"} <= nomes)
+                self.assertFalse(any(n.startswith(("Ear_Internal","LNL_UNION")) for n in nomes))
+                self.assertEqual(sum(n.startswith("Lvl_") for n in nomes), 18)
+                self.assertTrue({E.nome_clinico("lips"), E.nome_clinico("cochlea_left"),"Lvl_II_L_ai"} <= nomes)
                 firmas.append({k:contornos[k].ContourSequence for k in nomes})
             self.assertEqual(*firmas)
 
@@ -186,7 +187,7 @@ class HeadNeckStudy(unittest.TestCase):
         class Marked(dict):
             extensao = {'ok': False, 'motivo': 'SYNTHETIC EXTENSION GUARD'}
         full, study, result = self.deliver(levels=Marked(self.levels))
-        self.assertIn('LNL_UNION_ai', rois(full)[0])
+        self.assertNotIn('LNL_UNION_ai', rois(full)[0])
         self.assertNotIn('LNL_UNION_ai', rois(study)[0])
         self.assertTrue({E.nome_clinico(HN.nome_do_nivel(index)) for index in HN.ROTULOS_DA_UNIAO}
                         <= rois(study)[0])
@@ -206,7 +207,7 @@ class HeadNeckStudy(unittest.TestCase):
 
     def test_unknown_level_names_are_not_promoted_and_neutral_names_are_preserved(self):
         supplied = {name: cube(3, 10, 10) for name in ('LNL01', 'LNL20', 'LNL99', 'Lvl_unknown')}
-        self.assertEqual(set(OUTPUT.niveis_no_study('perso', 'CT', ('cabeca_pescoco',), supplied)), {'LNL01', 'LNL20'})
+        self.assertEqual(set(OUTPUT.niveis_no_study('perso', 'CT', ('cabeca_pescoco',), supplied)), {'LNL01'})
 
     def test_preview_lists_individual_levels_and_respects_exclusions_and_disabled_motor(self):
         import radai_batch as batch

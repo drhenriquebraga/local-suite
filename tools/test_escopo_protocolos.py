@@ -22,8 +22,9 @@ def previa(cod, modalidade="CT", **opcoes):
 class EscopoProtocolos(unittest.TestCase):
     def test_todos_os_presets_visiveis_tem_destinos(self):
         matriz = {
-            "cranio": ("optic_chiasm", "heart"), "cabeca_pescoco_simples": ("LNL_UNION", "Lvl_IVa_L"),
-            "cabeca_pescoco": ("Lvl_IVa_L", "kidney_left"), "torax_mama": ("heart", "bag_bowel_oar"),
+            "cranio": ("optic_chiasm", "heart"), "cabeca_pescoco_simples": ("Lvl_IVa_L", "LNL_UNION"),
+            "cabeca_pescoco": ("Lvl_IVa_L", "kidney_left"), "torax": ("heart", "breast_left"),
+            "mama": ("heart_ventricle_right", "bag_bowel_oar"),
             "sbrt_pulmao": ("liver", "kidney_left"), "sbrt_figado": ("liver_segment_8", "anus"),
             "abdome": ("liver_segment_1", "rectum"), "pelve": ("rectum", "heart"),
             "prostata": ("rectum", "heart"),
@@ -42,14 +43,62 @@ class EscopoProtocolos(unittest.TestCase):
                 self.assertIn(incluir, sim)
                 self.assertNotIn(recusar, sim | fora)
 
+    def test_mama_completa_e_pedidos_antigos(self):
+        import radai_v9_motores as motores
+        antigos, _ = previa("torax_mama")
+        mama, _ = previa("mama")
+        cor = {"heart_ventricle_left", "heart_ventricle_right"}
+        self.assertTrue({"breast_left", "breast_right", "heart", "prv_da"} <= antigos)
+        self.assertFalse(antigos & (cor | {"liver"}))
+        self.assertEqual((antigos - {"esophagus_cervical"}) | cor | {"liver", "spleen", "stomach"}, mama)
+        self.assertNotIn("esophagus_cervical", previa("torax")[0])
+        self.assertFalse(cor & previa("mama",tasks={"moose_lv": 0})[0])
+        self.assertFalse(cor & previa("torax")[0])
+        self.assertNotIn("moose_lv", motores.pedidos({"modo":"auto"}, ["torax"]))
+        self.assertIn("moose_lv", motores.pedidos({"modo":"perso","protocolos":["mama"]}, ["torax"]))
+        self.assertNotIn("moose_lv", motores.pedidos({"modo":"perso","protocolos":["torax_mama"]}, ["torax"]))
+        self.assertNotIn("breasts", modes.tasks_dos_protocolos(["torax"]))
+        self.assertIn("breasts", modes.tasks_dos_protocolos(["torax_mama"]))
+
+    def test_exemplos_mama_para_duplicar(self):
+        import radai_config as config
+        exemplos = {p["cod"]: p for p in config.protocolos_padrao_como_proprios() if p.get("exemplo")}
+        self.assertEqual(set(exemplos), {"exemplo_mama_direita", "exemplo_mama_esquerda", "exemplo_neuro_eixo"})
+        self.assertFalse(set(exemplos).intersection(modes.PROT_POR_COD))
+        linhas, erro = config.linhas_da_tabela("CT")
+        self.assertFalse(erro)
+        neuro = exemplos.pop("exemplo_neuro_eixo")
+        self.assertEqual(len(set(neuro["estruturas"])), 37)
+        self.assertFalse(neuro["da_com_coracao"])
+        self.assertFalse(sets.selecao_do_protocolo(neuro)["recusadas"])
+        for cod, p in exemplos.items():
+            esquerda = cod.endswith("esquerda")
+            salvo, erros = config.conferir_protocolo(p, linhas)
+            self.assertFalse(erros)
+            self.assertEqual(salvo.get("da_com_coracao", True), esquerda)
+            self.assertEqual("moose_lv" in sets.tasks_do_protocolo(salvo), esquerda)
+            self.assertEqual(set(salvo["estruturas"]), set(p["estruturas"]))
+            resolucao = sets.selecao_do_protocolo(salvo)
+            self.assertFalse(resolucao["recusadas"])
+            self.assertEqual("heart_ventricle_right" in resolucao["chaves"], esquerda)
+            self.assertEqual("prv_da" in resolucao["chaves"], esquerda)
+            self.assertEqual("liver" in resolucao["chaves"], not esquerda)
+            self.assertEqual(p["da_com_coracao"], esquerda)
+            self.assertTrue({"Heart_ai", "Breast_L_ai", "Breast_R_ai"} <= set(p["estruturas"]))
+            for tag in ["Ventricle_R_ai","Ventricle_L_ai","PRV_DA_ai"]:
+                self.assertEqual(tag in p["estruturas"], esquerda)
+            self.assertEqual("Liver_ai" in p["estruturas"], not esquerda)
+            self.assertEqual("Spleen_ai" in p["estruturas"], esquerda)
+            self.assertIn("Stomach_ai", p["estruturas"])
+
     def test_ouvido_interno_apenas_no_pescoco_avancado(self):
         self.assertIn("inner_ear_left", previa("cabeca_pescoco")[0])
         self.assertNotIn("inner_ear_left", previa("cabeca_pescoco_simples")[0])
         auto = OUTPUT.escopo_de_fabrica("auto", "CT", regioes=("cabeca_pescoco",))
         simples = OUTPUT.escopo_de_fabrica("perso", "CT", ("cabeca_pescoco_simples",))
         self.assertEqual(auto, simples)
-        self.assertTrue({"oral_cavity","lips","larynx","cochlea_left","LNL_UNION"} <= auto)
-        self.assertFalse({"Lvl_IVa_L","inner_ear_left","inner_ear_right"} & auto)
+        self.assertTrue({"oral_cavity","lips","larynx","cochlea_left","Lvl_IVa_L"} <= auto)
+        self.assertFalse({"LNL_UNION","inner_ear_left","inner_ear_right"} & auto)
 
     def test_rm_de_pelve_sem_baco_incidental_e_aviso_de_cobertura(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -86,7 +135,7 @@ class EscopoProtocolos(unittest.TestCase):
         self.assertIn("abdominal_cavity", sim)
         self.assertNotIn("urinary_bladder", sim)
         full, _ = previa("torax_mama", anatomia_geral_full=True)
-        self.assertIn("urinary_bladder", full)
+        self.assertEqual(full, previa("torax_mama")[0])
         dados = {"modo": "perso", "modalidade": "CT", "protocolos": ["torax_mama"],
                  "comparacao": {"ts": 1}}
         r = batch.previa_da_entrega(dados)

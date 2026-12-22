@@ -13,7 +13,7 @@ ELEITAS = {
         "inner_ear_left", "inner_ear_right", "pharyngeal_constrictor_superior",
         "pharyngeal_constrictor_middle", "pharyngeal_constrictor_inferior")),
     "cads_558": frozenset(("mandible", "cochlea_left", "cochlea_right")),
-    "moose_lv": frozenset(("heart_ventricle_left",)),
+    "moose_lv": frozenset(("heart_ventricle_left", "heart_ventricle_right", "heart_myocardium")),
     "cads_556_prostate": frozenset(("seminal_vesicles",)),
 }
 
@@ -29,7 +29,7 @@ def alvos_do_protocolo(chaves, regioes=(), protocolos=()):
             pedidas.difference_update(NERVOS_OPTICOS)
         if task == "cads_556_prostate":
             pedidas = {"seminal_vesicle"} if "seminal_vesicles" in chaves else set()
-            if "prostata" in protocolos and "prostate" in chaves:
+            if "prostate" in chaves:
                 pedidas.add("prostate")
         if task in SUFIXOS:
             fim = "@" + SUFIXOS[task]
@@ -57,7 +57,8 @@ NOMES = {
     "supraglottis": "Larynx_SG", "lacrimal_gland": "Lacrimal",
     "optic_chiasm": "OpticChiasm", "pituitary_gland": "Pituitary",
     "pituitary": "Pituitary", "carotid_artery": "A_Carotid",
-    "heart_ventricle_left": "Ventricle_L", "seminal_vesicles": "SeminalVes",
+    "heart_ventricle_left": "Ventricle_L", "heart_ventricle_right": "Ventricle_R",
+    "heart_myocardium": "Myocardium", "seminal_vesicles": "SeminalVes",
 }
 
 

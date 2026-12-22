@@ -71,7 +71,7 @@ SECAO = u"""
     <option value="MR">RM</option>
    </select>
    <input type="search" id="est_filtro" class="est-filtro" spellcheck="false" autocomplete="off" placeholder="filtrar por nome ou task" aria-label="filtrar por nome ou task">
-   <label class="est-todas"><input type="checkbox" id="est_todas"><span data-radai-frase>Mostrar também as que só saem no FULL</span></label>
+   <label class="est-todas"><input type="checkbox" id="est_todas"><span data-radai-frase>Mostrar também as estruturas opcionais</span></label>
   </div>
   <p class="est-frase" id="est_nota"></p>
   <div class="est-tabela-cx" id="est_cx" aria-busy="true">
@@ -119,13 +119,21 @@ SECAO = u"""
     </div>
    </div>
    <div class="est-rot" data-radai-frase>Estruturas selecionadas</div>
+   <div class="prot-ferramentas">
+    <input type="search" id="prot_busca_sel" class="est-filtro" aria-label="Buscar nas selecionadas" placeholder="Buscar nas selecionadas" autocomplete="off">
+    <button type="button" id="prot_selecionadas_lote" class="bt sec" disabled><span data-radai-frase>Retirar filtradas</span><b></b></button>
+   </div>
    <div class="est-tabela-cx" style="max-height:220px;overflow:auto">
     <table class="est-tabela" aria-label="Estruturas selecionadas">
      <thead><tr><th scope="col" data-radai-frase>No STUDY</th><th scope="col" class="prot-col-unir" hidden data-radai-frase>Na união</th><th scope="col" data-radai-frase>Nome anatômico</th><th scope="col" data-radai-frase>Nome no STUDY</th><th scope="col" data-radai-frase>Task</th></tr></thead>
      <tbody id="prot_selecionadas"></tbody>
     </table>
    </div>
-   <input type="search" id="prot_filtro" class="est-filtro" spellcheck="false" autocomplete="off" placeholder="filtrar por nome ou task" aria-label="filtrar por nome ou task">
+   <div class="est-rot" data-radai-frase>Estruturas disponíveis</div>
+   <div class="prot-ferramentas">
+    <input type="search" id="prot_filtro" class="est-filtro" spellcheck="false" autocomplete="off" placeholder="filtrar por nome ou task" aria-label="filtrar por nome ou task">
+    <button type="button" id="prot_corpo_lote" class="bt sec" disabled><span data-radai-frase>Adicionar filtradas</span><b></b></button>
+   </div>
    <div class="est-tabela-cx">
     <table class="est-tabela">
      <thead><tr><th scope="col" data-radai-frase>No STUDY</th><th scope="col" class="prot-col-unir" hidden data-radai-frase>Na união</th><th scope="col" data-radai-frase>Nome anatômico</th><th scope="col" data-radai-frase>Nome no STUDY</th><th scope="col" data-radai-frase>Task</th></tr></thead>
@@ -192,13 +200,25 @@ CSS = u"""
 label.est-todas{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;font-weight:400;
  letter-spacing:0;color:var(--text-muted);cursor:pointer}
 label.est-todas input{width:16px;height:16px;margin:0;flex:0 0 auto}
-.est-tabela-cx{max-height:460px;overflow:auto;border:1px solid var(--line);
- border-radius:var(--r-md);background:var(--bg-0)}
+.est-tabela-cx{max-height:460px;overflow:auto;border:1px solid var(--line,#243249);
+ border-radius:var(--r-md,10px);background:var(--bg-0,#070f1d);scrollbar-gutter:stable}
+.est-tabela-cx + .est-rot{margin-top:18px}
 .est-tabela{width:100%;border-collapse:collapse;font-size:12.5px}
-.est-tabela thead th{position:sticky;top:0;z-index:1;background:var(--panel);text-align:start;
+#ps_estruturas .prot-ferramentas{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 9px}
+#ps_estruturas .prot-ferramentas input.est-filtro{margin:0;max-width:none}
+#ps_estruturas .prot-ferramentas button{margin:0;font-size:12px}
+#ps_estruturas .est-ordenar{display:flex;align-items:center;justify-content:space-between;width:100%;gap:4px;
+ font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;text-transform:inherit;padding:3px 0;background:none;border:none;margin:0}
+#ps_estruturas .est-ordenar b{color:var(--accent,#51dece);font-size:14px}
+#ps_estruturas input.est-col-filtro{display:block;min-width:65px;width:100%;height:27px;box-sizing:border-box;
+ border:1px solid var(--line-strong,#354967);border-radius:5px;background:var(--bg-1,#0c1525);color:var(--text,#e7eef8);font:12px sans-serif;padding:2px 6px;margin:4px 0}
+#ps_estruturas input.est-col-filtro::placeholder{color:var(--text-dim,#9baec6);opacity:1}
+#ps_estruturas input.est-col-filtro:focus{outline:1px solid var(--accent,#43bdca)}
+#ps_estruturas .prot-indisp .est-sub{color:var(--warn,#ffbd77);white-space:normal}
+.est-tabela thead th{position:sticky;top:0;z-index:1;background:var(--panel,#101a2a);text-align:start;
  padding:8px 10px;font:600 11px/1.3 var(--font-display);letter-spacing:.3px;
  color:var(--text-dim);border-bottom:1px solid var(--line-strong);white-space:nowrap}
-.est-tabela td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:middle;
+.est-tabela td{padding:6px 10px;border-bottom:1px solid var(--line,#1b283c);vertical-align:middle;
  color:var(--text);line-height:1.45}
 .est-tabela tbody tr:hover td{background:var(--panel)}
 .est-tabela tr.com-erro td{background:var(--fundo-perigo)}
@@ -545,6 +565,53 @@ JS = r"""
    return semAcento(x).indexOf(t) >= 0 });
  }
 
+ var ORDENS = {};
+ function combinaTexto(valor, busca){
+  var texto = semAcento(String(valor || ''));
+  return semAcento(String(busca || '')).trim().split(/\s+/).every(function(t){return texto.includes(t)});
+ }
+ function combinaColunas(id, valores){
+  var f = ORDENS[id].filtros;
+  return Object.keys(f).every(function(k){return combinaTexto(valores[k], f[k])});
+ }
+ function ordenarColunas(id, a){
+  var o = ORDENS[id];
+  if(o.coluna) a.sort(function(x,y){
+   return o.sentido * String(x.valores[o.coluna] || '').localeCompare(String(y.valores[o.coluna] || ''),undefined,{sensitivity:'base',numeric:true});
+  });
+ }
+ function prepararColunas(id, campos, pintar){
+  var o = ORDENS[id] = {coluna:'', sentido:1, filtros:{}};
+  var headers = $(id).closest('table').querySelectorAll('thead th');
+  campos.forEach(function(k,i){
+   if(!k) return;
+   var th=headers[i], rot = th.textContent;
+   th.removeAttribute('data-radai-frase');
+   th.innerHTML='<button type="button" class="est-ordenar">'+frase(rot)+'<b aria-hidden="true">↕</b></button>'
+     + '<input class="est-col-filtro" type="search" autocomplete="off" placeholder="Filtrar" aria-label="'+esc(rot)+'">';
+   th.setAttribute('aria-sort','none');
+   th.querySelector('button').onclick=function(){
+    o.sentido = o.coluna === k ? -o.sentido : 1;
+    o.coluna = k;
+    headers.forEach(function(h){if(h.querySelector('.est-ordenar')){
+      h.setAttribute('aria-sort',h===th ? (o.sentido>0?'ascending':'descending') : 'none');
+      h.querySelector('b').textContent = h===th ? (o.sentido>0?'↑':'↓') : '↕';
+    }});
+    pintar();
+   };
+   th.querySelector('input').oninput=function(){ o.filtros[k]=this.value; pintar() };
+  });
+  if(id==='est_corpo') return;
+  var b = $(id+'_lote');
+  b.onclick = function(){
+   if(!PROT.ed || b.disabled) return;
+   b.nomes.forEach(function(n){protMudar(n,id==='prot_corpo')});
+   protPintar();
+  };
+ }
+ prepararColunas('est_corpo',['task','anatomico','nome','tag'],estPintar);
+ prepararColunas('prot_selecionadas',[null,null,'anatomico','nome','task'],protPintar);
+ prepararColunas('prot_corpo',[null,null,'anatomico','nome','task'],protPintar);
  function estConferir(){
   var erros = {}, grupos = {};
   Object.keys(EST.nomes).forEach(function(n){
@@ -579,8 +646,11 @@ JS = r"""
    return;
   }
   var filtro = $('est_filtro').value, h = '', n = 0;
-  ls.forEach(function(l, i){
-   if(!visivel(l, filtro, EST.todas)) return;
+  var itens=ls.map(function(l,i){return {l:l,i:i,valores:{task:l.task,anatomico:l.anatomico,nome:l.nome_padrao,tag:EST.nomes[l.nome_padrao] || ''}}});
+  ordenarColunas('est_corpo',itens);
+  itens.forEach(function(item){
+   var l=item.l, i=item.i;
+   if(!visivel(l, filtro, EST.todas) || !combinaColunas('est_corpo',item.valores)) return;
    n++;
    var v = EST.nomes[l.nome_padrao] || '', err = EST.erros[l.nome_padrao] || '';
    h += '<tr' + (err ? ' class="com-erro"' : '') + '>'
@@ -588,14 +658,14 @@ JS = r"""
      + '<td><span data-radai-t="1">' + esc(l.anatomico || '—') + '</span>'
      + (l.achado ? '<span class="est-chip achado" data-radai-frase>ACHADO</span>' : '') + '</td>'
      + '<td class="est-mono"><span id="est_n_' + i + '" data-radai-t="1" translate="no">' + esc(l.nome_padrao) + '</span>'
-     + (l.no_study ? '' : '<span class="est-chip" data-radai-frase>só no FULL</span>') + '</td>'
+     + (l.no_study ? '' : '<span class="est-chip" data-radai-frase>Opcional</span>') + '</td>'
      + '<td class="est-proprio"><input type="text" maxlength="16" spellcheck="false" autocomplete="off" data-n="'
      + esc(l.nome_padrao) + '" value="' + esc(v) + '" aria-labelledby="est_h_proprio est_n_' + i + '"'
      + (propria ? '' : ' disabled') + (err ? ' aria-invalid="true"' : '') + '><div class="est-erro">'
      + (err ? frase(err) : '') + '</div></td>'
      + '<td class="est-cor"><input type="color" data-cor="' + esc(l.nome_padrao)
      + '" value="' + corHex(EST.cores[l.nome_padrao] || l.cor_padrao)
-     + '" aria-labelledby="est_h_cor est_n_' + i + '"' + (propria && l.no_study ? '' : ' disabled') + '></td></tr>';
+     + '" aria-labelledby="est_h_cor est_n_' + i + '"' + (propria && !l.achado ? '' : ' disabled') + '></td></tr>';
   });
   if(!n) h = '<tr><td colspan="5" class="est-vazio">' + frase('Nenhuma estrutura com este filtro.') + '</td></tr>';
   corpo.innerHTML = h;
@@ -699,6 +769,7 @@ JS = r"""
   return '<div class="prot-padrao-item" data-copia="' + esc(chave) + '"><span class="prot-item-txt">'
     + (proprio ? '<b data-radai-t="1">' : '<b data-radai-frase>') + esc(p.nome) + '</b>'
     + '<span class="est-chip" data-radai-frase>' + (p.modalidade === 'MR' ? 'RM' : 'TC') + '</span>'
+    + (p.exemplo ? '<span class="est-chip" data-radai-frase>Exemplo</span>' : '')
     + '<span class="prot-item-n">' + n + '</span></span>'
     + '<button class="bt sec" type="button" data-copiar="' + esc(chave) + '" data-radai-frase>Duplicar</button></div>';
  }
@@ -741,7 +812,11 @@ JS = r"""
   // GUARDA: a cópia de um protocolo próprio leva tudo dele (uniões, expansões, anéis, vazias, DA com coração); só o id e o nome mudam.
   var c = tipo === 'proprio' ? JSON.parse(JSON.stringify(p))
         : {modalidade: p.modalidade, estruturas: p.estruturas.slice(), merges: [], derivadas: [], vazias: []};
-  c.id = ''; c.nome = protNomeLivre({nome: p.nome, modalidade: p.modalidade});
+  var titulo = b.closest('[data-copia]').querySelector('.prot-item-txt > b');
+  var nomeBase = tipo === 'proprio' || !titulo ? p.nome : titulo.textContent.trim();
+  if(tipo !== 'proprio') c.da_com_coracao = c.estruturas.includes('PRV_DA_ai');
+  var ocupado = PROT.lista.some(function(x){return x.modalidade === p.modalidade && x.nome.toLowerCase() === nomeBase.toLowerCase()});
+  c.id = ''; c.nome = p.exemplo && !ocupado ? nomeBase : protNomeLivre({nome: nomeBase, modalidade: p.modalidade});
   protAbrir(c);
   texto($('prot_msg'), tipo === 'proprio' ? 'Cópia do seu protocolo. Ajuste o que quiser e salve.'
                                          : 'Cópia do protocolo padrão. Ajuste o que quiser e salve.', 'ok');
@@ -808,7 +883,9 @@ JS = r"""
  function protOrigens(){
   var tags = (EST.salvo.modo === 'proprios') ? EST.salvo.nomes : {}, saida = [];
   PROT.ed.merges.forEach(function(m){ if(m.nome) saida.push({v: m.nome, rot: m.nome + ' (' + m.de.length + ')', uniao: true}) });
-  PROT.ed.estruturas.forEach(function(n){ saida.push({v: n, rot: tags[n] || n}) });
+  PROT.ed.estruturas.forEach(function(n){ if(n.indexOf('ACHADO:')!==0) saida.push({v:n,rot:tags[n]||n}) });
+  if((PROT.ed.derivadas||[]).some(function(d){return d.origem==='LNL_UNION_ai'}))
+   saida.push({v:'LNL_UNION_ai', rot:'Soma interna dos níveis cervicais'});
   return saida;
  }
  function protNumero(v){ return (v === null || v === undefined || v === '') ? '' : String(v) }
@@ -851,44 +928,86 @@ JS = r"""
   if(!h) h = '<p class="est-vazio-p">' + frase('Nenhuma estrutura vazia.') + '</p>';
   html($('prot_vazias'), h);
  }
+ function protGrupos(ls){
+  var hepat = ls.filter(function(l){ return /^liver_segment_[1-8]$/.test(l.chave_anatomica) });
+  if(hepat.length !== 8) return ls;
+  var grupo = Object.assign({}, hepat[0], {anatomico:_textoLocal('Segmentos hepáticos')+' I–VIII',
+   grupo:hepat.map(function(l){return l.nome_padrao}), nome_padrao:'hepaticos_1_8'});
+  return ls.filter(function(l){return !hepat.includes(l)}).concat(grupo);
+ }
+ function _textoLocal(t){
+  if(window.radaiTraduzirFrase) return window.radaiTraduzirFrase(t) || t;
+  return t;
+ }
+ function protMudar(n, ligado){
+  var a = PROT.ed.estruturas, i = a.indexOf(n);
+  if(n === 'PRV_DA_ai') PROT.ed.da_com_coracao = ligado;
+  if(ligado && i < 0) a.push(n);
+  if(!ligado && i >= 0) a.splice(i, 1);
+ }
  function protPintar(){
   if(!PROT.ed) return;
   var mod = PROT.ed.modalidade, d = EST.cache[mod] || {linhas: []}, ls = linhas(mod);
   var tags = (EST.salvo.modo === 'proprios') ? EST.salvo.nomes : {};
-  var f = $('prot_filtro').value, unindo = PROT.unindo, h = '', escolhidas = '';
-  var incluiCoracao = mod === 'CT' && ls.some(function(l){
-   return l.chave_anatomica === 'heart' && PROT.ed.estruturas.includes(l.nome_padrao);
-  });
+  var unindo = PROT.unindo, listas = {prot_selecionadas:[], prot_corpo:[]};
+  var pp = PROT.ed;
+  var procura = {prot_selecionadas:$('prot_busca_sel').value, prot_corpo:$('prot_filtro').value};
+  PROT.grupos = {};
   Array.prototype.forEach.call(document.querySelectorAll('.prot-col-unir'), function(th){ th.hidden = !unindo });
-  ls.forEach(function(l, i){
-   var sel = PROT.ed.estruturas.indexOf(l.nome_padrao) >= 0, tag = tags[l.nome_padrao] || '';
-   if(l.chave_anatomica === 'prv_da') sel = PROT.ed.da_com_coracao !== false && (sel || incluiCoracao);
-   if(l.protocolo === false || (!sel && !visivel(l, f, true))) return;
-   var linha = '<tr><td><input type="checkbox" data-sel="' + esc(l.nome_padrao) + '"' + (sel ? ' checked' : '')
-     + ' aria-labelledby="prot_n_' + i + '"></td>'
-     + (unindo ? '<td><input type="checkbox" data-unir="' + esc(l.nome_padrao) + '"'
-        + (PROT.marcadas[l.nome_padrao] ? ' checked' : '') + ' aria-labelledby="prot_n_' + i + '"></td>' : '')
+  protGrupos(ls).forEach(function(l, i){
+   if(l.protocolo === false) return;
+   var nomes = l.grupo || [l.nome_padrao], selecionados = nomes.filter(function(n){ return pp.estruturas.includes(n) });
+   var sel = selecionados.length > 0, id = sel ? 'prot_selecionadas' : 'prot_corpo';
+   var chave = l.nome_padrao, tag = l.grupo ? 'I–VIII' : (tags[chave] || chave);
+   var valores = {anatomico:l.anatomico || '', nome:[tag].concat(nomes).join(' '), task:l.task || ''};
+   var textoBusca = [valores.anatomico,valores.nome,valores.task,l.chave_anatomica,l.bloqueio || '',nomes.map(function(n){return tags[n]||''}).join(' ')].join(' ');
+   if(l.task === 'hnlnl') textoBusca += ' linfonodos drenagens cervicais pescoço niveis cervical LNL';
+   if(l.chave_anatomica === 'heart_ventricle_left') textoBusca += ' VE coração';
+   if(l.chave_anatomica === 'heart_ventricle_right') textoBusca += ' VD coração';
+   if(l.chave_anatomica === 'prv_da') textoBusca += ' DA LAD coronária coração';
+   if(l.task.indexOf('lnl_pelvis') === 0) textoBusca += ' pelve drenagens pélvicas C19';
+   if(!combinaColunas(id,valores) || !combinaTexto(textoBusca,procura[id])) return;
+   PROT.grupos[chave] = nomes;
+   var bloqueada = !!l.bloqueio;
+   var linha = '<tr' + (bloqueada ? ' class="prot-indisp"' : '') + '><td><input type="checkbox" data-sel="' + esc(chave) + '"' + (sel ? ' checked' : '')
+     + (bloqueada && !sel ? ' disabled' : '') + ' aria-labelledby="prot_n_' + i + '"></td>'
+     + (unindo ? '<td><input type="checkbox" data-unir="' + esc(chave) + '"'
+        + (bloqueada || chave.indexOf('ACHADO:')===0 ? ' disabled' : '')
+        + (nomes.every(function(n){return PROT.marcadas[n]}) ? ' checked' : '') + ' aria-labelledby="prot_n_' + i + '"></td>' : '')
      + '<td><span data-radai-t="1">' + esc(l.anatomico || '—') + '</span>'
-     + (l.achado ? '<span class="est-chip achado" data-radai-frase>ACHADO</span>' : '') + '</td>'
-     + '<td class="est-mono"><span id="prot_n_' + i + '" data-radai-t="1" translate="no">' + esc(tag || l.nome_padrao) + '</span>'
-     + (tag ? '<span class="est-sub" data-radai-t="1" translate="no">' + esc(l.nome_padrao) + '</span>' : '')
-     + (l.no_study ? '' : '<span class="est-chip" data-radai-frase>só no FULL</span>') + '</td>'
+     + (l.achado ? '<span class="est-chip achado" data-radai-frase>ACHADO</span>' : '')
+     + (bloqueada ? '<span class="est-sub" data-radai-frase>'+esc(l.bloqueio)+'</span>' : '') + '</td>'
+     + '<td class="est-mono"><span id="prot_n_' + i + '" data-radai-t="1" translate="no">' + esc(tag) + '</span>'
+     + (l.grupo ? '<span class="est-sub">'+selecionados.length+'/8</span>' : tag !== chave ? '<span class="est-sub" data-radai-t="1" translate="no">' + esc(chave) + '</span>' : '') + '</td>'
      + '<td class="est-mono" data-radai-t="1" translate="no">' + esc(l.task) + '</td></tr>';
-   if(sel) escolhidas += linha; else h += linha;
+   listas[id].push({html:linha, valores:valores, nomes:nomes, bloqueada:bloqueada, comando:chave.indexOf('ACHADO:')===0});
   });
-  if(!h) h = '<tr><td colspan="5" class="est-vazio">' + frase(d.erro || 'Nenhuma estrutura com este filtro.') + '</td></tr>';
-  $('prot_corpo').innerHTML = h;
-  $('prot_selecionadas').innerHTML = escolhidas;
+  Object.keys(listas).forEach(function(id){
+   var a = listas[id];
+   ordenarColunas(id,a);
+   $(id).innerHTML = a.map(function(r){return r.html}).join('') || '<tr><td colspan="5" class="est-vazio">' + frase(d.erro || 'Nenhuma estrutura com este filtro.') + '</td></tr>';
+   var b = $(id+'_lote');
+   b.nomes = a.filter(function(r){return !r.bloqueada && !r.comando}).flatMap(function(r){return r.nomes});
+   b.disabled = !b.nomes.length || ![procura[id]].concat(Object.values(ORDENS[id].filtros)).some(function(x){return x.trim()});
+   b.querySelector('b').textContent = ' ('+ b.nomes.length +')';
+  });
   protUnioes(); protDerivadas(); protVazias(); protAchado(); retraduzir();
  }
  function protAbrir(p){
   PROT.ed = p ? JSON.parse(JSON.stringify(p))
               : {id: '', nome: '', modalidade: EST.mod || 'CT', estruturas: [], merges: []};
+  if(!p) PROT.ed.da_com_coracao=false;
+  else if(PROT.ed.modalidade === 'CT' && PROT.ed.da_com_coracao !== false && PROT.ed.estruturas.includes('Heart_ai') && !PROT.ed.estruturas.includes('PRV_DA_ai')) PROT.ed.estruturas.push('PRV_DA_ai');
   PROT.ed.derivadas = PROT.ed.derivadas || [];
   PROT.ed.vazias = PROT.ed.vazias || [];
   PROT.unindo = false; PROT.marcadas = {};
   $('prot_nome').value = PROT.ed.nome;
   $('prot_filtro').value = '';
+  $('prot_busca_sel').value = '';
+  ['prot_selecionadas','prot_corpo'].forEach(function(id){
+   ORDENS[id].filtros={};
+   $(id).closest('table').querySelectorAll('.est-col-filtro').forEach(function(c){ c.value='' });
+  });
   segDefinir($('prot_modal'), PROT.ed.modalidade);
   $('prot_uniao_form').hidden = true; $('prot_uniao_abre').hidden = false;
   $('prot_editor').hidden = false;
@@ -928,6 +1047,7 @@ JS = r"""
    protPintar();
   });
  });
+ $('prot_busca_sel').addEventListener('input', protPintar);
  var tProt = null;
  $('prot_filtro').addEventListener('input', function(){
   if(tProt) clearTimeout(tProt);
@@ -938,19 +1058,14 @@ JS = r"""
   if(!c || !PROT.ed) return;
   var n = c.getAttribute('data-sel');
   if(n){
-   var i = PROT.ed.estruturas.indexOf(n);
-   if(linhas(PROT.ed.modalidade).some(function(l){return l.chave_anatomica === 'prv_da' && l.nome_padrao === n})){
-    if(c.checked) delete PROT.ed.da_com_coracao; else PROT.ed.da_com_coracao = false;
-   }
-   if(c.checked && i < 0) PROT.ed.estruturas.push(n);
-   if(!c.checked && i >= 0) PROT.ed.estruturas.splice(i, 1);
+   (PROT.grupos[n] || [n]).forEach(function(k){protMudar(k,c.checked)});
    protPintar();
    var linha = Array.from(document.querySelectorAll('#prot_editor input[data-sel]')).find(function(e){return e.getAttribute('data-sel') === n;});
    if(linha) linha.focus({preventScroll:true});
    return;
   }
   var u = c.getAttribute('data-unir');
-  if(u){ if(c.checked) PROT.marcadas[u] = 1; else delete PROT.marcadas[u] }
+  if(u) (PROT.grupos[u] || [u]).forEach(function(k){if(c.checked) PROT.marcadas[k]=1; else delete PROT.marcadas[k]});
  }
  $('prot_corpo').addEventListener('change', mudarEstrutura);
  $('prot_selecionadas').addEventListener('change', mudarEstrutura);
@@ -1159,6 +1274,12 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None, pad
             registrar(msg)
         except Exception:
             pass
+
+    import radai_config
+    try:
+        radai_config.migrar_protocolos(caminho)
+    except (OSError, ValueError, TypeError, AttributeError) as erro:
+        _log("Não foi possível atualizar os protocolos no disco. Mantida a leitura compatível. " + str(erro))
 
     async def _corpo(request):
         try:

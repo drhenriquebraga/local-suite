@@ -544,6 +544,21 @@ function Get-DeliverySamples {
         $peak=Get-CountValue $record.commit_estacao_pico_mib
         $row = [ordered]@{files=$parts;system_commit_peak_mib=$peak}
         if ($record.schema -ceq 'local-suite.performance/2') {
+            if ($record.suite_version -is [string] -and $record.suite_version -cmatch '\A[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}\z') {
+                $row.suite_version=$record.suite_version
+            }
+            if (@('CT','MR') -ccontains $record.serie.modalidade) { $row.modality=$record.serie.modalidade }
+            if (@('fast','auto','perso','personalizado','custom') -ccontains $record.modo) { $row.mode=$record.modo }
+            foreach ($key in 'segundos_totais','fila_s') {
+                $n = $record.$key
+                if (($n -is [ValueType]) -and $n -isnot [bool] -and $n -ge 0 -and $n -lt 1e9) { $row[$key]=[double]$n }
+            }
+            foreach ($key in 'forma_zyx','espacamento_zyx_mm') {
+                $numbers = @(foreach ($n in @($record.serie.$key)) {
+                    if (($n -is [ValueType]) -and $n -isnot [bool] -and $n -gt 0 -and $n -le 65535) { [Math]::Round([double]$n,3) }
+                })
+                if ($numbers.Count -eq 3 -and @($record.serie.$key).Count -eq 3) { $row[$key]=$numbers }
+            }
             if (@('leve','medio','alto','extra','maximo','ultra') -ccontains $record.esforco) { $row.esforco=$record.esforco }
             $allow = @('total','total_v2','total_v3','total_mr','body','cranio_buti','hnlnl','cads_558','cubero_hn','cads_556_prostate','moose_lv','craniofacial_structures','head_glands_cavities','headneck_bones_vessels','headneck_muscles','head_muscles','trunk_cavities','pleural_pericard_effusion','lung_vessels','breasts','abdominal_muscles','liver_segments','liver_segments_mr','lung_nodules','liver_lesions','liver_lesions_mr','teeth','vertebrae_body','vertebrae_mr','oculomotor_muscles','hip_implant')
             $row.tasks = @(
@@ -551,12 +566,14 @@ function Get-DeliverySamples {
                     if ($allow -cnotcontains $task.Name) { continue }
                     $v = $task.Value
                     $sample = [ordered]@{task=$task.Name}
-                    foreach ($key in 'segundos','commit_mb','ws_mb') {
+                    foreach ($key in 'segundos','commit_mb','ws_mb','gpu_free_min_mib','gpu_total_mib','gpu_samples','torch_peak_mib','torch_reserved_peak_mib') {
                         $n = $v.$key
                         if (($n -is [ValueType]) -and $n -isnot [bool] -and $n -ge 0 -and $n -lt 1e9) { $sample[$key]=[double]$n }
                     }
                     foreach ($key in 'recuo_cpu','cache') { if ($v.$key -is [bool]) { $sample[$key]=$v.$key } }
                     if (@('cpu','gpu','cuda','mps','gpu_resultado_na_cpu') -ccontains $v.dispositivo) { $sample.device=$v.dispositivo }
+                    if (@('cpu','gpu','gpu_resultado_na_cpu') -ccontains $v.plano) { $sample.planned_device=$v.plano }
+                    if ($v.tentativas -is [array]) { $sample.attempts=[Math]::Min(1000,$v.tentativas.Count) }
                     $sample.model_events=@(foreach ($evt in @($v.eventos) | Select-Object -First 40) {
                         if ($null -eq $evt -or @('pacote_incompleto','inelegivel','lateralidade_recusada','erro_execucao') -cnotcontains $evt.classe) { continue }
                         $san=@{classe=$evt.classe}

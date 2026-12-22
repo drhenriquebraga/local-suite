@@ -2893,8 +2893,9 @@ def checar_promessa_bate_com_quem_grava():
             checar("%s: revisão de %s" % (origem, opcoes),
                    [(c["cod"], c["sai"], c["entregue"]) for c in previstos] == [(esperado, True, True)],
                    repr(previstos))
-    checar("a união cervical é elegível no STUDY", "LNL_UNION" in conjuntos.PERMITIDOS_NO_OAR)
-    for modo, protocolo, esperado in (("auto", "", False), ("perso", "cabeca_pescoco_simples", False),
+    checar("a união cervical está aposentada", "LNL_UNION" not in conjuntos.PERMITIDOS_NO_OAR)
+    for modo, protocolo, esperado in (("auto", "", True), ("perso", "cabeca_pescoco_simples", True),
+                                      ("perso", "cranio", False),
                                       ("perso", "cabeca_pescoco", True)):
         niveis = saida.niveis_no_study(modo, "CT", (protocolo,), {"Lvl_Ia": True})
         checar("níveis separados dentro da entrega em %s/%s" % (modo, protocolo),
@@ -3089,7 +3090,7 @@ def checar_cadeia_do_full():
                   "ChestWall_L", "ChestWall_R", "bag_bowel_oar",
                   "bone_pelvic", "breast_left",
                   "breast_right", "rectum", "colon",
-                  "LNL_UNION", "parotid_gland_left", "parotid_gland_right"):
+                  "parotid_gland_left", "parotid_gland_right"):
         checar("  e o que ela pos esta dentro: %s" % obrig,
                obrig in RS.PERMITIDOS_NO_OAR)
     checar("[v8.3] `ROTULOS_FORA_DO_FULL` so tem a `head` da "

@@ -572,7 +572,44 @@ def _editar_personalizadas(caminho_cfg):
             _restaurar_personalizadas(jornal)
         from radai_config_transferencia import recuperar
         recuperar(caminho_cfg or caminho_padrao())
+        _migrar_cervicais(jornal)
         yield jornal
+
+
+def _migrar_cervicais(jornal):
+    """Já sob o bloqueio da estação. Backup exato antes da primeira substituição."""
+    import radai_hnlnl as hn
+    destino = jornal.with_name(NOME_DOS_PROTOCOLOS)
+    if not destino.is_file():
+        return
+    anterior = destino.read_bytes()
+    if b"lnl_union" not in anterior.lower():
+        return
+    dados = json.loads(anterior.decode("utf-8-sig"))
+    if not isinstance(dados, dict) or dados.get("versao", 1) != 1:
+        return
+    mudou = False
+    for p in dados.get("protocolos") or ():
+        if not isinstance(p, dict) or p.get("modalidade") != "CT":
+            continue
+        grupos = [p.get("estruturas") or []] + [u.get("de") or [] for u in p.get("merges", ())]
+        if any(hn.uniao_legada(n) for g in grupos for n in g):
+            hn.migrar_protocolo(p)
+            mudou = True
+    if mudou:
+        import hashlib
+        copia = destino.with_name("protocolos_antes_dos_niveis_" + hashlib.sha256(anterior).hexdigest()[:12] + ".bak")
+        if not copia.exists():
+            _gravar_bytes(copia, anterior)
+        if copia.read_bytes() != anterior:
+            raise OSError("A cópia de segurança dos protocolos não pôde ser conferida.")
+        _salvar_personalizadas(jornal, {NOME_DOS_PROTOCOLOS: dados})
+
+
+def migrar_protocolos(caminho_cfg=None):
+    if Path(ao_lado_do_config(NOME_DOS_PROTOCOLOS, caminho_cfg)).is_file():
+        with _editar_personalizadas(caminho_cfg):
+            pass
 
 
 def _salvar_personalizadas(jornal, alteradas):
@@ -629,22 +666,24 @@ def motivo_do_nome_da_vazia(nome):
 
 
 def _limpar_nomes(bruto):
+    from radai_hnlnl import uniao_legada
     from radai_names import atualizar_nomes_musculares
     saida = {}
     if isinstance(bruto, dict):
         for k, v in bruto.items():
             if (isinstance(k, str) and isinstance(v, str)
-                    and k.strip() and v != u""):
+                    and k.strip() and v != u"" and not uniao_legada(k)):
                 saida[k.strip()] = v
     return atualizar_nomes_musculares(saida)
 
 
 def _limpar_cores(bruto):
+    from radai_hnlnl import uniao_legada
     from radai_names import atualizar_nomes_musculares
     if not isinstance(bruto, dict):
         return {}
     return atualizar_nomes_musculares({k: list(v) for k, v in bruto.items()
-            if isinstance(k, str) and k.strip()
+            if isinstance(k, str) and k.strip() and not uniao_legada(k)
             and isinstance(v, (list, tuple)) and len(v) == 3
             and all(type(c) is int and 0 <= c <= 255 for c in v)})
 
@@ -804,7 +843,8 @@ def _limpar_protocolo(bruto):
         protocolo["derivadas"] = derivadas
     if protocolo["modalidade"] == "CT" and bruto.get("da_com_coracao") is False:
         protocolo["da_com_coracao"] = False
-    return protocolo
+    from radai_hnlnl import migrar_protocolo
+    return migrar_protocolo(protocolo)
 
 
 def ler_protocolos(caminho_cfg=None):
@@ -824,6 +864,14 @@ def protocolos_proprios(modalidade=None, caminho_cfg=None):
             if m is None or p["modalidade"] == m]
 
 
+def exemplos_de_protocolo(modalidade=None):
+    """Atalhos de fábrica. O prefixo reservado fica fora dos IDs graváveis da estação."""
+    if modalidade and modalidade_canonica(modalidade) != "CT":
+        return []
+    return [dict(p, id="@suite:" + p["cod"]) for p in protocolos_padrao_como_proprios()
+            if p.get("exemplo") and p["modalidade"] == "CT"]
+
+
 def protocolos_padrao_como_proprios():
     """Protocolos de fábrica escritos como protocolo próprio, para duplicar e ajustar."""
     import radai_modes as md
@@ -841,12 +889,46 @@ def protocolos_padrao_como_proprios():
                 chaves = None
             if not chaves:
                 continue
+            if mod == "CT" and "heart" in chaves:
+                chaves.add("prv_da")
             estruturas = list(dict.fromkeys(l["nome_padrao"] for l in validas
                                             if l["chave_anatomica"] in chaves))
             if estruturas:
                 saida.append({"cod": p["cod"], "nome": p["rotulo"], "modalidade": mod,
                               "ajuda": p.get("ajuda") or u"", "estruturas": estruturas,
+                              "da_com_coracao": "PRV_DA_ai" in estruturas,
                               "merges": []})
+                if p["cod"] == "mama":
+
+                    for lado, nome, excluir in (
+                        ("direita", "Mama Direita", {"spleen", "heart_ventricle_left", "heart_ventricle_right", "prv_da"}),
+                        ("esquerda", "Mama Esquerda", {"liver"}),
+                    ):
+                        alvos = chaves - excluir
+                        saida.append({"cod": "exemplo_mama_" + lado, "nome": nome, "modalidade": mod,
+                                      "exemplo": True, "da_com_coracao": lado == "esquerda",
+                                      "estruturas": list(dict.fromkeys(l["nome_padrao"] for l in validas
+                                                                       if l["chave_anatomica"] in alvos)),
+                                      "merges": []})
+                    saida.append({"cod": "exemplo_neuro_eixo", "nome": "Neuro-Eixo",
+                                  "modalidade": "CT", "exemplo": True, "da_com_coracao": False,
+                                  "estruturas": """
+                                    Bag_Bowel_OAR_ai Bladder_ai Bone_Pelvic_ai Brain_ai Brainstem_ai
+                                    CaudaEquina_ai Esophagus_ai Eye_L_ai Femur_OAR_L_ai Eye_R_ai Femur_OAR_R_ai
+                                    Heart_ai Kidney_L_ai Kidney_R_ai Larynx_ai Lens_L_ai Lens_R_ai Liver_ai
+                                    Lung_L_ai Lung_R_ai Lungs_ai OpticNrv_L_ai OpticNrv_R_ai Rectum_ai
+                                    SpinalCord_ai Spleen_ai Stomach_ai Trachea_ai Femur_L_ai Femur_R_ai
+                                    Ribs_L_ai Ribs_R_ai Vertebrae_C_ai Vertebrae_L_ai Vertebrae_T_ai
+                                    Parotid_L_ai Parotid_R_ai
+                                  """.split(), "merges": []})
+                if p["cod"] in ("prostata", "pelve"):
+                    import radai_pelve
+                    for perfil, (base, titulo, _, _, primario) in radai_pelve.PERFIS.items():
+                        if p["cod"] == base:
+                            saida.append({"cod": perfil, "nome": titulo, "modalidade": "CT",
+                                          "estruturas": [n for n in estruturas if base != "pelve" or n != "ProstaticArea_ai"]
+                                                        + list(radai_pelve.SAIDAS_PESSOAIS[perfil].values()),
+                                          "merges": []})
     return saida
 
 
@@ -909,6 +991,9 @@ def conferir_protocolo(bruto, linhas, nomes=None, outros=(), achados=None):
         if motivo:
             erros[chave] = motivo
             continue
+        if any(e.startswith("ACHADO:") for e in m["de"]):
+            erros[chave] = "Uma tarefa de detecção não é um contorno. Selecione uma estrutura."
+            continue
         fora_u = [e for e in m["de"] if e not in padroes]
         if fora_u:
             erros[chave] = MOTIVO_DESCONHECIDAS % u", ".join(fora_u[:6])
@@ -933,7 +1018,10 @@ def conferir_protocolo(bruto, linhas, nomes=None, outros=(), achados=None):
 def _conferir_derivadas_e_vazias(p, erros, usados):
     import radai_derivadas as D
     unioes = dict((m["nome"].casefold(), m["nome"]) for m in p["merges"] if m["nome"])
-    origens = set(p["estruturas"]) | set(unioes.values())
+    origens = {n for n in p["estruturas"] if not n.startswith("ACHADO:")} | set(unioes.values())
+    if p.get("modalidade") == "CT":
+        from radai_hnlnl import ORIGEM_LEGADA
+        origens.add(ORIGEM_LEGADA)
     for i, d in enumerate(p.get("derivadas") or ()):
         chave = u"derivada:%d" % i
         d["nome"] = d["nome"].strip()
@@ -1040,6 +1128,7 @@ def linhas_da_tabela(modalidade="CT"):
         linhas.append({"task": u"%s" % (l.get("task") or u""),
                        "nome_padrao": u"%s" % l["nome_padrao"],
                        "chave_anatomica": u"%s" % (l.get("chave_anatomica") or u""),
+                       "bloqueio": l.get("bloqueio", ""),
                        "no_study": bool(l.get("no_study")),
                        "achado": bool(l.get("achado")),
                        "protocolo": l.get("protocolo") is not False})
@@ -1069,7 +1158,36 @@ def nomes_anatomicos():
 
 
 def nome_anatomico(chave, idioma=IDIOMA_BASE):
+    import radai_pelve
+    if chave in radai_pelve.CHAVES_PESSOAIS:
+        cod = radai_pelve.CHAVES_PESSOAIS[chave]
+        descricao = ("Drenagens pélvicas" if chave.startswith("LNL_") else
+                     "União pélvica" if chave.startswith("PelvisUnion") else
+                     "Próstata e vesículas" if chave == "ProstateSV" else "Referência uterina")
+        return descricao + " · " + ("Masculino" if cod == "prostata_pelve" else "Feminino")
     tabela = nomes_anatomicos()
+    if chave and chave not in tabela:
+        from radai_task_help import catalogo_publicado
+        cat = catalogo_publicado()["classes"]
+        if chave in cat.get("teeth", ()):
+            rotulo = chave.split("_fdi")[0]
+            if "_fdi" in chave and "canal" not in chave:
+                numero = int(chave.rsplit("_fdi", 1)[-1])
+                tipo = ("Polpa dentária" if numero > 100 else "Dente") if idioma == "pt-BR" else ("Dental pulp" if numero > 100 else "Tooth")
+                return f"{tipo} · FDI {numero % 100}"
+            if idioma == "pt-BR":
+                lado = " esquerdo" if rotulo.startswith("left_") else " direito" if rotulo.startswith("right_") else ""
+                base = rotulo.removeprefix("left_").removeprefix("right_")
+                return {"crown":"Coroa dentária", "bridge":"Ponte dentária", "implant":"Implante dentário",
+                        "maxillary_sinus":"Seio maxilar", "lingual_canal":"Canal lingual",
+                        "mandibular_incisive_canal":"Canal incisivo mandibular",
+                        "inferior_alveolar_canal":"Canal alveolar inferior",
+                        "lower_jawbone":"Mandíbula", "upper_jawbone":"Maxila"}.get(base, base.replace("_"," ")) + lado
+            return rotulo.replace("_", " ").capitalize()
+        if chave == "hip_implant":
+            return "Prótese de quadril" if idioma == "pt-BR" else "Hip implant"
+        if chave in cat.get("oculomotor_muscles", ()):
+            return chave.replace("_", " ").capitalize()
     d = tabela.get(chave) or tabela.get((u"%s" % (chave or u"")).split(u"@", 1)[0]) or {}
     return d.get(idioma) or d.get(IDIOMA_BASE) or u""
 
@@ -1297,7 +1415,8 @@ def _perfil_de_nomes(perfil):
             or not isinstance(v, str) or not v for k,v in nomes.items()):
         raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
     if not isinstance(cores, dict) or any(
-            not isinstance(v, list) or not _limpar_cores({k: v}) for k, v in cores.items()):
+            not isinstance(k, str) or not k.strip() or not isinstance(v, list)
+            or not _limpar_cores({"cor": v}) for k, v in cores.items()):
         raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
     return {"modo": perfil["modo"], "nomes": _limpar_nomes(nomes), "cores": _limpar_cores(cores)}
 

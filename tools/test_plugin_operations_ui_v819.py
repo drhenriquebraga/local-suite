@@ -26,7 +26,7 @@ TEXTS = (
     'Escolha um único arquivo ZIP.', 'Ainda não instalado',
     'Instalado · versão não registrada', 'Pesos prontos', 'Pesos não instalados',
     'Pesos incompletos', 'Conferindo os pesos…', 'Instalar ou atualizar %s',
-    'O código do LUNG RT está atualizado.', 'O código do NEURO RT está atualizado.',
+    'O código do Rastreio Pulmonar está atualizado.', 'O código do NEURO RT está atualizado.',
     'Instalar ou atualizar os pesos', 'Prepare os pesos que faltam usando o código instalado.',
     'Servidores de atualização do código',
     'O código deste pacote é mais antigo. Use o pacote de pesos offline ou um SETUP atualizado.',

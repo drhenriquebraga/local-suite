@@ -21,7 +21,7 @@ class Clinica9(unittest.TestCase):
         tasks = (md.base_de("CT"),) + lote.tasks_depois_da_base("auto", regioes)
         self.assertTrue({"head_glands_cavities", "headneck_bones_vessels",
                          "total_v3", "cubero_hn", "cads_558"} == set(tasks))
-        nomes = {"trachea", "thyroid_gland", "LNL_UNION", "parotid_gland_left", "parotid_gland_right",
+        nomes = {"trachea", "thyroid_gland", "Lvl_II_L", "parotid_gland_left", "parotid_gland_right",
                  "lips", "oral_cavity", "tmj_left", "tmj_right", "mandible", "larynx",
                  "pharyngeal_constrictor_superior", "pharyngeal_constrictor_middle",
                  "pharyngeal_constrictor_inferior", "submandibular_gland_left", "submandibular_gland_right",
@@ -52,6 +52,7 @@ class Clinica9(unittest.TestCase):
                         writer = OUTPUT.Saida(E, root/"tc", root, "RS.dcm", modalidade="CT", tasks=tasks)
                         with self.assertRaises(PlanoObtido) as visto:
                             writer.full_e_oar(cruas, modo=modo, protocolos=protocolos, regioes=regioes,
+                                              cervicais={"Lvl_II_L": cube(4,13,12)},
                                               esforco=esforco, base_tc_mm=mm, prv_da=False)
                         destino = visto.exception.args[0]
                         self.assertTrue(nomes <= destino, nomes - destino)
@@ -306,9 +307,9 @@ class Clinica9(unittest.TestCase):
                 (derivado, None, {"prostate"}),
                 (dict(p, oar_fora=["prostate"]), None, {"seminal_vesicle"}),
                 (p, {"prostate"}, {"prostate"}), (p, {"seminal_vesicles"}, {"seminal_vesicle"}),
-                (p, {"rectum"}, set()), (pelve, {"prostate"}, set()),
+                (p, {"rectum"}, set()), (pelve, {"prostate"}, {"prostate"}),
                 (dict(pelve, tasks_marcadas=[task]), None, {"seminal_vesicle"}),
-                (dict(pelve, protocolos=[], protocolo_proprio="pelve anterior"), {"prostate"}, set()),
+                (dict(pelve, protocolos=[], protocolo_proprio="pelve anterior"), {"prostate"}, {"prostate"}),
                 (dict(p, tasks={task: 0}), {"prostate", "seminal_vesicles"}, set()),
                 (dict(p, modo="auto"), {"prostate", "seminal_vesicles"}, set())):
             with self.subTest(escolha=escolha, salvas=salvas), patch.object(motores, "contornar", return_value={}) as inferencia:
@@ -367,10 +368,11 @@ class Clinica9(unittest.TestCase):
             vesiculas = cube(8, 38, 36)
             mapas = {"total_v3": {"prostate": base}, "cads_556_prostate": {
                 "prostate": cads, "seminal_vesicle": vesiculas}}
-            def gravar(fontes, protocolo="prostata", modo="perso", excluidas=(), desligadas=()):
+            def gravar(fontes, protocolo="prostata", modo="perso", excluidas=(), desligadas=(), pessoal=None):
                 writer = OUTPUT.Saida(E, root/"tc", root, "RS_gl.dcm", modalidade="CT",
                                       tasks=list(fontes), suavizar_mm=1.5)
-                entrega = writer.full_e_oar(fontes, modo=modo, protocolos=[protocolo], regioes=["pelve"],
+                entrega = writer.full_e_oar(fontes, modo=modo, protocolos=[] if pessoal else [protocolo],
+                    protocolo=pessoal, regioes=["pelve"],
                     oar_fora=excluidas, tasks_desligadas=desligadas, esforco="maximo", reto_jhu=False)
                 ds = pydicom.dcmread(entrega["entregue"])
                 nomes, _, obs = rois(ds)
@@ -387,6 +389,10 @@ class Clinica9(unittest.TestCase):
             np.testing.assert_array_equal(ambas[glandula], esperada[glandula])
             self.assertIn("TotalSegmentator", obs[glandula].ROIObservationDescription)
             self.assertIn("CADS 556", obs[glandula].ROIObservationDescription)
+            copia, _ = gravar(mapas, pessoal=dict(modalidade="CT", estruturas=[glandula, vs], merges=[]))
+            self.assertEqual(set(copia), set(ambas))
+            for estrutura in ambas:
+                np.testing.assert_array_equal(copia[estrutura], ambas[estrutura])
             somente, _ = gravar(mapas, excluidas=[vs])
             self.assertEqual(set(somente), {glandula})
             np.testing.assert_array_equal(somente[glandula], esperada[glandula])
@@ -443,13 +449,13 @@ class Clinica9(unittest.TestCase):
                 self.assertIn(E.nome_clinico("mandible"), f)
                 self.assertNotIn(E.nome_clinico("glottis"), f)
                 nomes_modelos = {n for n in f if n.endswith(("_cub","_558"))}
-                self.assertEqual(nomes_modelos, {"Larynx_cub", "Glottis_558", "Pituitary_558", "Esophagus_S_558"})
+                self.assertFalse(nomes_modelos)
                 for sufixada in ("Mandible_558", "Lips_cub"):
                     self.assertEqual(sufixada in s, bool(extras))
                 for nome in s & f:
                     self.assertEqual(sc[nome].ContourSequence, fc[nome].ContourSequence)
 
-    def test_full_quatro_fontes_em_rois_sem_eleicao(self):
+    def test_full_anatomico_unico_com_quatro_fontes(self):
         mapas = {"total_v3": {"mandible": cube(4, 10, 10)},
                  "craniofacial_structures": {"mandible": cube(5, 20, 20)},
                  "cubero_hn": {"mandible": cube(6, 30, 30), "lips": cube(6, 22, 35)},
@@ -473,16 +479,12 @@ class Clinica9(unittest.TestCase):
                     self.assertIn(E.nome_clinico("lips"), nomes_study)
                 else:
                     self.assertIsNone(arquivos["oar"])
-                    self.assertIn("Lips_cub", nomes)
-                    self.assertNotIn("Lips_ai", nomes)
-                esperados = {E.nome_clinico("mandible", sufixo=sufixo) for sufixo in ("_ts", "_t115", "_cub", "_558")}
-                self.assertTrue(esperados <= nomes, (esperados, nomes))
-                self.assertNotIn(E.nome_clinico("mandible"), nomes)
+                self.assertNotIn("Lips_cub", nomes)
+                self.assertIn(E.nome_clinico("mandible"), nomes)
+                self.assertFalse({E.nome_clinico("mandible", sufixo=s) for s in ("_ts", "_t115", "_cub", "_558")} & nomes)
+                self.assertIn(E.nome_clinico("lips"), nomes)
                 self.assertEqual(len(completo.StructureSetROISequence), len(nomes))
-                geometrias = {tuple(map(float, contornos[n].ContourSequence[0].ContourData)) for n in esperados}
-                self.assertEqual(len(geometrias), 4)
-                for n in esperados:
-                    self.assertIn("Fonte:", str(obs[n].ROIObservationDescription))
+                self.assertTrue(contornos[E.nome_clinico("mandible")].ContourSequence)
 
     def test_comparador_classico_explicito_no_study_com_eleita(self):
         with tempfile.TemporaryDirectory() as temp:

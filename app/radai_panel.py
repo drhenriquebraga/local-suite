@@ -618,6 +618,8 @@ a.cfg-card.perigo:hover{border-color:rgba(233,106,92,.55)}
 .cfg-sub ~ .cfg-sub{margin-top:18px;padding-top:14px;
  border-top:1px solid var(--line,#1e293b)}
 #ps_atualizar .pi-panel{align-content:start}
+#ps_atualizar #consultaVersaoOrigens{padding-inline-end:104px}
+#ps_atualizar .pi-panel + .pi-panel:not(.pi-options *){margin-top:12px}
 #ps_atualizar .pi-acao{display:inline-flex;align-items:center;gap:9px;margin:0;min-height:40px;
  padding:0 18px 0 12px;border:1px solid var(--accent,#4DA3FF);border-radius:999px;
  background:var(--accent-fraco,rgba(77,163,255,.14));color:var(--text,#e6edf7);
@@ -801,7 +803,6 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
    <div class="pi-panel">
     <h3 data-radai-frase>Esta instalação</h3>
     <p class="pi-muted" data-radai-frase>Mostra a versão, a biblioteca de geometria e a pasta do acervo que este processo carregou.</p>
-    <div class="pi-row"><button type="button" class="pi-acao" id="verDetalhesAmbiente"><span class="pi-acao-ic" aria-hidden="true">@CFG_ICO_VERIFICAR@</span><span data-radai-frase>Verificar esta instalação</span></button></div>
     <p class="sub" id="detalhesAmbiente" style="margin:8px 0 0;line-height:1.8" aria-live="polite"></p>
    </div>
    <div class="pi-panel">
@@ -810,7 +811,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
      <li><span>GitHub</span><output data-versao-origem="github" data-radai-frase>Ainda não consultado</output></li>
      <li><span data-radai-frase>Espelho</span><output data-versao-origem="espelho" data-radai-frase>Ainda não consultado</output></li>
     </ul>
-    <p class="pi-muted" data-radai-frase>O espelho fornece o programa e os adicionais autorizados. Para uma instalação nova, use o pacote completo.</p>
+    <p class="pi-muted" data-radai-frase>O espelho fornece apenas o código da Local Suite.</p>
    </div>
   </div>
   <pre class="sub" id="consultaVersaoErro" style="margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere" hidden></pre>
@@ -1293,8 +1294,13 @@ function suspenderDetalhesAmbiente(){
  detalhesAmbienteCtl=null;
 }
 window.addEventListener('pagehide',suspenderDetalhesAmbiente);
-document.addEventListener('visibilitychange',function(){if(document.hidden)suspenderDetalhesAmbiente()});
-el('verDetalhesAmbiente').addEventListener('click',function(){
+function acompanharAmbiente(){
+ if(document.hidden || el('ps_atualizar').hidden || el('ps_atualizar').classList.contains('fechado')){
+  suspenderDetalhesAmbiente();return;
+ }
+ lerAmbiente();
+}
+function lerAmbiente(){
  if(document.hidden || detalhesAmbienteCtl)return;
  var ctl=detalhesAmbienteCtl=new AbortController();
  fetch('/api/painel',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(d){
@@ -1314,9 +1320,11 @@ el('verDetalhesAmbiente').addEventListener('click',function(){
     ? 'painel v%s · vigia v%s'.replace('%s', esc(d.versao_painel)).replace('%s', esc(v.versao))
     : 'painel v' + esc(d.versao_painel));
   var r=el('detalhesAmbiente'); if(r) r.innerHTML=pes.join('<br>');
- }).catch(function(){}).finally(function(){if(detalhesAmbienteCtl===ctl)detalhesAmbienteCtl=null});
-});
-
+ }).catch(function(){if(!ctl.signal.aborted)el('detalhesAmbiente').textContent='Não foi possível consultar a instalação local.';}).finally(function(){if(detalhesAmbienteCtl===ctl)detalhesAmbienteCtl=null});
+}
+document.addEventListener('visibilitychange',acompanharAmbiente);
+new MutationObserver(acompanharAmbiente).observe(el('ps_atualizar'),{attributes:true,attributeFilter:['hidden','class']});
+acompanharAmbiente();
 function pintarTema(){
  var t = uiTema();
  var v = (typeof uiTemaEscolha === 'function') ? uiTemaEscolha() : t;

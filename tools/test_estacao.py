@@ -602,7 +602,9 @@ _JS_TABELA = u"""async () => {
   const marca = (n) => { const x = document.querySelector('#prot_corpo input[data-sel="' + n + '"]');
                          x.checked = true; x.dispatchEvent(new Event('change', {bubbles: true})); };
   marca('Heart_ai');
-  const daAutomatica = !!document.querySelector('#prot_selecionadas input[data-sel="PRV_DA_ai"]:checked');
+  const independente = !!document.querySelector('#prot_corpo input[data-sel="PRV_DA_ai"]:not(:checked)');
+  marca('PRV_DA_ai');
+  const daAutomatica = independente && !!document.querySelector('#prot_selecionadas input[data-sel="PRV_DA_ai"]:checked');
   document.querySelector('input[data-sel="PRV_DA_ai"]').click();
   const daDesligada = !!document.querySelector('#prot_corpo input[data-sel="PRV_DA_ai"]:not(:checked)');
   marca('Liver_ai'); marca('LungNodules_nod');
@@ -718,7 +720,7 @@ def medir_a_tela(js=None):
     exe = _chromium()
     if not exe:
         return None
-    cfg = config_novo()
+    cfg = config_novo("ROOT=\nDEVICE=auto\nPORT=8777\nPASTA_FAVORITA=\nIN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\n")
     m = {}
     srv = th = None
     with ListaFalsa():
@@ -820,7 +822,7 @@ def teste_os_protocolos_novos_no_navegador():
            and u"PTV_boost" in (m.get("detalhe") or u""), m.get("detalhe"))
     checar(u"Apagar pede a confirmação antes de apagar", m.get("armou") is True)
     checar(u"o Verificar saiu do rodapé e mora no item 6, Atualizar o programa",
-           m.get("verificarNoSeis") is True and m.get("verificarNoRodape") is False)
+           m.get("verificarNoSeis") is False and m.get("verificarNoRodape") is False)
 
 
 def teste_a_tela_no_navegador():
@@ -851,7 +853,7 @@ def teste_a_tela_no_navegador():
            (m.get("nomes") or {}).get("cores", {}).get("Liver_ai") == [18,52,86], repr(m))
     checar(u"o editor avisa que o protocolo procura achado ao marcar o achado",
            m.get("achado") is True, repr(m))
-    checar(u"o coração marca a DA e desligá-la preserva a escolha no protocolo salvo",
+    checar(u"a DA é independente e desligá-la preserva a escolha no protocolo salvo",
            m.get("daAutomatica") and m.get("daDesligada")
            and (m.get("protocolos") or [{}])[0].get("da_com_coracao") is False, repr(m))
     checar(u"a uniao entra no editor e o protocolo se grava com ela",

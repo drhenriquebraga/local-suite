@@ -105,9 +105,8 @@ CONJUNTOS = (
                u"(a atualização de 2013). Domínio público (CC0-1.0). Este "
                u"arquivo é o método publicado: o modelo, o pós-processamento "
                u"dos pesos e o ajuste aos planos da TC, com os nomes de "
-               u"Grégoire pelo mapa dos autores (Lvl_Ia a Lvl_VIII), mais a "
-               u"união dos níveis Ia a VIIb, LNL_UNION, união anatômica não "
-               u"aprovada que não é OAR nem CTV. Sai sem a nossa suavização. "
+               u"Grégoire pelo mapa dos autores. Os 18 níveis de Ia a VIIb são "
+               u"estruturas individuais para revisão médica. "
                u"Só quando pedido, e só em série em que a cabeça aparece; o "
                u"modelo exige um recorte por marcos que sai da própria "
                u"segmentação do TotalSegmentator.")},
@@ -269,7 +268,7 @@ PERMITIDOS_NO_OAR = frozenset([
     "bone_pelvic", "iliac_crest_left", "iliac_crest_right", "anus",
     "brain", "skull", "eye_left", "eye_right", "eye_lens_left",
     "eye_lens_right", "optic_nerve_left", "optic_nerve_right",
-    "LNL_UNION", "parotid_gland_left", "parotid_gland_right",
+    "parotid_gland_left", "parotid_gland_right",
     "submandibular_gland_left", "submandibular_gland_right",
     "hard_palate", "soft_palate", "nasal_cavity", "nasopharynx",
     "oropharynx", "hypopharynx", "auditory_canal_left",
@@ -629,16 +628,23 @@ EXIGENCIAS_DAS_CONSTRUCOES = {
     "rectum": {"estruturas": ("colon",)},
     "cauda_equina": {"tasks": ("base",),
                       "estruturas": ("spinal_cord", "vertebrae_L2")},
-    "LNL_UNION": {"tasks": ("hnlnl",), "so_tc": True},
     "parotid_gland_left": {"tasks": ("cubero_hn",), "so_tc": True},
     "parotid_gland_right": {"tasks": ("cubero_hn",), "so_tc": True},
 }
 MOTORES_DAS_ESTRUTURAS = ("hnlnl", "cranio_ct")
 
 
+
+TASKS_INDIVIDUAIS = ("liver_segments", "vertebrae_mr", "hip_implant", "teeth",
+                     "oculomotor_muscles", "liver_lesions")
+
+
 def pode_no_study(chave):
     k = u"%s" % (chave or u"")
-    if not k or k.startswith(u"_") or k.startswith(u"Lvl_"):
+    if k.startswith("Lvl_"):
+        from radai_hnlnl import NIVEIS_STUDY
+        return k in NIVEIS_STUDY
+    if not k or k.startswith(u"_") or k.casefold() == "lnl_union":
         return False
     if k in PAROTIDAS_ANTIGAS:
         return False
@@ -694,7 +700,9 @@ def _disponiveis(modalidade):
         cm = engine.TS_CLASS_MAP or {}
     except AttributeError:
         cm = {}
-    for t in TASKS_DO_FULL:
+    from radai_task_help import catalogo_publicado
+    publicado = catalogo_publicado()["classes"]
+    for t in TASKS_DO_FULL + TASKS_INDIVIDUAIS:
         if not vale(t):
             continue
         try:
@@ -702,9 +710,13 @@ def _disponiveis(modalidade):
             crus = [u"%s" % v for v in dict(mapa).values()]
         except Exception:
             crus = []
+        if not crus:
+            crus = publicado.get(quem(t)) or publicado.get(t) or ()
         for cru in crus:
-            if rotulo_vai_ao_full(t, cru):
-                por(rn.canonico(cru), tasks=(quem(t),))
+            if t in TASKS_INDIVIDUAIS or rotulo_vai_ao_full(t, cru):
+                k = rn.canonico(cru)
+                if t not in TASKS_INDIVIDUAIS or k not in disp:
+                    por(k, tasks=(quem(t),))
     for k, tm in (getattr(engine, "TS_MAP", None) or {}).items():
         for t in tm:
             if task_do_full(t) and vale(t):
@@ -713,7 +725,7 @@ def _disponiveis(modalidade):
     if "heart" in disp and cm_key not in disp:
         por(cm_key, tasks=disp["heart"]["tasks"])
     if mod == "CT" and "heart" in disp:
-        por("prv_da", tasks=disp["heart"]["tasks"])
+        por("prv_da", tasks=(base, "trunk_cavities"))
     lados = getattr(engine, "CHAVES_GLANDULA_POR_LADO", {}) or {}
     bilateral = getattr(engine, "CHAVE_GLANDULA_BILATERAL", None)
     if bilateral and bilateral in disp:
@@ -819,8 +831,20 @@ def _disponiveis(modalidade):
                 disp[k] = {"tasks": {task}, "motores": set()}
         for lado in ("left","right"):
             disp["tmj_"+lado] = {"tasks": {base, "cads_558"}, "motores": set()}
-        disp["LNL_UNION"] = {"tasks": {base,"cads_558","headneck_bones_vessels"}, "motores": {"hnlnl"}}
+        for k in ELEITAS["moose_lv"]:
+            por(k, tasks=(base, "trunk_cavities"))
+        from radai_hnlnl import NIVEIS_STUDY
+        for k in NIVEIS_STUDY:
+            por(k, tasks=(base, "headneck_bones_vessels"), motores=("hnlnl",))
+        import radai_pelve
+        for k in radai_pelve.CHAVES_PESSOAIS:
+            por(k, tasks=(base,))
+        if "prostate" in disp:
+            por("prostate", tasks=("cads_556_prostate",))
         disp["larynx"] = {"tasks": {"cads_558","head_glands_cavities","headneck_bones_vessels"}, "motores": set()}
+    if mod == "MR":
+        for k in ("cauda_equina","vertebrae_cervical","vertebrae_lumbar","vertebrae_thoracic"):
+            por(k, tasks=(base,"vertebrae_mr"))
     return disp, base
 
 
@@ -839,7 +863,21 @@ def _achados_da_modalidade(modalidade):
 
 def estruturas_para_tabela(modalidade="CT"):
     import engine
+    import radai_pelve
     disp, base = _disponiveis(modalidade)
+    pelve = radai_pelve.disponivel() if modalidade == "CT" else False
+    indisponiveis = {}
+    if modalidade == "CT":
+        from radai_fontes_v9 import ELEITAS
+        import radai_prv_da, radai_v9_motores, radai_hnlnl
+        if not radai_v9_motores.disponivel("moose_lv")[0]:
+            for k in ELEITAS["moose_lv"]:
+                indisponiveis[k] = "Requer o modelo cardíaco MOOSE. Confira o bundle no instalador."
+        if not radai_prv_da.instalado():
+            indisponiveis["prv_da"] = "Requer o modelo cardíaco MOOSE. Confira o bundle no instalador."
+        if not radai_hnlnl.disponivel()[0]:
+            for k in radai_hnlnl.NIVEIS_STUDY:
+                indisponiveis[k] = "Requer o modelo dos níveis cervicais. Confira o bundle no instalador."
     fora = []
     for k in sorted(disp):
         if not pode_no_study(k):
@@ -852,9 +890,23 @@ def estruturas_para_tabela(modalidade="CT"):
         extra = sorted(t for t in info["tasks"] if t != base)
         task = (extra[0] if extra else
                 (sorted(info["motores"])[0] if info["motores"] else base))
-        fora.append({"task": task, "nome_padrao": nome,
+        motivo = indisponiveis.get(k, "")
+        if modalidade == "CT" and k in ELEITAS["moose_lv"]:
+            task = "moose_lv"
+        if k in radai_pelve.CHAVES_PESSOAIS:
+            cod = radai_pelve.CHAVES_PESSOAIS[k]
+            task = radai_pelve.PERFIS[cod][2]
+            if not pelve:
+                motivo = "Requer o patch Pelve C19. Abra Configurações → 8 · Plugins e Patchs."
+        if k.startswith("Lvl_"):
+            task = "hnlnl"
+        if k == "prv_da":
+            task = "prv_da"
+        if modalidade == "MR" and k in ("iliopsoas_left", "iliopsoas_right"):
+            motivo = "Esta estrutura não é gravada no STUDY de RM."
+        fora.append({"task": task, "nome_padrao": nome, "bloqueio": motivo,
                      "chave_anatomica": k,
-                     "no_study": k in PERMITIDOS_NO_OAR or k == "prv_da",
+                     "no_study": k in PERMITIDOS_NO_OAR or k == "prv_da" or k.startswith("Lvl_"),
                      "achado": False, "protocolo": True})
     for p in _achados_da_modalidade(modalidade):
         fora.append({"task": p["task"],
@@ -939,7 +991,8 @@ def _itens_do_protocolo(protocolo):
     for d in (p.get("derivadas") or ()):
         origem = u"%s" % ((d or {}).get("origem") or u"")
         if origem and origem.casefold() not in unioes:
-            itens.append(origem)
+            from radai_hnlnl import uniao_legada, NOMES_STUDY
+            itens.extend(NOMES_STUDY if uniao_legada(origem) else (origem,))
     return itens
 
 
@@ -971,6 +1024,8 @@ def selecao_do_protocolo(protocolo, nomes_padrao=None):
         nome = (u or {}).get("nome")
         de, _a, rec, _d, _b2 = _resolver((u or {}).get("de") or (), mod)
         motivo = motivo_do_nome_proprio(nome)
+        if _a or rec:
+            motivo = "a união contém um comando ou uma estrutura incompatível"
         if motivo is None and (nome.lower() in vistos
                                or nome.lower() in set(
                                    x.lower() for x in padroes)):
@@ -991,6 +1046,9 @@ def selecao_do_protocolo(protocolo, nomes_padrao=None):
 def _derivadas_e_vazias(p, mod, unioes, vistos, padroes, recusadas):
     import radai_derivadas as D
     de_da_uniao = dict((u["nome"].casefold(), list(u["de"])) for u in unioes)
+    if mod == "CT":
+        from radai_hnlnl import ORIGEM_LEGADA, NIVEIS_STUDY
+        de_da_uniao[ORIGEM_LEGADA.casefold()] = list(NIVEIS_STUDY)
     reservados = set(x.lower() for x in padroes)
     criadas = []
     for d in (p.get("derivadas") or ()):
@@ -1031,8 +1089,8 @@ def protocolo_proprio(ident, modalidade=None):
     try:
         import radai_config as _c
         import radai_modes as md
-        lista = _c.protocolos_proprios(md._modalidade(modalidade)
-                                       if modalidade else None)
+        buscar = _c.exemplos_de_protocolo if i.startswith("@suite:") else _c.protocolos_proprios
+        lista = buscar(md._modalidade(modalidade) if modalidade else None)
     except Exception:
         return None
     for p in (lista or ()):

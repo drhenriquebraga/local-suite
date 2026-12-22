@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.9"
-DATA_DOCS = "2026-12-14"
+VERSAO_DOCS = "3.10"
+DATA_DOCS = "2026-12-21"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.10": "328b45c77342dba75115d0a78f88500d5f02c6aebdcd734f5ced41d723bd6642",
     "3.9": "2f2abe769f974e612dd2edbb915eca6d13471c40653ae916a898c89cbc609d24",
     "3.8": "a20fa3fb54a061bc34412d6b286eac9659dd215fd1ba571f04b2757b81734186",
     "3.7": "29460b047b32d99932da47f9c966abbdd5ab3c07e1897490a5fbab7b083a39d8",
@@ -49,7 +50,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -1364,8 +1365,8 @@ A chave «Anatomia Geral (FULL)» entrega apenas o <code>RadAI_FULL</code> das t
 Quando o pedido inclui os dois conjuntos, a suíte grava primeiro o STUDY. O FULL reaproveita o acabamento das estruturas já entregues e processa as complementares das tarefas selecionadas. Para uma anatomia que tenha várias fontes, o FULL conserva a ROI clínica eleita para o STUDY. Se nenhuma fonte tiver sido eleita, os nomes no FULL distinguem as fontes.
 Os resultados de comparação pedidos explicitamente recebem identificação da origem.</p>
 <p><span data-radai-frase>Os seis níveis de esforço da TC são Leve, Médio, Alto, Extra, Máximo e Ultra.</span> O esforço de processamento usa a preferência da estação. No PERSONALIZADO, o operador pode alterá-lo para o caso. Em TC, o esforço pode mudar a resolução da rede e a densidade dos vértices. O gravador pode usar menos vértices quando a forma o permite. As bolsas intestinais admitem simplificação maior em alguns níveis de esforço. O acabamento pode alterar a borda do contorno. Nos esforços Extra, Máximo e Ultra, os pulmões recebem a suavização aplicada aos vasos. Os recortes, margens e uniões usam os insumos das estruturas selecionadas. Revise o acabamento na imagem de origem.</p>
-<p>O protocolo simples de cabeça e pescoço inclui a união cervical quando a anatomia permite.
-O avançado também oferece os níveis individuais. Na RM craniana T1 compatível, o SNC usa o SynthSeg
+<p>Em TC de cabeça e pescoço, os protocolos Simples, Avançado e AUTO solicitam os 18 níveis cervicais individualmente.
+Na RM craniana T1 compatível, o SNC usa o SynthSeg
 do NEURO RT com o aceite e os recursos do plugin. As dez estruturas propostas exigem revisão.
 Um registro de atlas pode estar deslocado mesmo quando o RTSTRUCT referencia os cortes corretos.</p>
 <p>A seleção de Anatomia Torácica pode incluir nódulos. O Vigia pesquisa nódulos em TC de tórax somente
@@ -1436,7 +1437,7 @@ quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
  ficam no completo; nas outras, ela vai junto com eles. O encéfalo de uma RM
  (<code>Brain_ai</code>) fica só no completo: o entregue de uma RM não leva
  encéfalo.
- No protocolo simples, os níveis cervicais fornecem a união. O Cubero fornece a parótida
+ No protocolo Simples, cada nível cervical disponível sai separadamente. Ao atualizar ou importar protocolos pessoais, a antiga união cervical é convertida nos 18 níveis. Anéis e expansões que dependiam da união usam a soma dos níveis como base interna. O Cubero fornece a parótida
  de cada lado independentemente da tarefa dos níveis cervicais. Das duas cavidades intestinais,
  só a <code>Bag_Bowel_OAR_ai</code> vai ao entregue; a
  <code>Bag_Bowel_ai</code> fica no completo, para comparação. A glândula
@@ -1453,10 +1454,11 @@ quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
  <li><b>Acabamento do RTSTRUCT.</b> O gravador ajusta a quantidade de pontos por contorno.
  Em bordas pequenas, côncavas ou compartilhadas, mais vértices podem ser necessários.
  O esôfago final mantém prioridade sobre a aorta e as grandes artérias. Arquivos <code>RadAI_STUDY_Fast</code> de versões anteriores permanecem disponíveis para leitura.</li>
- <li><b>Fontes dos protocolos de TC.</b> Nos protocolos de cabeça e pescoço, o Cubero fornece parótidas, submandibulares, constritores, lábios, cavidade oral, nervos ópticos e tronco encefálico. Olhos e cristalinos vêm do TotalSegmentator. Na junção entre olho e nervo pode haver sobreposição de poucos voxels. No protocolo Crânio, o TotalSegmentator também fornece os nervos ópticos. A CADS 558 fornece as cócleas e a mandíbula usada também nas ATMs. Os dois protocolos incluem cócleas. O Avançado acrescenta os ouvidos internos e oferece os níveis cervicais individuais. O STUDY do Avançado inclui dez contornos musculares do TotalSegmentator. Em cada lado, são o esternocleidomastoideo, o platisma e os escalenos anterior, médio e posterior. A porção cervical do esôfago (<code>Esophagus_C_ai</code>) se separa apenas quando a série traz o pescoço identificado pela anatomia ou quando o protocolo é de pescoço, e fica acima do primeiro plano superior do esterno. O próprio plano e os voxels caudais pertencem a <code>Esophagus_ai</code>. Sem referência esternal válida, o esôfago permanece inteiro. Nos protocolos de tórax, mama e SBRT de tórax, o esôfago sai inteiro em <code>Esophagus_ai</code>. No SBRT de tórax, o STUDY inclui também o fígado.</li>
- <li><b>Ventrículo esquerdo e vesículas seminais.</b> Em Tórax/Mama, SBRT de pulmão, SBRT combinado de pulmão e fígado e no AUTO com tórax identificado, a tarefa cardíaca do MOOSE usa um recorte orientado pelo coração para delinear o ventrículo esquerdo. Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. No AUTO de pelve, a glândula mantém a fonte <code>total_v3</code>. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
+ <li><b>Fontes dos protocolos de TC.</b> Nos protocolos de cabeça e pescoço, o Cubero fornece parótidas, submandibulares, constritores, lábios, cavidade oral, nervos ópticos e tronco encefálico. Olhos e cristalinos vêm do TotalSegmentator. Na junção entre olho e nervo pode haver sobreposição de poucos voxels. No protocolo Crânio, o TotalSegmentator também fornece os nervos ópticos. A CADS 558 fornece as cócleas e a mandíbula usada também nas ATMs. Os dois protocolos incluem cócleas. O Avançado acrescenta os ouvidos internos. O STUDY do Avançado inclui dez contornos musculares do TotalSegmentator. Em cada lado, são o esternocleidomastoideo, o platisma e os escalenos anterior, médio e posterior. A porção cervical do esôfago (<code>Esophagus_C_ai</code>) se separa apenas quando a série traz o pescoço identificado pela anatomia ou quando o protocolo é de pescoço, e fica acima do primeiro plano superior do esterno. O próprio plano e os voxels caudais pertencem a <code>Esophagus_ai</code>. Sem referência esternal válida, o esôfago permanece inteiro. Nos protocolos de tórax, mama e SBRT de tórax, o esôfago sai inteiro em <code>Esophagus_ai</code>. No SBRT de tórax, o STUDY inclui também o fígado.</li>
+ <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita os dois ventrículos, o PRV_DA, o fígado e o baço. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
+ <li><b>Próstata e vesículas seminais.</b> Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. No AUTO de pelve, a glândula mantém a fonte <code>total_v3</code>. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
  <li><b>Tarefas avulsas.</b> Ao selecionar Cubero ou CADS 558 no PERSONALIZADO, o usuário escolhe os rótulos que entram no STUDY com os sufixos <code>_cub</code> ou <code>_558</code>. As fontes dos protocolos usam os nomes clínicos da estação.</li>
- <li><b>Comparações e tarefas opcionais.</b> Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT e recebem prefixos de procedência (<code>TS_</code>, <code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). O Vigia roda as fontes previstas no AUTO. Os comparadores avulsos exigem seleção no PERSONALIZADO. O TS cru preserva as máscaras do modelo, com a fusão sacral descrita abaixo. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
+ <li><b>Comparações e tarefas opcionais.</b> Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT e recebem prefixos de procedência (<code>TS_</code>, <code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). O Vigia roda as fontes previstas no AUTO. Para obter as saídas de comparação, abra Comparar modelos no PERSONALIZADO. O FULL reúne a anatomia após o processamento. Os modelos de apoio podem rodar sem gerar contornos separados. O TS cru preserva as máscaras do modelo, com a fusão sacral descrita abaixo. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
  <li><b>Os rótulos de antes.</b> Os conjuntos que uma versão anterior gravou,
  com os rótulos <code>STUDY_full</code>, <code>RadAI_OAR</code>,
  <code>RadAI_OAR_Fast</code> e <code>STUDY_</code> com o código, continuam
@@ -1468,11 +1470,9 @@ quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
 <div class="cx aviso">
 <p><b>Um risco declarado: uma região de drenagem no entregue.</b> Até a
 versão 8.3, nenhum nível cervical ia ao entregue. Por decisão do autor,
-o AUTO e o protocolo simples oferecem a <b>união dos níveis Ia a VIIb</b>
-(<code>LNL_UNION_ai</code>), uma união anatômica não aprovada que <b>não é
-OAR nem CTV</b> — a descrição dela diz isso, e o arquivo a marca como
-<code>CONTROL</code>. O protocolo avançado também permite enviar os níveis cervicais individuais.
-As parótidas do STUDY (<code>Parotid_L_ai</code> e <code>Parotid_R_ai</code>) vêm do Cubero.
+o AUTO de cabeça e pescoço e os protocolos Simples e Avançado oferecem os níveis Ia a VIIb individualmente.
+ São estruturas anatômicas para revisão médica, marcadas como <code>CONTROL</code>.
+ As parótidas do STUDY (<code>Parotid_L_ai</code> e <code>Parotid_R_ai</code>) vêm do Cubero.
 A suíte aplica a suavização de parênquima e depois retira os voxels que intersectam a mandíbula, o crânio e C1–C3 quando essas máscaras estão disponíveis.</p>
 <p>A união é um volume que se parece com alvo, e não um órgão de risco: um
 órgão de risco mal contornado subestima uma dose; um volume eletivo mal
@@ -1509,7 +1509,7 @@ vai dentro do osso da pelve.</p>
 (<code>Breast_OAR_L</code> e <code>Breast_OAR_R</code>) da versão anterior não
 saem mais, em nenhum conjunto: a glândula mamária sai como o TotalSegmentator
 a desenha, com 3 mm a mais de suavização, e a tarefa dos músculos do tronco,
-que servia para limitá-la, saiu do AUTO e do protocolo Tórax / Mama
+que servia para limitá-la, saiu do AUTO e dos protocolos Tórax e Mama
 — ela roda pelo protocolo Abdômen, pelos protocolos de estudo das
 Reconstruções 3D ou pela chave dela, no PERSONALIZADO.</p>
 <p>A cavidade intestinal do entregue (<code>Bag_Bowel_OAR_ai</code>) parte da
@@ -1551,7 +1551,7 @@ lado onde há pulmão — abaixo da base dele, até dois ramos com costela; o qu
 ficou de fora vai ao log, em cm³. Em todo corte com costela e pulmão do lado,
 ela cobre ao menos 90% das costelas: onde a suavização a tirou de cima delas
 — numa paciente magra —, volta o pedaço sem suavizar. Ela só sai com o tórax
-identificado pela anatomia, ou pedida pelo protocolo Tórax / Mama. A pele
+identificado pela anatomia, ou pedida pelos protocolos Tórax ou Mama. A pele
 (<code>Skin</code>) é uma casca de 5 mm de um corpo que leva todas as
 estruturas já segmentadas e, na metade anterior, junto das alças e da
 cavidade abdominal, o tecido a até 10 mm e um fechamento de 5 mm: o estoma, a
@@ -1972,13 +1972,10 @@ estação de radioterapia.</p>
  pelo mapa entre o rótulo do modelo e o nível que os autores publicaram com
  os pesos. O mapa vale para aquela versão dos pesos, e o programa a confere
  antes de usar os nomes: com pesos de outra versão, os níveis voltam aos
- nomes neutros (<code>LNL01</code> a <code>LNL20</code>, e a união
- <code>LNL_Union</code>), e a descrição de cada um diz que o nível não foi
+ nomes neutros (<code>LNL01</code> a <code>LNL20</code>), e a descrição de cada um diz que o nível não foi
  atribuído. Cada nível sai com a sua cor, mais escura no lado direito, e com o
  tipo <code>CONTROL</code>: é compartimento anatômico, e não órgão nem CTV.
- Sai também a união dos níveis Ia a VIIb (<code>LNL_UNION</code>, sem o
- nível VIII). Um nível que cai do lado errado da linha média fica só na
- união, sem nome de lado.</li>
+ Os níveis de lateralidade duvidosa são omitidos da entrega individual.</li>
  <li><b>NV-Segment-CT (NVIDIA)</b> — código Apache-2.0, <b>pesos sob a NVIDIA
  Open Model License</b>, que <b>permite uso comercial</b>. O cartão do modelo
  diz que ele é para pesquisa e não para uso clínico, e essa frase é do autor
@@ -2024,7 +2021,7 @@ no lugar da mandíbula, o crânio acima do topo dessa faixa, com 50 cm³ ou
 mais: a cabeça no campo; a TC de tórax que só sobe ao C1 não tem crânio
 acima dele e fica fora, e o log da anatomia diz qual caminho confirmou), e
 no PERSONALIZADO pelos protocolos Cabeça e Pescoço Simples e Avançado ou pela chave deles. Além disso, só rodam em série de TC em que a
-cabeça aparece. A união pode entrar no STUDY. O Avançado oferece também os níveis individuais.
+cabeça aparece. O STUDY inclui os níveis individuais disponíveis, de Ia a VIIb.
 O arquivo próprio dos níveis pode ser pedido no PERSONALIZADO. O nível VIII identifica o compartimento
 linfonodal parotídeo. Cada parótida do STUDY vem do Cubero. Em C&P, o FULL conserva as parótidas clínicas escolhidas para o STUDY.
 Os nomes de comparação do TotalSegmentator são <code>Parotid_L_ts</code> e <code>Parotid_R_ts</code>.
@@ -2635,7 +2632,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.9 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.10 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2647,7 +2644,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.9</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.10</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data

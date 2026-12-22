@@ -258,8 +258,8 @@ def _remendar_localizador(pasta, chave, modulo=None):
             crop = k.get("crop")
             if not isinstance(crop, nib.Nifti1Image):
                 return original(*args, **kwargs)
-            # Com crop em memória o TS ignora crop_path. A identidade inclui
-            # inclusive um único voxel diferente no mapa usado para o recorte.
+
+
             digest = hashlib.sha256(np.asarray(crop.affine, dtype="<f8").tobytes())
             for z in range(crop.shape[2]):
                 digest.update(np.ascontiguousarray(crop.dataobj[:, :, z]).tobytes())
@@ -1321,7 +1321,7 @@ def rodar(main, argv, prog="TotalSegmentator"):
     caixa, p1 = "--radai-campo-validado" in argumentos, "--radai-rede-778" in argumentos
     tarefa = argumentos[argumentos.index("--task")+1] if "--task" in argumentos else None
     if caixa or p1:
-        # O Python embarcado pode omitir a pasta do script do sys.path (._pth).
+
         pasta_motor = os.path.dirname(os.path.abspath(__file__))
         if pasta_motor not in sys.path:
             sys.path.insert(0, pasta_motor)
@@ -1358,9 +1358,17 @@ def _fim(codigo):
             pass
     try:
         commit, ws = pico_do_processo_mb()
-        _linha(MARCA + "pico|commit_mb=%s|ws_mb=%s"
-               % ("?" if commit is None else commit,
-                  "?" if ws is None else ws))
+        pico = MARCA + "pico|commit_mb=%s|ws_mb=%s" % (
+            "?" if commit is None else commit, "?" if ws is None else ws)
+        try:
+            torch = sys.modules.get("torch")
+            if torch is not None and torch.cuda.is_initialized():
+                pico += "|torch_peak_mib=%d|torch_reserved_peak_mib=%d" % (
+                    torch.cuda.max_memory_allocated() // _MB,
+                    torch.cuda.max_memory_reserved() // _MB)
+        except Exception:
+            pass
+        _linha(pico)
     except Exception:
         pass
     _linha(MARCA + "fim|codigo=%d" % codigo)
@@ -1407,8 +1415,8 @@ def principal(argv=None):
         return
     preparado = _preparar_nnunet()
     if preparado:
-        # O TS 2.18 substitui os dois predict_from_files ao importar este módulo.
-        # Instale as marcas e o seletor de executor sobre os métodos efetivos.
+
+
         try:
             import totalsegmentator.nnunet
         except ImportError:

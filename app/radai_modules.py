@@ -474,6 +474,7 @@ a.md-fer:hover .md-visual,a.md-fer:focus-visible .md-visual{opacity:.3;
 .md-abrir svg{width:20px;height:20px}
 a.md-fer:hover .md-abrir,a.md-fer:focus-visible .md-abrir{color:var(--text);transform:translateX(3px)}
 .md-fer.obra{opacity:.62;border-style:dashed;cursor:default}
+a.md-fer.obra[data-neuro-models-missing]{cursor:pointer}
 .md-fer.destaque{border-color:var(--md-cor,var(--accent));
  background:linear-gradient(var(--md-cor-fraco,transparent),var(--md-cor-fraco,transparent)),
  linear-gradient(120deg,rgba(159,191,230,.063),rgba(27,42,71,.14) 55%,rgba(147,137,187,.047))}
@@ -630,7 +631,7 @@ _SETA = (u'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
          u'<path d="M5 12h14M13 6l6 6-6 6"/></svg>')
 
 
-def _cartao(f, cor):
+def _cartao(f, cor, *, instalar_neuro=False):
     cod, ico, nome, rota, texto = f[0], f[1], f[2], f[3], f[4]
     estado = f[5] if len(f) > 5 else u""
     tags = f[6] if len(f) > 6 else ()
@@ -656,6 +657,11 @@ def _cartao(f, cor):
         pe = (u'<div class="tags">%s</div>'
               % u"".join(u'<span data-radai-frase>%s</span>' % _esc(t) for t in tags))
     resource = {"lung_laudo": "report_ct", "lung_laudo_rx": "report_rx"}.get(cod)
+    if instalar_neuro:
+        return (u'<a class="md-fer obra" href="/neuro/instalar" data-neuro-models-missing>'
+                u'%s<div class="md-pe"><span data-radai-frase>%s</span>'
+                u'<span class="md-abrir" aria-hidden="true">%s</span></div></a>'
+                % (corpo, u"Preparar modelos" if cod != "nidus" else u"Reparar instalação", _SETA))
     if resource:
         return (u'<div class="md-fer obra" aria-disabled="true" data-lung-capability="%s" '
                 u'data-lung-route="%s">%s<div class="md-pe">%s'
@@ -744,13 +750,15 @@ def disponivel(chave):
                      "politica", "bibliografia")
 
 
-def pagina(chave):
+def pagina(chave, *, neuro_sem_pesos=False, nidus_pronto=True):
     m = MODULOS.get(chave)
     if not m:
         return u""
     var, _fraca = CORES.get(chave, ("--accent", "--accent-fraco"))
     ferramentas = FERRAMENTAS.get(chave, ())
-    cartoes = u"".join(_cartao(f, var) for f in ferramentas)
+    cartoes = u"".join(_cartao(f, var, instalar_neuro=chave == 'neuro' and
+                         (not nidus_pronto if f[0] == 'nidus' else neuro_sem_pesos))
+                       for f in ferramentas)
     n = max(1, min(3, len(ferramentas)))
     alerta = linha_clinica(chave)
     no_pe = chave in CLINICA_NO_RODAPE
@@ -780,7 +788,7 @@ JS_VIGIA = u"""
 </script>"""
 
 
-def pagina_completa(chave, titulo=u""):
+def pagina_completa(chave, titulo=u"", *, neuro_sem_pesos=False, nidus_pronto=True):
     m = MODULOS.get(chave) or {}
     nome = titulo or (u"%s%s" % (m.get("titulo", u""), m.get("destaque", u"")))
     scripts = JS_VIGIA
@@ -791,6 +799,6 @@ def pagina_completa(chave, titulo=u""):
             u'<title>%s &middot; Local Suite</title>'
             u'<meta name="viewport" content="width=device-width,initial-scale=1">'
             u'<style>%s</style></head><body>%s%s</body></html>'
-            % (_esc(nome), CSS, pagina(chave), scripts))
+            % (_esc(nome), CSS, pagina(chave, neuro_sem_pesos=neuro_sem_pesos, nidus_pronto=nidus_pronto), scripts))
 
 

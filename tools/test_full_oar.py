@@ -1629,7 +1629,7 @@ def _faxina_poupa_pasta_alheia(faxina):
 
 
 def teste_os_niveis_cervicais_entram_crus_e_marcados():
-    secao(u"os niveis cervicais: no FULL, crus, marcados; nenhum nivel no OAR")
+    secao(u"níveis cervicais disponíveis no FULL com Tórax no STUDY")
     import radai_hnlnl as HN
     base = tempfile.mkdtemp(prefix="radai_t_fulloar_")
     try:
@@ -1648,17 +1648,19 @@ def teste_os_niveis_cervicais_entram_crus_e_marcados():
         cruas = _cruas(com_plugins=False,
                        extra=(("isca_caixa", (18, 26, 84, 96, 56, 70)),))
         sd, r, linhas, dest = _rodar(base, serie, cruas=cruas,
-                                     cervicais=niv, suavizar_mm=6.0)
+                                     cervicais=niv, suavizar_mm=6.0,
+                                     modo="perso", anatomia_geral_full=True,
+                                     protocolos=["torax"], regioes=["torax"])
         mf = sd.meta_do_full["mascaras"]
         checar(u"os niveis entram no FULL com o nome do mapa",
                "Lvl_VIa_ai" in r["estruturas_full"]
                and "Lvl_VIb_ai" in r["estruturas_full"],
                str(sorted(r["estruturas_full"]))[:200])
-        checar(u"  e NENHUM nivel um a um no OAR",
-               not any(n.startswith("Lvl_") for n in r["estruturas"]))
-        checar(u"  e a uniao do estudo marcado fica so no FULL",
+        checar("STUDY do tórax preserva o coração e omite os níveis cervicais",
+               "Heart_ai" in r["estruturas"] and not any(n.startswith("Lvl_") for n in r["estruturas"]))
+        checar(u"  a união aposentada fica fora do STUDY e do FULL",
                "LNL_UNION_ai" not in r["estruturas"]
-               and "LNL_UNION_ai" in r["estruturas_full"],
+               and "LNL_UNION_ai" not in r["estruturas_full"],
                str(sorted(r["estruturas"]))[:200])
         import radai_records as _RG
         rem = _RG.remocoes_do_full(sd.meta_do_full.get("regras_de_gravacao"))
@@ -1677,9 +1679,7 @@ def teste_os_niveis_cervicais_entram_crus_e_marcados():
         checar(u"a medida da extensao vai na descricao de cada nivel",
                o1 and u"ESTUDO MARCADO" in o1[0] and u"45 mm" in o1[0],
                (o1 or [u""])[0][-200:])
-        checar(u"  e na da uniao tambem",
-               any(u"ESTUDO MARCADO" in v for k, v in obs.items()
-                   if str(k).startswith("LNL_UNION")))
+        checar("a união também não gera observação", "LNL_UNION_ai" not in obs)
         checar(u"e a uniao nao acusa sobreposicao com os proprios niveis "
                u"(ela os CONTEM, e declara)",
                not any(u"SOBREPOSICAO" in l and u"LNL_UNION" in l
@@ -1782,14 +1782,15 @@ def teste_o_oar_do_pescoco_com_niveis():
                    "Cubero" in _obs_do_arquivo(estudo["oar"]).get(clinica, ""))
             checar("a geometria clínica do STUDY é idêntica no FULL: " + lado,
                    _contorno_igual(estudo["oar"], completo["full"], clinica))
-        checar("o Simples apresenta a união e o FULL também contém os níveis separados",
-               "LNL_UNION_ai" in estudo_nomes and not any(k.startswith("Lvl_") for k in estudo_nomes)
-               and {"LNL_UNION_ai", "Lvl_II_L_ai", "Lvl_II_R_ai"} <= full_nomes)
+        checar("o Simples e o FULL entregam os níveis disponíveis individualmente",
+               "LNL_UNION_ai" not in (estudo_nomes | full_nomes)
+               and {"Lvl_II_L_ai", "Lvl_II_R_ai"} <= (estudo_nomes & full_nomes))
         checar("a glândula fica no território do Cubero, fora do território do VIII",
                not (np.asarray(sd.meta_do_full["mascaras"]["parotid_gland_left"])
                     & niveis.viii["left"]).any())
-        checar("a união mantém sua identificação de estrutura de controle",
-               "NAO E OAR NEM CTV" in _obs_do_arquivo(estudo["oar"]).get("LNL_UNION_ai", ""))
+        checar("os níveis preservam a geometria no FULL",
+               all(_contorno_igual(estudo["oar"], completo["full"], n)
+                   for n in ("Lvl_II_L_ai", "Lvl_II_R_ai")))
 
 
 def _contorno_igual(a, b, nome, outro_nome=None):
@@ -1875,7 +1876,7 @@ def _tipos_do_arquivo(caminho):
 
 
 def teste_niveis_e_uniao_nao_saem_como_orgao():
-    secao(u"os níveis e a união são CONTROL e a glândula parótida é ORGAN")
+    secao(u"os níveis são CONTROL e a glândula parótida é ORGAN")
     with tempfile.TemporaryDirectory(prefix="radai_t_fulloar_") as base:
         serie = _serie(base)
         niveis, _ = _cervicais_do_pescoco()
@@ -1884,8 +1885,8 @@ def teste_niveis_e_uniao_nao_saem_como_orgao():
         _, completo, _, _ = _rodar_pescoco(base, serie, cruas, niveis, full=True)
         study = _tipos_do_arquivo(estudo["oar"])
         full = _tipos_do_arquivo(completo["full"])
-        checar("no STUDY a união e a parótida preservam tipos distintos",
-               study.get("LNL_UNION_ai") == "CONTROL" and study.get("Parotid_L_ai") == "ORGAN")
+        checar("no STUDY os níveis e a parótida preservam tipos distintos",
+               study.get("Lvl_II_L_ai") == study.get("Lvl_II_R_ai") == "CONTROL" and study.get("Parotid_L_ai") == "ORGAN")
         checar("no FULL os níveis continuam de controle",
                full.get("Lvl_II_L_ai") == full.get("Lvl_II_R_ai") == "CONTROL")
         checar("o nome antigo da parótida continua interpretado como órgão",
@@ -1903,13 +1904,13 @@ def teste_a_uniao_marcada_nao_vai_ao_oar():
                                "motivo": "desce 64 mm abaixo das claviculas"}
             _, estudo, _, _ = _rodar_pescoco(base, serie, cruas, niveis)
             nomes = set(estudo["estruturas"])
-            checar("a união respeita o resultado da sua régua de extensão: %s" % ok,
-                   ("LNL_UNION_ai" in nomes) == ok)
+            checar("a régua de extensão não reativa a união: %s" % ok,
+                   "LNL_UNION_ai" not in nomes and {"Lvl_II_L_ai","Lvl_II_R_ai"} <= nomes)
             checar("as duas glândulas entram independentemente da régua: %s" % ok,
                    {"Parotid_L_ai", "Parotid_R_ai"} <= nomes)
             if not ok:
                 _, completo, _, _ = _rodar_pescoco(base, serie, cruas, niveis, full=True)
-                checar("o FULL mantém a união marcada como estudo", "LNL_UNION_ai" in completo["estruturas_full"])
+                checar("o FULL também omite a união", "LNL_UNION_ai" not in completo["estruturas_full"])
 
 
 def teste_um_resto_do_viii_nao_substitui_a_parotida():

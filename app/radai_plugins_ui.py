@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Seção "Plugins e bundles" das Configurações: NEURO RT, Rastreio Pulmonar e as TCs da THE FORGE.
+"""Plugins e Patchs das Configurações, incluindo as drenagens pélvicas.
 
 O instalador inicial leva só o código e o bundle da Local Suite. Os bundles
 pesados são ativados aqui, na estação, e baixam dos repositórios de origem.
@@ -10,10 +10,34 @@ import radai_lung_plugin
 import radai_plugin_setup_ui as setup
 import radai_ui
 
-TITULO = u"Plugins e bundles"
-ALERTA_INTERNET = u"Rode a partir de um computador com Internet e livre acesso aos repositórios."
-EXPLICACAO = (u"O instalador inicial leva só o código e o bundle da Local Suite. "
-              u"Ative aqui cada bundle pesado, quando precisar.")
+TITULO = u"Plugins e Patchs"
+EXPLICACAO = u"Escolha um componente para instalar ou atualizar. Se já tiver o ZIP, use a opção offline."
+
+PELVE = """<div class="plugin-install">
+<h3 data-radai-frase>Drenagens pélvicas</h3>
+<div class="pi-overview">
+  <div class="pi-panel">
+    <strong data-radai-frase>Atualização offline</strong>
+    <input type="file" id="pelveOfflineFile" accept=".zip,application/zip" hidden>
+    <button type="button" class="ui-envio pi-drop" id="btPelveOffline">
+      <span class="ui-envio-ic" aria-hidden="true">%s</span>
+      <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
+      <span class="ui-envio-dica">LOCAL_SUITE_PELVE_C19.zip</span>
+    </button>
+  </div>
+  <div class="pi-panel">
+    <strong data-radai-frase>Instalação automática</strong>
+    <button type="button" class="ui-bt" id="btPelveAuto" aria-expanded="false" aria-controls="pelveRede" data-radai-frase>Baixar dos autores</button>
+    <div id="pelveRede" hidden>
+      <p data-radai-frase>Rode a partir de um computador com Internet e livre acesso aos repositórios.</p>
+      <p data-radai-frase>Reserve 2,6 GB. Use os modelos de acordo com os termos dos autores.</p>
+      <a href="/bibliografia" target="_blank" rel="noopener" data-radai-frase>Referências e licenças</a>
+      <button type="button" class="ui-bt" id="btPelveConfirmar" data-radai-frase>Baixar e instalar</button>
+    </div>
+  </div>
+</div>
+<output id="pelveOfflineStatus" class="pi-source" role="status" aria-live="polite"></output>
+</div>""" % radai_ui.icone("ui:subir")
 
 _MARCA_CARTAO = ' <a class="cfg-card" href="#ps_limpar"'
 _MARCA_SECAO = '<section class="ps-cx fechado" id="ps_limpar" hidden>'
@@ -32,7 +56,8 @@ def _tile(nome, titulo, icone):
 def _paineis():
     """Painéis (nome, título, ícone, html, scripts) na ordem dos ladrilhos."""
     paineis = [("neuro", u"NEURO RT", "neuro_anatomia", setup.controls(True), setup.scripts()),
-               ("lung", u"Rastreio Pulmonar", "pulmoes", radai_lung_plugin.controls(), radai_lung_plugin.scripts())]
+               ("lung", u"Rastreio Pulmonar", "pulmoes", radai_lung_plugin.controls(), radai_lung_plugin.scripts()),
+               ("pelve", u"Drenagens pélvicas", "pacote", PELVE, "")]
     try:
         import radai_forge
     except ImportError:
@@ -54,11 +79,10 @@ def config_page(page):
     secao = (u'<section class="ps-cx fechado" id="ps_plugins" hidden><h2 class="ps-cab" tabindex="0" '
              u'role="button"><span class="ps-num">8</span>' + _frase(TITULO) +
              u'<span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">'
-             u'<div class="plug-alerta" role="note"><span aria-hidden="true">&#9888;</span><strong>' +
-             _frase(ALERTA_INTERNET) + u'</strong></div><p class="plug-nota">' + _frase(EXPLICACAO) + u'</p>'
+             u'<p class="plug-nota">' + _frase(EXPLICACAO) + u'</p>'
              u'<div class="plug-tiles">' + u"".join(_tile(n, t, i) for n, t, i, _h, _s in paineis) + u'</div>' +
              u"".join(u'<div class="plug-panel" id="ps_%s" hidden>%s</div>' % (n, h) for n, _t, _i, h, _s in paineis) +
-             u'</section>')
+             u'</div></section>')
     page = page.replace(_MARCA_CARTAO, cartao + _MARCA_CARTAO, 1)
     page = page.replace(_MARCA_SECAO, secao + _MARCA_SECAO, 1)
     page = setup.assets(page).replace(u"</head>", u"<style>" + CSS + u"</style></head>", 1)
@@ -67,7 +91,7 @@ def config_page(page):
 
 
 CSS = u'''
-.plug-alerta{margin:0 0 12px;display:flex;align-items:center;gap:14px;background:#ffdc84;color:#35230a;border:2px solid #bd850c;border-radius:10px;padding:12px 16px;line-height:1.5}.plug-alerta>span{font-size:28px;flex:none}
+#ps_pelve .pi-panel{align-content:start;gap:12px}#ps_pelve .pi-source{display:block;overflow-wrap:anywhere}
 .plug-nota{margin:0 0 14px;color:var(--text-muted)}
 .plug-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
 .plug-tile{display:flex;align-items:center;gap:10px;min-height:54px;box-sizing:border-box;padding:10px 14px;

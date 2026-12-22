@@ -63,13 +63,13 @@ CATALOGO = [{"task": t, "rotulo": r, "classes": c, "modalidade": m,
              "comercial": lic, "datasets": ds, "mb": mb, "rt": rt}
             for (t, r, c, m, lic, ds, mb, rt) in _LINHAS]
 
-# O catálogo / instalador do TotalSegmentator só conhece os próprios datasets.
-# A lista da suíte também inclui os motores instalados nos seus diretórios próprios.
+
+
 EXTERNAS = [{"task": task, "rotulo": nome, "classes": classes, "modalidade": "CT",
              "datasets": [], "comercial": False, "rt": "util"}
             for task, nome, classes in (
                 ("cubero_hn", "Órgãos de cabeça e pescoço", 19),
-                ("cads_558", "Cabeça e pescoço", 29), ("moose_lv", "Ventrículo esquerdo", 1),
+                ("cads_558", "Cabeça e pescoço", 29), ("moose_lv", "Ventrículos e miocárdio", 3),
                 ("cads_556_prostate", "Próstata e vesículas seminais", 2))]
 CATALOGO_SUITE = CATALOGO + EXTERNAS
 
@@ -803,7 +803,7 @@ def pesos_do_recorte_no_corpo(pasta=None):
 def datasets_necessarios(task, recorte_no_corpo=True):
     from radai_fontes_v9 import FONTES
     if task in FONTES:
-        return []  # pesos externos são localizados pelos próprios motores
+        return []
     d = POR_NOME.get(task)
     if not d:
         return []

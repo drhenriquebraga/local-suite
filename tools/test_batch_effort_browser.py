@@ -17,7 +17,7 @@ def check():
     html = radai_review.aplicar(radai_menu.aplicar(batch._pagina(), 'lote'))
     options = {m:batch.opcoes_da_tela(m) for m in ('CT', 'MR')}
     assert options['CT']['esforco'] == 'maximo'
-    options['CT']['esforco'] = 'medio'  # estação configurada antes de abrir o formulário
+    options['CT']['esforco'] = 'medio'
     log, sent, folders, scans = [], [], [], []
     def log_event(msg):
         from datetime import datetime
@@ -120,7 +120,7 @@ def check():
             assert page.evaluate("payloadDaSerie(SERIES[1]).esforco") == 'ultra'
             assert 'esforco' not in page.evaluate("payloadDaSerie(SERIES[0])")
             page.evaluate("porNoCarrinho(SERIES[1],false);SERIES.pop();sincronizarIncl();pintarTabela();")
-            page.locator('#perso_0 label').filter(has=page.locator('input[data-prot="torax_mama"]')).first.click()
+            page.locator('#perso_0 label').filter(has=page.locator('input[data-prot="mama"]')).first.click()
             rail = mini.locator('.effort-input')
             rail.focus()
             rail.press('Home')
@@ -137,7 +137,8 @@ def check():
             }''')
             assert all(value<=2 for value in bounds), bounds
             assert page.locator('#tab th').all_text_contents()[4]=='Espessura (mm)'
-            assert 'Coronária descendente anterior' in page.locator('.p4-tasks').inner_text()
+            assert 'PRV da descendente anterior' in page.locator('.p4-tasks').inner_text()
+            assert 'Ventrículos e miocárdio' in page.locator('.p4-tasks').inner_text()
             if figures:
                 page.screenshot(path=figures/'rodar-agora-personalizado.png', animations='disabled')
             page.locator('#btrodar').click()
@@ -147,7 +148,12 @@ def check():
 
             choose_series()
             assert mini.is_visible() and mini.get_attribute('data-value') == 'leve'
-            page.locator('#tab button[data-v=auto]').click()
+
+            page.mouse.move(3, 3)
+            page.keyboard.press('Escape')
+            auto = page.locator('#tab button[data-v=auto]')
+            auto.evaluate("b => b.scrollIntoView({block:'center'})")
+            auto.click()
             assert mini.count() == 0
             page.locator('#btrodar').click()
             page.wait_for_function("document.querySelector('#cartcx').dataset.n === '0'")
@@ -160,7 +166,7 @@ def check():
             assert mini.get_attribute('data-value') == 'medio'
             assert 'esforco' not in page.evaluate("payloadDaSerie(SERIES[0])")
             print('AUTO / PERSONALIZADO (leve) / AUTO: three queue requests verified.')
-            # UTC is January 2, but it is still January 1 on this workstation.
+
             page.clock.set_fixed_time('2026-01-02T02:59:00Z')
             page.evaluate("carregarComumLote().pasta('C:/FANTOMA');carregarComumLote().abrir(el('cd_add'));")
             page.locator('#cx1_procurar').click()

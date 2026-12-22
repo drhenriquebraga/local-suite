@@ -221,19 +221,17 @@ Niveis linfonodais de cabeca e pescoco
   entre o rotulo do modelo e o nivel que os autores publicaram com os pesos.
   O mapa vale para aquela versao dos pesos (Task110_HNLNFixed_MirrorBest), e
   o programa a confere antes de usar os nomes: com pesos de outra versao, os
-  vinte voltam a sair como LNL01..LNL20, e a uniao como LNL_Union. Sai tambem
-  a uniao dos niveis Ia a VIIb (LNL_UNION, sem o nivel VIII). Cada nivel sai
-  com o tipo CONTROL: compartimento anatomico, e nao orgao nem CTV.
+  vinte voltam a sair como LNL01..LNL20. Cada nivel sai com o tipo CONTROL
+  e representa um compartimento anatomico para revisao.
 
   QUANDO RODA: no modo AUTO -- o vigia e o "Rodar agora" -- quando o pescoco
   e detectado (as vertebras cervicais C2, C3 e C4 no campo, medidas na base),
   e no PERSONALIZADO pelos protocolos Cabeca e Pescoco Simples e Avancado ou
-  pela selecao da tarefa. O avancado inclui tambem os niveis cervicais individuais.
-  O STUDY inclui a uniao (LNL_UNION_ai, que NAO E OAR NEM CTV; antes
-  dela, o nivel IVb de cada lado perde a clavicula do mesmo lado). O nivel
+  pela selecao da tarefa. O STUDY inclui os niveis individuais de Ia a VIIb
+  que passaram nas verificacoes. O nivel IVb de cada lado perde a clavicula
+  do mesmo lado. O nivel
   VIII identifica o compartimento linfonodal parotideo. As glandulas parotidas
-  do STUDY de cabeca e pescoco vem do Cubero. No RadAI_FULL, as parotidas do
-  TotalSegmentator usam os nomes Parotid_L_ts e Parotid_R_ts.
+  do STUDY de cabeca e pescoco vem do Cubero. O FULL conserva as parotidas do STUDY.
 
   MODIFICACAO DOS PESOS. A CC0 nao pede que ela seja indicada, e ela esta
   aqui assim mesmo: nos pacotes montados a partir da v8.7 -- e nao na

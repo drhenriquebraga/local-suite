@@ -107,19 +107,14 @@ def _choices(name, ids):
 
 <div class="pi-overview">
 <div class="pi-panel" data-pi-panel="auto">
-  <h3 data-radai-frase>Servidores de atualização do código</h3>
-  <ul class="pi-channel">
-    <li><span>GitHub</span><output data-pi-channel="github"><span data-radai-frase>Ainda não consultado</span></output></li>
-    <li><span data-radai-frase>Espelho</span><output data-pi-channel="mirror"><span data-radai-frase>Ainda não consultado</span></output></li>
-  </ul>
+  <p data-pi-online-note hidden data-radai-frase>Rode a partir de um computador com Internet e livre acesso aos repositórios.</p>
   <div class="pi-row">
-    <button class="ui-bt" type="button" data-pi-probe data-radai-frase>Testar conexão</button>
     <button class="ui-bt" type="button" id="{ids['refresh']}" data-radai-frase>Conferir pesos</button>
   </div>
 </div>
 <dl class="pi-versions" data-pi-versions>
   <div><dt data-radai-frase>Código carregado</dt><dd data-pi-code-version>—</dd></div>
-  <div><dt data-radai-frase>Pacote de pesos</dt><dd data-pi-weights-version>—</dd><small data-pi-weights-state></small><small data-radai-frase>Espelho indisponível para o pacote de pesos.</small></div>
+  <div><dt data-radai-frase>Pacote de pesos</dt><dd data-pi-weights-version>—</dd><small data-pi-weights-state></small></div>
 </dl>
 <p class="pi-source" data-pi-weight-check role="status" aria-live="polite" hidden></p>
 </div>
@@ -200,9 +195,8 @@ SCRIPT = r'''
     const source = find('[data-pi-source]');
     const weightDrop = find('[data-pi-weights-drop]');
     const weightFile = find('[data-pi-weights-file]');
-    const probe = find('[data-pi-probe]');
     const feedback = find('[data-pi-feedback]');
-    let mode = 'auto', pending = false, probing = false, verified = false;
+    let mode = 'auto', pending = false, verified = false;
     let currentFailure = null, previousResult = null, ignoredResult = '';
 
     function sync() {
@@ -211,7 +205,6 @@ SCRIPT = r'''
       for (const part of panels) part.hidden = part.dataset.piPanel !== mode || (mode === 'folder' && verified);
       change.hidden = mode !== 'folder' || !verified;
       if (weightDrop) weightDrop.setAttribute('aria-disabled', String(locked));
-      probe.disabled = locked || probing;
     }
     function notice(text = '', status = '') {
       source.textContent = text;
@@ -219,7 +212,9 @@ SCRIPT = r'''
       source.closest('[data-pi-transfer]').dataset.busy = String(Boolean(text) && pending && !status);
     }
     function setMode(next) {
-      if (next === mode || pending || hooks.isLocked()) return;
+      if (pending || hooks.isLocked()) return;
+      find('[data-pi-online-note]').hidden = next !== 'auto';
+      if (next === mode) return;
       mode = next;
       for (const option of options) {
         option.setAttribute('aria-pressed', String(option.dataset.piChoice === mode));
@@ -300,35 +295,6 @@ SCRIPT = r'''
         return;
       }
       verify('local/upload', files[0], true);
-    }
-    function paintChannel(output, result) {
-      const status = result?.status;
-      const ok = ['ok', 'available', 'current', 'reachable', 'online', 'up'].includes(status);
-      const unavailable = !ok && status !== 'checking';
-      const label = document.createElement('span');
-      label.textContent = t(ok ? 'Disponível' : unavailable ? 'Indisponível' : 'Consultando…');
-      const details = document.createElement('code');
-      const version = typeof result?.version === 'string' && /^\d+(?:\.\d+)*$/.test(result.version) ? result.version : '';
-      details.textContent = [version, safeCode(String(result?.code || ''))].filter(Boolean).join(' · ');
-      output.dataset.state = ok ? 'ok' : unavailable ? 'error' : '';
-      output.replaceChildren(label);
-      if (details.textContent) output.append(details);
-    }
-    async function testConnection() {
-      if (probing || hooks.isLocked()) return;
-      probing = true;
-      sync();
-      const outputs = Array.from(panel.querySelectorAll('[data-pi-channel]'));
-      outputs.forEach(output => paintChannel(output, {status: 'checking'}));
-      try {
-        const result = (await post('connectivity', {})).body;
-        outputs.forEach(output => paintChannel(output, result[output.dataset.piChannel]));
-      } catch (error) {
-        outputs.forEach(output => paintChannel(output, {status: 'error', code: error.status || 'NETWORK_ERROR'}));
-      } finally {
-        probing = false;
-        sync();
-      }
     }
     function presentResult(result, target) {
       const code = safeCode(result?.error_code || result?.code);
@@ -465,7 +431,6 @@ SCRIPT = r'''
         if (button) {button.disabled = false; button.textContent = original;}
       }
     }
-    probe.addEventListener('click', testConnection);
     return {
       sync, versions, checkWeights, failure, clearFailure, result,
       local: () => mode !== 'auto', operation: () => 'weights'

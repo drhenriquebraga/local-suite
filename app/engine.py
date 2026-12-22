@@ -6081,7 +6081,7 @@ class MasksCruas(object):
 TASKS_PERMITIDAS = {
     "cubero_hn": "Órgãos de cabeça e pescoço pelo Cubero",
     "cads_558": "Órgãos de cabeça e pescoço pela CADS 558",
-    "moose_lv": "Ventrículo esquerdo pelo MOOSE cardíaco",
+    "moose_lv": "Ventrículos e miocárdio",
     "cads_556_prostate": "Próstata e vesículas seminais",
     "total_v3": u"os 117 orgaos, ossos, musculos e vasos — o fluxo principal",
     "total_v2": u"a mesma anatomia, pelo modelo de 2023 — rede de seguranca",
@@ -6433,6 +6433,7 @@ class _LeitorDoLogTS(object):
         self.sem_placa = False
         self.fim = None
         self.pico = None
+        self.gpu_amostras = {}
         self.executor = {}
         self.eventos = []
         self.erro = None
@@ -6591,6 +6592,14 @@ class _LeitorDoLogTS(object):
                 pass
             return
         if tipo == "pulso":
+            vram = re.fullmatch(r"([0-9]{1,7})/([0-9]{1,7})", kv.get("vram_mb") or "")
+            if vram:
+                usada, total = map(int, vram.groups())
+                if 0 <= usada <= total and total > 0:
+                    gpu = self.gpu_amostras
+                    gpu["gpu_samples"] = gpu.get("gpu_samples", 0) + 1
+                    gpu["gpu_free_min_mib"] = min(gpu.get("gpu_free_min_mib", total), total - usada)
+                    gpu["gpu_total_mib"] = total
             assin = (kv.get("rss_mb"), kv.get("vram_mb"), kv.get("dataset"))
             if assin != self._assinatura:
                 self._assinatura = assin
@@ -6621,6 +6630,11 @@ class _LeitorDoLogTS(object):
         elif tipo == "pico":
             self.pico = {"commit_mb": _inteiro_ou_nulo(kv.get("commit_mb")),
                          "ws_mb": _inteiro_ou_nulo(kv.get("ws_mb"))}
+            self.pico.update(self.gpu_amostras)
+            for campo in ("torch_peak_mib", "torch_reserved_peak_mib"):
+                valor = _inteiro_ou_nulo(kv.get(campo))
+                if valor is not None and 0 <= valor < 10000000:
+                    self.pico[campo] = valor
         elif tipo == "fim":
             self.t_progresso = agora
             try:
@@ -9153,6 +9167,7 @@ except Exception:
 TG263.update({"esophagus_cervical": "Esophagus_C", "cochlea_left": "Cochlea_L",
               "cochlea_right": "Cochlea_R", "inner_ear_left": "Ear_Internal_L",
               "inner_ear_right": "Ear_Internal_R", "heart_ventricle_left": "Ventricle_L",
+              "heart_ventricle_right": "Ventricle_R", "heart_myocardium": "Myocardium",
               "oral_cavity": "Cavity_Oral", "lips": "Lips", "supraglottis": "Larynx_SG"})
 TG263_A_CONFERIR.update(("esophagus_cervical", "inner_ear_left", "inner_ear_right"))
 TG263.update(_nomes.NOMES_MUSCULOS_CERVICAIS)
@@ -10216,7 +10231,7 @@ SUAVIZACAO_A_MAIS_DA_MAMA_MM = 3.0
 SUAVIZACAO.update({"esophagus_cervical": 0.0, "inner_ear_left": _S_AR,
                    "inner_ear_right": _S_AR, "glottis": _S_AR, "supraglottis": _S_AR,
                    "oral_cavity": _S_MUSCULO, "lips": _S_MUSCULO,
-                   "heart_ventricle_left": _S_PARENQUIMA})
+                   "heart_ventricle_left": _S_PARENQUIMA, "heart_ventricle_right": _S_PARENQUIMA})
 
 for _n in ("breast_left", "breast_right"):
     SUAVIZACAO[_n] = _S_PARENQUIMA + SUAVIZACAO_A_MAIS_DA_MAMA_MM

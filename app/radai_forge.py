@@ -310,9 +310,9 @@ a:hover,a:focus-visible{color:var(--text)}
    inicio = performance.now();
    raiz.classList.remove('parou','pode-tentar');
    repetir.hidden = voltar.hidden = true;
-   fundo.hidden = abertura.hidden = !primeira;
-   abertura.className = primeira ? 'cg-cx' : '';
-   abertura.querySelector('.cg-marca').hidden = abertura.querySelector('h1').hidden = !primeira;
+   fundo.hidden = abertura.hidden = false;
+   abertura.className = 'cg-cx';
+   abertura.querySelector('.cg-marca').hidden = abertura.querySelector('h1').hidden = false;
    status.textContent = 'Abrindo a THE FORGE…';
    espera = setTimeout(mostrarEspera, primeira ? 1500 : 650);
    try {

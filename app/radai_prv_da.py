@@ -32,7 +32,7 @@ MARGEM_DESCIDA_MM = 3.0
 MARGEM_HORIZONTAL_MM = 2.0
 BORDA_CAMARAS_VOXELS = 1
 MARGEM_MOOSE_MM = 40.0
-VERSAO_CACHE = "MOOSE-Dataset888-PRV-v1"
+VERSAO_CACHE = "MOOSE-Dataset888-PRV-RAS-v2"
 MOTOR_CACHE = CHAVE
 
 
@@ -97,12 +97,17 @@ def _camaras_moose(recorte, caixa, dispositivo, python_exe, log):
         trab = tempfile.mkdtemp(prefix="radai_prv_moose_")
         try:
             entrada, saida = os.path.join(trab, "tc_0000.nii.gz"), os.path.join(trab, "camaras.nii.gz")
-            sitk.WriteImage(recorte, entrada)
+
+
+            from radai_v9_motores import reorientar, voltar_grade
+            entrada_modelo = reorientar(recorte, "RAS")
+            sitk.WriteImage(entrada_modelo, entrada)
             ok, motivo = moose.rodar("cardiac", entrada, saida, python_exe=python_exe,
                                      dispositivo=dispositivo or "cpu", log=log)
             if not ok:
                 raise RuntimeError(motivo)
-            arr = sitk.GetArrayFromImage(sitk.ReadImage(saida))
+            pred = voltar_grade(sitk.ReadImage(saida), entrada_modelo, recorte, False)
+            arr = sitk.GetArrayFromImage(pred)
             if arr.shape != forma:
                 raise ValueError("O MOOSE devolveu forma %s para o recorte %s." % (arr.shape, forma))
             return arr.astype(np.uint8, copy=False)
@@ -134,7 +139,7 @@ def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
     caixa = _caixa(peri, esp, MARGEM_MOOSE_MM, forma)
     recorte = ref[tuple(slice(s.start, s.stop) for s in reversed(caixa))]
     camaras, do_cache = _camaras_moose(recorte, caixa, dispositivo, python_exe, log)
-    if not np.isin(camaras, (1, 4, 5)).any():
+    if not all(np.any(camaras == k) for k in (1, 4, 5)):
         raise SemPRV("O MOOSE não encontrou miocárdio e ventrículos neste campo.")
 
     trab = tempfile.mkdtemp(prefix="radai_prv_da_")

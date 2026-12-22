@@ -116,9 +116,23 @@ class Diagnostics(unittest.TestCase):
             self.assertEqual(len(json.loads(path.read_text())['samples']), 64)
 
     def test_installed(self):
+        perf = self.root / 'calibracao' / 'desempenho'
+        perf.mkdir(parents=True, exist_ok=True)
+        synthetic = dict(schema='local-suite.performance/2', suite_version='9.7', fila_s=4,
+                         segundos_totais=60, modo='auto',
+                         serie=dict(modalidade='CT', forma_zyx=[120,512,512], espacamento_zyx_mm=[2,1,1]),
+                         tasks={'breasts':dict(dispositivo='gpu', plano='gpu', gpu_samples=3, gpu_total_mib=6144,
+                                gpu_free_min_mib=700, torch_peak_mib=3200, torch_reserved_peak_mib=4000,
+                                tentativas=[{}], comentario='IDENTIFICADOR_TESTE')})
+        (perf / 'serie-teste.json').write_text(json.dumps(synthetic), encoding='utf-8')
         r = station.collect(root=self.root, downloads=self.root)
         self.assertTrue(r['ok'], r)
         d = self.check_archive(self.root / r['file'])
+        row, = d['delivery_samples']
+        self.assertEqual((row['suite_version'], row['forma_zyx'], row['modality']), ('9.7', [120,512,512], 'CT'))
+        task, = row['tasks']
+        self.assertEqual((task['gpu_free_min_mib'], task['torch_peak_mib'], task['planned_device']), (700,3200,'gpu'))
+        self.assertEqual(task['attempts'], 1)
         self.assertEqual(d['feedback']['last_30_days'], {'receiver_confirmed': 1, 'unconfirmed': 1})
 
     def test_portable(self):

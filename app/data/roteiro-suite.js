@@ -204,7 +204,8 @@
   }
   function openHelp() {
     if (help) return dismissHelp();
-    const [name,...items] = pages[route];
+    const active = route === '/config' && document.querySelector('section.ps-cx:not([hidden]):not(.fechado)');
+    const [name,...items] = (active && pages[route+'#'+active.id]) || pages[route];
     const box = help = el('dialog','','rt-tour rt-help');
     box.lang = 'pt-BR'; box.dir = 'ltr';
     box.id = 'suite-page-help';
@@ -215,7 +216,7 @@
     portrait.alt = ''; portrait.src = '/api/roteiro/avatar/dicas';
     portrait.onerror = () => { portrait.hidden = true; };
     const label = el('div');
-    label.append(el('small','GUIA OFFLINE'),title);
+    label.append(el('small','COMO POSSO AJUDAR?'),title);
     head.append(label,portrait);
     const steps = el('ol');
     items.slice(0,3).forEach(text => steps.append(el('li',text)));
@@ -248,7 +249,7 @@
     launcher.id = 'suite-guide-launch'; launcher.type = 'button';
     launcher.setAttribute('aria-expanded','false');
     launcher.setAttribute('aria-haspopup','dialog');
-    launcher.title = 'Guia offline · ' + pages[path][0];
+    launcher.title = 'Como posso ajudar? · ' + pages[path][0];
     launcher.setAttribute('aria-label',launcher.title);
     const face = el('img'); face.alt=''; face.src='/api/roteiro/avatar/avatar';
     face.onerror=() => {launcher.textContent='?';};
