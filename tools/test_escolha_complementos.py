@@ -25,7 +25,7 @@ class Complementos(unittest.TestCase):
         self.assertEqual(linha["fonte_breve"], "Braga")
         self.assertIn("Dr. Henrique Braga", lote.COMPLEMENTOS_CT["prv_da"]["ajuda"])
         self.assertIn("Rascunho sujeito a revisão médica", lote.COMPLEMENTOS_CT["prv_da"]["ajuda"])
-        self.assertTrue({"torax_mama", "sbrt_pulmao"} <= set(lote.COMPLEMENTOS_CT["prv_da"]["protocolos"]))
+        self.assertTrue({"torax", "mama", "torax_mama", "sbrt_pulmao"} <= set(lote.COMPLEMENTOS_CT["prv_da"]["protocolos"]))
         proprio = {"id":"antigo", "nome":"Estação", "modalidade":"CT", "estruturas":["heart","prv_da"],
                    "merges":[{"nome":"CoracaoDA", "de":["heart","prv_da"]}]}
         pedido = {"modalidade":"CT", "modo":"perso", "protocolo_proprio":"antigo",
@@ -67,7 +67,10 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
             self.assertEqual(config.nomes_proprios(), {"Bladder": "Vesica_A"})
             rm = lote.opcoes_da_tela("MR")
             self.assertFalse(set(lote.COMPLEMENTOS_CT) & {t["task"] for t in rm["tasks"]})
-            self.assertEqual(len([ct["base_item"], *ct["tasks"]]), 27)
+            tarefas = [ct["base_item"]["task"], *(t["task"] for t in ct["tasks"])]
+            self.assertEqual(len(tarefas), len(set(tarefas)))
+            self.assertTrue({"lnl_pelvis_m", "lnl_pelvis_f"} <= set(tarefas))
+            self.assertEqual(len(set(tarefas) - {"lnl_pelvis_m", "lnl_pelvis_f"}), 27)
             self.assertEqual(sum(it["task"] == "prv_da" for it in ct["tasks"]), 1)
             for t in ct["tasks"]:
                 if t.get("complemento"):
@@ -115,7 +118,8 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
             self.assertNotIn("prv_da", resultados["da_novo_protocolo"]["oar_fora"])
             self.assertTrue(resultados["uniao_ativa"])
             self.assertEqual(resultados["uniao_optout"]["tasks"]["moose_ribs"], 0)
-            self.assertFalse(resultados["full_automatico"])
+
+            self.assertTrue(resultados["full_automatico"])
             self.assertEqual(resultados["full_manual"]["tasks_marcadas"], ["moose_ribs", "jhu_rectum"])
             self._verificar_comparadores(resultados)
 
@@ -290,10 +294,11 @@ console.log(JSON.stringify(resultado));"""
         self.assertEqual(normal["tasks"], full["tasks"])
         self.assertEqual([a["cod"] for a in full["arquivos"]], ["oar", "full"])
         chaves = {it["chave"] for it in full["oar"]["estruturas"]}
-        self.assertTrue({"ribs_left","ribs_right","sternum","costal_cartilages"} <= chaves)
-        self.assertNotIn("rectum", chaves)
-        self.assertEqual(full["complementos_previstos"], {
-            "prv_da": "heart" in chaves, "moose_ribs": False, "jhu_rectum": False})
+        self.assertEqual(chaves, {it["chave"] for it in normal["oar"]["estruturas"]})
+        self.assertFalse({"ribs_left","ribs_right","sternum","costal_cartilages"} & chaves)
+        self.assertIn("rectum", chaves)
+        self.assertEqual(full["complementos_previstos"], normal["complementos_previstos"])
+        self.assertTrue(full["complementos_previstos"]["jhu_rectum"])
 
     def test_full_so_executa_os_complementos_explicitos(self):
         import radai_study_modelos as study

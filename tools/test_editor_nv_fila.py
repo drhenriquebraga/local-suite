@@ -155,13 +155,15 @@ class NomeECor(unittest.TestCase):
         labels = CATALOG['labels'] + [sternum]
         copy = dict(cod='torax_mama', nome='Tórax / Mama', modalidade='CT',
                     estruturas=['Heart_ai', 'Sternum_ai', 'Lung_R_ai', 'Lung_L_ai', 'SpinalCord_ai'])
-        with patch.object(radai_config, 'protocolos_padrao_como_proprios', return_value=[copy]), \
+        exemplo = dict(copy, cod='exemplo_mama_direita', exemplo=True, estruturas=['Heart_ai'])
+        with patch.object(radai_config, 'protocolos_padrao_como_proprios', return_value=[copy, exemplo]), \
                 patch.object(radai_config, 'protocolos_proprios', return_value=[copy, dict(copy, cod='meu')]):
             out = nv.templates(labels)
         ids = {p['id']: p['labels'] for p in out}
         self.assertEqual(ids['click:torax'], [-1, -2, 51, 52, 64])
         self.assertNotIn('click:mama', ids)
         self.assertNotIn('padrao:torax_mama', ids)
+        self.assertNotIn('padrao:exemplo_mama_direita', ids)
         self.assertEqual(ids['proprio:torax_mama'], ids['proprio:meu'])
 
     def test_nome_tg263_e_cor_da_suite(self):

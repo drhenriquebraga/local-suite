@@ -791,6 +791,58 @@ def montar(app, ler_vigia=None, registrar=None):
                         media_type="application/javascript",
                         headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/setup-offline/pelve/progresso")
+    def _pelve_progresso():
+        with _TRAVA:
+            return JSONResponse({"progresso": _CTX.get("pelve_progresso", "")},
+                                headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/setup-offline/pelve/baixar")
+    def _pelve_baixar(request: Request):
+        import radai_pelve_patch as patch
+        import radai_setup_offline as offline
+        if (not offline.envio_local(request.scope, request.headers)
+                or request.headers.get("x-radai-patch") != "pelve-c19"):
+            return JSONResponse({"erro": "Acesso local obrigatório."}, status_code=403)
+        programa = pasta_do_programa()
+        with _TRAVA:
+            motivo = "Aguarde a conclusão da atualização." if _offline_ativo() else _impedimento_offline(programa)
+            if motivo:
+                return JSONResponse({"erro": motivo}, status_code=409)
+            _CTX["recebendo_setup"] = True
+            _CTX["pelve_progresso"] = "Preparando o patch da pelve…"
+
+        def informar(texto):
+            with _TRAVA:
+                _CTX["pelve_progresso"] = texto.strip()[:160]
+
+        try:
+            if not patch.compativel(programa):
+                return JSONResponse({"erro": "Confira a instalação completa da base 9.0 ou superior."}, status_code=409)
+            base = pasta_de_trabalho(programa)
+            if not base:
+                return JSONResponse({"erro": M_PASTA}, status_code=500)
+            os.makedirs(base, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=base, prefix="pelve-c19-") as pasta:
+                pacote = patch.montar(pasta, rede=True, log=informar)
+                informar("Verificando os pesos da pelve…")
+                motivo = _impedimento_offline(programa)
+                if motivo:
+                    return JSONResponse({"erro": motivo}, status_code=409)
+                patch.instalar(pacote, programa)
+            return {"versao": "C19", "modo": "pelve"}
+        except (ValueError, OSError, zipfile.BadZipFile) as exc:
+
+            detalhe = str(exc) if isinstance(exc, ValueError) else ""
+            if detalhe not in ("Reserve 2,6 GB para preparar o patch.", "Espaço insuficiente para o patch.",
+                                "A cópia local é divergente. Foi preservada."):
+                detalhe = "Não foi possível preparar o patch. Tente de novo ou traga o ZIP pelo instalador."
+            return JSONResponse({"erro": detalhe}, status_code=422)
+        finally:
+            with _TRAVA:
+                _CTX.pop("pelve_progresso", None)
+                _CTX.pop("recebendo_setup", None)
+
     @app.post("/api/setup-offline/pacote")
     async def _offline(request: Request):
         import radai_setup_offline as offline
@@ -1133,8 +1185,9 @@ JS = u"""<script id="radai-atualizar-js">
   }
  }
  let setupUpload=null;
- function enviarSetupLocal(files){
-  const bt=document.getElementById('btSetupOffline'), msg=document.getElementById('setupOfflineStatus');
+ function enviarSetupLocal(files,soPelve=false){
+  const bt=document.getElementById(soPelve?'btPelveOffline':'btSetupOffline');
+  const msg=document.getElementById(soPelve?'pelveOfflineStatus':'setupOfflineStatus');
   if(!bt || !msg || setupUpload || !files.length)return;
   function mostrar(frase,estado,sufixo){
    msg.dataset.state=estado||'';
@@ -1142,6 +1195,9 @@ JS = u"""<script id="radai-atualizar-js">
   }
   const arquivo=files[0];
   const pelve=arquivo && arquivo.name.toUpperCase()==='LOCAL_SUITE_PELVE_C19.ZIP';
+  if(soPelve && (!pelve || files.length!==1 || !arquivo.size || arquivo.size>1350*1024*1024)){
+   mostrar('Escolha o patch das drenagens pélvicas.','error','LOCAL_SUITE_PELVE_C19.zip');return;
+  }
   if(files.length!==1 || !arquivo.name.toLowerCase().endsWith('.zip') || !arquivo.size || (pelve?arquivo.size>1350*1024*1024:arquivo.size>256*1024*1024)){
    mostrar('Escolha um SETUP mais recente da Local Suite.','error');return;
   }
@@ -1172,18 +1228,55 @@ JS = u"""<script id="radai-atualizar-js">
   xhr.onloadend=()=>{setupUpload=null;bt.disabled=false;};
   xhr.send(arquivo);
  }
+ async function baixarPelve(bt){
+  const msg=document.getElementById('pelveOfflineStatus'), local=document.getElementById('btPelveOffline');
+  if(bt.disabled || setupUpload)return;
+  bt.disabled=local.disabled=true;
+  msg.dataset.state='';
+  msg.textContent=T('Preparando o patch da pelve…');
+  let ativo=true, timer;
+  async function progresso(){
+   try{
+    const d=await (await fetch('/api/setup-offline/pelve/progresso',{cache:'no-store'})).json();
+    if(ativo && d.progresso)msg.textContent=T(d.progresso);
+   }catch(_){}
+   if(ativo)timer=setTimeout(progresso,1200);
+  }
+  timer=setTimeout(progresso,800);
+  try{
+   const r=await fetch('/api/setup-offline/pelve/baixar',{method:'POST',headers:{
+    'Content-Type':'application/zip','X-RadAI-Setup':'local-zip','X-RadAI-Patch':'pelve-c19'}});
+   const d=await r.json();
+   if(!r.ok || d.modo!=='pelve'){
+    msg.dataset.state='error';msg.textContent=T(d.erro||'O app não respondeu.');
+   }else{
+    msg.dataset.state='ok';msg.textContent=T('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.');
+   }
+  }catch(_){msg.dataset.state='error';msg.textContent=T('O app não respondeu.');}
+  finally{ativo=false;clearTimeout(timer);bt.disabled=local.disabled=false;}
+ }
  document.addEventListener('click',e=>{
-  if(e.target.closest && e.target.closest('#btSetupOffline'))document.getElementById('setupOfflineFile').click();
+  if(!e.target.closest)return;
+  const auto=e.target.closest('#btPelveAuto');
+  if(auto){
+   const rede=document.getElementById('pelveRede');
+   rede.hidden=!rede.hidden;auto.setAttribute('aria-expanded',String(!rede.hidden));
+  }
+  const baixar=e.target.closest('#btPelveConfirmar');
+  if(baixar)baixarPelve(baixar);
+  if(e.target.closest('#btPelveOffline'))document.getElementById('pelveOfflineFile').click();
+  if(e.target.closest('#btSetupOffline'))document.getElementById('setupOfflineFile').click();
  });
  document.addEventListener('change',e=>{
   if(e.target.id==='setupOfflineFile'){enviarSetupLocal(e.target.files);e.target.value='';}
+  if(e.target.id==='pelveOfflineFile'){enviarSetupLocal(e.target.files,true);e.target.value='';}
  });
  ['dragover','dragleave','drop'].forEach(tipo=>document.addEventListener(tipo,e=>{
-  const bt=e.target.closest && e.target.closest('#btSetupOffline');
+  const bt=e.target.closest && e.target.closest('#btSetupOffline,#btPelveOffline');
   if(!bt)return;
   e.preventDefault();
   bt.classList.toggle('sobre',tipo==='dragover' && !bt.disabled);
-  if(tipo==='drop')enviarSetupLocal(e.dataTransfer.files);
+  if(tipo==='drop' && !bt.disabled)enviarSetupLocal(e.dataTransfer.files,bt.id==='btPelveOffline');
  }));
  window.addEventListener('pagehide',()=>{if(setupUpload)setupUpload.abort();});
  window.radaiConsultarVersao = function(){

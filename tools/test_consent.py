@@ -6735,10 +6735,10 @@ def _cache_divergente(f, politica):
 
 
 _MARCAS_DOS_NIVEIS = {
-    "termos_oar": u"O avançado também oferece os níveis individuais",
-    "termos_nao_e": u"não é OAR nem CTV",
-    "creditos_oar": u"LNL_UNION_ai, que não é OAR nem CTV",
-    "notice_oar": u"LNL_UNION_ai, que NAO E OAR NEM CTV",
+    "termos_oar": u"solicitam os 18 níveis cervicais individualmente",
+    "termos_nao_e": u"marcadas como CONTROL",
+    "creditos_oar": u"os níveis de Ia a VIIb saem individualmente como CONTROL",
+    "notice_oar": u"O STUDY inclui os niveis individuais de Ia a VIIb",
     "termos_parotida": u"menos o esternocleidomastoideo",
 }
 _FRASES_DOS_NIVEIS_DE_ANTES = (
@@ -6774,10 +6774,8 @@ def _niveis_divergentes(f, termos, creditos, notice):
              (u"NOTICE", n, "notice_oar"))
     for nome, txt, k in pares:
         diz = _MARCAS_DOS_NIVEIS[k] in (txt or u"")
-        if diz is not f["uniao_no_oar"]:
-            fora.append(u"a uniao %s ao OAR no codigo, e %s %s" % (
-                u"vai" if f["uniao_no_oar"] else u"NAO vai", nome,
-                u"diz" if diz else u"nao diz"))
+        if not diz or f["uniao_no_oar"]:
+            fora.append(u"%s e código devem prever os níveis individuais sem a união." % nome)
     diz = _MARCAS_DOS_NIVEIS["termos_parotida"] in (termos or u"")
     if diz is not f["parotida_no_oar"]:
         fora.append(u"a parotida do nivel VIII %s ao OAR no codigo, e os "
@@ -7014,11 +7012,11 @@ def teste_o_que_a_v84_fecha_na_17():
     checar(u"os niveis cervicais: os nomes de Gregoire; no simples a uniao "
            u"e a parotida do VIII — o codigo, os Termos, os Creditos e o "
            u"NOTICE", not div, u" | ".join(div))
-    _sem_uniao = dict(v_sets, PERMITIDOS_NO_OAR=frozenset(
-        set(v_sets.get("PERMITIDOS_NO_OAR") or ()) - {"LNL_UNION"}))
-    checar(u"  isca: a uniao sai do OAR no codigo, com os textos de hoje: "
+    _com_uniao = dict(v_sets, PERMITIDOS_NO_OAR=frozenset(
+        set(v_sets.get("PERMITIDOS_NO_OAR") or ()) | {"LNL_UNION"}))
+    checar(u"  isca: a uniao volta ao OAR no codigo, com os textos de hoje: "
            u"reprova", bool(_niveis_divergentes(
-               _fatos_dos_niveis(_sem_uniao, v_hn), termos, creditos,
+               _fatos_dos_niveis(_com_uniao, v_hn), termos, creditos,
                notice)))
     checar(u"  isca: um Lvl_ entra no OAR: reprova",
            bool(_niveis_divergentes(dict(fn, nivel_no_oar=True), termos,

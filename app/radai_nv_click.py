@@ -194,7 +194,7 @@ def templates(labels):
                 continue
             keep.append(item["id"])
         if origin == "padrao":
-            if p.get("cod") in ("mama", "torax", "torax_mama") or frozenset(keep) in factory:
+            if p.get("exemplo") or p.get("cod") in ("mama", "torax", "torax_mama") or frozenset(keep) in factory:
                 continue
             factory.add(frozenset(keep))
         if keep:

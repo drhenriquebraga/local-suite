@@ -525,11 +525,16 @@ async def _rodar(pg, root):
 
     def _livre():
         return pg.evaluate("!!escolhaDe(SERIES[%d]).livre" % b)
-    DELE = sorted([u"breasts", u"pleural_pericard_effusion", u"trunk_cavities"])
-    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="torax_mama"])' % b)
+    esperadas = ["breasts", "pleural_pericard_effusion", "trunk_cavities",
+                 "lung_vessels", "moose_lv", "prv_da"]
+    disponiveis = await pg.evaluate(
+        "Array.from(document.querySelectorAll('#perso_%d .p4-task-ck:not(:disabled)'))"
+        ".map(x => x.getAttribute('data-task'))" % b)
+    DELE = sorted(set(esperadas).intersection(disponiveis))
+    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="mama"])' % b)
     await pg.wait_for_timeout(300)
     lig = await _ligadas()
-    checar(u"ligar o Tórax / Mama liga só as tasks dele e desliga o resto",
+    checar(u"ligar Mama liga só as tasks disponíveis desse protocolo",
            lig == DELE, str(lig))
     ach = await pg.evaluate(
         "Array.from(document.querySelectorAll('#perso_%d .p4-achado .p4-task-ck:checked')).length"
@@ -553,16 +558,16 @@ async def _rodar(pg, root):
            and pl.get("comparacao") == {u"ts": 0, u"nv": 0, u"cads": 0, u"mse": 0}
            and u"estudos" not in pl and u"tasks_extra" not in pl,
            str(sorted(pl)))
-    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="torax_mama"])' % b)
+    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="mama"])' % b)
     await pg.wait_for_timeout(300)
     lig2 = await _ligadas()
     checar(u"  religar o protocolo volta a ligar só as tasks dele, e a Seleção "
            u"livre desliga", lig2 == DELE and not await _livre(), str(lig2))
-    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="torax_mama"])' % b)
+    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="mama"])' % b)
     await pg.evaluate("window.__tl = tasksLigadas; tasksLigadas = function(s, e){"
                       " var on = {}; Object.keys(e.mao).forEach(function(t){"
                       " if(e.mao[t] === 1) on[t] = 1 }); return on }; true")
-    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="torax_mama"])' % b)
+    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="mama"])' % b)
     await pg.wait_for_timeout(300)
     isca_arr = await _ligadas()
     await pg.evaluate("tasksLigadas = window.__tl; _acertarChaves(%d); true" % b)
@@ -574,13 +579,13 @@ async def _rodar(pg, root):
     protos = await pg.evaluate(
         "protocolosLigados(SERIES[%d], escolhaDe(SERIES[%d]))" % (b, b))
     checar(u"escolher outro protocolo liga só as tasks dele (a glândula e o "
-           u"derrame do Tórax / Mama saem)",
+           u"derrame do protocolo de Mama saem)",
            protos == [u"abdome"] and u"trunk_cavities" in lig3
            and u"breasts" not in lig3
            and u"pleural_pericard_effusion" not in lig3, str([protos, lig3]))
-    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="torax_mama"])' % b)
+    await pg.click('#perso_%d label.sw:has(.p4-prot-ck[data-prot="mama"])' % b)
     await pg.wait_for_timeout(300)
-    checar(u"  e voltar ao Tórax / Mama troca de novo, sem passar pela Seleção "
+    checar(u"  e voltar a Mama troca de novo, sem passar pela Seleção "
            u"livre", await _ligadas() == DELE and not await _livre(),
            str(await _ligadas()))
 
@@ -705,7 +710,7 @@ async def _rodar(pg, root):
                    for m in ((rv or {}).get("revisao") or {}).get("estudos")
                    or ())
     checar(u"o modo de CADA serie chegou ao servidor (a conferencia soma)",
-           estudos.get(u"perso") == 1 and estudos.get(u"perso:torax_mama") == 1
+           estudos.get(u"perso") == 1 and estudos.get(u"perso:mama") == 1
            and estudos.get(u"auto") == 1 and u"" not in estudos, str(estudos))
     checar(u"  e a chave `modos` saiu da conferencia",
            "modos" not in ((rv or {}).get("revisao") or {}),

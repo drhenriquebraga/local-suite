@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 """Textos de acabamento e entrega (PT, EN, ES, DE, FR, IT, PL, JA, ZH, AR, KO, BN)."""
 FRASES = [
+    ("Drenagens pélvicas", "Pelvic lymph nodes", "Drenajes pélvicos", "Beckenlymphknoten", "Aires ganglionnaires pelviennes", "Linfonodi pelvici", "Węzły chłonne miednicy", "骨盤リンパ節", "盆腔淋巴结", "العقد اللمفاوية الحوضية", "골반 림프절", "পেলভিক লিম্ফ নোড"),
+    ("Baixar dos autores", "Download from the authors", "Descargar de los autores", "Von den Autoren herunterladen", "Télécharger auprès des auteurs", "Scarica dagli autori", "Pobierz od autorów", "著者からダウンロード", "从作者处下载", "تنزيل من المؤلفين", "제작자로부터 다운로드", "লেখকদের কাছ থেকে ডাউনলোড করুন"),
+    ("Baixar e instalar", "Download and install", "Descargar e instalar", "Herunterladen und installieren", "Télécharger et installer", "Scarica e installa", "Pobierz i zainstaluj", "ダウンロードしてインストール", "下载并安装", "تنزيل وتثبيت", "다운로드 및 설치", "ডাউনলোড ও ইনস্টল করুন"),
+    ("O espelho fornece apenas o código da Local Suite.", "The mirror only provides Local Suite code.", "El servidor espejo solo ofrece el código de Local Suite.", "Der Spiegelserver bietet nur den Code der Local Suite an.", "Le miroir fournit uniquement le code de Local Suite.", "Il mirror offre solo il codice di Local Suite.", "Serwer lustrzany udostępnia tylko kod Local Suite.", "ミラーは Local Suite のコードのみ提供します。", "镜像仅提供 Local Suite 代码。", "توفّر المرآة رمز Local Suite فقط.", "미러에서는 Local Suite 코드만 제공합니다.", "মিররে শুধু Local Suite কোড থাকে।"),
+    ("Escolha um componente para instalar ou atualizar. Se já tiver o ZIP, use a opção offline.", "Choose a component to install or update. If you have the ZIP, use the offline option.", "Elija un componente para instalar o actualizar. Si tiene el ZIP, use la opción sin conexión.", "Komponente zur Installation oder Aktualisierung auswählen. Mit ZIP-Datei die Offline-Option nutzen.", "Sélectionnez le composant à installer ou à mettre à jour. Si vous avez le ZIP, utilisez l’option hors ligne.", "Scegli il componente da installare o aggiornare. Se hai lo ZIP, usa la modalità offline.", "Wybierz składnik do instalacji lub aktualizacji. Jeśli masz ZIP, wybierz opcję offline.", "インストールまたは更新する項目を選択します。ZIP がある場合はオフラインを選択します。", "选择要安装或更新的组件。已有 ZIP 时请使用离线选项。", "اختر مكوّنًا لتثبيته أو تحديثه. إذا كان لديك ZIP فاستخدم الخيار دون اتصال.", "설치 또는 업데이트할 구성 요소를 선택하세요. ZIP 파일이 있으면 오프라인 옵션을 사용하세요.", "ইনস্টল বা আপডেটের জন্য উপাদান বাছুন। ZIP থাকলে অফলাইন বিকল্প ব্যবহার করুন।"),
+    ("Reserve 2,6 GB. Use os modelos de acordo com os termos dos autores.", "Allow 2.6 GB. Follow the authors’ model terms.", "Reserve 2,6 GB. Respete las condiciones de los autores.", "2,6 GB freihalten. Nutzungsbedingungen der Autoren beachten.", "Prévoyez 2,6 Go. Respectez les conditions des auteurs.", "Riserva 2,6 GB. Rispetta i termini degli autori.", "Zarezerwuj 2,6 GB. Przestrzegaj warunków autorów.", "2.6 GB を確保し、著者の利用条件に従ってください。", "预留 2.6 GB，并遵守作者的使用条款。", "خصص 2.6 غيغابايت والتزم بشروط المؤلفين.", "2.6 GB를 확보하고 제작자의 이용 약관을 따르세요.", "২.৬ জিবি খালি রাখুন। লেখকদের শর্ত মেনে চলুন।"),
     ('Não contorna paciente nem entrega RTSTRUCT ao TPS: é a bancada de coortes, desenho de estruturas e treino. Toda saída de IA é rascunho sujeito a revisão médica.',
      'It does not contour patients or send RTSTRUCT to the TPS: it is the bench for cohorts, structure drawing and training. Every AI output is a draft subject to medical review.',
      'No contornea pacientes ni entrega RTSTRUCT al TPS: es el banco de cohortes, dibujo de estructuras y entrenamiento. Toda salida de IA es un borrador sujeto a revisión médica.',
@@ -184,9 +190,9 @@ FRASES = [
     ("AutoContorno - Rodar Agora", "AutoContour - Run Now", "AutoContorno - Ejecutar ahora", "AutoKontur - Jetzt starten",
      "AutoContour - Lancer maintenant", "AutoContorno - Esegui ora", "AutoKontur - Uruchom teraz", "自動輪郭 - 今すぐ実行",
      "自动勾画 - 立即运行", "التحديد التلقائي - شغّل الآن", "자동 윤곽 - 지금 실행", "স্বয়ংক্রিয় কনট্যুর - এখনই চালান"),
-    ("Plugins e bundles", "Plugins and bundles", "Plugins y paquetes", "Plugins und Pakete", "Extensions et paquets",
-     "Plugin e pacchetti", "Wtyczki i pakiety", "プラグインとバンドル", "插件与资源包", "الإضافات والحزم",
-     "플러그인과 번들", "প্লাগইন ও বান্ডল"),
+    ("Plugins e Patchs", "Plugins and patches", "Plugins y parches", "Plugins und Patches", "Extensions et correctifs",
+     "Plugin e patch", "Wtyczki i poprawki", "プラグインとパッチ", "插件与补丁", "الإضافات والتصحيحات",
+     "플러그인과 패치", "প্লাগইন ও প্যাচ"),
     ("Rode a partir de um computador com Internet e livre acesso aos repositórios.",
      "Run this from a computer with Internet access and open access to the repositories.",
      "Ejecútelo desde un equipo con Internet y libre acceso a los repositorios.",

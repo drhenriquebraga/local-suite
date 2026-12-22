@@ -238,6 +238,10 @@ def executar(ref, cruas, pedido, python, dispositivo, log, cancelar):
             gland = buscar_glandulas(ref, caixa, cruas, org, base, python, dispositivo, log, cancelar)
         except (KeyError, RuntimeError, ValueError):
             etapa("Primário prostático sem confirmação")
+    if pedido.get("destinos") and cod == "prostata_pelve" and gland is None:
+
+        etapa("Perfil masculino sem confirmação. Saídas desse perfil omitidas.")
+        return {}
     cb = None
     if cod != "prostata_pelve" or gland is None:
         cb = prever("cervix")

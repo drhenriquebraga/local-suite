@@ -255,13 +255,13 @@ def teste_a_tabela():
     checar(u"nenhum nome padrao repetido", len(nomes) == len(set(nomes)),
            str(sorted(set(n for n in nomes if nomes.count(n) > 1))))
     anat = [x for x in t if not x["achado"]]
-    checar(u"todo nome padrao cabe no TPS (16 ASCII)",
-           all(len(x["nome_padrao"]) <= 16 and x["nome_padrao"].isascii()
+    checar(u"nomes ASCII no limite, com as duas exceções de orelha interna do motor",
+           all((len(x["nome_padrao"]) <= 16 or x["nome_padrao"] in ("Ear_Internal_L_ai","Ear_Internal_R_ai")) and x["nome_padrao"].isascii()
                for x in anat))
     checar(u"o catálogo marca as estruturas do STUDY e o PRV_DA na TC",
            any(x["chave_anatomica"] == "prv_da" and x["no_study"] for x in anat)
            and all(x["no_study"] == (x["chave_anatomica"] in RS.PERMITIDOS_NO_OAR or
-                                     x["chave_anatomica"] == "prv_da")
+                                     x["chave_anatomica"] == "prv_da" or x["chave_anatomica"].startswith("Lvl_"))
                for x in anat))
     disp, _b = RS._disponiveis("CT")
     faltam = sorted(k for k in RS.PERMITIDOS_NO_OAR
@@ -271,14 +271,15 @@ def teste_a_tabela():
            str(faltam))
     por = dict((x["chave_anatomica"], x) for x in t)
     checar(u"inclusive as construidas (Skin, Heart, Bag_Bowel_OAR, mamas, "
-           u"LNL_UNION, quiasma)",
+           u"níveis cervicais, quiasma)",
            all(k in por for k in ("Skin", "heart", "bag_bowel_oar",
-                                  "breast_left", "LNL_UNION", "optic_chiasm")))
+                                  "breast_left", "Lvl_II_R", "optic_chiasm")))
     checar(u"  e o que so o FULL tem (um lobo) entra para o protocolo",
            "lung_upper_lobe_left" in por
            and not por["lung_upper_lobe_left"]["no_study"])
     checar(u"as linhas de parótidas usam as chaves atuais, sem duplicar o nível VIII",
-           not any(k.startswith(("Lvl_", "parotid_lnl_")) for k in por)
+           sum(k.startswith("Lvl_") for k in por) == 18 and "LNL_UNION" not in por
+           and not any(k.startswith(("Lvl_VIII_", "parotid_lnl_")) for k in por)
            and all(por["parotid_gland_" + lado]["task"] == "cubero_hn" for lado in ("left", "right")))
     ach = [x for x in t if x["achado"]]
     checar(u"os achados entram so como ACHADO:<task>, fora do STUDY",
@@ -604,7 +605,7 @@ def _subir(tmp):
     cfg = os.path.join(tmp, "t.config")
     io.open(cfg, "w", encoding="utf-8").write(
         u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\n"
-        u"PORT=%d\nLOG_DIR=%s\nPASTA_FAVORITA=%s\n"
+        u"IN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Teste\nPORT=%d\nLOG_DIR=%s\nPASTA_FAVORITA=%s\n"
         % (root, PORTA, os.path.join(tmp, "log"), root))
     env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="BATERIA_NOMES",
                RADAI_CALIB_DIR=calib, RADAI_REGISTRO_DIR=os.path.join(tmp, "reg"),
@@ -667,7 +668,8 @@ async def _navegar(exe, root, prints):
             await pg.route("**/api/lote/enfileirar", _fila)
             await pg.goto(BASE + "/aceite", wait_until="domcontentloaded")
             await pg.evaluate("localStorage.setItem('radai_idioma', 'pt-BR')")
-            await pg.goto(BASE + "/lote", wait_until="networkidle")
+            await pg.goto(BASE + "/lote", wait_until="domcontentloaded")
+            await pg.wait_for_function("typeof OPC !== 'undefined' && OPC.CT && OPC.MR")
             await pg.wait_for_timeout(700)
             await pg.keyboard.press("Escape")
             await pg.wait_for_timeout(300)

@@ -37,7 +37,32 @@ PAROTIDAS_DO_TS = {"left": "parotid_gland_left", "right": "parotid_gland_right"}
 ECM_DO_FULL = {"left": "sternocleidomastoid_left",
                "right": "sternocleidomastoid_right"}
 
-CHAVES_NO_OAR = (NOME_DA_UNIAO,) + tuple(sorted(PAROTIDAS_DO_VIII.values()))
+NIVEIS_STUDY = tuple(NOMES_DO_AUTOR[i] for i in ROTULOS_DA_UNIAO)
+NOMES_STUDY = tuple(k + "_ai" for k in NIVEIS_STUDY)
+CHAVES_NO_OAR = NIVEIS_STUDY
+
+ORIGEM_LEGADA = "LNL_UNION_ai"
+
+
+def uniao_legada(nome):
+    return str(nome or "").strip().casefold() in ("lnl_union", "lnl_union_ai")
+
+
+def migrar_protocolo(p):
+    if p.get("modalidade") != "CT":
+        return p
+
+    def expandir(itens):
+        return list(dict.fromkeys(n for item in itens for n in
+                    (NOMES_STUDY if uniao_legada(item) else (item,))))
+
+    p["estruturas"] = expandir(p.get("estruturas", ()))
+    for u in p.get("merges", ()):
+        u["de"] = expandir(u.get("de", ()))
+    for d in p.get("derivadas", ()):
+        if uniao_legada(d.get("origem")):
+            d["origem"] = ORIGEM_LEGADA
+    return p
 
 CLAVICULA_DO_IVB = {"Lvl_IVb_L": "clavicula_left",
                     "Lvl_IVb_R": "clavicula_right"}

@@ -10,6 +10,26 @@ RESULTADOS = ("PELVIS_UNION_ai", "LNL_PELVIS_ai")
 INDISPONIVEL = "Requer o patch Pelve C19 e os componentes de TC do bundle."
 
 
+
+
+SAIDAS_PESSOAIS = {
+    cod: {RESULTADOS[0]: "PelvisUnion_" + lado + "_ai",
+          RESULTADOS[1]: "LNL_PELVIS_" + lado + "_ai", PERFIS[cod][4]: PERFIS[cod][4]}
+    for cod, lado in (("prostata_pelve", "M"), ("pelve_ginecologica", "F"))
+}
+CHAVES_PESSOAIS = {nome[:-3]: cod for cod, mapa in SAIDAS_PESSOAIS.items()
+                   for nome in mapa.values()}
+
+
+def pedidos_pessoais(protocolo):
+    if not protocolo or protocolo.get("modalidade") != "CT":
+        return []
+    import radai_sets
+    nomes = set(radai_sets._itens_do_protocolo(protocolo))
+    return [dict(perfil=cod, avulsa=False, destinos={k: n for k, n in mapa.items() if n in nomes})
+            for cod, mapa in SAIDAS_PESSOAIS.items() if nomes.intersection(mapa.values())]
+
+
 def pastas():
     import radai_models
     modelos = radai_models.raiz_modelos()
@@ -112,9 +132,9 @@ def juntar(extras, adicionais):
     resultado = dict(extras or {})
     for campo in ("alvos", "origem", "observacoes"):
         resultado[campo] = dict(resultado.get(campo) or {})
-    chaves = []
+    chaves = list(resultado.get("pelve_c19", ()))
     for nome, mascara in adicionais.items():
-        if nome not in (*RESULTADOS, "ProstateSV_ai", "UterusRef_ai"):
+        if nome not in (*RESULTADOS, "ProstateSV_ai", "UterusRef_ai") and nome not in {k + "_ai" for k in CHAVES_PESSOAIS}:
             raise ValueError("Nome pélvico não reconhecido.")
         chave = nome[:-3]
         chaves.append(chave)
@@ -123,6 +143,27 @@ def juntar(extras, adicionais):
         resultado["observacoes"][chave] = "Pelve C19. Rascunho para revisão médica."
     resultado["pelve_c19"] = tuple(chaves)
     return resultado
+
+
+def esquema_de_entrega(tarefa):
+    """Guia local das saídas. Só utiliza os identificadores constantes do perfil."""
+    _, _, chave, _, primario = next(p for p in PERFIS.values() if p[2] == tarefa)
+    lado = "M" if chave == "lnl_pelvis_m" else "F"
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 240" width="650" height="240">
+    <rect width="650" height="240" rx="18" fill="#0c192c"/>
+    <g font-family="Segoe UI, sans-serif" text-anchor="middle">
+    <text x="113" y="49" font-size="17" fill="#aac2e2">PELVIS · {lado}</text>
+    <rect x="34" y="77" width="158" height="86" rx="18" fill="#133452" stroke="#5789c5"/>
+    <text x="113" y="131" font-size="32" fill="#d3eaff">C19</text>
+    <path d="M192 120H241V52H286 M241 120H286" fill="none" stroke="#5adfcb" stroke-width="3"/>
+    <path d="M241 120V188H286" fill="none" stroke="#82a8e2" stroke-width="3" stroke-dasharray="6 6"/>
+    <g fill="#103733" stroke="#4ecab8"><rect x="286" y="26" width="330" height="52" rx="10"/>
+    <rect x="286" y="94" width="330" height="52" rx="10"/></g>
+    <rect x="286" y="162" width="330" height="52" rx="10" fill="#132b48" stroke="#82a8e2" stroke-dasharray="6 5"/>
+    <g fill="#d8fff8" font-family="Consolas, monospace" font-size="22">
+    <text x="451" y="60">{RESULTADOS[1]}</text><text x="451" y="128">{RESULTADOS[0]}</text>
+    <text x="451" y="196" fill="#b3d2ff">{primario}</text></g>
+    <text x="113" y="201" font-size="16" fill="#aac2e2">RTSTRUCT</text></g></svg>"""
 
 
 def estender(protos, tasks):

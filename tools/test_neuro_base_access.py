@@ -101,7 +101,7 @@ class NeuroBaseAccess(unittest.TestCase):
                     response = client.get(path, follow_redirects=False)
                     self.assertEqual(response.status_code, 200)
                     self.assertIn('href="/neuro/nidus"', response.text)
-                    self.assertIn('href="/neuro/glioma"', response.text)
+                    self.assertIn('href="/neuro/anatomia"', response.text)
                     self.assertIn('role="status"', response.text)
                     self.assertNotIn('class="plugin-install-page"', response.text)
                 self.assertFalse(client.get('/api/plugins/neuro-rt/startup').json()['mounted'])
@@ -118,6 +118,16 @@ class NeuroBaseAccess(unittest.TestCase):
             self.assertEqual(status['weights']['state'], 'missing')
             self.assertEqual(status['update']['error_code'], 'INSTALL_FAILED')
             self.assertEqual(client.get('/neuro/nidus', follow_redirects=False).headers['location'], '/nidus/projecao')
+            service.tools = lambda: [{'id': 'nidus', 'enabled': True}, {'id': 'anatomia', 'enabled': False}]
+            mini = client.get('/neuro', follow_redirects=False)
+            self.assertEqual(mini.status_code, 200)
+            self.assertIn('href="/neuro/nidus"', mini.text)
+            self.assertIn('href="/neuro/instalar" data-neuro-models-missing', mini.text)
+            self.assertEqual(mini.text.count('class="md-abrir"'), 2)
+            self.assertNotIn('class="plugin-install-page"', mini.text)
+            self.assertIn('class="plugin-install-page"', client.get('/neuro/instalar').text)
+            service.tools = lambda: [{'id': 'anatomia', 'enabled': True}]
+            self.assertEqual(client.get('/neuro', follow_redirects=False).headers['location'], '/neuro/')
         provider.install.assert_not_called()
         provider.request_plugin_update.assert_not_called()
 

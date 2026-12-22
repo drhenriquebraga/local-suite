@@ -4696,7 +4696,7 @@ def _niveis_cervicais_nesta_serie(masks, cruas, ref, info):
                                           cru=cruas_da_base(cruas))
         info["niveis_cervicais"] = {"rodam": bool(tem), "motivo": laudo}
         wlog("niveis cervicais: %s — %s"
-             % (u"rodam para a LNL_UNION no STUDY" if tem
+             % (u"rodam para os níveis individuais no STUDY" if tem
                 else u"nao rodam", laudo))
         return bool(tem)
     except Exception as e:

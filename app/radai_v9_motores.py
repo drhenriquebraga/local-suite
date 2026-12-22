@@ -105,7 +105,10 @@ def estruturas(task):
         return tuple(k + lado for k in CUBERO.values() for lado in (("_left", "_right") if k in BILATERAIS else ("",)))
     if task == "cads_558":
         return tuple(k for k in CADS558.values() if not k.startswith(("eye_anterior", "eye_posterior"))) + ("eye_left", "eye_right")
-    return {"moose_lv": ("heart_ventricle_left",), "cads_556_prostate": tuple(CADS556.values())}[task]
+    if task == "moose_lv":
+        from radai_fontes_v9 import ELEITAS
+        return tuple(sorted(ELEITAS[task]))
+    return {"cads_556_prostate": tuple(CADS556.values())}[task]
 
 
 def pasta(task, raiz_modelos=None):
@@ -495,12 +498,15 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
             if len(partes) == 2:
                 out["eye_"+lado] = _uniao_compacta(partes,forma)
     elif task == "moose_lv":
-        out = prever(cx,{4:"heart_ventricle_left",5:"heart_ventricle_right"})
+
+        out = prever(cx,{1:"heart_myocardium",4:"heart_ventricle_left",5:"heart_ventricle_right"})
         lv = out.get("heart_ventricle_left")
         rv = out.get("heart_ventricle_right")
         if lv is None or rv is None or _ponto_x(ref,lv) <= _ponto_x(ref,rv):
-            out.pop("heart_ventricle_left", None)
-            recusar("heart_ventricle_left")
+            for nome in ("heart_ventricle_left", "heart_ventricle_right"):
+                out.pop(nome, None)
+                if nome in alvos:
+                    recusar(nome)
     else:
         tab = {i: nome for i, nome in CADS556.items() if nome in alvos}
         out = prever(cx, tab) if tab else {}
@@ -523,8 +529,8 @@ def pedidos(escolha, regioes):
     def hab(t, padrao):
         return chaves.get(t, padrao)
     retorno = {}
-    # GUARDA: o ventrículo esquerdo do MOOSE saiu dos protocolos; roda só marcado à mão.
-    for t, pres in (("cubero_hn",cp),("cads_558",cp),("moose_lv",False),("cads_556_prostate",prostata)):
+    mama = not auto and "mama" in prot
+    for t, pres in (("cubero_hn",cp),("cads_558",cp),("moose_lv",mama),("cads_556_prostate",prostata)):
         if t == "cads_556_prostate" and auto and not prostata:
             continue
         if t == "cads_556_prostate" and CAIXA_DA_VESICULA is None and t not in avulsas:
@@ -670,6 +676,7 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
             alvos = set(estruturas(t)) - fora
         if t == "cads_556_prostate":
             if ("prostata" not in prot and escolha.get("pelve_auto") != "prostata"
+                    and "prostate" not in salvos.get(t, ())
                     and not escolha.get("anatomia_geral_full")):
                 alvos.discard("prostate")
             if not escolha.get("anatomia_geral_full"):

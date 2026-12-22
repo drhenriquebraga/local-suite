@@ -176,8 +176,7 @@ específicos.</p>
  consenso (<code>Lvl_Ia</code> a <code>Lvl_VIII_R</code>), pelo mapa entre o
  rótulo do modelo e o nível que os autores publicaram com os pesos — fixado
  para aquela versão dos pesos; com outra versão, voltam os nomes neutros
- (<code>LNL01</code> a <code>LNL20</code>). No AUTO e no protocolo simples, o estudo inclui a união dos níveis Ia a VIIb (LNL_UNION_ai, que não é OAR nem
- CTV). O protocolo avançado oferece também os níveis cervicais separados.</li>
+ (<code>LNL01</code> a <code>LNL20</code>). No AUTO de cabeça e pescoço e nos perfis Simples e Avançado, os níveis de Ia a VIIb saem individualmente como CONTROL para revisão médica.</li>
  <li><b>Cubero et al.</b> — a Task355_CTseg fornece as parótidas do STUDY de cabeça e pescoço.
  A suíte separa os lados, suaviza cada glândula e recorta as interseções com os ossos já segmentados.</li>
  <li><b>Buti et al. — estruturas do encéfalo em TC</b> — <b>embarcado</b>,

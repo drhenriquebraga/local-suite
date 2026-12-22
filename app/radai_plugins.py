@@ -343,13 +343,32 @@ def montar(app, cfg=None):
     if base.name == 'app' and (base.parent / 'tools').is_dir():
         base = base.parent
     suite_root = Path(cfg.get('suite_root') or base).resolve()
+
+
+    preview = (not cfg.get('suite_root') and (suite_root / 'app/radai_panel.py').is_file()
+               and (suite_root / 'tools/_componentes.py').is_file()
+               and not (suite_root / 'python/python.exe').is_file()
+               and not (suite_root / 'Plugins/NEURO RT/installation.json').exists())
+    if preview:
+        import shutil
+        profile = os.environ.get('RADAI_CONFIG') or str(suite_root)
+        key = hashlib.sha256(profile.encode('utf8')).hexdigest()[:16]
+        runtime = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'LocalSuite' / 'Preview' / key
+        runtime.mkdir(parents=True, exist_ok=True)
+        for name in ('radai_panel.py', 'radai_ui.py'):
+            shutil.copyfile(suite_root / 'app' / name, runtime / name)
+        shutil.copyfile(suite_root / 'entrega.txt', runtime / 'entrega.txt')
+        suite_root = runtime
     info = _host_info(suite_root, cfg)
     def preparar_codigo_integrado():
         import logging
         import radai_plugin_bootstrap
         inicio = time.monotonic()
         try:
-            radai_plugin_bootstrap.ensure_base(suite_root, 'neuro-rt')
+            if preview:
+                radai_plugin_bootstrap.ensure_base(suite_root, 'neuro-rt', installed_only=False)
+            else:
+                radai_plugin_bootstrap.ensure_base(suite_root, 'neuro-rt')
         except Exception:
             logging.getLogger(__name__).exception('NEURO RT: preparo do código integrado indisponível')
         finally:
@@ -486,9 +505,19 @@ def montar(app, cfg=None):
                             'installation_accepted': consent.get('installation_accepted') is True,
                             'first_use_accepted': consent.get('first_use_accepted') is True}}
 
-    def landing():
+    @app.get('/neuro/instalar')
+    def landing(request: Request):
+        local(request)
         import radai_plugin_setup_ui
-        return radai_plugin_setup_ui.landing('neuro')
+        return HTMLResponse(radai_plugin_setup_ui.landing('neuro'), headers={'Cache-Control': 'no-store'})
+
+    def mini_sem_recursos(*, nidus):
+        import radai_menu
+        import radai_modules
+        import radai_ui
+        page = radai_modules.pagina_completa('neuro', neuro_sem_pesos=True, nidus_pronto=nidus)
+        return HTMLResponse(radai_ui.com_portao(radai_menu.aplicar(page, 'neuro')),
+                            headers={'Cache-Control': 'no-store'})
 
     @app.get('/api/plugins/neuro-rt')
     def status(request: Request):
@@ -758,8 +787,14 @@ def montar(app, cfg=None):
         if while_mounting():
             return pending_page()
         if (entry['receipt'] or {}).get('mounted'):
+            service = entry['receipt'].get('service')
+            tools = getattr(service, 'tools', None)
+            if callable(tools):
+                available = {t['id'] for t in tools() if t.get('enabled')}
+                if not available - {'nidus'}:
+                    return mini_sem_recursos(nidus='nidus' in available)
             return RedirectResponse('/neuro/', status_code=307)
-        return HTMLResponse(landing(), headers={'Cache-Control': 'no-store'})
+        return mini_sem_recursos(nidus=False)
 
     @app.get('/neuro/nidus')
     def nidus(request: Request):
@@ -781,7 +816,7 @@ def montar(app, cfg=None):
             if while_mounting():
                 return pending_page()
             if not (entry['receipt'] or {}).get('mounted'):
-                return RedirectResponse('/neuro', status_code=307)
+                return RedirectResponse('/neuro/instalar', status_code=307)
             return RedirectResponse('/neuro/?category=' + category, status_code=307)
         return study
 

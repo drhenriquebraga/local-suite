@@ -711,9 +711,13 @@ def medir_task(task, plano=None, recuo=None, caixa=None, cache=None, pico=None,
     if cache:
         d["cache"] = bool(cache.get("lido"))
     if pico:
-        for k in ("commit_mb", "ws_mb"):
+        for k in ("commit_mb", "ws_mb", "torch_peak_mib", "torch_reserved_peak_mib", "gpu_total_mib"):
             if isinstance(pico.get(k), int):
                 d[k] = max(d.get(k, 0), pico[k])
+        if isinstance(pico.get("gpu_free_min_mib"), int):
+            livre = pico["gpu_free_min_mib"]
+            d["gpu_free_min_mib"] = min(d.get("gpu_free_min_mib", livre), livre)
+            d["gpu_samples"] = d.get("gpu_samples", 0) + pico.get("gpu_samples", 0)
     if tentativa is not None:
         d.setdefault("tentativas", []).append({"numero": tentativa, "redes": redes or [],
                                               "dispositivo": dispositivo if dispositivo in ("cpu","gpu","cuda","gpu_resultado_na_cpu") else None})
@@ -777,6 +781,9 @@ def gravar_perfil_da_serie(caso):
     modo = (caso.d.get("processamento") or {}).get("modo")
     d["modo"] = modo if modo in ("fast", "auto", "perso", "personalizado", "custom") else None
     d["segundos_totais"] = caso.d.get("segundos_totais")
+    app_version = (caso.d.get("versoes") or {}).get("app")
+    if isinstance(app_version, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}", app_version):
+        d["suite_version"] = app_version
     d["commit_estacao_pico_mib"] = series_commit_peak_mib()
     for e in caso.d["etapas"]:
         if e.get("task") in d["tasks"] and isinstance(e.get("segundos"), (int, float)):

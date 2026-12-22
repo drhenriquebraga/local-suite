@@ -21,16 +21,16 @@ def filtro_study_modalidade(permitidos, unioes, modalidade):
 def niveis_no_study(modo, modalidade, protocolos=(), cervicais=None,
                    niveis_pedidos=False):
     import radai_modes as md
-    if (md.normalizar_modo(modo) != md.MODO_PERSO
-            or md._modalidade(modalidade) != "CT"
-            or not (niveis_pedidos or "cabeca_pescoco"
-                    in md.normalizar_protocolos(protocolos, "CT"))):
+    if modo not in (md.MODO_PERSO, md.MODO_AUTO) or md._modalidade(modalidade) != "CT":
+        return frozenset()
+    if modo != md.MODO_AUTO and not (modo == md.MODO_PERSO and (
+            niveis_pedidos or set(md.normalizar_protocolos(protocolos, "CT"))
+            & {"cabeca_pescoco", "cabeca_pescoco_simples"})):
         return frozenset()
     import radai_hnlnl as hn
     if cervicais is None:
-        return frozenset(hn.NOMES_DO_AUTOR[i] for i in hn.ROTULOS_DA_UNIAO)
-    reconhecidos = (set(hn.NOMES_DO_AUTOR.values())
-                    | {hn.nome_do_nivel(i, False) for i in hn.MAPA_DOS_PESOS})
+        return frozenset(hn.NIVEIS_STUDY)
+    reconhecidos = set(hn.NIVEIS_STUDY) | {hn.nome_do_nivel(i, False) for i in hn.ROTULOS_DA_UNIAO}
     return frozenset(set(cervicais) & reconhecidos)
 
 
@@ -109,9 +109,13 @@ def rotulos_da_task_marcada(task, rotulos=None):
         return frozenset(("lung_nodules",))
     if rotulos is None:
         tabela = (engine.TS_CLASS_MAP or {}).get(radai_tasks.nome_na_biblioteca(task)) or {}
-        rotulos = tabela.values() if tabela else (
-            k for k, origens in engine.TS_MAP.items()
-            if radai_tasks.familia_da_task(task) in origens)
+        if tabela:
+            rotulos = tabela.values()
+        else:
+            from radai_task_help import catalogo_publicado
+            rotulos = catalogo_publicado()["classes"].get(task) or (
+                k for k, origens in engine.TS_MAP.items()
+                if radai_tasks.familia_da_task(task) in origens)
     chaves = {radai_names.canonico(r) for r in rotulos if r and r != "body"}
     if task == "head_glands_cavities":
         return frozenset(k + "@ts" if k in PAROTIDAS else k for k in chaves)
@@ -126,7 +130,7 @@ _CRANIO = frozenset("""
     auditory_canal_right
 """.split())
 _PESCOCO = frozenset("""
-    LNL_UNION parotid_gland_left parotid_gland_right submandibular_gland_left
+    parotid_gland_left parotid_gland_right submandibular_gland_left
     submandibular_gland_right thyroid_gland spinal_cord mandible larynx
     esophagus esophagus_cervical trachea lungs vertebrae_cervical tmj_left tmj_right
     cochlea_left cochlea_right lips oral_cavity
@@ -166,6 +170,8 @@ DESTINOS_DOS_PROTOCOLOS = {
     "cranio": _CRANIO,
     "cabeca_pescoco_simples": (_CRANIO - {"skull", "auditory_canal_left", "auditory_canal_right"}) | _PESCOCO,
     "cabeca_pescoco": (_CRANIO - {"skull", "auditory_canal_left", "auditory_canal_right"}) | _PESCOCO | _PESCOCO_AVANCADO,
+    "torax": _TORAX - {"breast_left", "breast_right", "esophagus_cervical"},
+    "mama": (_TORAX - {"esophagus_cervical"}) | {"liver", "spleen", "stomach", "prv_da", "heart_ventricle_left", "heart_ventricle_right"},
     "torax_mama": _TORAX,
     "sbrt_pulmao": _TORAX | _PAREDE_SBRT | {"liver"},
     "sbrt_figado": (_TORAX - {"breast_left", "breast_right", "trachea"}) | _PAREDE_SBRT | _ABDOME,
@@ -174,12 +180,13 @@ DESTINOS_DOS_PROTOCOLOS = {
     "prostata": _PELVE | {"seminal_vesicles"},
     "coluna": _COLUNA,
     "coluna_rm": _COLUNA,
-    "abdome_rm": _ABDOME,
+    "abdome_rm": _ABDOME - {"vertebrae_lumbar", "cauda_equina"},
     "anatomia_toracica": _TORAX,
 }
 
 
 _TAREFAS_DOS_DESTINOS = {
+    "cabeca_pescoco_simples": {"hnlnl": None},
     "cabeca_pescoco": {"hnlnl": None, "headneck_muscles": MUSCULOS_STUDY_AVANCADO},
     "sbrt_figado": {"liver_segments": SEGMENTOS_HEPATICOS_CT},
     "abdome": {"liver_segments": SEGMENTOS_HEPATICOS_CT, "abdominal_muscles": _MUSCULOS_ABDOMINAIS},
@@ -239,11 +246,13 @@ def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
             destinos.add(task)
         elif task == "hnlnl":
             destinos.update(niveis_no_study(modo, modalidade, niveis_pedidos=True))
-            destinos.add("LNL_UNION")
         elif task == "cranio_ct":
             destinos.update(("brain_brainstem", "optic_chiasm"))
         else:
             destinos.update(rotulos_da_task_marcada(task))
+    if "moose_lv" in desligadas:
+        from radai_fontes_v9 import ELEITAS
+        destinos.difference_update(ELEITAS["moose_lv"])
     if "cads_556_prostate" in desligadas:
         destinos.discard("seminal_vesicles")
     elif "prostata" in ids and "cads_556_prostate" not in marcadas:
@@ -318,6 +327,9 @@ def vocabulario_do_full(cruas, ts_map=None, log=None, figado_sbrt=False,
                 if task != preferida:
                     reservas_ts[chave] = (preferida, task)
                 break
+    if full:
+        from radai_fontes_v9 import ELEITAS
+        destinos_proprios = set(destinos_proprios).union(*(ELEITAS[t] for t in ELEITAS if t in cruas))
     eleicoes = incluir_fontes(pares, cruas or {}, marcadas if avulsas is None else avulsas,
                              cp, cranio=cranio, extras=extras, destinos_proprios=destinos_proprios)
     vista = _VistaDeRotulos(pares)
@@ -348,105 +360,11 @@ def insumos_fora_do_full(cruas):
 
 
 def _organizar_fontes_full(vocab, cruas, extras, comparadores, study):
-    """Conserva a anatomia canônica para os cálculos e separa as fontes ao exportar."""
-    import hashlib
-    import radai_names
-    import radai_tasks
-    from radai_fontes_v9 import PAROTIDAS, SUFIXOS
-
-    def anatomia(nome):
-        chave = radai_names.canonico(nome)
-        return {"seminal_vesicle": "seminal_vesicles", "pituitary": "pituitary_gland"}.get(chave, chave)
-
-    def grupo_da_chave(chave):
-        nome, _, fonte = chave.partition("@")
-        if fonte == "558" and nome == "esophagus":
-            return "esophagus_s"
-        return anatomia(nome)
-
-    def modelo(task, rotulo):
-        if task == "head_glands_cavities" and rotulo in PAROTIDAS:
-            return "ts"
-        fixos = {"total": "tot", "total_v3": "ts", "total_v2": "ts2", "total_mr": "tmr",
-                 "moose_lv": "mse", "cads_556_prostate": "556", "cads": "cds",
-                 "ts": "tsr", "nv": "nv", "mse": "moose", "cranio_buti": "buti"}
-        if task in SUFIXOS or task in fixos:
-            return SUFIXOS.get(task) or fixos[task]
-        datasets = radai_tasks.POR_NOME.get(task, {}).get("datasets")
-        if datasets:
-            return "t" + str(datasets[0])
-        return "m" + hashlib.sha256(task.encode()).hexdigest()[:6]
-
-    por_orgao = {}
-    def registrar(task, mapa, rotulo):
-        orgao = anatomia(rotulo)
-        if task == "cads_558" and orgao == "esophagus":
-            orgao = "esophagus_s"
-        if radai_tasks.familia_da_task(task) in ("total", "total_mr") and orgao == "heart":
-            orgao = radai_names.CHAVE_DO_CORACAO_DO_MODELO
-        por_orgao.setdefault(orgao, {})[(task, rotulo)] = mapa
-
-    for task, mapa in cruas.items():
-        if mapa is None:
-            continue
-        for rotulo in mapa:
-            registrar(task, mapa, rotulo)
-    for rotulo in (extras or {}).get("orgaos", {}):
-        registrar((extras.get("origem") or {}).get(rotulo) or "motor", extras["orgaos"], rotulo)
-    for fonte, mapa, rotulo in comparadores.values():
-        registrar(fonte, mapa, rotulo)
-
-    eleitas = {k for k in study if "@" not in k and k not in comparadores}
-    clinicas = {grupo_da_chave(k) for k in eleitas if not k.startswith("uniao:")}
-    copiar = {k: nome for k, nome in study.items() if k in eleitas or grupo_da_chave(k) not in clinicas}
-    retirar = set()
-    descricoes = {}
-    sufixos = {}
-    variantes_por_orgao = {}
-    for chave in vocab:
-        if "@" in chave:
-            variantes_por_orgao.setdefault(grupo_da_chave(chave), set()).add(chave)
-    for orgao, fontes in por_orgao.items():
-        variantes = variantes_por_orgao.get(orgao, set())
-        if orgao in clinicas:
-            retirar.update(variantes)
-            continue
-        par = vocab._pares.get(orgao)
-        fontes_nomeadas = set()
-        for (task, rotulo), mapa in sorted(fontes.items()):
-            fonte = modelo(task, orgao)
-            if fonte in fontes_nomeadas:
-                fonte += hashlib.sha256((task + ":" + rotulo).encode()).hexdigest()[:3]
-            fontes_nomeadas.add(fonte)
-            mesma = par and par[0] is mapa and par[1] == rotulo
-            if (len(fontes) == 1 and mesma and not variantes.intersection(copiar)
-                    and task not in SUFIXOS):
-                retirar.update(variantes)
-                continue
-
-
-            alias = next((k for k in variantes if k.endswith("@" + fonte)
-                          and vocab._pares[k][0] is mapa and vocab._pares[k][1] == rotulo),
-                         orgao + "@" + fonte)
-            vocab._pares[alias] = (mapa, rotulo)
-            descricoes[alias] = "Fonte: " + task + "."
-            sufixos[alias] = "_" + fonte
-            if mesma:
-                retirar.add(orgao)
-        if len(fontes) > 1 or variantes.intersection(copiar):
-            retirar.add(orgao)
-        retirar.update(variantes.difference(sufixos))
-
-
-    for chave, (fonte, mapa, rotulo) in list(comparadores.items()):
-        if grupo_da_chave(chave) in clinicas or len(por_orgao.get(anatomia(rotulo), {})) > 1:
-            del comparadores[chave]
-            retirar.add(chave)
-            copiar.pop(chave, None)
-        else:
-            alias = anatomia(rotulo) + "@" + modelo(fonte, anatomia(rotulo))
-            retirar.add(alias)
-    return retirar, descricoes, sufixos, copiar
+    """Uma anatomia por destino. As comparações têm seus próprios RTSTRUCTs."""
+    retirar = {k for k in vocab if "@" in k}
+    retirar.update(comparadores)
+    copiar = {k: nome for k, nome in study.items() if "@" not in k and k not in comparadores}
+    return retirar, {}, {}, copiar
 
 
 def vista_do_plugin(task, mapa):
@@ -790,9 +708,14 @@ class Saida(object):
                        and "sbrt_figado" in md.normalizar_protocolos(protocolos, "CT"))
         adicionais = niveis_no_study(modo, self.modalidade, protocolos,
                                      cervicais or {}, niveis_pedidos=niveis_pedidos)
+        if "hnlnl" in (tasks_desligadas or ()):
+            adicionais = frozenset()
         if auto_prostata:
             adicionais |= {"seminal_vesicles"}
         from radai_study_modelos import PRV_DA, GRUPOS_COSTAIS
+        if self.modalidade == "CT" and escopo is not None and "mama" in (protocolos or ()):
+            from radai_fontes_v9 import ELEITAS
+            adicionais |= ELEITAS["moose_lv"].intersection(escopo)
         if self.modalidade == "CT" and "moose_ribs" in marcadas:
             adicionais |= GRUPOS_COSTAIS
             fora_do_protocolo.difference_update(GRUPOS_COSTAIS)
@@ -835,8 +758,8 @@ class Saida(object):
         else:
             permitidos, _tiradas = permitidos_do_oar(oar_fora, log=self.log,
                 engine=self.engine, adicionais=adicionais)
-        extras_study = {"lung_nodules"} if "lung_nodules" in cruas else set()
-        if self.modalidade == "MR":
+        extras_study = {"lung_nodules"} if not protocolo and "lung_nodules" in cruas else set()
+        if self.modalidade == "MR" and not protocolo:
             import radai_names
             for task in ("liver_segments_mr", "liver_lesions_mr"):
                 extras_study.update(radai_names.canonico(k) for k in (cruas.get(task) or {}))
@@ -852,6 +775,10 @@ class Saida(object):
         if not da_habilitada:
             permitidos = set(permitidos) - {PRV_DA}
             _unioes_proprias = [u for u in _unioes_proprias if PRV_DA not in u.get("de", ())]
+        if protocolo:
+            import radai_pelve
+            ausentes = radai_pelve.CHAVES_PESSOAIS.keys() - set((extras or {}).get("pelve_c19", ()))
+            _unioes_proprias = [u for u in _unioes_proprias if not ausentes.intersection(u.get("de", ()))]
         if not full and not permitidos and not _unioes_proprias:
             raise SemContornoSelecionado("Nenhuma estrutura selecionada para a entrega.")
         _nomes_proprios = radai_sets.nomes_proprios_em_vigor()
@@ -868,6 +795,9 @@ class Saida(object):
             if protocolo:
                 from radai_fontes_v9 import SUFIXOS
                 destino_proprio = set(permitidos) | {k for u in _unioes_proprias for k in u.get("de", ())}
+                fontes_preset.update(t for t in radai_sets.TASKS_INDIVIDUAIS
+                                      if t in cruas and destino_proprio.intersection(
+                                          rotulos_da_task_marcada(t, cruas[t])))
                 explicitas.update(t for t,sufixo in SUFIXOS.items() if any(k.endswith("@"+sufixo) for k in destino_proprio))
             vocab = vocabulario_do_full(cruas, getattr(engine, "TS_MAP", {}),
                                         log=self._log, figado_sbrt=figado_sbrt,
@@ -933,7 +863,7 @@ class Saida(object):
             if full:
                 catalogo = set(masks) | set(engine.COMPOSTOS) | set(engine.CONSTRUCOES_POR_SAIDA())
                 catalogo.update(permitidos)
-                catalogo.update(cervicais or {})
+                catalogo.update(k for k in (cervicais or {}) if k.casefold() != "lnl_union")
                 permitidos = (catalogo - set(oar_fora or ()) - set(_tiradas) - fora_do_protocolo)
                 from radai_fontes_v9 import PARTES_LARINGE
                 permitidos.difference_update(k for k in PARTES_LARINGE if origem.get(k) == "cads_558")
@@ -952,8 +882,10 @@ class Saida(object):
                                if "cubero_hn" in cruas else {})
             from radai_v9_motores import VentriculoPendente
             ve = cruas.get("moose_lv")
+            from radai_fontes_v9 import ELEITAS
+            cardiacas = ELEITAS["moose_lv"]
             ve_pedido = isinstance(ve,VentriculoPendente) and (
-                full or "heart_ventricle_left" in permitidos or "heart_ventricle_left" in membros)
+                full or bool(cardiacas.intersection(permitidos | membros)))
             extra_pre = {"para": set(permitidos) | membros | suporte_da}
             if ve_pedido:
                 extra_pre["para"].add("heart")
@@ -966,7 +898,8 @@ class Saida(object):
                 marcadas=marcadas)
             vesiculas_jhu = enriquecimento.get("vesiculas_jhu")
             descricao_prostata = None
-            protocolo_prostata = personalizado and self.modalidade == "CT" and "prostata" in (protocolos or ())
+            protocolo_prostata = personalizado and self.modalidade == "CT" and (
+                "prostata" in (protocolos or ()) or (protocolo and "prostate" in destino_proprio))
             if ((auto_prostata or protocolo_prostata)
                     and "cads_556_prostate" not in (tasks_desligadas or ())
                     and ("prostate" in permitidos or "prostate" in membros or vesiculas_jhu is not None)):
@@ -1007,11 +940,11 @@ class Saida(object):
 
 
                 ve.aplicar(masks.get("heart"))
-                if "heart_ventricle_left" in ve:
-                    masks["heart_ventricle_left"] = ve["heart_ventricle_left"]
-                    origem["heart_ventricle_left"] = "moose_lv"
-                    if full:
-                        permitidos.add("heart_ventricle_left")
+                for chave in sorted(cardiacas.intersection(ve)):
+                    masks[chave] = ve[chave]
+                    origem[chave] = "moose_lv"
+                    if full and not (study_pronto and chave in study_pronto[1]):
+                        permitidos.add(chave)
             if enriquecimento["tempos"]:
                 meta_pre["tempos"] = enriquecimento["tempos"] + list(meta_pre.get("tempos") or ())
             origem = dict(origem or {})
@@ -1069,7 +1002,7 @@ class Saida(object):
                     except Exception:
                         _hn, _da_uniao = None, (u"LNL_UNION", u"LNL_Union")
                     for _n in cervicais:
-                        if _n in PAROTIDAS_ANTIGAS or (_n not in permitidos and _n not in membros):
+                        if _n in _da_uniao or _n in PAROTIDAS_ANTIGAS or (_n not in permitidos and _n not in membros):
                             continue
                         masks[_n] = cervicais[_n]
                         origem[_n] = "hnlnl"
@@ -1132,6 +1065,7 @@ class Saida(object):
             if full:
                 permitidos = permitidos_full | (set(cervicais or {}) - set(oar_fora) - set(_tiradas))
                 permitidos.difference_update(PAROTIDAS_ANTIGAS)
+                permitidos.difference_update(("LNL_UNION", "LNL_Union"))
             if full:
                 permitidos.update(k for k in (extras or {}).get("alvos", {}) if k not in oar_fora)
                 if study_pronto:
@@ -1145,10 +1079,13 @@ class Saida(object):
             if not full:
                 pelve_c19 = set((extras or {}).get("pelve_c19", ())) - set(oar_fora or ())
                 if pelve_c19:
-                    permitidos = set(permitidos) | pelve_c19
+                    if protocolo:
+                        pelve_c19.intersection_update(set(permitidos) | membros)
+                    else:
+                        permitidos = set(permitidos) | pelve_c19
                     sufixo_por_roi.update({k: "_ai" for k in pelve_c19})
             _juntar_alvos_dos_motores(masks, origem, construcoes,
-                                      observacoes, extras, permitidos,
+                                      observacoes, extras, set(permitidos) | membros,
                                       self.log)
             for chave, nota in reservas_usadas.items():
                 observacoes[chave] = " ".join(filter(None, (observacoes.get(chave), nota)))

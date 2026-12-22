@@ -118,6 +118,12 @@ class RevisaoMotores(unittest.TestCase):
                         self.assertEqual(falharam[0]['classe_retry'],'deterministico')
 
     def test_study_torax_ancora_no_heart_ai_com_pericardio(self):
+        self._conferir_coracao('torax_mama', ['moose_lv'])
+
+    def test_mama_sem_full_entrega_os_dois_ventriculos(self):
+        self._conferir_coracao('mama', [])
+
+    def _conferir_coracao(self, codigo, avulsas):
         from functools import wraps
         from radai_output import Saida
         with tempfile.TemporaryDirectory() as tmp, patch.object(tempfile,'tempdir',tmp):
@@ -137,7 +143,7 @@ class RevisaoMotores(unittest.TestCase):
             cav=engine.MasksCruas(peri.astype('uint8'),{1:'pericardium'})
             cruas={'total_v3':base,'trunk_cavities':cav}
             captures={}
-            execucao=v.executar_selecao({'modo':'perso','protocolos':['torax_mama'],'tasks_marcadas':['moose_lv']},('torax',),ref,cruas,device='cpu')
+            execucao=v.executar_selecao({'modo':'perso','protocolos':[codigo],'tasks_marcadas':avulsas},('torax',),ref,cruas,device='cpu')
             self.assertEqual(execucao,[])
             pre=engine.preparar_full
             @wraps(pre)
@@ -149,11 +155,13 @@ class RevisaoMotores(unittest.TestCase):
             def gravar_campo(task,rec,c,forma,exe,dev,log,cancel,raiz,espelho,tabela,to,dados,ampla):
                 self.assertEqual(task,'moose_lv')
                 captures['campo']=c
-                return {'heart_ventricle_left':engine.MascaraCompacta.de(cee),'heart_ventricle_right':engine.MascaraCompacta.de(cere)}
+                return {'heart_ventricle_left':engine.MascaraCompacta.de(cee),
+                        'heart_ventricle_right':engine.MascaraCompacta.de(cere),
+                        'heart_myocardium':engine.MascaraCompacta.de(elip(15,62,69,5,6,6) & ~cee)}
             captured_log=[]
             saida=Saida(engine,d/'serie',d/'saida','RS_RadAI_Teste.dcm',tasks=['total_v3','trunk_cavities'],modalidade='CT',log=captured_log.append)
             with patch.object(engine,'preparar_full',conferir_pre),patch.object(v,'disponivel',return_value=(True,'')),patch.object(v,'_prever',side_effect=gravar_campo):
-                ret=saida.full_e_oar(cruas,modo='perso',protocolos=['torax_mama'],tasks_marcadas=['moose_lv'],volume_hu=sitk.GetArrayViewFromImage(ref),
+                ret=saida.full_e_oar(cruas,modo='perso',protocolos=[codigo],tasks_marcadas=avulsas,volume_hu=sitk.GetArrayViewFromImage(ref),
                                      arcos_costais_moose=False,reto_jhu=False,prv_da=False)
             ref_campo=lambda m:v.campos.caixa_ancoras(ref,{'heart':m},('heart',),30)
             self.assertTrue(np.any(captures['heart_final'] & ~cor))
@@ -161,7 +169,9 @@ class RevisaoMotores(unittest.TestCase):
             self.assertEqual(captures['campo'],ref_campo(captures['heart_final']))
             rt=pydicom.dcmread(str(ret['entregue']))
             nomes={str(n.ROIName) for n in rt.StructureSetROISequence}
-            self.assertTrue(any('ventr' in n.lower() for n in nomes),nomes)
+            self.assertTrue({'Ventricle_L_ai','Ventricle_R_ai'} <= nomes,nomes)
+            if codigo == 'mama':
+                self.assertNotIn('Myocardium_ai', nomes)
 
     def test_retorno_do_filho_preserva_a_classe_do_ve(self):
         faltas=[];status=[]
