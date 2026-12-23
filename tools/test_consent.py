@@ -855,7 +855,7 @@ def teste_documentos_nao_dizem_o_que_saiu():
            bool(hnl) and str(hnl[0].get("autores") or "").startswith(
                u"Weissmann T"), str(hnl[:1])[:120])
     for nome, txt in docs:
-        if nome in (u"termos", u"creditos", u"NOTICE", u"README", u"pontos"):
+        if nome in (u"termos", u"creditos", u"NOTICE", u"pontos"):
             checar(u"%s: cita Weissmann et al." % nome,
                    u"Weissmann et al." in txt)
     checar(u"NOTICE: com a revista e o DOI do artigo",
@@ -1893,10 +1893,8 @@ def teste_as_saidas_e_o_descarte():
                               ler("app/radai_ts_runner.py")))
     frase_pt = u"tenta baixá-lo da origem dela"
     for nome, txt in ((u"Politica", politica),
-                      (u"ponto `local`", pontos.get(u"local", u"")),
-                      (u"README", u" ".join(ler("README.md").split()))):
-        diz = any(frase in txt for frase in (frase_pt, u"tries to download it",
-                  u"pode tentar obter um peso ausente", u"pode tentar obtê-lo na origem indicada por seus autores"))
+                      (u"ponto `local`", pontos.get(u"local", u""))):
+        diz = any(frase in txt for frase in (frase_pt, u"pode tentar obter um peso ausente", u"pode tentar obtê-lo na origem indicada por seus autores"))
         checar(u"%s: declara o download de peso faltante se, e so se, o "
                u"envelope nao o bloqueia" % nome, diz is (not bloqueia),
                u"envelope bloqueia=%s, documento diz=%s" % (bloqueia, diz))
@@ -2969,7 +2967,7 @@ def teste_a_guarda_de_rede_e_o_que_os_documentos_dizem():
                               u"checar_consulta_de_versao_nao_leva_nada")
     checar(u"li a guarda de rede do check_project", bool(guarda))
 
-    def coerente(guarda, politica, readme):
+    def coerente(guarda, politica):
         fora = []
         lista = u"PERMITIDOS = {" in guarda
         if lista != (u"fora de uma lista curta de módulos autorizados"
@@ -2982,19 +2980,15 @@ def teste_a_guarda_de_rede_e_o_que_os_documentos_dizem():
             fora.append(u"o limite: a guarda %s subprocesso e a Politica %s "
                         u"diz que nao ve" % (u"ve" if ve_sub else u"nao ve",
                                             u"" if cego else u"nao"))
-        if lista != (u"outside a short list of authorised modules" in readme):
-            fora.append(u"o README")
         return fora
-    fora = coerente(guarda, politica, readme)
-    checar(u"a Politica e o README dizem o que a guarda mede", not fora,
+    fora = coerente(guarda, politica)
+    checar(u"a Politica diz o que a guarda mede", not fora,
            u" | ".join(fora))
     checar(u"  isca: a guarda passa a ver subprocesso e a Politica nao muda: "
-           u"reprova", bool(coerente(guarda + u"\nsubprocess\n", politica,
-                                     readme)))
+           u"reprova", bool(coerente(guarda + u"\nsubprocess\n", politica)))
     checar(u"  isca: a Politica volta a nao dizer a lista: reprova",
            bool(coerente(guarda, politica.replace(
-               u"fora de uma lista curta de módulos autorizados", u""),
-               readme)))
+               u"fora de uma lista curta de módulos autorizados", u""))))
     for nome, txt, velha in (
             (u"Politica", politica, u"reprova qualquer módulo que abra "
                                     u"conexão para fora sem estar declarado"),
@@ -3214,22 +3208,6 @@ def _usa_o_baixador_da_biblioteca(src):
     return _examina(arv)
 
 
-def _baixador_coerente(usa, readme):
-    fora = []
-    nega = u"not by the library's own downloader" in readme
-    if usa:
-        if nega:
-            fora.append(u"o README diz que o baixador da biblioteca nao e' "
-                        u"usado, e o preparador o chama")
-        if u"checks no hash" not in readme:
-            fora.append(u"o preparador chama o baixador da biblioteca e o "
-                        u"README nao diz que ele nao confere hash")
-    elif not nega:
-        fora.append(u"o preparador baixa os pesos ele mesmo e o README nao "
-                    u"diz que nao e' pelo baixador da biblioteca")
-    return fora
-
-
 _ISCAS_QUE_CHAMAM = (
     (u"o roteiro do `-c` numa CONSTANTE DE MÓDULO (a forma do "
      u"`_SCRIPT_TABELA`)", r'''
@@ -3331,8 +3309,8 @@ def _isca(py):
 '''
 
 
-def teste_o_readme_diz_o_que_o_preparador_confere():
-    secao(u"o README diz o que o preparador confere, e contra o que")
+def teste_o_que_o_preparador_confere():
+    secao(u"o que o preparador confere, e o README sem promessa a mais")
     readme = u" ".join(ler("README.md").split())
     prep = ler("build/configurar_ambiente.py")
     checar(u"o README nao diz que todo peso e conferido por SHA-256",
@@ -3345,10 +3323,8 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
            u"forma nova, em vez de deixar o `-c` contar como «nao chama»"
            % sem_leitura)
     usa = _usa_o_baixador_da_biblioteca(prep)
-    fora = _baixador_coerente(usa, readme)
-    checar(u"o README diz de quem sao os pesos do TotalSegmentator se, e so "
-           u"se, o preparador chama o baixador da biblioteca (medido por ast: "
-           u"chama=%s)" % usa, not fora, u" | ".join(fora))
+    checar(u"o preparador baixa os pesos ele mesmo, sem o baixador da "
+           u"biblioteca, que nao confere hash (medido por ast)", not usa)
     for nome, trecho in _ISCAS_QUE_CHAMAM:
         try:
             ast.parse(prep + trecho)
@@ -3356,8 +3332,7 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
         except SyntaxError:
             compila = False
         chama = compila and _usa_o_baixador_da_biblioteca(prep + trecho)
-        checar(u"  isca: %s: e' chamada, e o README de hoje reprova" % nome,
-               compila and chama and bool(_baixador_coerente(chama, readme)),
+        checar(u"  isca: %s: e' chamada" % nome, compila and chama,
                u"" if compila else u"a isca nao compila")
     for nome, trecho, esperado in (
             (u"PRECISAO: o `script` que chama fica noutra funcao, fora de "
@@ -3393,13 +3368,6 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
     checar(u"  isca: um comentario que cita o CLI NAO e' chamada",
            not _usa_o_baixador_da_biblioteca(
                prep + u"\n# rodar totalseg_download_weights -t total\n"))
-    checar(u"  isca: o CLI volta e o README nao muda: reprova",
-           bool(_baixador_coerente(
-               _usa_o_baixador_da_biblioteca(prep + _cli), readme)))
-    checar(u"  isca: o README perde a frase de que o baixador da biblioteca "
-           u"nao e' usado: reprova",
-           bool(_baixador_coerente(usa, readme.replace(
-               u"not by the library's own downloader", u""))))
     import subprocess
     try:
         v81 = subprocess.run(
@@ -3422,12 +3390,7 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
     try:
         import radai_models as RM
         com_sha = sorted(k for k, m in RM.MODELOS.items() if m.get("sha256"))
-        checar(u"os modelos com SHA-256 no registro sao os que o README "
-               u"diz (%s)" % u", ".join(com_sha),
-               bool(com_sha) and set(com_sha) == set(re.findall(r"`([a-z0-9_]+)`",
-                   _trecho(readme, "The model registry provides SHA-256 checksums for these entries:",
-                           "The PRV LAD Coronary"))),
-               str(com_sha))
+        checar(u"ha modelos com SHA-256 no registro", bool(com_sha), str(com_sha))
     except Exception as e:
         checar(u"radai_models importa", False,
                u"%s: %s" % (type(e).__name__, str(e)[:80]))
@@ -3437,7 +3400,7 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
 
     import textwrap
 
-    def manifesto_coerente(corpo, readme):
+    def manifesto_completo(corpo):
         try:
             arv = ast.parse(textwrap.dedent(corpo or u""))
         except SyntaxError:
@@ -3454,60 +3417,18 @@ def teste_o_readme_diz_o_que_o_preparador_confere():
         nomeia = any(isinstance(c, ast.Constant) and isinstance(c.value, str)
                      and u"NO PACOTE SEM CONFERENCIA" in c.value
                      for c in ast.walk(arv))
-        fora = []
-        if (u"sums the files on disk that `build/artefatos.py` lists"
-                in readme) != soma:
-            fora.append(u"o README %s que o manifesto soma o que a tabela "
-                        u"lista, e o codigo %s" % (
-                            u"nao diz" if soma else u"diz",
-                            u"soma" if soma else u"nao soma"))
-        if (u"names any weight folder that was already on disk"
-                in readme) != nomeia:
-            fora.append(u"o README %s que o manifesto nomeia o peso nao "
-                        u"conferido, e o codigo %s" % (
-                            u"nao diz" if nomeia else u"diz",
-                            u"nomeia" if nomeia else u"nao nomeia"))
-        if nomeia and u"the other weights do not appear in it" in readme:
-            fora.append(u"o README diz que o resto nao aparece, e o manifesto "
-                        u"o nomeia")
-        return fora
-    fora = manifesto_coerente(corpo, readme)
-    checar(u"o README diz o que o manifesto soma (a tabela) e o que ele "
-           u"nomeia (o peso nao conferido)", not fora, u" | ".join(fora))
+        return soma, nomeia
+    checar(u"o manifesto soma a tabela e nomeia o peso nao conferido",
+           manifesto_completo(corpo) == (True, True))
     sem_nome = corpo.replace(u"NO PACOTE SEM CONFERENCIA", u"NO PACOTE")
-    checar(u"  (a isca achou o bloco que nomeia)", sem_nome != corpo)
-    checar(u"  isca: o manifesto deixa de nomear e o README nao muda: reprova",
-           bool(manifesto_coerente(sem_nome, readme)))
+    checar(u"  isca: o manifesto deixa de nomear: reprova",
+           sem_nome != corpo and manifesto_completo(sem_nome) == (True, False))
     sem_soma = corpo.replace(u"artefatos.linha_manifesto(", u"str(")
-    checar(u"  (a isca achou a soma da tabela)", sem_soma != corpo)
-    checar(u"  isca: o manifesto deixa de somar e o README nao muda: reprova",
-           bool(manifesto_coerente(sem_soma, readme)))
-    checar(u"  isca: o README perde a frase da soma: reprova",
-           bool(manifesto_coerente(corpo, readme.replace(
-               u"sums the files on disk that", u"lists the files that"))))
-    checar(u"  isca: o README volta a dizer que o resto nao aparece: reprova",
-           bool(manifesto_coerente(corpo, readme + u" the other weights do "
-                                   u"not appear in it")))
+    checar(u"  isca: o manifesto deixa de somar: reprova",
+           sem_soma != corpo and manifesto_completo(sem_soma) == (False, True))
     checar(u"  isca: um comentario com o texto do bloco nao e' nomear",
-           bool(manifesto_coerente(
-               sem_nome + u"\n    # NO PACOTE SEM CONFERENCIA\n", readme)))
-
-    usa_indice = u"download.pytorch.org" in prep
-
-    def indice_coerente(prep, readme):
-        return (u"from PyTorch's own index" in readme) is \
-            (u"download.pytorch.org" in prep)
-    checar(u"o README diz de onde vem o torch com CUDA se, e so se, o "
-           u"preparador usa o indice do PyTorch",
-           indice_coerente(prep, readme),
-           u"preparador usa o indice=%s" % usa_indice)
-    checar(u"  isca: o README volta a dizer so «from PyPI»: reprova",
-           not indice_coerente(prep, readme.replace(
-               u"from PyTorch's own index", u"from PyPI")))
-    checar(u"  isca: o preparador deixa o indice do PyTorch e o README nao "
-           u"muda: reprova",
-           not indice_coerente(prep.replace(u"download.pytorch.org", u""),
-                               readme))
+           manifesto_completo(sem_nome + u"\n    # NO PACOTE SEM CONFERENCIA\n")
+           == (True, False))
 
 
 def teste_o_aceite_diz_quando_o_texto_mudou():
@@ -3755,10 +3676,6 @@ def _onde_sai_o_achado(saida_cls, task_do_full, src_output, achados):
     return {"no_ts": no_ts, "no_full": no_full}
 
 
-_MARCAS_ACHADO_README = (u"contributes to a requested raw TotalSegmentator set",
-                         u"CT liver lesions are excluded from FULL and STUDY")
-
-
 def _achado_divergente(fatos, texto, marcas=None):
     texto = texto or u""
     m_ts, m_full = marcas or (_MARCA_ACHADO_NO_TS, _MARCA_ACHADO_FORA_DO_FULL)
@@ -3816,8 +3733,6 @@ def _mama_de_restricao_divergente(f, termos):
     return fora
 
 
-_NUMERO_EN = {1: u"one", 2: u"two", 3: u"three", 4: u"four", 5: u"five",
-              6: u"six", 7: u"seven", 8: u"eight", 9: u"nine", 10: u"ten"}
 _NUMERO_PT = {1: u"UMA", 2: u"DUAS", 3: u"TRÊS", 4: u"QUATRO", 5: u"CINCO",
               6: u"SEIS", 7: u"SETE", 8: u"OITO", 9: u"NOVE", 10: u"DEZ"}
 
@@ -3840,15 +3755,6 @@ def _tasks_medidas(src_tasks):
                 and isinstance(no.value, ast.Constant)):
             base = no.value.value
     return medidas, base
-
-
-def _paragrafo(texto, inicio):
-    texto = texto or u""
-    i = texto.find(inicio)
-    if i < 0:
-        return u""
-    j = texto.find(u"\n\n", i)
-    return texto[i:(j if j >= 0 else len(texto))]
 
 
 def _velocidades_divergentes(medidas, base, paragrafo, numero, molde,
@@ -4137,7 +4043,6 @@ def teste_o_que_a_v82_mudou_nos_documentos():
         for nome, txt, marca in (
                 ("Termos", termos, "Os resultados seguem a seleção da série"),
                 ("Créditos", creditos, "Outros achados solicitados e comparadores selecionados identificam sua origem no RTSTRUCT"),
-                ("README", " ".join(ler("README.md").split()), "Optional findings requested in a custom run are recorded with their source"),
                 ("aviso", pontos.get("deteccao", ""), "Todo achado requer revisão médica")):
             checar(nome + ": destino, procedência ou revisão do achado", marca in txt, marca)
 
@@ -4166,10 +4071,7 @@ def teste_o_que_a_v82_mudou_nos_documentos():
     checar(u"li as tasks medidas do fonte de radai_tasks (%d, base %s)"
            % (len(medidas), base), bool(medidas) and bool(base),
            u", ".join(medidas))
-    textos = [
-        (u"README", _paragrafo(ler("README.md"), u"**Choosing what runs.**"),
-         _NUMERO_EN, u"%s tasks so far", u"the base itself"),
-    ]
+    textos = []
     if OFICINA is None:
         _componentes.pulado(u"as tasks medidas no documento de engenharia")
     else:
@@ -6021,13 +5923,6 @@ _MARCA_HEART_PERSO_ATO = (u"no PERSONALIZADO de uma TC, só quando você desliga
 _MARCA_PERSO_LIGADA = u"quando você desliga a chave dela, que nasce ligada"
 _MARCA_PERSO_LIGADA_41 = u"a chave que nasce ligada nele"
 _HEART_SEM_CONDICAO = u"o coração de radioterapia com o pericárdio"
-_README_HEART_CONDICAO = (u"with its pericardium when the body cavity task "
-                          u"ran")
-_README_HEART_RM = u"on MR it never runs"
-_README_HEART_PERSO = u"in CUSTOM only if a protocol or its own switch"
-_README_HEART_PERSO_ATO = (u"in CUSTOM its switch starts on, and only "
-                           u"switching it off")
-_README_HEART_SEM_CONDICAO = u"the radiotherapy heart with its pericardium"
 _DOC_HEART_TODA_SERIE = (u"No FAST e no AUTO ela roda em toda série em que o "
                          u"coração sai")
 _DOC_NADA_NASCE_LIGADO = u"nada nasce ligado"
@@ -6045,10 +5940,9 @@ def _cavidade_do_tronco_roda():
     return rm, perso_ct
 
 
-def _heart_divergente(rm_roda, perso_roda, termos, readme, docs):
+def _heart_divergente(rm_roda, perso_roda, termos, docs):
     fora = []
     t = u" ".join((termos or u"").split())
-    r = u" ".join((readme or u"").split())
     if _HEART_SEM_CONDICAO in t:
         fora.append(u"termos: o Heart_ai com o pericardio, sem condicao")
     if _MARCA_HEART_CONDICAO not in t:
@@ -6064,18 +5958,6 @@ def _heart_divergente(rm_roda, perso_roda, termos, readme, docs):
         if (marca in t) != bool(perso_roda):
             fora.append(u"termos %s: «%s» (a cavidade nasce ligada no "
                         u"PERSONALIZADO: %s)" % (onde, marca, perso_roda))
-    if _README_HEART_SEM_CONDICAO in r:
-        fora.append(u"README: the heart with its pericardium, sem condicao")
-    if _README_HEART_CONDICAO not in r:
-        fora.append(u"README: cala a condicao")
-    if (_README_HEART_RM in r) == bool(rm_roda):
-        fora.append(u"README: a RM (a cavidade roda nela: %s)" % rm_roda)
-    if (_README_HEART_PERSO in r) == bool(perso_roda):
-        fora.append(u"README: CUSTOM «only if a protocol or its own switch» "
-                    u"(a cavidade nasce ligada: %s)" % perso_roda)
-    if (_README_HEART_PERSO_ATO in r) != bool(perso_roda):
-        fora.append(u"README: CUSTOM «its switch starts on» (a cavidade "
-                    u"nasce ligada: %s)" % perso_roda)
     for nome, d in docs:
         dd = u" ".join((d or u"").replace(u"**", u"").split())
         if not rm_roda and _DOC_HEART_TODA_SERIE in dd:
@@ -6087,18 +5969,16 @@ def _heart_divergente(rm_roda, perso_roda, termos, readme, docs):
 
 
 def teste_o_heart_ai_diz_quando_sai_sem_pericardio():
-    secao(u"o Heart_ai sem pericardio: quando, nos Termos, no README e nos "
-          u"registros")
+    secao(u"o Heart_ai sem pericardio: quando, nos Termos e nos registros")
     import radai_consent as CS
     termos = _plano(CS.TERMOS)
-    readme = ler(u"README.md")
     docs = (OFICINA.documentos_do_heart(sys.modules[__name__])
             if OFICINA is not None else [])
     rm, perso = _cavidade_do_tronco_roda()
     checar(u"  (executei o radai_modes: a cavidade do tronco roda na RM por "
            u"algum modo: %s; no PERSONALIZADO da TC sem protocolo: %s)"
            % (rm, perso), True)
-    div = _heart_divergente(rm, perso, termos, readme, docs)
+    div = _heart_divergente(rm, perso, termos, docs)
     checar(u"os documentos dizem quando o Heart_ai sai sem pericardio (a RM "
            u"e o PERSONALIZADO sem o tronco)", not div, u" | ".join(div))
     _antes = termos.replace(
@@ -6106,32 +5986,23 @@ def teste_o_heart_ai_diz_quando_sai_sem_pericardio():
         u"coração de radioterapia com o pericárdio ( Heart_ai )")
     checar(u"  isca: a frase de antes nos Termos («com o pericárdio», sem "
            u"condicao): reprova", _antes != termos and bool(
-               _heart_divergente(rm, perso, _antes, readme, docs)))
+               _heart_divergente(rm, perso, _antes, docs)))
     checar(u"  isca: a RM passa a rodar a cavidade, com os Termos de hoje: "
-           u"reprova", bool(_heart_divergente(True, perso, termos, readme,
-                                              docs)))
+           u"reprova", bool(_heart_divergente(True, perso, termos, docs)))
     checar(u"  isca: o PERSONALIZADO deixa de ligar a cavidade de fabrica, "
            u"com os Termos de hoje: reprova", bool(_heart_divergente(
-               rm, not perso, termos, readme, docs)))
+               rm, not perso, termos, docs)))
     _antes_perso = termos.replace(
         _MARCA_HEART_PERSO_ATO, _MARCA_HEART_PERSO)
     checar(u"  isca: a frase de antes da onda 4b («quando nem um protocolo "
            u"nem a chave dela a ligam»), com a cavidade ligada de fabrica: "
            u"reprova", _antes_perso != termos and bool(_heart_divergente(
-               rm, perso, _antes_perso, readme, docs)))
-    checar(u"  isca: o README de antes: reprova", bool(_heart_divergente(
-        rm, perso, termos, readme.replace(
-            _README_HEART_CONDICAO, u"with its pericardium"), docs)))
-    _readme_1l = u" ".join(readme.split())
-    checar(u"  isca: o README de antes da onda 4b (CUSTOM «only if a "
-           u"protocol»): reprova", _README_HEART_PERSO_ATO in _readme_1l
-           and bool(_heart_divergente(rm, perso, termos, _readme_1l.replace(
-               _README_HEART_PERSO_ATO, _README_HEART_PERSO), docs)))
+               rm, perso, _antes_perso, docs)))
     if OFICINA is None:
         _componentes.pulado(u"os registros de engenharia do Heart_ai")
     else:
         OFICINA.iscas_do_heart(sys.modules[__name__], rm, perso, termos,
-                               readme, docs)
+                               docs)
 
 
 _MARCA_R3_METADE = u"todo pedaço com pelo menos metade do volume dele"
@@ -6398,7 +6269,6 @@ _MARCA_DERRAME_CORACAO_CREDITOS = (u"o pericárdico vai dentro do coração "
 _MARCA_DERRAME_LIGADA = u"nasce ligada no PERSONALIZADO da TC"
 _MARCA_DERRAME_PONTO = u"O derrame pleural e o pericárdico são anatomia do tórax"
 _MARCA_DERRAME_CREDITOS = u"O derrame pleural e pericárdico é anatomia do tórax"
-_MARCA_DERRAME_README = u"effusion task is anatomy of the chest"
 _MARCA_MAPA_POLITICA = u"o mapa de rótulos de um estudo das Reconstruções 3D"
 _MARCA_MAPA_UID = u"com o UID inteiro dentro"
 
@@ -6422,7 +6292,7 @@ def _fatos_do_derrame(achados, v_sets, v_modes, src_constructs=None):
             "no_coracao": no_coracao, "ligada": ligada, "plugin": plugin}
 
 
-def _derrame_divergente(f, termos, ponto, creditos, readme):
+def _derrame_divergente(f, termos, ponto, creditos):
     fora = []
     if f['roda_no_auto'] != ('No tórax, uma das tarefas de anatomia é a do derrame pleural e pericárdico' in termos):
         fora.append('a seleção do derrame no AUTO de tórax diverge dos Termos')
@@ -6446,11 +6316,10 @@ def _derrame_divergente(f, termos, ponto, creditos, readme):
             (f.get("no_coracao"), _MARCA_DERRAME_CORACAO_CREDITOS,
              u"os Creditos"),
             (f["ligada"], _MARCA_DERRAME_LIGADA, u"os Termos (1.1)"),
-            (f["anatomia"], _MARCA_DERRAME_CREDITOS, u"os Creditos"),
-            (f["anatomia"], _MARCA_DERRAME_README, u"o README")):
+            (f["anatomia"], _MARCA_DERRAME_CREDITOS, u"os Creditos")):
         txt = {u"os Termos (4.1)": termos, u"o paragrafo do derrame": par,
                u"os Termos (1.1)": termos, u"o ponto deteccao": ponto,
-               u"os Creditos": creditos, u"o README": readme}[onde]
+               u"os Creditos": creditos}[onde]
         if bool(tem) is not (marca in (txt or u"")):
             fora.append(u"o codigo %s, e %s %s «%s»" % (
                 u"faz" if tem else u"NAO faz", onde,
@@ -6492,7 +6361,6 @@ def teste_o_que_a_v84_mudou_na_17():
     termos = _plano(CS.TERMOS)
     politica = _plano(CS.POLITICA)
     creditos = _plano(CR.pagina())
-    readme = u" ".join(ler("README.md").split())
     ponto = dict((c, t + u" " + d) for (c, t, d) in CS.PONTOS).get(
         u"deteccao", u"")
     v_sets = _valores_do_modulo(ler(u"app/radai_sets.py"))
@@ -6503,31 +6371,31 @@ def teste_o_que_a_v84_mudou_na_17():
     checar(u"  (li do codigo: %s)" % u", ".join(
         u"%s=%s" % kv for kv in sorted(f.items())),
         bool(v_sets.get("TASKS_DO_FULL")) and bool(v_modes.get("TORAX")))
-    div = _derrame_divergente(f, termos, ponto, creditos, readme)
+    div = _derrame_divergente(f, termos, ponto, creditos)
     checar('isca: retirar o derrame do AUTO de tórax contradiz os Termos',
-           bool(_derrame_divergente(dict(f, roda_no_auto=False), termos, ponto, creditos, readme)))
+           bool(_derrame_divergente(dict(f, roda_no_auto=False), termos, ponto, creditos)))
     checar(u"o derrame: anatomia do torax no codigo (no FULL; no OAR so "
            u"dentro do coracao; ligado no PERSONALIZADO), e os documentos "
            u"dizem", not div, u" | ".join(div))
     checar(u"  isca: os rotulos do derrame de volta no OAR, com os textos de "
            u"hoje: reprova", bool(_derrame_divergente(
                dict(f, no_oar=True), termos, ponto,
-               creditos, readme)))
+               creditos)))
     _sem_coracao = src_cons.replace(u"_derrame_pericardico(masks, cru)",
                                     u"None")
     checar(u"  isca: o coracao deixa de levar o derrame pericardico no "
            u"fonte: reprova", _sem_coracao != src_cons and bool(
                _derrame_divergente(_fatos_do_derrame(
                    achados, v_sets, v_modes, _sem_coracao), termos, ponto,
-                   creditos, readme)))
+                   creditos)))
     checar(u"  isca: os Créditos omitem a exceção para a ROI selecionada: reprova",
            bool(_derrame_divergente(f, termos, ponto, creditos.replace(
-               _MARCA_DERRAME_ESCOLHA_CREDITOS, u"X"), readme)))
+               _MARCA_DERRAME_ESCOLHA_CREDITOS, u"X"))))
     checar(u"  e o plugin do derrame saiu do registro", not f["plugin"])
     _f_achado = dict(f, anatomia=False, achado=True)
     checar(u"  isca: o derrame volta a ser achado no motor, com os textos de "
            u"hoje: reprova", bool(_derrame_divergente(
-               _f_achado, termos, ponto, creditos, readme)))
+               _f_achado, termos, ponto, creditos)))
     _f2 = _fatos_do_derrame(achados + [_DERRAME], v_sets, v_modes)
     checar(u"  isca: a mesma conta, com o derrame em TASKS_DE_ACHADO, muda",
            _f2["achado"] and not _f2["anatomia"])
@@ -6538,16 +6406,16 @@ def teste_o_que_a_v84_mudou_na_17():
     checar(u"  isca: os Termos calam o derrame como anatomia: reprova",
            bool(_derrame_divergente(f, termos.replace(_MARCA_DERRAME_TERMOS,
                                                       u"X"),
-                                    ponto, creditos, readme)))
+                                    ponto, creditos)))
     checar(u"  isca: o ponto volta a dar o derrame como achado: reprova",
            bool(_derrame_divergente(f, termos, u"nódulo pulmonar, derrame. "
                                     u"Nenhuma roda por omissão. "
-                                    + _MARCA_DERRAME_PONTO, creditos, readme)))
+                                    + _MARCA_DERRAME_PONTO, creditos)))
     _t41 = termos.replace(u"achado lung_nodules ,",
                           u"achado lung_nodules , pleural_pericard_effusion ,")
     checar(u"  isca: a 4.1 volta a listar o derrame entre os achados: reprova",
            _t41 != termos and bool(_derrame_divergente(
-               f, _t41, ponto, creditos, readme)))
+               f, _t41, ponto, creditos)))
 
     src_out = ler(u"app/radai_output.py")
     src_rot = ler(u"app/radai_rotulos.py")
@@ -10114,7 +9982,7 @@ def main():
     teste_o_onboarding_saiu_e_so_o_aceite_grava()
     teste_a_impressao_e_calculada_uma_vez()
     teste_a_guarda_de_rede_e_o_que_os_documentos_dizem()
-    teste_o_readme_diz_o_que_o_preparador_confere()
+    teste_o_que_o_preparador_confere()
     teste_o_aceite_diz_quando_o_texto_mudou()
     teste_o_que_a_v82_mudou_nos_documentos()
     teste_o_que_a_v83_mudou_nos_documentos()

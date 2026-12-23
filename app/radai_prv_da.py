@@ -3,7 +3,7 @@
 
 O traçado é o do PRV LAD Coronary (app/prv_lad_coronary): a linha central segue o sulco
 interventricular anterior sobre as câmaras do MOOSE clin_ct_cardiac, dentro do
-pericárdio, e o PRV é um tubo com margem de 2 mm no trecho horizontal e 3 mm na
+Heart_ai acabado, e o PRV é um tubo com margem de 2 mm no trecho horizontal e 3 mm na
 descida. Aqui só se montam as entradas na grade da TC e se devolve a máscara.
 Toda máscara entregue é rascunho sujeito a revisão médica.
 """
@@ -135,6 +135,10 @@ def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
     peri = _densa(masks["pericardium"]) | _densa(masks["heart"])
     if peri.shape != forma or not peri.any():
         raise SemPRV("Pericárdio vazio ou fora da grade da TC.")
+    # GUARDA: a linha e o tubo só podem usar o Heart_ai acabado; o pericárdio serve apenas para o recorte da rede.
+    limite = _densa(masks["heart"])
+    if not limite.any():
+        raise SemPRV("Heart_ai vazio nesta série: o PRV_DA não sai.")
     esp = tuple(reversed(ref.GetSpacing()))
     caixa = _caixa(peri, esp, MARGEM_MOOSE_MM, forma)
     recorte = ref[tuple(slice(s.start, s.stop) for s in reversed(caixa))]
@@ -148,7 +152,7 @@ def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
                     "pericardio": os.path.join(trab, "pericardio.nii.gz")}
         sitk.WriteImage(sitk.Cast(recorte, sitk.sitkInt16), caminhos["tc"])
         sitk.WriteImage(_imagem(camaras, recorte, np.uint8), caminhos["camaras"])
-        sitk.WriteImage(_imagem(peri[caixa], recorte, np.uint8), caminhos["pericardio"])
+        sitk.WriteImage(_imagem(limite[caixa], recorte, np.uint8), caminhos["pericardio"])
         cmd = [python_exe or sys.executable, "-B", str(SCRIPT), "--tc", caminhos["tc"],
                "--camaras", caminhos["camaras"], "--pericardio", caminhos["pericardio"], "--saida", trab,
                "--margem-mm", str(MARGEM_DESCIDA_MM), "--margem-horizontal-mm", str(MARGEM_HORIZONTAL_MM),

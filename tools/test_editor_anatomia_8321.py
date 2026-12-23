@@ -70,6 +70,47 @@ def fixture(root, suite):
 
 
 class Rings(unittest.TestCase):
+    def test_studio_keeps_suite_vectors_at_the_edge_read_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s, path = fixture(Path(tmp), True)
+            ds = pydicom.dcmread(path)
+            for ring in ds.ROIContourSequence[0].ContourSequence:
+                for i in range(0, len(ring.ContourData), 3):
+                    if float(ring.ContourData[i]) == 3:
+                        ring.ContourData[i] = -.65
+            ds.save_as(path)
+            before = path.read_bytes()
+            s.import_rs(next(iter(s.rs_files)))
+            self.assertEqual(s.rois[1]['reason'], 'FOV_EDGE')
+            self.assertFalse(s.rois[1]['editable'])
+            self.assertEqual(len(s.overlay(1, 'lps_axial', 2)['polygons']), 2)
+            with self.assertRaises(EditError):
+                s.stroke(1, 'lps_axial', 2, [[.25,.25]], 1, 'brush')
+            result = s.scene({}, [1], 2)
+            self.assertFalse(result['skipped'])
+            mesh = result['meshes'][0]
+            self.assertTrue(mesh['faces'])
+            self.assertTrue(np.isfinite(mesh['vertices']).all())
+            self.assertFalse(s.mesh_cache or s.dirty or s.masks)
+            self.assertEqual(before, path.read_bytes())
+            ds.ROIContourSequence[0].ContourSequence[-1].ContourImageSequence[0].ReferencedSOPInstanceUID = generate_uid()
+            ds.save_as(path)
+            s.import_rs(next(iter(s.rs_files)))
+            self.assertFalse(s.scene({}, [1], 2)['meshes'])
+
+    def test_editor_promotes_only_when_rescaled_pixels_need_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s, _ = fixture(Path(tmp), True)
+            self.assertEqual(s.geo['volume'].dtype, np.int16)
+            files = s.geo['files']
+            for index, intercept in [(1, -1024), (3, -1024.5), (4, 35000)]:
+                ds = pydicom.dcmread(files[index])
+                ds.RescaleIntercept = intercept
+                ds.save_as(files[index])
+            s = Session(Path(tmp), s.geo['uid'], files)
+            self.assertEqual(s.geo['volume'].dtype, np.float32)
+            self.assertEqual(s.geo['volume'][:,0,0].tolist(), [0,-1024,0,-1024.5,35000])
+
     def test_suite_hole_and_edits(self):
         with tempfile.TemporaryDirectory() as tmp:
             s,p=fixture(Path(tmp),True); before=p.read_bytes()

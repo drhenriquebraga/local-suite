@@ -21,7 +21,8 @@ import pydicom
 from pydicom.sequence import Sequence
 from pydicom.uid import generate_uid, ImplicitVRLittleEndian
 
-MAX_VOXELS = 128_000_000
+
+MAX_VOXELS = 768 * 512 * 512
 MAX_MEMORY = 1536 * 1024**2
 MAX_HISTORY = 32 * 1024**2
 MAX_HISTORY_ACTIONS = 256
@@ -127,7 +128,7 @@ def load_geometry(files, uid):
     if not frame or not study or rows < 2 or cols < 2 or np.min(spacing_yx) <= 0:
         fail('UNSUPPORTED_GEOMETRY', 'A série não fornece referência espacial completa.')
     if len(files) * rows * cols > MAX_VOXELS:
-        fail('RESOURCE_LIMIT', 'Esta série excede o limite de memória do editor.')
+        fail('SERIES_LIMIT', 'Esta série excede o limite de voxels do editor. Escolha outra série.')
     positions, sops = [], set()
     for ds in headers:
         if (int(ds.get('NumberOfFrames', 1)) != 1 or 'PerFrameFunctionalGroupsSequence' in ds
@@ -158,7 +159,9 @@ def load_geometry(files, uid):
             not np.allclose(np.diff(projections), dz, atol=max(.01, dz * .001), rtol=0))
             or not np.allclose(positions, positions[0] + np.arange(len(files))[:, None] * dz * z, atol=.01)):
         fail('UNSUPPORTED_GEOMETRY', 'Cortes irregulares, repetidos ou inclinados não serão reamostrados automaticamente.')
-    volume = np.empty((len(files), rows, cols), dtype=np.float32)
+
+
+    volume = np.empty((len(files), rows, cols), dtype=np.int16)
     for i, path in enumerate(files):
         ds = pydicom.dcmread(str(path), force=True)
         raw = np.asarray(ds.pixel_array)
@@ -167,7 +170,14 @@ def load_geometry(files, uid):
         scale, intercept = float(ds.get('RescaleSlope', 1)), float(ds.get('RescaleIntercept', 0))
         if not np.isfinite(scale + intercept):
             fail('UNSUPPORTED_GEOMETRY', 'Escala de pixel inválida.')
-        volume[i] = raw.astype(np.float32) * scale + intercept
+        pixels = raw.astype(np.float32) * scale + intercept
+        if volume.dtype == np.int16 and not (
+                pixels.min() >= -32768 and pixels.max() <= 32767
+                and np.equal(pixels, np.trunc(pixels)).all()):
+            bigger = np.empty(volume.shape, dtype=np.float32)
+            bigger[:i] = volume[:i]
+            volume = bigger
+        volume[i] = pixels
     return dict(volume=volume, headers=headers, files=files, spacing=(dz, *spacing_yx),
                 origin=positions[0], direction=np.column_stack((x, y, z)), frame=frame,
                 study=study, patient=patient, uid=uid, mono1=str(first.get('PhotometricInterpretation', '')) == 'MONOCHROME1')
@@ -236,15 +246,30 @@ def _polygon_mask(points, shape, edge_tolerance=1e-7):
     hi = np.minimum(np.ceil(pts.max(axis=0)).astype(int), [w - 1, h - 1])
     if np.any(hi < lo):
         return result
-    xx, yy = np.meshgrid(np.arange(lo[0], hi[0]+1), np.arange(lo[1], hi[1]+1))
-    inside, edge = np.zeros(xx.shape, bool), np.zeros(xx.shape, bool)
+    xs = np.arange(lo[0], hi[0]+1)
+    ys = np.arange(lo[1], hi[1]+1)
+    inside = np.zeros((ys.size, xs.size), bool)
+    edge = np.zeros_like(inside)
+    tolerance = float(edge_tolerance)
     for a, b in zip(pts, np.roll(pts, -1, axis=0)):
+
+
+        first = ys.searchsorted(min(a[1],b[1])-tolerance)
+        last = ys.searchsorted(max(a[1],b[1])+tolerance, side='right')
+        if last <= first:
+            continue
+        rows = slice(first,last)
+        yy = ys[rows,None]
         dx, dy = b - a
         if abs(dy) > 1e-12:
-            inside ^= ((a[1] > yy) != (b[1] > yy)) & (xx < (dx * (yy-a[1]) / dy + a[0]))
+            inside[rows] ^= ((a[1] > yy) != (b[1] > yy)) & (xs < (dx * (yy-a[1]) / dy + a[0]))
+        left = xs.searchsorted(min(a[0],b[0])-tolerance)
+        right = xs.searchsorted(max(a[0],b[0])+tolerance, side='right')
+        if right <= left:
+            continue
+        xx = xs[left:right]
         cross = (xx-a[0])*dy-(yy-a[1])*dx
-        tolerance=float(edge_tolerance)
-        edge |= (np.abs(cross) <= tolerance*max(float(np.hypot(dx,dy)),1e-12)) & (xx >= min(a[0],b[0])-tolerance) & (xx <= max(a[0],b[0])+tolerance) & (yy >= min(a[1],b[1])-tolerance) & (yy <= max(a[1],b[1])+tolerance)
+        edge[rows,left:right] |= np.abs(cross) <= tolerance*max(float(np.hypot(dx,dy)),1e-12)
     result[lo[1]:hi[1]+1, lo[0]:hi[0]+1] = inside | edge
     return result
 
@@ -422,7 +447,9 @@ class Session:
             fail('INVALID_REFERENCE','O RTSTRUCT não referencia a série selecionada. Não há registro espacial automático.')
         contours={int(r.ReferencedROINumber):r for r in ds.get('ROIContourSequence',[])}
         rois={}
-        source_sops={str(h.SOPInstanceUID) for h in self.geo['headers']}
+        source_sops={str(h.SOPInstanceUID):i for i,h in enumerate(self.geo['headers'])}
+        suite_vectors = (ds.get('Manufacturer') in ('Local Suite','Radioterapia.AI')
+                         and ds.get('ManufacturerModelName') == 'RadAI motor')
         for roi in ds.get('StructureSetROISequence',[]):
             number=int(roi.ROINumber)
             if number in rois:
@@ -449,7 +476,17 @@ class Session:
                     if np.max(np.abs(indices - round(float(indices.mean())))) * dz > .05:
                         reason = 'OFF_PLANE'
                         break
-                if reason == 'OFF_PLANE':
+                    if suite_vectors and not rc.get('SourcePixelPlanesCharacteristicsSequence'):
+
+
+
+                        xy = ((points.reshape(-1,3)-offset) @ self.geo['direction'][:,:2]
+                              / np.asarray(self.geo['spacing'][1:][::-1]))
+                        bounds = np.asarray(self.geo['volume'].shape[:0:-1])
+                        if np.any(xy < -.51) or np.any(xy > bounds-.49):
+                            reason = 'FOV_EDGE'
+                            break
+                if reason in ('OFF_PLANE','FOV_EDGE'):
                     for contour in rc.get('ContourSequence',[]):
                         if any(str(ref.get('ReferencedSOPInstanceUID','')) not in source_sops for ref in contour.get('ContourImageSequence',[])):
                             rings = []
@@ -460,6 +497,18 @@ class Session:
                             rings = []
                             reason = 'INVALID_CONTOUR'
                             break
+                        if reason == 'FOV_EDGE':
+                            xyz = ((points.reshape(-1,3)-offset) @ self.geo['direction']
+                                   / np.asarray(self.geo['spacing'][::-1]))
+                            k = int(round(float(xyz[:,2].mean())))
+                            if (not 0 <= k < self.geo['volume'].shape[0]
+                                    or np.max(np.abs(xyz[:,2]-k))*dz > .05
+                                    or np.any(xyz[:,:2] < -1) or np.any(xyz[:,:2] > bounds)
+                                    or any(source_sops.get(str(ref.get('ReferencedSOPInstanceUID',''))) != k
+                                           for ref in contour.get('ContourImageSequence',[]))):
+                                reason = 'INVALID_REFERENCE'
+                                rings = []
+                                break
                         rings.append(points.reshape(-1,3))
             color=[int(c) for c in (rc.get('ROIDisplayColor',[255,190,64]) if rc else [255,190,64])]
             rois[number]=dict(name=str(roi.get('ROIName','ROI %s'%number)),color=color,original=roi,contours=rc,editable=not reason,reason=reason,rings=rings)
@@ -489,6 +538,14 @@ class Session:
             mem=memoria_da_estacao()
             free=min([int(mem[k])*1024**2 for k in ('livre_mb','commit_livre_mb') if mem.get(k) is not None] or [MAX_MEMORY])
             if extra+max(0,peak-worker)>free: fail('RESOURCE_LIMIT','Memória insuficiente para a próxima edição.')
+
+
+        while used>MAX_MEMORY and self.mesh_cache:
+            mesh=self.mesh_cache.pop(next(iter(self.mesh_cache)))
+            used-=len(mesh['vertices'])*160+len(mesh['faces'])*180
+        while used>MAX_MEMORY and self.prepared:
+            _,bits=self.prepared.pop(next(iter(self.prepared)))
+            used-=bits.nbytes
         if used>MAX_MEMORY:
             fail('RESOURCE_LIMIT','O limite de memória desta edição foi atingido. Salve e abra uma nova sessão.')
 
@@ -939,9 +996,9 @@ class Session:
         center=self.geo['origin']+self.geo['direction']@(indices[::-1]*np.asarray(self.geo['spacing'][::-1]))
         return dict(session=self.id,revision=self.revision,roi=int(number),indices_zyx=indices.tolist(),display_indices=self.display.indices(center).tolist(),center_lps=center.tolist())
 
-    def scene(self,known=None,rois=None):
+    def scene(self,known=None,rois=None,studio_count=None):
         from radai_contour_scene import scene
-        return scene(self,known,rois)
+        return scene(self,known,rois,studio_count)
 
     def _verify_sources(self):
         for path,signature in self.source_signatures.items():

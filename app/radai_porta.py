@@ -404,7 +404,7 @@ PAGINA = u"""<!doctype html><html lang="pt-BR" data-tema-fixo="escuro"><head><me
 </nav>
 <footer class="ls-rodape">
 <p data-radai-frase>@FRONTEIRA@</p>
-<span class="ls-autor"><span data-radai-frase>Por</span> @AUTOR@</span>
+<span class="ls-autor"><span data-radai-frase>Código original</span>: @AUTOR@</span>
 </footer>
 </main>
 @JS@

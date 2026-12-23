@@ -56,7 +56,7 @@ async function geometry(page){
   sup:[-1,0,0,0,-1,0,0,0,1],inf:[1,0,0,0,-1,0,0,0,-1]};
  for(const [name,matrix] of Object.entries(cameras)){
   await page.locator('[data-view='+name+']').click();
-  assert.deepEqual(await run(()=>['right','up','front'].flatMap(uniform)),matrix,name);
+  assert.deepEqual(await run(()=>[0,1,2,3,4,5,6,7,8].map(i=>uniform('uNrm')[(i%3)*3+Math.floor(i/3)])),matrix,name);
  }
  assert.equal(await run(()=>$('select').options.length),9);
  await page.locator('select').selectOption('5');
@@ -96,10 +96,17 @@ async function pointer(page){
   await page.mouse.move(box.x+80,box.y+75);await page.mouse.down();
   await page.mouse.move(box.x+112,box.y+99);await page.mouse.up();
  };
+ const before=await run(()=>uniform('uMVP').slice(12,14));
  await drag();
- assert.deepEqual(await run(()=>uniform('pan').map(n=>Math.round(n*100))),[20,-20]);
+ const delta=async()=> (await run(()=>uniform('uMVP').slice(12,14))).map((v,i)=>Math.round((v-before[i])*100));
+ assert.deepEqual(await delta(),[20,-20]);
  await run(()=>v.recenter());
- assert.deepEqual(await run(()=>uniform('pan')),[0,0]);
+ assert.deepEqual(await delta(),[0,0]);
+ const joined=await run(()=>uniform('uMVP'));
+ await run(()=>v.explode(1));
+ assert.notDeepEqual(await run(()=>uniform('uMVP')),joined);
+ await run(()=>v.explode(0));
+ assert.deepEqual(await run(()=>uniform('uMVP')),joined);
  assert.equal(await run(()=>$('.rce-camera output').textContent),'125%');
  await page.locator('[data-camera=orbit]').click();await drag();
  assert.equal(await run(()=>$('.rce-cam-angle output').textContent),'RAO 14°');

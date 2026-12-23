@@ -641,7 +641,8 @@ a.cfg-card.perigo:hover{border-color:rgba(233,106,92,.55)}
 a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  background:var(--panel-2,#0f1729)}
 @media (prefers-reduced-motion:reduce){a.cfg-card{transition:none}}
-.cabecalho{align-items:center}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap}.cfg-author img{border-radius:50%;object-fit:cover}.cfg-author>div{flex:1 1 280px}.cfg-docs a{padding:6px 2px;font-weight:650}
+.cabecalho{align-items:center}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:center;gap:24px;flex-wrap:wrap}.cfg-author>img{width:168px;height:168px;border-radius:50%;object-fit:cover;border:2px solid var(--line-strong,#2a3a55)}.cfg-author>div{flex:1 1 300px}.cfg-author p{margin:6px 0}.cfg-papel{display:block;font-size:13px;font-weight:600;color:var(--accent,#4DA3FF)}.cfg-nome{display:block;margin:3px 0 2px;font-size:26px;line-height:1.2}.cfg-build{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line,#1e293b);max-width:78ch}.cfg-build p{margin:0 0 10px}
+.cfg-cards a.cfg-sobre{grid-column:1/-1;flex-direction:row;align-items:center;gap:16px;min-height:0}.cfg-sobre img{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none}.cfg-sobre p{margin-top:3px;font-size:13px;display:block!important}.cfg-difere{margin:12px 0}.cfg-difere ul{margin:8px 0 0;padding-inline-start:20px;font-family:var(--font-mono)}.cfg-docs a{padding:6px 2px;font-weight:650}
 @CSS_ESTACAO@
 </style></head><body>
 <div class="topo">
@@ -650,8 +651,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 
   <div class="rc-capa rc-compacta rc-estacao">
    <h1 class="ui-fn-tag" data-radai-frase>Configurações da estação</h1>
-   <p class="rc-frase" data-radai-frase>o que vale para esta máquina: a aparência, o processamento, o ritmo da automação e as ferramentas</p>
-   <p class="rc-frase rc-tec">arquivo: <code id="arq">—</code></p></div>
+  </div>
   <div class="acoes">
    <span id="msg"></span>
    <button class="pri" type="button" id="btsalvar" onclick="window.radaiSalvarEstacao()" data-radai-frase>Salvar</button>
@@ -663,7 +663,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 
 @DIALOG_TRANSFER@
 <nav class="cfg-cards" aria-label="funções desta estação">
- <a class="cfg-card" href="#ps_geral" data-alvo="ps_geral">
+@SOBRE_CARTAO@ <a class="cfg-card" href="#ps_geral" data-alvo="ps_geral">
   <span class="cab"><span class="ic">@CFG_ICO_GERAL@</span><span class="n">1</span></span>
   <h3 data-radai-frase>Geral</h3>
   <p data-radai-frase>Aparência, idioma, pasta favorita e o anel dos contornos.</p>
@@ -699,9 +699,8 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <h3 data-radai-frase>Diagnósticos e Registros</h3>
   <p data-radai-frase>Diagnóstico técnico da estação em Downloads.</p></a>
  <a class="cfg-card" href="#ps_transferencia" data-alvo="ps_transferencia"><span class="cab"><span class="ic">@CFG_ICO_ATUALIZAR@</span><span class="n">10</span></span><h3 data-radai-frase>Importar e exportar configurações</h3></a>
- <a class="cfg-card" href="#ps_sobre" data-alvo="ps_sobre"><span class="cab"><span class="ic">@CFG_ICO_DIAGNOSTICAR@</span><span class="n">11</span></span><h3 data-radai-frase>Sobre</h3></a>
  <a class="cfg-card perigo" href="#secDesinst" data-alvo="secDesinst">
-  <span class="cab"><span class="ic">@CFG_ICO_DESINSTALAR@</span><span class="n">12</span></span>
+  <span class="cab"><span class="ic">@CFG_ICO_DESINSTALAR@</span><span class="n">11</span></span>
   <h3 data-radai-frase>Desinstalar</h3>
   <p data-radai-frase>Remover o programa desta estação, guardando o que você construiu.</p></a>
 </nav>
@@ -710,12 +709,15 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 <b>Depois de salvar, clique em Reiniciar agora: o vigia relê o arquivo entre uma série e outra, sem fechar o programa.</b>
 </div>
 
-<section class="ps-cx fechado" id="ps_geral" hidden>
+@SOBRE_SECAO@<section class="ps-cx fechado" id="ps_geral" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">1</span>
   <span data-radai-frase>Geral</span>
   <span class="ps-sub" id="subTema">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>As escolhas desta seção valem na hora</b>, sem reiniciar o vigia.</p><p>As outras chaves são lidas uma vez, no arranque, e valem para o lote da noite. O tema fica no navegador desta estação; na primeira abertura, ele é o escuro.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
+  <div class="linha"><button id="restaurarAjudante" class="ui-bt" type="button" data-radai-frase>Mostrar ajudante</button>
+    <span id="estadoAjudante" role="status"></span></div>
+  <p class="rc-tec" style="overflow-wrap:anywhere"><span data-radai-frase>Arquivo de configuração</span> · <code id="arq">—</code></p>
   <label data-radai-frase>Aparência</label>
   <div class="linha opcoes" id="opTema">
    <select id="selTema" data-ui-seg data-ui-tema aria-label="Aparência">
@@ -795,7 +797,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
      <button type="button" class="ui-envio pi-drop" id="btSetupOffline">
       <span class="ui-envio-ic" aria-hidden="true">@CFG_ICO_SUBIR@</span>
       <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
-      <span class="ui-envio-dica">Local Suite · PATCH / SETUP (.zip) · LOCAL_SUITE_PELVE_C19.zip</span>
+      <span class="ui-envio-dica">Local Suite · PATCH / SETUP (.zip)</span>
      </button>
      <output id="setupOfflineStatus" class="pi-source" role="status" aria-live="polite"></output>
     </div>
@@ -838,9 +840,8 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
    <button type="button" id="exi_importar" data-radai-frase>Importar configurações</button>
    <button type="button" id="cfg_desfazer" hidden data-radai-frase>Desfazer importação</button>
 </div></div></section>
-<section class="ps-cx fechado" id="ps_sobre" hidden><h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">11</span><span data-radai-frase>Sobre</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo"><div class="cfg-author"><img src="/porta/henrique-braga.jpg" width="96" height="96" alt="Henrique Braga"><div><strong>Dr. Henrique Braga</strong><p data-radai-frase>A Local Suite foi desenvolvida pelo médico radioterapeuta Henrique Braga. Graduado em Medicina pela USP, fez residências em Clínica Médica e Radioterapia na USP.</p><p><span data-radai-frase>Versão instalada</span> <b id="cfgBuild"></b></p><p><a href="/primeiro-uso?de=/config#rebuild" data-radai-frase>Identificação da instalação</a></p><nav aria-label="Henrique Braga"><a href="https://github.com/drhenriquebraga" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://br.linkedin.com/in/henriquefbraga" target="_blank" rel="noopener noreferrer">LinkedIn</a></nav><p><a href="/bibliografia" data-radai-frase>Referências e licenças</a></p></div></div></div></section>
 <section class="ps-cx fechado" id="secDesinst" hidden>
- <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numFerr">12</span>
+ <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numFerr">11</span>
   <span data-radai-frase>Desinstalar</span>
   <span class="ps-sub" data-radai-frase>&#8212; remover o programa desta estação</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Abre a ferramenta de remo&ccedil;&atilde;o, que fica na pasta do programa.</p><p>Ela mostra o que vai apagar, oferece <b>guardar</b> o acervo, a configura&ccedil;&atilde;o e os logs numa pasta ao lado, e pede a palavra <b>DESINSTALAR</b> digitada.</p><p>O programa precisa fechar antes: ele mesmo segura os arquivos.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
@@ -1344,6 +1345,56 @@ if(typeof uiTema === 'function') pintarTema();
 
 PAGINA = PAGINA.replace(u"@CSS_REGISTRO@", CSS_REGISTRO)
 PAGINA_CONFIG = PAGINA_CONFIG.replace(u"@CSS_REGISTRO@", CSS_REGISTRO)
+
+_SOBRE_LINKS = (u'<p><span data-radai-frase>Versão instalada</span> <b id="cfgBuild"></b></p>'
+                u'<p><a href="/primeiro-uso?de=/config#rebuild" data-radai-frase>Identificação da instalação</a>'
+                u' · <a href="/bibliografia" data-radai-frase>Referências e licenças</a></p>')
+_SOBRE_AVISO = (u'<p data-radai-frase>A Local Suite não é software médico. É um código aberto para ensino e pesquisa '
+                u'de machine learning em imagens DICOM.</p>'
+                u'<p data-radai-frase>Cada instalação é um build montado por quem a instala. O autor não opera, '
+                u'não valida e não responde por builds de terceiros.</p>')
+_SOBRE_CABECA = (u'<section class="ps-cx fechado" id="ps_sobre" hidden><h2 class="ps-cab" tabindex="0" role="button">'
+                 u'<span data-radai-frase>Sobre</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">')
+
+SOBRE_CARTAO = (u' <a class="cfg-card cfg-sobre" href="#ps_sobre" data-alvo="ps_sobre">'
+                u'<img src="/porta/henrique-braga.jpg" width="64" height="64" alt=""><span><h3 data-radai-frase>Sobre</h3>'
+                u'<p><strong>Henrique Braga</strong> · <span data-radai-frase>Desenvolvedor do código original</span></p>'
+                u'</span></a>\n')
+SOBRE_SECAO = (_SOBRE_CABECA +
+               u'<div class="cfg-author"><img src="/porta/henrique-braga.jpg" width="168" height="168" alt="Henrique Braga"><div>'
+               u'<span class="cfg-papel" data-radai-frase>Desenvolvedor do código original</span>'
+               u'<strong class="cfg-nome">Henrique Braga</strong>'
+               u'<p><span data-radai-frase>Médico</span> · <span data-radai-frase>Radioterapia</span> · CRM-SP 129263 · RQE 54873</p>'
+               u'<p data-radai-frase>Graduado em Medicina pela USP, com residências em Clínica Médica e Radioterapia na USP.</p>'
+               u'<nav aria-label="Henrique Braga"><a href="https://github.com/drhenriquebraga" target="_blank" rel="noopener noreferrer">GitHub</a>'
+               u' · <a href="https://br.linkedin.com/in/henriquefbraga" target="_blank" rel="noopener noreferrer">LinkedIn</a></nav>'
+               u'</div></div><div class="cfg-build">' + _SOBRE_AVISO + _SOBRE_LINKS + u'</div></div></section>\n')
+PAGINA_CONFIG = (PAGINA_CONFIG.replace(u"@SOBRE_CARTAO@", SOBRE_CARTAO).replace(u"@SOBRE_SECAO@", SOBRE_SECAO))
+
+
+_SETUP_DE_FORA = (u'  <p class="sub" style="margin:10px 0 0" data-radai-frase>Traga o SETUP da Local Suite de outra máquina. '
+                  u'O instalador verifica as dependências já instaladas.</p>\n')
+
+
+def config_do_alterado(pagina, diferentes):
+    """As Configurações da cópia alterada: só o crédito do código original, e atualização pelo GitHub."""
+    import radai_original as O
+    credito = (u'<span data-radai-frase>%s</span>: %s' % (O.CREDITO, O.AUTOR))
+    cartao = (u' <a class="cfg-card cfg-sobre" href="#ps_sobre" data-alvo="ps_sobre"><span>'
+              u'<h3 data-radai-frase>Sobre</h3><p>%s</p></span></a>\n' % credito)
+    aviso = (u'<p data-radai-frase>%s</p><p><a href="%s" target="_blank" rel="noopener noreferrer" style="text-decoration:underline" data-radai-frase>'
+             u'Ver no GitHub</a></p>' % (O.M_ATUALIZAR, O.LINK))
+    lista = u"".join(u"<li>%s</li>" % _html.escape(x) for x in diferentes[:40])
+    secao = (_SOBRE_CABECA + u'<p>%s</p>' % credito + aviso +
+             (u'<details class="cfg-difere"><summary data-radai-frase>Arquivos diferentes da versão publicada</summary>'
+              u'<ul translate="no">%s</ul></details>' % lista if lista else u"") +
+             u'<div class="cfg-build">' + _SOBRE_AVISO + _SOBRE_LINKS + u'</div></div></section>\n')
+    return (pagina.replace(SOBRE_CARTAO, cartao).replace(SOBRE_SECAO, secao)
+            .replace(u'  <div class="plugin-install">\n', aviso + u'  <div class="plugin-install">\n', 1)
+            .replace(u'<div class="pi-panel">\n     <strong data-radai-frase>Atualização offline',
+                     u'<div class="pi-panel" style="display:none">\n     <strong data-radai-frase>Atualização offline', 1)
+            .replace(_SETUP_DE_FORA, u'')
+            .replace(u'id="btSetupOffline"', u'id="btSetupOffline" disabled'))
 
 
 _ICONES_CFG = {
@@ -1964,7 +2015,11 @@ def montar(app, ler_vigia=None, config=None):
     @app.get("/config", response_class=HTMLResponse)
     def _tela_config():
         import radai_plugins_ui
-        p = radai_plugins_ui.config_page(PAGINA_CONFIG)
+        import radai_original
+        base_da_tela = PAGINA_CONFIG
+        if radai_original.alterada():
+            base_da_tela = config_do_alterado(PAGINA_CONFIG, radai_original.estado()["diferentes"])
+        p = radai_plugins_ui.config_page(base_da_tela)
         versao_local = _html.escape(_carimbo_entrega().get("versao") or VERSAO_PAINEL)
         p = p.replace('id="cfgBuild"></b>', 'id="cfgBuild">'+versao_local+'</b>')
         import radai_pacote

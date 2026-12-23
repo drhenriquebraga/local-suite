@@ -134,9 +134,10 @@ PAGINA = ('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head>
           '<body style="margin:0;background:#050a14"><div id="root" style="height:960px"></div></body></html>')
 
 
-def _abrir(pw, exe, movimento):
+def _abrir(pw, exe, movimento, back=None):
     import radai_dicom_tools
-    back = Backend()
+    if back is None:
+        back = Backend()
     html = radai_dicom_tools.aplicar(PAGINA)
     nav = pw.chromium.launch(executable_path=exe, headless=True)
     pagina = nav.new_page(viewport={"width": 1600, "height": 1000}, locale="pt-BR",
@@ -461,6 +462,66 @@ def teste_digitos_animados(pagina):
     pagina.keyboard.press("Escape")
 
 
+def teste_reconstrucao_sob_demanda(pw, exe):
+    class Studio(Backend):
+        def __init__(self):
+            super().__init__()
+            self.rois.extend(dict(id=k,name="AtrialAppendageLeft_Long_"+str(k),
+                                  color=[63,190,160],editable=True) for k in range(3,16))
+            for row in self.rois:
+                row["geometry"]="0.1"
+
+        def atender(self, route):
+            if not route.request.url.endswith('/scene'):
+                return super().atender(route)
+            p=route.request.post_data_json
+            assert len(p["rois"]) == 1 and p["studio_count"] == 15
+            k=p["rois"][0]
+            self.pedidos.append(("scene",k))
+            mesh=dict(roi=k,color=[85,139,220],geometry_revision=self.rev,
+                      vertices=[[k,0,1],[k,2,0],[k,0,3],[k+2,1,2]],
+                      faces=[[0,1,2],[1,3,2],[0,3,2],[0,3,1]])
+            return route.fulfill(json=dict(session="S",uid="x",frame_uid="f",
+                                           revision=self.rev,skipped=[],meshes=[mesh]))
+
+    nav, p, back, errors = _abrir(pw, exe, False, Studio())
+    try:
+        def count():
+            return sum(name == "scene" for name, value in back.pedidos)
+        p.set_default_timeout(45000)
+        p.evaluate("document.getElementById('root').style.height='100vh'")
+        p.set_viewport_size(dict(width=1440,height=900))
+        p.wait_for_timeout(400)
+        a,s,c = [p.locator('.rce-pane[data-plane="'+k+'"]').bounding_box()
+                 for k in ['axial','sagittal','coronal']]
+        checar("axial central e laterais empilhadas dentro do visor",
+               a['width']>s['width'] and s['x']==c['x'] and s['y']+s['height']<=c['y']
+               and c['y']+c['height']<=900)
+        checar("todas as estruturas visíveis sem iniciar o 3D",
+               not count() and p.evaluate("RadaiContourEditor.current().visible.size")==15)
+        checar("nomes da lista cabem em uma linha",p.locator('.rce-roi-name').evaluate_all(
+               'els=>els.length===15 && els.every(e=>e.scrollWidth<=e.clientWidth+1)'))
+        p.locator('.rce-recon-toggle').click()
+        p.wait_for_function("RadaiContourEditor.current().sceneComplete")
+        checar("uma solicitação de cada vez",count()==15)
+        p.locator('.rce-explode button').click()
+        checar("separar os objetos da cena",p.locator('.rce-explode input').input_value()=='100')
+        p.locator('.rce-recon-toggle').click()
+        p.locator('[data-plane=axial] input').press('ArrowRight')
+        p.locator('.rce-recon-toggle').click()
+        p.wait_for_timeout(250)
+        checar("trocar o corte preserva as superfícies",count()==15)
+        p.locator('.rce-eye').first.click()
+        p.wait_for_timeout(350)
+        checar("a mudança pede atualização sem recomputar",count()==15 and
+               p.locator('.rce-scene-message').is_visible())
+        p.locator('.rce-pane[data-plane=scene] header button').first.click()
+        p.wait_for_function("RadaiContourEditor.current().sceneComplete")
+        checar("reutiliza as superfícies restantes sem erros",count()==15 and not errors,errors)
+    finally:
+        nav.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
     exe = _chromium()
@@ -468,6 +529,7 @@ def main():
         print("PULADO: Chromium do Playwright nao encontrado em %LOCALAPPDATA%\\ms-playwright")
         return 0
     with sync_playwright() as pw:
+        teste_reconstrucao_sob_demanda(pw, exe)
         nav, pagina, back, erros = _abrir(pw, exe, movimento=False)
         try:
             teste_menu_do_cursor(pagina)

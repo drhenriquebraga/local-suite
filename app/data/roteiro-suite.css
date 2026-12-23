@@ -24,17 +24,21 @@
 .rt-tour [hidden]{display:none!important}
 .rt-tour [role="status"]:empty{display:none}
 .rt-launch{
-  --rt-size:clamp(76px,22vmin,152px);
+  --rt-size:clamp(60.8px,17.6vmin,121.6px);
   --rt-edge:clamp(16px,6.4vmin,48px);
-  position:fixed;right:calc(var(--rt-edge) + env(safe-area-inset-right,0px));
+  position:fixed;left:calc(var(--rt-edge) + env(safe-area-inset-left,0px));
   bottom:calc(var(--rt-edge) + env(safe-area-inset-bottom,0px));
   z-index:80;display:grid;place-items:center;width:var(--rt-size);height:var(--rt-size);
   min-width:var(--rt-size);min-height:var(--rt-size);padding:6px;border:1px solid #79ccf0;border-radius:50%;overflow:hidden;background:linear-gradient(145deg,#fff 3%,#97edff 23%,#4288c9 47%,#0b254b 72%,#72bbf0 96%);color:white;box-shadow:inset 1px 2px 2px #fff9,inset -1px -2px 3px #001833b5,0 5px 16px #02152880;cursor:pointer;box-sizing:border-box}
+.rt-launch[hidden]{display:none!important}
+.rt-help .rt-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rt-help .rt-actions button{margin:0;padding:10px 5px;font-size:14px;width:100%;white-space:normal}
+.rt-help .rt-actions .rt-hide{background:#152c45;border:1px solid #507694;color:#e0f3ff}
 .rt-launch img{display:block;width:100%;height:100%;min-height:0;min-width:0;border-radius:50%;outline:1px solid #0b315e;object-fit:cover;pointer-events:none}
 .rt-launch:focus-visible{outline:3px solid #80e4ff;outline-offset:3px}
 .rt-tour .rt-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .rt-tour img.rt-portrait{width:88px;height:88px;flex:none;border-radius:14px;background:radial-gradient(ellipse at bottom,#145da4,#102443);object-fit:contain;object-position:center bottom}
-.rt-tour.rt-help,.rt-tour.rt-help:dir(ltr){position:fixed;inset:auto 14px 14px auto;margin:0;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 28px);font:15px/1.5 system-ui;text-align:left;background:#0d1b2e;color:#edf5ff;border-color:#315676}
+.rt-tour.rt-help,.rt-tour.rt-help:dir(ltr){position:fixed;inset:auto auto 14px 14px;margin:0;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 28px);font:15px/1.5 system-ui;text-align:left;background:#0d1b2e;color:#edf5ff;border-color:#315676}
 .rt-help article{gap:10px}.rt-help .rt-head{margin:-1.35rem -1.35rem 2px;padding:18px 18px 0 22px;background:radial-gradient(ellipse at right,#1767ae,#102c4d 65%)}
 .rt-help .rt-head>div{padding-bottom:15px}
 .rt-help .rt-head img{background:none;width:98px;height:100px;align-self:flex-end;border-radius:0}

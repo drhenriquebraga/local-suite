@@ -363,7 +363,7 @@
       "id": "lung-medgemma",
       "titulo": "MedGemma 1.5 4B · pré-laudos em radiografia",
       "finalidade": "Geração local de rascunho experimental para radiografias de tórax.",
-      "licenca_codigo": "Implementação do plugin MIT; runtime llama.cpp MIT",
+      "licenca_codigo": "Implementação do plugin Apache-2.0; runtime llama.cpp MIT",
       "licenca_pesos": "Health AI Developer Foundations (HAI-DEF) Terms of Use; Terms of Use e Prohibited Use Policy aplicáveis à conversão GGUF",
       "fontes": [
         {
@@ -402,7 +402,7 @@
       "selecao_plugin": "laudo_rx",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "4732e7c393e098335194e240036d46e789dc27867537ecd7843d75140650f7b3"
+      "sha256": "0c3068a4a498b0b58d42d2713256af5122656d9e49a61cd6541ba0d17bf8e290"
     },
     {
       "id": "lung-nv-reason-ct",
@@ -448,16 +448,12 @@
       "id": "lung-rt-plugin",
       "titulo": "LUNG RT",
       "finalidade": "Rastreio e acompanhamento pulmonar, revisão de nódulos, séries 4D e pré-laudos experimentais.",
-      "licenca_codigo": "MIT",
+      "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Sem pesos próprios.",
       "fontes": [
         {
           "rotulo": "Código e licença",
-          "url": "https://github.com/drhenriquebraga/lung-rt"
-        },
-        {
-          "rotulo": "Distribuição 1.1.14",
-          "url": "https://github.com/drhenriquebraga/lung-rt/releases/tag/v1.1.14"
+          "url": "https://github.com/drhenriquebraga/local-suite"
         }
       ],
       "autoria": "Dr. Henrique Braga",
@@ -467,7 +463,7 @@
         "Windows x64 · plugin opcional"
       ],
       "versoes": [
-        "1.1.14"
+        "1.1.19"
       ],
       "observacoes": "As rotinas de rastreio usam os serviços do host. Recursos de laudo têm aceite e preparo próprios.",
       "perfis": [
@@ -477,7 +473,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "b51c12b3d20405ff518ff03867d5faaee319dd0780c655d6c54461cb0764f439"
+      "sha256": "7b124f6da04f93690b69e019273c18f6b5a59c53a51d47181cf9e19939ad5dde"
     },
     {
       "id": "lung-runtime-web",
@@ -1107,16 +1103,12 @@
       "id": "neuro-nidus-projecoes",
       "titulo": "Nidus RT · projeções biplanares",
       "finalidade": "Construção geométrica da interseção dos desenhos manuais em duas projeções.",
-      "licenca_codigo": "Apache-2.0 para o módulo Nidus original; MIT para o invólucro do plugin",
+      "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Sem pesos próprios.",
       "fontes": [
         {
-          "rotulo": "Nidus RT",
-          "url": "https://github.com/drhenriquebraga/nidus-rt"
-        },
-        {
           "rotulo": "NEURO RT",
-          "url": "https://github.com/drhenriquebraga/neuro-rt"
+          "url": "https://github.com/drhenriquebraga/local-suite"
         }
       ],
       "autoria": "Dr. Henrique Braga",
@@ -1127,7 +1119,7 @@
       ],
       "versoes": [
         "4067bddc3c875af62c6917362661d3d3d1d0036b",
-        "NEURO RT 1.3.13"
+        "NEURO RT 1.3.23"
       ],
       "observacoes": "A ferramenta usa os traçados manuais e o algoritmo geométrico. O aviso Apache-2.0 do Nidus acompanha o plugin.",
       "perfis": [
@@ -1137,7 +1129,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "6580173bc8eb6d23d1658cce8b4f9f1a4e138e8714017322b8930d084151514b"
+      "sha256": "b90bbbcedd1bf87c30fef53be0a77486e0d9a9b02f2df48c132a0c6364793698"
     },
     {
       "id": "neuro-python-aenum",
@@ -1816,16 +1808,12 @@
       "id": "neuro-rt-plugin",
       "titulo": "NEURO RT",
       "finalidade": "Execução e revisão das ferramentas de anatomia encefálica, tumores e projeções biplanares.",
-      "licenca_codigo": "MIT",
+      "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Sem pesos próprios.",
       "fontes": [
         {
           "rotulo": "Código e licença",
-          "url": "https://github.com/drhenriquebraga/neuro-rt"
-        },
-        {
-          "rotulo": "Distribuição 1.3.13",
-          "url": "https://github.com/drhenriquebraga/neuro-rt/releases/tag/v1.3.13"
+          "url": "https://github.com/drhenriquebraga/local-suite"
         }
       ],
       "autoria": "Dr. Henrique Braga",
@@ -1835,7 +1823,7 @@
         "Windows x64 · plugin opcional"
       ],
       "versoes": [
-        "1.3.13"
+        "1.3.23"
       ],
       "observacoes": "O SETUP é disponibilizado como opção. As dez entradas de recursos do plugin se preparam separadamente do código. A instalação presente na estação pode ter versão diferente.",
       "perfis": [
@@ -1845,7 +1833,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "9044eba2109f277e48a63525dd3436a2106f2a1bcb32dfdb59907db06e461caf"
+      "sha256": "3fba22a901bf194910e9cc79cbf56f25cdde86a3f0e46190fb31c5bcbc61f8e3"
     },
     {
       "id": "nv_segment_ct",
@@ -9907,7 +9895,7 @@
       "id": "suite-3d-printed-bolus",
       "titulo": "3D_PRINTED_BOLUS",
       "finalidade": "Construção e exportação de bolus para impressão 3D.",
-      "autoria": "Henrique Braga e colaboradores",
+      "autoria": "Henrique Braga",
       "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
       "fontes": [
@@ -9931,13 +9919,13 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "a5567d4598f21e7df264fe06af95643abf2da68393ae3f99ee57ce9f103242ff"
+      "sha256": "1067d8ab7be644ef45c43b560c4f2838ce02c363dfb97db304c83fbc95c372dd"
     },
     {
       "id": "suite-contourlab",
       "titulo": "CONTOURLAB",
       "finalidade": "Orquestração de segmentação, acabamento e geração de RTSTRUCT.",
-      "autoria": "Henrique Braga e colaboradores",
+      "autoria": "Henrique Braga",
       "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
       "fontes": [
@@ -9961,13 +9949,13 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "ec14255e8a9a556fa0beb069ec719b245c2d3f0d033edf4e6cf6e0229a4c04a9"
+      "sha256": "e83b93b9bfd6fd038203a47c01943afcc7deed55e786977ce3575311e34673de"
     },
     {
       "id": "suite-dicom-bridge",
       "titulo": "DICOM_BRIDGE",
       "finalidade": "Entrada e trânsito de séries DICOM.",
-      "autoria": "Henrique Braga e colaboradores",
+      "autoria": "Henrique Braga",
       "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
       "fontes": [
@@ -9991,13 +9979,13 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "4acc7f96a0f5e81dd214c158244549a4b04468abcc715b559aa05af502d15d8a"
+      "sha256": "425592b0af31f5b85627342d821676a7fab3ca1c5031cbfc7e83dc442e6e17e3"
     },
     {
       "id": "suite-elastic-rt",
       "titulo": "ELASTIC_RT",
       "finalidade": "Registro e alinhamento de imagens usando SimpleITK e SciPy do ambiente base.",
-      "autoria": "Henrique Braga e colaboradores",
+      "autoria": "Henrique Braga",
       "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
       "fontes": [
@@ -10021,13 +10009,13 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "1d0d9e5649c013cdd8da6fbcc51b0cdec5ebcf8a49772e5f77dfff9dc9c4881d"
+      "sha256": "7b2137937a7a2931358db8e474d3f3d42e6a4b5334a9ac4fcf951efd4148e4aa"
     },
     {
       "id": "suite-recon-3d",
       "titulo": "RECON_3D",
       "finalidade": "Reconstrução e visualização tridimensional.",
-      "autoria": "Henrique Braga e colaboradores",
+      "autoria": "Henrique Braga",
       "licenca_codigo": "Apache-2.0",
       "licenca_pesos": "Não se aplica. Este componente é software sem pesos de segmentação próprios.",
       "fontes": [
@@ -10051,7 +10039,7 @@
       "observacoes": "",
       "evidencia_versao": "Tag do repositório fonte fixada em componentes.lock.json.",
       "opcional": false,
-      "sha256": "eeef38a8fca75590817dabec97c85c0a07dd7ecdca709bb85e9a759afc4b49fd"
+      "sha256": "e9e9cbcac081ff987e721b44b3699f961339003324d08204bb8947f136e71d9f"
     },
     {
       "id": "totalsegmentator",

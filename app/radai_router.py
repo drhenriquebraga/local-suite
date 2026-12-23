@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import radai_breadcrumb
 import radai_menu
+import radai_original
 
 
 def pagina():
@@ -154,7 +155,7 @@ JS_AVISO_VERSAO = u"""<script id="radai-versao-js">
   var cx=document.createElement('div');
   cx.className='rv-aviso'; cx.id='rv-aviso';
   cx.setAttribute('role','status'); cx.setAttribute('aria-live','polite');
-  var agora=(typeof window.radaiAtualizarAgora==='function');
+  var agora=(typeof window.radaiAtualizarAgora==='function')&&!d.alterada;
   var notas=Array.isArray(d.novidades)?d.novidades.filter(function(v){return typeof v==='string' && v.trim()}).slice(0,3):[];
   var tam=Number.isSafeInteger(d.bytes_instalador)&&d.bytes_instalador>0?
    '<p class="rv-mb"><span data-radai-frase>Instalador</span> · '+(d.bytes_instalador/1048576).toLocaleString(document.documentElement.lang||'pt-BR',{maximumFractionDigits:1})+' MiB</p>':'';
@@ -166,11 +167,12 @@ JS_AVISO_VERSAO = u"""<script id="radai-versao-js">
    +(agora?'<p class="rv-txt" data-radai-frase>'
      +'O app fecha, o atualizador roda numa janela do Windows e o app reabre sozinho, com a sua configuração.'
      +'</p>':'')
+   +(d.alterada?'<p class="rv-txt" data-radai-frase>@M_ALTERADA@</p>':'')
    +'<div class="rv-bts">'
    +'<button type="button" class="rv-sec" data-rv="fechar" data-radai-frase>Fechar</button>'
    +(agora?'<button type="button" class="rv-pri" data-rv="agora" data-radai-frase>Atualizar agora</button>'
      :(d.link?'<a class="rv-pri" target="_blank" rel="noopener" href="'+esc(d.link)
-       +'" data-radai-frase>Baixar o instalador mais recente</a>':''))
+       +'" data-radai-frase>'+(d.alterada?'Ver no GitHub':'Baixar o instalador mais recente')+'</a>':''))
    +'</div>'
    +(agora&&d.link?'<p class="rv-man"><a target="_blank" rel="noopener" href="'+esc(d.link)
      +'" data-radai-frase>Baixar o instalador mais recente</a></p>':'')+'</div>';
@@ -207,7 +209,7 @@ JS_AVISO_VERSAO = u"""<script id="radai-versao-js">
   document.addEventListener('DOMContentLoaded',perguntar);
  else perguntar();
 })();
-</script>"""
+</script>""".replace(u"@M_ALTERADA@", radai_original.M_ATUALIZAR)
 
 
 PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">

@@ -1350,7 +1350,7 @@ def teste_a_tela_le_o_stl():
     import radai_recon3d_screen as S
     v, f, _i = R.malha_da_estrutura(_esfera(5.0, 6.0, 7.0, 18.0))
     dados = R.stl_da_malha(v, f)
-    fn = _funcao_js(S.JS_MALHA, "r3gLerStl")
+    fn = _funcao_js(S.JS_MALHA, "r3gNormais") + _funcao_js(S.JS_MALHA, "r3gLerStl")
     checar("r3gLerStl existe", bool(fn))
     b64 = base64.b64encode(dados).decode("ascii")
     prog = u"\n".join([

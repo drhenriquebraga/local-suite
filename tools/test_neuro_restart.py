@@ -93,7 +93,7 @@ class Restart(unittest.TestCase):
                      '_turno_segue_na_fila': lambda: False, 'sys': sys}
         exec(compile(ast.Module(body=[function], type_ignores=[]), '<watcher-fixture>', 'exec'), namespace)
         with patch.object(P, 'preparo_em_andamento', return_value=True):
-            self.assertIn('NEURO RT', namespace['o_que_segura_o_fechar']())
+            self.assertIn('preparo de um plugin', namespace['o_que_segura_o_fechar']())
         with patch.object(P, 'preparo_em_andamento', return_value=False):
             self.assertIsNone(namespace['o_que_segura_o_fechar']())
 

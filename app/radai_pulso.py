@@ -10,10 +10,11 @@ import time
 TOLERANCIA_S = 180.0
 INTERVALO_DA_TELA_S = 15
 INTERVALO_DA_TELA_OCULTA_S = 60
-# O encerramento do servidor pode consumir mais 5 s depois desta espera.
+
 GRACA_DO_FECHAR_S = 10.0
 JANELA_DE_CORRIDA_S = 3.0
 INTERVALO_DA_VIGILANCIA_S = 1.0
+FALHAS_DA_CONSULTA = 20
 TETO_DE_ABAS = 64
 VARIAVEL_TOLERANCIA = "RADAI_PULSO_S"
 VARIAVEL_GRACA = "RADAI_PULSO_GRACA_S"
@@ -30,8 +31,8 @@ GIF_DO_SINAL = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff"
                 b"!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01"
                 b"\x00\x00\x02\x02D\x01\x00;")
 
-# As abas modernas compartilham uma conexão de vida da janela e de mudanças da fila.
-# O legado usa o mesmo fluxo por XHR. Fluxos abertos não têm pacotes de keepalive.
+
+
 _FLUXO_JS = """
 function canal(avisar) {
   var conexao=null, falhas=0, espera=0, permitido=true;
@@ -43,8 +44,8 @@ function canal(avisar) {
   }
   function caiu() {
     cortar();
-    if(permitido && falhas<3 && !espera) {
-      espera=setTimeout(function(){espera=0; abrir()},[1000,4000,16000][falhas++]);
+    if(permitido && !espera) {
+      espera=setTimeout(function(){espera=0; abrir()},[1000,4000,16000,30000][Math.min(3,falhas++)]);
     }
   }
   function receber(d) {
@@ -208,10 +209,10 @@ def notificar_mudanca(tipo="fila"):
                     if tipo == "encerrar":
                         loop.call_soon_threadsafe(evento.set)
                     else:
-                        # Somente durante mudanças: agrupar progresso e linhas do log.
+
                         loop.call_soon_threadsafe(loop.call_later, 0.25, evento.set)
                 except RuntimeError:
-                    pass  # Loop encerrando; o finally da resposta remove o assinante.
+                    pass
 
 
 class Pulso(object):
@@ -390,6 +391,7 @@ class Vigilancia(object):
         self.em_curso = em_curso
         self.ao_adiar = ao_adiar
         self.adiando = False
+        self.consultas_falhas = 0
         self.log = log or (lambda m: None)
         self.intervalo_s = float(intervalo_s)
         self.acordado = acordado
@@ -508,8 +510,13 @@ class Vigilancia(object):
             return False
         try:
             o_que = self.em_curso()
+            self.consultas_falhas = 0
         except Exception:
-            o_que = None
+            # GUARDA: uma leitura que falha não prova que a estação está livre,
+            # mas falha permanente também não pode manter o motor aberto.
+            self.consultas_falhas += 1
+            o_que = (u"verificação de processamento pendente"
+                     if self.consultas_falhas < FALHAS_DA_CONSULTA else None)
         if not o_que:
             if self.adiando:
                 self.log(u"pulso: o que segurava o encerramento terminou; "
@@ -552,9 +559,9 @@ class Vigilancia(object):
                     break
                 prazo = self.pulso.ate_proximo_prazo()
                 if prazo == 0 and prazo_anterior == 0:
-                    # Sem clientes no canal, uma janela legada pode continuar
-                    # aberta. A reavaliação deste caso não envolve o painel ocioso.
-                    prazo = None if self.adiando else max(1.0, self.pulso.tolerancia_s)
+
+
+                    prazo = 3.0 if self.adiando else min(10.0, max(1.0, self.pulso.tolerancia_s))
                 evento.wait(prazo)
         finally:
             with _SINAIS_TRAVA:
@@ -629,7 +636,7 @@ def injetar(html, necessario=True):
     fim = baixa.rfind(u"</body>")
     if fim < 0:
         return html
-    # Em modo de console não há vigilância para alimentar.
+
     return html[:fim] + (SCRIPT if necessario else "") + html[fim:]
 
 
@@ -653,7 +660,12 @@ def montar(app, pulso):
         async def mensagens(self):
             yield b"data: null\n\n"
             while True:
-                await self.evento.wait()
+                try:
+                    await asyncio.wait_for(self.evento.wait(), timeout=4.0)
+                except asyncio.TimeoutError:
+
+                    yield b": pulso\n\n"
+                    continue
                 with _SINAIS_TRAVA:
                     pendentes = sorted(self.tipos)
                     self.tipos.clear()
@@ -673,7 +685,7 @@ def montar(app, pulso):
                 return
             pulso.conectar(self.evento)
             try:
-                # Também detectar desconexão quando não há mensagens para enviar.
+
                 async with anyio.create_task_group() as grupo:
                     async def escutar():
                         await self.listen_for_disconnect(receive)
@@ -823,7 +835,7 @@ _LOCK_VIGIAS = threading.Lock()
 
 
 def poupar_enquanto_vivo(proc):
-    # Conservar o handle do supervisor impede confundir o seu PID com um PID reutilizado.
+
     with _LOCK_VIGIAS:
         for pid in [pid for pid, anterior in _VIGIAS_POUPADOS.items() if anterior.poll() is not None]:
             del _VIGIAS_POUPADOS[pid]
@@ -884,8 +896,8 @@ def encerrar_filhos_do_motor(log=None, pid=None):
 
 
 def _liberar_reserva_pelo_handle(caminho, token):
-    # Só a ação explícita Fechar tudo entra aqui. O mesmo handle dá exclusividade
-    # à leitura do dono e à exclusão. Interromper o filho antes dela deixa o marcador intacto.
+
+
     if os.name != "nt" or not token:
         return False
     import ctypes
@@ -897,7 +909,7 @@ def _liberar_reserva_pelo_handle(caminho, token):
     k.ReadFile.argtypes = [wintypes.HANDLE,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(wintypes.DWORD),ctypes.c_void_p]
     k.SetFileInformationByHandle.argtypes = [wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD]
     k.CloseHandle.argtypes = [wintypes.HANDLE]
-    # GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_EXISTING.
+
     h = k.CreateFileW(caminho,0x80010000,1,None,3,0x00200000,None)
     if h == ctypes.c_void_p(-1).value:
         return ctypes.get_last_error() in (2,3)
@@ -909,8 +921,8 @@ def _liberar_reserva_pelo_handle(caminho, token):
         if not isinstance(dado,dict) or not dado.get("token"):
             return False
         if dado["token"] != token:
-            return True  # a reserva original já saiu e a do outro dono permanece.
-        excluir = ctypes.c_ubyte(1)  # FILE_DISPOSITION_INFO.DeleteFile
+            return True
+        excluir = ctypes.c_ubyte(1)
         return bool(k.SetFileInformationByHandle(h,4,ctypes.byref(excluir),ctypes.sizeof(excluir)))
     except (ValueError,UnicodeError):
         return False

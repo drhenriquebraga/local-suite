@@ -1819,7 +1819,7 @@ def _construir_pericardio(masks, grade, volume_hu=None, log=None, cru=None):
 
 
 def _construir_coracao(masks, grade, volume_hu=None, log=None, cru=None,
-                       construidas=None):
+                       construidas=None, brutos=None):
     import radai_constructs as _rc
     if log and _nomes.achar(masks, _nomes.CHAVE_DO_CORACAO_DO_MODELO):
         partes = [k for k in masks if str(k).startswith((
@@ -1845,6 +1845,14 @@ def _construir_coracao(masks, grade, volume_hu=None, log=None, cru=None,
                 _rc.CHAVE_CORACAO_AI: _bool_seguro(modelo)}
     except Exception:
         pass
+    bruto = (brutos or {}).get(_rc.CHAVE_PERICARDIO)
+    if bruto is None and peri is None:
+        bruto = _rc._exata(masks, _rc.CHAVE_PERICARDIO, cru)
+    if bruto is not None:
+        fora.pericardio_bruto = {_rc.CHAVE_CORACAO_AI: bruto}
+        aorta = _rc._exata(masks, "aorta", cru)
+        if aorta is not None:
+            fora.aorta_do_coracao = {_rc.CHAVE_CORACAO_AI: aorta}
     return fora
 
 
@@ -2077,6 +2085,24 @@ def _acabamento_do_coracao(nome, m, masks, grade, log=None, spec=None):
                     u"do preenchimento" % (nome, n_eso * vx, n_viz * vx))
     um = _componentes_com_protegido(um, prot)
     um = _rc.sem_cartilagem_costal(um, masks)
+    bruto = _do_mapa({}, "", "pericardio_bruto", spec)
+    if bruto is not None and bruto.shape == um.shape and um.any():
+        if der_lim is not None:
+            bruto = bruto | der_lim
+        aorta = _do_mapa({}, "", "aorta_do_coracao", spec)
+        redondo, medida = _rc.arredondar_coracao(
+            um, bruto, modelo, grade, aorta=aorta,
+            veias=_do_mapa(masks, "pulmonary_vein"), log=log)
+        redondo = _componentes_com_protegido(redondo, prot)
+        if redondo.any() and modelo is not None:
+            # GUARDA: pulmao, esofago e os outros vizinhos ja sairam acima e
+            # nao podem voltar com a borda das arterias.
+            viz, _eso = _vizinhos_de_fora_do_pericardio(
+                masks, um.shape, (slice(None),) * um.ndim)
+            um, entrou = _rc.completar_coracao(
+                redondo, modelo if aorta is None else (modelo | aorta), viz,
+                grade, pericardio=bruto, aorta=aorta, log=log)
+            info.update(medida, **entrou)
     if plano is not None:
         um = radai_geom.limitar_por_plano(um, "sup", plano, grade=grade)
         info["plano_superior_heart"] = int(plano)
@@ -2649,6 +2675,17 @@ def vetos_das_parotidas(masks, origem, grade, alvos=None):
     return {k: (veto, tuple(fontes)) for k, (veto, fontes) in glandulas.items() if fontes}
 
 
+def _sem_bordas_do_coracao(arterias, coracao, grade):
+    """Tira das artérias a película que só contorna o coração."""
+    import radai_constructs as _rc
+    base = _diferenca_compacta(arterias, coracao)
+    lascas = _rc.lascas_das_arterias(_bool_seguro(base), _bool_seguro(coracao),
+                                     grade)
+    if not lascas.any():
+        return arterias
+    return _diferenca_compacta(arterias, MascaraCompacta.de(lascas))
+
+
 def acabamentos_terminais(masks, grade, construcoes=None, origem=None,
                           observacoes=None, log=None):
     ctx = {}
@@ -2674,8 +2711,16 @@ def acabamentos_terminais(masks, grade, construcoes=None, origem=None,
         antes = MascaraCompacta(modelo.shape, None, None) if ga is None else ga
         res = _diferenca_compacta(modelo, cor)
         masks["great_arteries"] = _uniao_compacta((antes, res), modelo.shape)
+        # GUARDA: a borda só sai das artérias quando o coração a recebeu. Sem o
+        # pericárdio bruto ele não é completado, e ela ficaria sem estrutura.
+        completo = (construcoes.get(heart) or {}).get(
+            "pericardio_bruto") is not None
+        if completo:
+            masks["great_arteries"] = _sem_bordas_do_coracao(
+                masks["great_arteries"], cor, grade)
         ctx["arterias"] = {"antes": antes, "modelo": modelo, "modelo_chave": hm,
                             "coracao": cor, "coracao_chave": heart,
+                            "bordas_no_coracao": completo,
                             "descontar_coracao_da_base": heart in construcoes}
         _acrescentar_observacao_terminal(observacoes, "great_arteries",
             u"GreatArteries: composto dos vasos acrescido de Heart_Model menos "
@@ -2684,6 +2729,13 @@ def acabamentos_terminais(masks, grade, construcoes=None, origem=None,
     elif log and (hm is not None or "great_arteries" in masks):
         log(u"GreatArteries: sem Heart_Model e Heart final validos na mesma "
             u"grade; residuo cardiaco nao acrescentado")
+    if heart in construcoes and cor is not None and cor.any():
+        vizinhos = {k: _compacta_terminal(masks[k], cor.shape)
+                    for k in (esofago, "lung_left", "lung_right") if k in masks}
+        vizinhos = {k: v for k, v in vizinhos.items()
+                    if v is not None and v.any()}
+        if vizinhos:
+            ctx["limites_do_coracao"] = {"chave": heart, "vizinhos": vizinhos}
     if "prioridade_esofago" in ctx:
         if "great_arteries" in masks:
             ga = _compacta_terminal(masks["great_arteries"], es.shape)
@@ -2964,6 +3016,7 @@ def _frase_da_saida(faltou, nome):
 def _rodar_construcoes(fora, momento, grade, volume_hu, hu_ok, meta, log,
                        torax=None, cru=None, ctx=None, so_cods=None, alvo=None):
     ctx = {} if ctx is None else ctx
+    brutos = ctx.setdefault("brutos", {})
     meta.setdefault("faltou", {})
     for c in CONSTRUCOES:
         if c.get("momento") != momento:
@@ -3010,6 +3063,8 @@ def _rodar_construcoes(fora, momento, grade, volume_hu, hu_ok, meta, log,
                 if _tudo or "construidas" in _ps:
                     _kw["construidas"] = dict(
                         (k, fora[k]) for k in meta["construcoes"] if k in fora)
+                if "brutos" in _ps:
+                    _kw["brutos"] = brutos
                 if "esforco" in _ps and meta.get("esforco") is not None:
                     _kw["esforco"] = meta["esforco"]
                 if "saidas" in _ps:
@@ -3053,6 +3108,9 @@ def _rodar_construcoes(fora, momento, grade, volume_hu, hu_ok, meta, log,
                 raise
             except Exception:
                 continue
+            if nome == "pericardium" and nome not in meta["construcoes"]:
+
+                brutos.setdefault(nome, fora.get(nome))
             fora[nome] = m
             entraram.append(nome)
             spec = dict(declaradas.get(nome) or {})
@@ -3068,6 +3126,12 @@ def _rodar_construcoes(fora, momento, grade, volume_hu, hu_ok, meta, log,
             _mh = (getattr(saida, "coracao_do_modelo", None) or {}).get(nome)
             if _mh is not None:
                 spec["coracao_do_modelo"] = _compacta_booleana(_mh)
+            _pb = (getattr(saida, "pericardio_bruto", None) or {}).get(nome)
+            if _pb is not None:
+                spec["pericardio_bruto"] = _compacta_booleana(_pb)
+            _ao = (getattr(saida, "aorta_do_coracao", None) or {}).get(nome)
+            if _ao is not None:
+                spec["aorta_do_coracao"] = _compacta_booleana(_ao)
             meta["construcoes"][nome] = spec
             if spec.get("descricao"):
                 meta["observacoes"][nome] = spec["descricao"]
@@ -4991,6 +5055,7 @@ GRUPOS_DISJUNTOS = {
            for i in range(1, n + 1)]
         + ["vertebrae_S1", "vertebrae_L6", "sternum", "costal_cartilages"]
     ),
+    "ventriculos": ["heart_ventricle_left", "heart_ventricle_right"],
     "visceras_altas": [
         "liver", "spleen", "stomach", "gallbladder", "pancreas",
         "kidney_left", "kidney_right", "adrenal_gland_left",
@@ -5005,6 +5070,9 @@ CONTIDAS_EM = {
     "eye_lens_right": "eye_right",
     "brain_ventricles": "brain",
     "brain_midline": "brain",
+    "heart_ventricle_left": "heart",
+    "heart_ventricle_right": "heart",
+    "heart_myocardium": "heart",
 }
 
 
@@ -12273,6 +12341,90 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
     return recuo
 
 
+def _ceder_borda_no_tracado(ds, nome, vizinhos, dxdy, conter=False):
+    """Leva para a borda do vizinho os pontos da ROI que caem dentro dele.
+
+    Com `conter`, o vizinho é o continente, e vão para a borda os pontos de fora.
+
+    A máscara já foi recortada. O que sobra é a passagem subpixel de um traçado
+    por dentro do outro; corrigi-la no polígono conserva a curva sem degraus.
+    """
+    import radai_geom
+    from collections import defaultdict
+    numero = {str(s.ROIName): int(s.ROINumber)
+              for s in ds.StructureSetROISequence}
+    contornos = {int(c.ReferencedROINumber): c for c in ds.ROIContourSequence}
+
+    def por_imagem(roi):
+        fora = defaultdict(list)
+        rc = contornos.get(numero.get(roi))
+        for c in getattr(rc, "ContourSequence", ()) or ():
+            sop = str(c.ContourImageSequence[0].ReferencedSOPInstanceUID)
+            fora[sop].append((c, np.asarray(
+                c.ContourData, dtype=np.float64).reshape(-1, 3)))
+        return fora
+
+    pixel = float(max(dxdy)) if dxdy is not None else 1.0
+    meus = por_imagem(nome)
+    outros = [por_imagem(v) for v in vizinhos]
+    laudo = {"contornos": 0, "mantidos": 0, "maximo_mm": 0.0}
+    for sop, aneis in meus.items():
+        limites = [[p for _c, p in v[sop]] for v in outros if sop in v]
+        if not limites:
+            continue
+        todos = np.vstack([p for _c, p in aneis])
+        centro = todos.mean(0)
+        base = np.linalg.svd(todos - centro, full_matrices=False)[2][:2]
+        limites = [[(p - centro) @ base.T for p in v] for v in limites]
+        for c, p in aneis:
+            novo, desvio = radai_geom.ceder_borda(
+                (p - centro) @ base.T, limites, passo_mm=0.5 * pixel,
+                teto_mm=2.0 * pixel, conter=conter)
+            if novo is None or not desvio:
+                laudo["mantidos"] += novo is None
+                continue
+            pontos = novo @ base + centro
+            _gravar_pontos(c, _formatar_pontos(pontos.ravel()))
+            c.NumberOfContourPoints = len(pontos)
+            laudo["contornos"] += 1
+            laudo["maximo_mm"] = max(laudo["maximo_mm"], round(desvio, 3))
+    return laudo
+
+
+def _conter_no_tracado(ds, cabecalhos, grade, plano, dxdy, nome, continente, m):
+    """Leva à borda do continente os pontos da ROI que passam dela.
+
+    Devolve (laudo, máscara relida). O voxel de `m` com o centro na própria
+    borda pode sair; o corte em que entraria um voxel volta ao traçado de antes.
+    """
+    numero = next(int(s.ROINumber) for s in ds.StructureSetROISequence
+                  if str(s.ROIName) == nome)
+    rc = next(c for c in ds.ROIContourSequence
+              if int(c.ReferencedROINumber) == numero)
+    antes = [(c, c[TAG_DOS_PONTOS], c.NumberOfContourPoints)
+             for c in rc.ContourSequence]
+    laudo = _ceder_borda_no_tracado(ds, nome, [continente], dxdy, conter=True)
+    laudo["cortes_desfeitos"] = laudo["voxels_cedidos"] = 0
+    if not laudo["contornos"]:
+        return laudo, m
+
+    def reler():
+        return _raster_do_dataset(ds, cabecalhos, grade, m.shape, (nome,),
+                                  plano)[nome]
+    relida = reler()
+    ruins = {str(f.SOPInstanceUID) for z, f in enumerate(cabecalhos)
+             if np.any(relida.fatia_z(z) & ~m.fatia_z(z))}
+    if ruins:
+        for c, pontos, n in antes:
+            if str(c.ContourImageSequence[0].ReferencedSOPInstanceUID) in ruins:
+                c[TAG_DOS_PONTOS] = pontos
+                c.NumberOfContourPoints = n
+        relida = reler()
+    laudo["cortes_desfeitos"] = len(ruins)
+    laudo["voxels_cedidos"] = int(_diferenca_compacta(m, relida).sum())
+    return laudo, relida
+
+
 def _raster_do_dataset(ds, cabecalhos, grade, forma, nomes, plano):
     import copy
     from types import SimpleNamespace
@@ -12386,12 +12538,22 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     osso = mapa.get(mandibula.get("chave")) or internos.get("mandibula")
     parotidas = {k: mapa[k] for k in mandibula.get("parotidas", {}) if k in mapa}
     nomes = set(n for n in (ga, hm, heart, cord, cauda, l2, esofago, aorta) if n)
+    limites_cor = ctx.get("limites_do_coracao") or {}
+    chave_cor = limites_cor.get("chave")
+    chave_cor = chave_cor if chave_cor in mapa else None
+    vizinhos_cor = [n for n in (
+        mapa.get(k) or internos.get("vizinho_do_coracao:" + k)
+        for k in limites_cor.get("vizinhos", ())) if n] if chave_cor else []
     doadora = ctx.get("vesiculas_jhu")
     nome_sv = mapa.get("seminal_vesicles")
     nome_pr = mapa.get("prostate") or internos.get("prostata")
     if doadora is not None and nome_sv and nome_pr:
         nomes.update((nome_pr, nome_sv))
     nomes.update(partes_ga.values())
+    cor_gravado = mapa.get("heart")
+    camaras = [k for k, fora in CONTIDAS_EM.items() if fora == "heart" and k in mapa]
+    if cor_gravado and (camaras or "prv_da" in mapa):
+        nomes.update([cor_gravado, *(mapa[k] for k in camaras)])
     if osso and parotidas:
         nomes.update([osso, *parotidas.values()])
     glandulas_cubero = {k: veto for k, veto in ctx.get("parotidas_cubero", {}).items() if k in mapa}
@@ -12419,6 +12581,8 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     nomes.update(mapa[k] for k in vetos_costais)
     forma = next((v.shape for k, v in masks.items()
                   if not str(k).startswith("_") and getattr(v, "ndim", 0) == 3), None)
+    borda_cedida = (_ceder_borda_no_tracado(ds, mapa[chave_cor], vizinhos_cor,
+                                            dxdy) if vizinhos_cor else None)
     r = _raster_do_dataset(ds, cabecalhos, grade, forma, nomes, plano)
     desejadas = {}
     for chave, limite in intestinais.items():
@@ -12447,7 +12611,20 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
     chave_da = "prv_da"
     if chave_da in mapa and chave_da in ctx:
         desejadas[chave_da] = ctx[chave_da]
+    # GUARDA: o acabamento subpixel pode passar da borda do coração. O que mora
+    # nele é recortado pelo polígono já gravado, não pela máscara.
+    no_coracao = set()
+    if cor_gravado in r and r[cor_gravado].any():
+        if chave_da in desejadas:
+            desejadas[chave_da] = _intersecao_compacta(desejadas[chave_da], r[cor_gravado])
+        for k in camaras:
+            dentro = _intersecao_compacta(r[mapa[k]], r[cor_gravado])
+            if dentro.sum() != r[mapa[k]].sum():
+                desejadas[k] = dentro
+                no_coracao.add(k)
     medidas = {}
+    if borda_cedida:
+        medidas["borda_do_coracao_cedida"] = borda_cedida
     prostata_fixa = None
     if doadora is not None and nome_pr in r and nome_sv in r and r[nome_pr].any() and r[nome_sv].any():
         from radai_vesiculas import complementar, eixos_ras
@@ -12500,8 +12677,10 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
         if base is None:
             base = MascaraCompacta(forma, None, None)
         desejadas["great_arteries"] = _uniao_compacta((base, residuo), forma)
-        medidas["great_arteries"] = {"residuo_voxels": int(residuo.sum()),
-                                     "heart_alterado": False}
+        if arterial.get("bordas_no_coracao"):
+            desejadas["great_arteries"] = _sem_bordas_do_coracao(
+                desejadas["great_arteries"], r[heart], grade)
+        medidas["great_arteries"] = {"residuo_voxels": int(residuo.sum())}
     elif arterial and log:
         log(u"GreatArteries: sem Heart_Model e Heart final validos no DICOM; "
             u"mantidas as arterias anteriores, sem acrescentar o modelo")
@@ -12580,7 +12759,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
         if nome is None:
             continue
         fatias = None
-        if (k in ("great_arteries", prioridade.get("aorta_chave")) or k in parotidas or k in glandulas_cubero or k in vetos_costais or k in intestinais or k == "seminal_vesicles") and nome in r:
+        if (k in ("great_arteries", prioridade.get("aorta_chave")) or k in parotidas or k in glandulas_cubero or k in vetos_costais or k in intestinais or k in no_coracao or k == "seminal_vesicles") and nome in r:
             fatias = {z for z in range(m.shape[0])
                       if np.any(r[nome].fatia_z(z) != m.fatia_z(z))}
             if not fatias and not (k == "great_arteries" and (hm in r or partes_ga)):
@@ -12594,7 +12773,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
             descricao = DESCRICAO_CAUDA_EQUINA
         vascular = (medidas.setdefault("bordas_vasculares", {}).setdefault(k, {})
                     if k in ("great_arteries", prioridade.get("aorta_chave")) else None)
-        if k in vetos_costais or k in intestinais or k in glandulas_cubero or k == "seminal_vesicles":
+        if k in vetos_costais or k in intestinais or k in glandulas_cubero or k in no_coracao or k == "seminal_vesicles":
 
 
             vascular = {}
@@ -12623,6 +12802,15 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
                                  cores[nome], plano, dxdy, descricao,
                                  derivada=k == CHAVE_CAUDA_EQUINA, fatias=fatias,
                                  medida_vascular=vascular, fontes_vasculares=fontes, nivel=nivel)
+    if cor_gravado in r and r[cor_gravado].any():
+        for k in (*camaras, chave_da):
+            if k in mapa:
+                alvo = desejadas[k] if k in desejadas else r[mapa[k]]
+                laudo, contida = _conter_no_tracado(
+                    ds, cabecalhos, grade, plano, dxdy, mapa[k], cor_gravado, alvo)
+                medidas.setdefault("dentro_do_coracao", {})[k] = laudo
+                if k in desejadas:
+                    desejadas[k] = contida
     del r
     checar = {mapa[k]: m for k, m in desejadas.items() if k in mapa}
     ajuste_tps = {"furos": 0, "contornos": {}}
@@ -12645,6 +12833,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
         checar[nome_pr] = prostata_fixa
     nomes_medulares = {cord, cauda} if aneis_medula is not None else set()
     nomes_atms = {mapa[k] for k in ctx.get("atms", {}) if k in mapa}
+    nomes_atms.update(mapa[k] for k in no_coracao if k in mapa)
     for n, m in checar.items():
         relida = _raster_do_dataset(ds, cabecalhos, grade, forma, (n,), plano).get(n)
         if (n in vasculares or n in nomes_intestinais or n in nomes_costais or n in nomes_glandulares
@@ -12696,8 +12885,18 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
                    v["cortes_repostos_na_verificacao"]))
         if "great_arteries" in medidas:
             log(u"GreatArteries: uniao terminal conferida no DICOM, %d voxels "
-                u"do residuo Heart_Model - Heart final; Heart inalterado"
+                u"do residuo Heart_Model - Heart final"
                 % medidas["great_arteries"]["residuo_voxels"])
+        if borda_cedida:
+            log(u"Heart_ai: a borda cede ao esofago e aos pulmoes em %d "
+                u"contornos, no maximo %.2f mm; %d contornos mantidos"
+                % (borda_cedida["contornos"], borda_cedida["maximo_mm"],
+                   borda_cedida["mantidos"]))
+        for k, v in medidas.get("dentro_do_coracao", {}).items():
+            log(u"%s: contida no Heart_ai em %d contornos, no maximo %.2f mm; "
+                u"%d voxels cedidos, %d contornos e %d cortes mantidos"
+                % (mapa.get(k, k), v["contornos"], v["maximo_mm"],
+                   v["voxels_cedidos"], v["mantidos"], v["cortes_desfeitos"]))
         if CHAVE_CAUDA_EQUINA in medidas:
             log(u"SpinalCord/CaudaEquina: particao terminal no DICOM, L2 "
                 u"incluido na cauda; DSC da uniao %.6f, sem intersecao, "
@@ -13905,6 +14104,17 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                                  cache_aneis, ("insumo", _tipo))
             _internos[_tipo] = _nome_interno
             _num[_nome_interno] = max(_num.values(), default=0) + 1
+        _limites = _terminais.get("limites_do_coracao") or {}
+        if _limites.get("chave") in mapa_nomes:
+
+            for i, (chave, m) in enumerate(_limites["vizinhos"].items()):
+                if chave in mapa_nomes or int(m.sum()) < 10:
+                    continue
+                nome_interno = "_RadAI_vizinho_%02d" % i
+                _adicionar_mascara_rt(rt, m, nome_interno, [128, 128, 128],
+                                     cache_aneis, chave)
+                _internos["vizinho_do_coracao:" + chave] = nome_interno
+                _num[nome_interno] = max(_num.values(), default=0) + 1
         if "great_arteries" in mapa_nomes:
 
 

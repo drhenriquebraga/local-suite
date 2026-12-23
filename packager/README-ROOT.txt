@@ -1,6 +1,11 @@
 Local Suite
-Auto-contorno de estruturas para radioterapia
+Codigo aberto para ensino e pesquisa de machine learning em imagens DICOM
 ================================================================
+
+  Este instalador ajuda voce a montar o seu proprio build a partir do
+  codigo aberto da Local Suite. Quem monta e usa responde pelo build.
+  Nao e software medico: e codigo para ensino e pesquisa de machine
+  learning em imagens DICOM.
 
 
 COMO COMECAR
@@ -141,7 +146,9 @@ SE ALGO DER ERRADO
 
 ================================================================
 
-  Ferramenta de apoio. NAO validada para uso clinico.
+  Nao e dispositivo medico. Sem registro e sem validacao clinica.
+  Os testes automatizados conferem so o funcionamento do codigo, e
+  nao a anatomia nem o uso clinico.
 
   Quem reconhece os orgaos e software de terceiro - TotalSegmentator e
   os modelos de comparacao -, listado no NOTICE. Toda estrutura gerada

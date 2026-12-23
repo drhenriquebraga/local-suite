@@ -158,7 +158,7 @@ def montar(app):
             if name in ('undo','redo'): return session.history(name=='redo')
             if name=='center': return session.center(d.get('roi'))
             if name=='smooth': return session.smooth(d.get('roi'),d.get('mm'))
-            if name=='scene': return session.scene(d.get('known'),d.get('rois'))
+            if name=='scene': return session.scene(d.get('known'),d.get('rois'),d.get('studio_count'))
             if name=='prepare-roi': return session.prepare_roi(d.get('roi'))
             if name=='interpolate':
                 if type(d.get('apply',False)) is not bool:core.fail('INVALID_INPUT','Solicitação inválida.')

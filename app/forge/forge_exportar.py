@@ -39,7 +39,7 @@ from forge_servidor import (indice, Forge, achar_local_suite, arquivos_da_estrut
 
 AVISO = "Toda saída de IA é rascunho sujeito a revisão médica. O modelo treinado com este conjunto não é dispositivo médico."
 ACABAMENTO = dict(nome="Acabamento da Local Suite (suavizações e pós-processamento)", licenca="Apache-2.0 (código, sem pesos)",
-                  autoria="Dr. Henrique Braga e colaboradores, Local Suite", fonte="Dr. Henrique Braga")
+                  autoria="Dr. Henrique Braga, Local Suite", fonte="Dr. Henrique Braga")
 PRV_DA = dict(nome="PRV da descendente anterior (traçado algorítmico pelo sulco interventricular)", licenca="Apache-2.0 (código, sem pesos treinados)",
               autoria="Dr. Henrique Braga, Local Suite", fonte="Dr. Henrique Braga")
 FORGE = dict(nome="THE FORGE (montagem da coorte, desenho e exportação)", licenca="Apache-2.0", autoria="Dr. Henrique Braga",

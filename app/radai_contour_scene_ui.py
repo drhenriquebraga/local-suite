@@ -1,10 +1,15 @@
 """Visor local das superfícies do editor. A câmera opera em coordenadas LPS."""
 import json
 
+from radai_recon3d_gl import JS as RECON_GL
 from radai_projection import INCIDENCIAS, JS_CONVENCAO
 
 
 CSS = r'''
+.rce-explode{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;padding:8px 0;border-block:1px solid #375067}
+.rce-explode output{grid-area:1/2;text-align:right}
+.rce-explode input{grid-column:1/-1;min-width:0;width:100%;accent-color:#68cacf}
+.rce-explode button{grid-column:1/-1}
 .rce-camera{display:grid;align-content:start;gap:7px;min-width:0;min-height:0;max-height:100%;overflow:auto;
  padding:8px;box-sizing:border-box;font-size:12px;color:var(--text,#dce8fa);background:var(--panel,#0d1626);font-variant-numeric:tabular-nums}
 .rce-camera>*{min-width:0}.rce-camera .rce-cam-row{display:flex;gap:3px;align-items:center}
@@ -35,37 +40,21 @@ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 function create(canvas){
  const gl=canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false});
  if(!gl)throw Error('WEBGL_UNAVAILABLE');
- const program=gl.createProgram();
- function shader(type,source){
-  const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
-  const ok=gl.getShaderParameter(s,gl.COMPILE_STATUS);
-  if(ok)gl.attachShader(program,s);
-  gl.deleteShader(s);
-  if(!ok){gl.deleteProgram(program);throw Error('WEBGL_UNAVAILABLE');}
- }
- shader(gl.VERTEX_SHADER,[
-  'attribute vec3 p,n;uniform vec3 target,scale,right,up,front;uniform vec2 pan;varying vec3 nrm;',
-  'vec3 rotate(vec3 v){return vec3(dot(right,v),dot(up,v),dot(front,v));}',
-  'void main(){gl_Position=vec4(rotate(p-target)*scale+vec3(pan,0.),1.);nrm=rotate(n);}'
- ].join('\n'));
- shader(gl.FRAGMENT_SHADER,[
-  'precision mediump float;uniform vec3 color;uniform float alpha;varying vec3 nrm;',
-  'void main(){vec3 n=normalize(nrm);if(n.z<0.)n=-n;vec3 L=normalize(vec3(-.35,.5,1.));',
-  'vec3 H=normalize(L+vec3(0.,0.,1.));float d=max(dot(n,L),0.);float s=pow(max(dot(n,H),0.),40.);',
-  'gl_FragColor=vec4(min(color*(.26+.74*d)+vec3(.36)*s,vec3(1.)),alpha);}'
- ].join('\n'));
- gl.linkProgram(program);
- if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);throw Error('WEBGL_UNAVAILABLE');}
- const attrs=['p','n'].map(k=>gl.getAttribLocation(program,k)),u={};
- for(const k of ['target','scale','right','up','front','pan','color','alpha'])u[k]=gl.getUniformLocation(program,k);
+ const model={};
+ if(r3gPrograma(model,gl))throw Error('WEBGL_UNAVAILABLE');
+ const program=model.prog;
+ gl.useProgram(program);
+ gl.enableVertexAttribArray(model.loc.aPos);gl.enableVertexAttribArray(model.loc.aNrm);
+ r3gCorte(model,null);
+ let separation=0;
+ function explode(amount){separation=clamp(Number(amount)||0,0,1);draw();}
  const buffers=new Map(),alphas=new Map(),link={canvas,panel:null},events=new AbortController();
  let uploads=0,count=0,target=[0,0,0],extent=100,midpoint=target,diameter=extent,session=null;
  let [lao,cra]=home,zoom=1,pan=[0,0],mode='orbit',drag=null,disposed=false;
  function render(item,alpha){
-  gl.bindBuffer(gl.ARRAY_BUFFER,item.buffer);
-  attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,i*12);});
-  gl.uniform3fv(u.color,item.color);gl.uniform1f(u.alpha,alpha);
-  gl.drawArrays(item.lines?gl.LINES:gl.TRIANGLES,0,item.count);
+  r3gCamera(model,item.mvp,item.normal);
+  r3gLiso(model,item.lines);
+  r3gUmEm(model,item.object,alpha);
  }
  function draw(){
   if(disposed)return false;
@@ -77,16 +66,21 @@ function create(canvas){
   gl.viewport(0,0,w,h);gl.clearColor(.015,.025,.045,1);gl.enable(gl.DEPTH_TEST);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!count)return false;
-  const axes=radaiIncidencia(lao,cra),k=1.7*zoom*Math.min(w,h)/extent;
-  gl.useProgram(program);gl.uniform3fv(u.target,target);
-  gl.uniform3fv(u.right,axes.r);gl.uniform3fv(u.up,axes.u);gl.uniform3fv(u.front,axes.d);
-  gl.uniform3f(u.scale,k/w,k/h,-.7/extent);gl.uniform2f(u.pan,2*pan[0]/rect.width,-2*pan[1]/rect.height);
+  const axes=radaiIncidencia(lao,cra),M=[...axes.r,...axes.u,...axes.d];
+  const size=extent*(1+separation*.85),k=1.7*zoom*Math.min(w,h)/size;
+  gl.useProgram(program);
   const transparent=[];
   for(const [id,item] of buffers){
    const alpha=alphas.get(id)??1;
    if(!item.count||alpha===0)continue;
+   // Deslocamento rígido só na câmera, em milímetros LPS. Nunca modifica as máscaras.
+   const delta=item.object.centro.map((x,j)=>x-midpoint[j]);
+   const norm=Math.hypot(...delta);
+   const offset=delta.map((v,j)=>separation*(norm>.01?v/norm:item.direction[j])*(diameter*.27+norm*.55));
+   item.mvp=r3gOrto(M,target.map((v,j)=>v-offset[j]),k/w,k/h,2*pan[0]/rect.width,-2*pan[1]/rect.height,.7/size);
+   item.normal=r3gNrmDe(M);
    if(alpha===1){render(item,1);continue;}
-   const z=axes.d.reduce((s,d,j)=>s+d*(item.low[j]+item.high[j])/2,0);
+   const z=axes.d.reduce((s,d,j)=>s+d*(item.object.centro[j]+offset[j]),0);
    transparent.push({item,alpha,z});
   }
   if(transparent.length){
@@ -103,26 +97,50 @@ function create(canvas){
   link.panel?.frame();
   return true;
  }
+ // Atenua variações de iluminação da grade da TC. Mantém posições e índices originais.
+ function lightingNormals(pos,idx){
+  const normals=r3gNormais(pos,idx);
+  if(idx.length<3600)return normals;
+  const accum=new Float32Array(normals.length);
+  for(let pass=0;pass<2;pass++){
+   accum.fill(0);
+   for(let i=0;i<idx.length;i++){
+    const a=3*idx[i],b=3*idx[i%3===2?i-2:i+1];
+    const dot=normals[a]*normals[b]+normals[a+1]*normals[b+1]+normals[a+2]*normals[b+2];
+    if(dot<.6)continue;
+    for(let j=0;j<3;j++){
+     accum[a+j]+=normals[b+j];accum[b+j]+=normals[a+j];
+    }
+   }
+   for(let i=0;i<normals.length;i+=3){
+    const x=accum[i]+3*normals[i],y=accum[i+1]+3*normals[i+1],z=accum[i+2]+3*normals[i+2];
+    const l=Math.hypot(x,y,z)||1;
+    normals[i]=x/l;normals[i+1]=y/l;normals[i+2]=z/l;
+   }
+  }
+  return normals;
+ }
  function upload(m){
   const vertices=m.vertices||[],faces=m.faces||[],rings=m.lines||[];
   const lines=rings.reduce((n,r)=>n+r.length,0);
-  const data=new Float32Array(faces.length*18+lines*12),low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
-  let offset=0;
-  function bounds(p){for(let j=0;j<3;j++){low[j]=Math.min(low[j],p[j]);high[j]=Math.max(high[j],p[j]);}}
-  function vertex(p,n){data.set(p,offset);data.set(n,offset+3);offset+=6;}
-  vertices.forEach(bounds);
-  for(const f of faces){
-   const a=vertices[f[0]],b=vertices[f[1]],c=vertices[f[2]],ab=b.map((x,j)=>x-a[j]),ac=c.map((x,j)=>x-a[j]);
-   const n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]],len=Math.hypot(...n)||1;
-   const normal=n.map(x=>x/len);
-   vertex(a,normal);vertex(b,normal);vertex(c,normal);
+  const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+  const pos=new Float32Array(3*(lines||vertices.length)),idx=new Uint32Array(lines?2*lines:faces.length*3);
+  function write(p,i){pos.set(p,i*3);for(let j=0;j<3;j++){low[j]=Math.min(low[j],p[j]);high[j]=Math.max(high[j],p[j]);}}
+  if(lines){
+   let i=0;for(const ring of rings){const start=i;for(const p of ring){
+    write(p,i);idx[2*i]=i;idx[2*i+1]=(i+1-start<ring.length?i+1:start);i++;
+   }}
+  }else{
+   vertices.forEach(write);faces.forEach((f,i)=>idx.set(f,i*3));
   }
-  for(const ring of rings)ring.forEach((p,i)=>{bounds(p);vertex(p,[0,0,1]);vertex(ring[(i+1)%ring.length],[0,0,1]);});
-  const buffer=gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);uploads++;
-  return {buffer,lines:!!lines,count:data.length/6,revision:m.geometry_revision,low,high};
+  const centro=low.map((v,j)=>(v+high[j])/2);
+  const object=r3gSubirEm(model,{pos,idx,nrm:lines?new Float32Array(pos.length):lightingNormals(pos,idx),
+    centro,linhas:!!lines,T:faces.length,nv:pos.length/3},m.color);
+  uploads++;
+  const phase=Number(m.roi)*2.399963;
+  return {object,lines:!!lines,count:object.n,revision:m.geometry_revision,low,high,direction:[Math.cos(phase),Math.sin(phase),0]};
  }
- function clearBuffers(){buffers.forEach(item=>gl.deleteBuffer(item.buffer));buffers.clear();alphas.clear();count=0;}
+ function clearBuffers(){buffers.forEach(item=>r3gSoltarObj(model,item.object));buffers.clear();alphas.clear();count=0;}
  function update(next){
   if(disposed)return;
   const meshes=next.meshes||[];
@@ -137,13 +155,13 @@ function create(canvas){
    const id=String(m.roi);present.add(id);
    let item=buffers.get(id);
    if(!item||item.revision!==m.geometry_revision){
-    if(item)gl.deleteBuffer(item.buffer);
+    if(item)r3gSoltarObj(model,item.object);
     item=upload(m);buffers.set(id,item);
    }
-   item.color=m.color.map(v=>v/255);
+   item.object.cor=m.color;
    for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],item.low[j]);hi[j]=Math.max(hi[j],item.high[j]);}
   }
-  for(const [id,item] of buffers)if(!present.has(id)){gl.deleteBuffer(item.buffer);buffers.delete(id);}
+  for(const [id,item] of buffers)if(!present.has(id)){r3gSoltarObj(model,item.object);buffers.delete(id);}
   if(total){
    diameter=Math.max(1,Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]));
    midpoint=lo.map((x,j)=>(x+hi[j])/2);
@@ -200,7 +218,7 @@ function create(canvas){
  for(const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:up,wheel})){
   canvas.addEventListener(type,fn,{signal:events.signal,passive:false});
  }
- const api={update,draw,center,recenter,fit,view,angles,magnify,interaction,opacity,dispose,
+ const api={update,draw,explode,center,recenter,fit,view,angles,magnify,interaction,opacity,dispose,
   get triangles(){return count;},get uploads(){return uploads;}};
  scenes.set(api,link);
  return api;
@@ -259,6 +277,31 @@ function controls(host,viewer,lang){
   el(preset,'option','',title===value?title:title+' · '+value).value=i;
  }
  preset.onchange=()=>{const p=projections[preset.value];if(p)viewer.angles(p[1],p[2]);};
+ const section=el(root,'section','rce-explode');
+ el(section,'b','',phrase('Vista explodida'));
+ const range=el(section,'input'),percent=el(section,'output'),action=el(section,'button','rce-button');
+ range.type='range';range.min=0;range.max=100;range.value=0;
+ range.setAttribute('aria-label',phrase('Separação das estruturas'));
+ action.type='button';
+ let raf=0;
+ function stop(){cancelAnimationFrame(raf);raf=0;}
+ function position(n){
+  range.value=n;percent.textContent=range.value+'%';viewer.explode(Number(range.value)/100);
+  action.textContent=phrase(Number(range.value)>0?'Reunir':'Separar');
+ }
+ range.oninput=()=>{stop();position(+range.value);};
+ action.onclick=()=>{
+  stop();
+  const start=+range.value,end=start>0?0:100,t0=performance.now();
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){position(end);return;}
+  function frame(t){
+   const k=clamp((t-t0)/850,0,1);
+   position(start+(end-start)*k*k*(3-2*k));
+   if(k<1)raf=requestAnimationFrame(frame);
+  }
+  raf=requestAnimationFrame(frame);
+ };
+ position(0);
  const video=recording(root,canvas,viewer);
  let last='',menu=null,menuEvents=null;
  function sync(camera){
@@ -298,10 +341,10 @@ function controls(host,viewer,lang){
   document.addEventListener('scroll',()=>closeMenu(),options);
   window.addEventListener('resize',()=>closeMenu(),options);
  }
- function cancel(){closeMenu();video.cancel();}
+ function cancel(){stop();closeMenu();video.cancel();}
  function dispose(){
   if(signal.aborted)return;
-  events.abort();closeMenu();video.dispose();root.remove();link.panel=null;
+  events.abort();stop();closeMenu();video.dispose();root.remove();link.panel=null;
  }
  canvas.addEventListener('contextmenu',openMenu,{signal});
  canvas.addEventListener('wheel',()=>closeMenu(),{signal});
@@ -443,5 +486,5 @@ window.RadaiContourScene={create,controls};
 })();
 '''
 
-JS = (_JS.replace('__CONVENCAO__', JS_CONVENCAO)
+JS = (_JS.replace('__CONVENCAO__', JS_CONVENCAO + '\n' + RECON_GL)
       .replace('__INCIDENCIAS__', json.dumps(INCIDENCIAS, ensure_ascii=False)))

@@ -711,6 +711,7 @@ def _pastas_de_status(parar=None):
     if not STATE.get("overnight"):
         return [Path(STATUS_DIR)] if STATUS_DIR and _estado_status_atual() == "ok" else []
     import radai_archive
+    import radai_overnight
 
     destinos = []
     for raiz in raizes_do_turno():
@@ -718,7 +719,7 @@ def _pastas_de_status(parar=None):
             break
         try:
             if not radai_archive.em_pasta_sincronizada(raiz)[0]:
-                destinos.append(Path(raiz) / ".radai-status")
+                destinos.append(Path(raiz) / radai_overnight.PASTA_DE_PRESENCA)
         except (OSError, ValueError):
             continue
     return list(dict.fromkeys(destinos))
@@ -849,19 +850,71 @@ def salvar_status():
             _STATUS_EM_CURSO.discard(leitura)
 
 
+_PRESENCA_TRAVA = threading.Lock()
+_PRESENCAS = set()
+
+
+def _anotar_presencas(entram=(), saem=()):
+    # GUARDA: anotar em disco local antes de gravar na pasta do turno; é o que
+    # permite apagar na próxima abertura o que uma queda deixou lá.
+    with _PRESENCA_TRAVA:
+        novas = (_PRESENCAS | set(entram)) - set(saem)
+        if novas == _PRESENCAS:
+            return
+        _PRESENCAS.clear()
+        _PRESENCAS.update(novas)
+        try:
+            (CACHE_DIR / "presenca.json").write_text(json.dumps(sorted(novas), ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def _retirar_presencas(prazo=25.0, fechando=False):
+    import radai_overnight
+    em_uso = set()
+    if STATE.get("overnight") and not fechando:
+        em_uso = {str(Path(r) / radai_overnight.PASTA_DE_PRESENCA / ("%s.json" % MACHINE)) for r in raizes_do_turno()}
+    with _PRESENCA_TRAVA:
+        alvo = sorted(_PRESENCAS - em_uso)
+    locais = [p for p in alvo if _local_sem_redirecao(p)]
+    remotas = [p for p in alvo if p not in locais]
+    saem = radai_overnight.retirar_presencas(locais)
+    if remotas:
+        saem += radai_overnight.retirar_em_processo(remotas, prazo)
+    _anotar_presencas(saem=saem)
+
+
+def _retirar_presencas_em_segundo_plano():
+    if _PRESENCAS:
+        threading.Thread(target=_retirar_presencas, name="radai-presenca", daemon=True).start()
+
+
+def _retirar_presencas_da_sessao_anterior():
+    try:
+        antigas = json.loads((CACHE_DIR / "presenca.json").read_text(encoding="utf-8"))
+        _anotar_presencas(entram=[p for p in antigas if isinstance(p, str)])
+    except (OSError, ValueError, TypeError):
+        return
+    _retirar_presencas_em_segundo_plano()
+
+
 def _gravar_status(parar):
+    turno = STATE.get("overnight_desde") if STATE.get("overnight") else 0
     dado = {"maquina": MACHINE, "versao": APPVER, "dry_run": DRY_RUN,
             "quando": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "pausado": STATE["paused"], "atual": sem_caminho_nem_uid(STATE["current"]),
             "na_fila": STATE["n_queue"], "concluidas_sessao": STATE["done_today"],
             "adiadas": int(STATE.get("adiadas") or 0),
             "ultima_varredura": STATE["last_scan"], "root": ROOT,
+            "turno_desde": turno or 0,
             "worker_erro": erro_sem_caminho_nem_uid(STATE["worker_erro"])}
     if ENCERRANDO.is_set():
         destinos = [_PASTA_DO_FIM / "radai_status.json"] if _PASTA_DO_FIM else []
     else:
         destinos = [LOG_DIR / "radai_status.json"]
         destinos.extend(pasta / ("%s.json" % MACHINE) for pasta in _pastas_de_status(parar))
+        if turno:
+            _anotar_presencas(entram=map(str, destinos[1:]))
     for d in destinos:
         if parar():
             return
@@ -873,6 +926,8 @@ def _gravar_status(parar):
         except Exception:
             pass
     _STATUS_SALVO[0] = time.time()
+    if turno and (ENCERRANDO.is_set() or STATE.get("overnight_desde") != turno):
+        _retirar_presencas_em_segundo_plano()
 
 
 _STATUS_SALVO = [0.0]
@@ -7290,8 +7345,7 @@ function noiteFrota(){
    '<span style="opacity:.7" data-radai-frase>'
    + 'Nenhuma estação escreveu status ainda.</span>');
    return; }
-  var h = '<b data-radai-frase>Frota:</b> ' + r.n
-        + ' <span data-radai-frase>estação(ões)</span> · ' + r.trabalhando
+  var h = '<b data-radai-frase>Estações nesta pasta:</b> ' + r.n + ' · ' + r.trabalhando
         + ' <span data-radai-frase>segmentando</span> · ' + r.concluidas
         + ' <span data-radai-frase>série(s) concluída(s) esta sessão</span>'
         + (r.paradas ? ' · ' + r.paradas
@@ -8232,6 +8286,7 @@ def _abrir_turno(origem):
         STATE["overnight"] = True
         STATE["vigia_nodulos"] = valores.get("LUNG_NODULES") == "1"
         STATE["overnight_desde"] = time.time()
+        _STATUS_SALVO[0] = 0.0
     raizes = raizes_do_turno()
     with _RECARGA_FEITA:
         ROOT_DO_TURNO["roots"] = raizes
@@ -8278,6 +8333,7 @@ def overnight_encerrar():
         STATE["paused"] = False
     _interromper_leitura_do_turno(VARREDURA_DO_TURNO[0])
     _acordar_controle_vigia()
+    _retirar_presencas_em_segundo_plano()
     wlog("=== OVERNIGHT RUN encerrado — a serie atual termina e nenhuma nova "
          "comeca ===")
     devolvidos = _descartar_temporarios(u"o turno foi encerrado")
@@ -8351,6 +8407,29 @@ async def _api_overnight_frota(request: Request):
                 "resumo": {"n": 0, "trabalhando": 0, "paradas": 0,
                            "concluidas": 0},
                 "aviso": "nao consegui ler a pasta de status: %s" % str(e)[:160]}
+
+
+@app.post("/api/overnight/estacoes")
+async def _api_overnight_estacoes(request: Request):
+    return await _estacoes_na_pasta(request)
+
+
+@app.post("/api/overnight/estacoes/limpar")
+async def _api_overnight_estacoes_limpar(request: Request):
+    resposta = await _estacoes_na_pasta(request, limpar=True)
+    if resposta.get("limpas"):
+        wlog("presenca apagada por confirmacao do operador, sem sinal ha mais de 24 horas: %s"
+             % ", ".join(resposta["limpas"]))
+    return resposta
+
+
+async def _estacoes_na_pasta(request, limpar=False):
+    from radai_consulta_isolada import consultar_estacoes
+    try:
+        pedido = await request.json()
+    except ValueError:
+        pedido = {}
+    return await consultar_estacoes(request, pedido, MACHINE, limpar)
 
 
 @app.post("/api/pause")
@@ -8654,9 +8733,12 @@ def _turno_segue_na_fila():
 
 
 def o_que_segura_o_fechar():
+    atualizar = sys.modules.get("radai_atualizar")
+    if atualizar and getattr(atualizar, "_CTX", {}).get("recebendo_setup"):
+        return u"a atualização está em andamento"
     plugin = sys.modules.get('radai_plugins')
     if plugin is not None and plugin.preparo_em_andamento():
-        return u"a instalação do NEURO RT está em andamento"
+        return u"o preparo de um plugin está em andamento"
     if STATE.get("overnight"):
         return u"o turno da noite esta aberto"
     q = quem_esta_segmentando()
@@ -8864,6 +8946,7 @@ def encerrar_tudo(motivo=u"pelo operador"):
             wlog("encerrando: a fila ou seu índice está em um destino remoto. A última gravação foi preservada.")
     except Exception as e:
         wlog("encerrando: a fila nao foi gravada (%s)" % type(e).__name__)
+    _retirar_presencas(prazo=3.0, fechando=True)
     encerrar_sinalizacao()
     salvar_status()
     srv = SERVIDOR.get("s")
@@ -9078,9 +9161,14 @@ def main():
 
     wlog("arranque local [registros_antigos] %.3f s" % (time.perf_counter() - t_faxina))
     _medir_arranque("fila", _ligar_a_fila_da_estacao)
+    import radai_original
+    if radai_original.montar(app):
+        wlog("codigo diferente do publicado: aparencia neutra e atualizacao so pelo GitHub (%s)"
+             % ", ".join(radai_original.estado()["diferentes"][:8]))
     montar_portao_do_host(app, porta=PORT)
     wlog("painel atende so por %s"
          % " e ".join(sorted(hosts_permitidos(PORT))))
+    _retirar_presencas_da_sessao_anterior()
     threading.Thread(target=worker_loop, daemon=True).start()
     iniciar_sinalizacao()
     config = config_do_servidor(app, PORT)
@@ -9103,9 +9191,11 @@ def main():
                 wlog("Lock da serie em curso solto: ela volta para a fila.")
         except Exception:
             pass
+        _retirar_presencas(prazo=3.0, fechando=True)
         encerrar_sinalizacao()
         _marcar_o_motor("encerrado")
         return 0
+    _retirar_presencas(prazo=3.0, fechando=True)
     encerrar_sinalizacao()
     wlog("vigia encerrado.")
     _marcar_o_motor("encerrado")

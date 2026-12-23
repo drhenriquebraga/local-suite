@@ -387,9 +387,9 @@ _VIZINHANCA_CC3D = {
 
 
 def rotular(mask, estrutura=None):
-    # O cc3d numera componentes pela ordem da memória. A ordem C reproduz
-    # o primeiro voxel do SciPy, inclusive nos empates de maior_componente.
-    # Grades grandes continuam usando a saída int32 mapeada pelo _campo.
+
+
+
     if (isinstance(mask, np.ndarray) and mask.dtype == np.bool_
             and mask.ndim == 3 and 0 < mask.size <= _BYTES_CAMPO_EM_RAM // 4):
         vizinhos = 6
@@ -605,8 +605,8 @@ TAUBIN_PASSOS = 8
 MIN_PONTOS_SUAVIZAR = 8
 
 
-# O contorno fechado usa o mesmo filtro linear em cada amostra. A convolução
-# fusionada evita 16 matrizes temporárias e conserva a vizinhança do Taubin.
+
+
 def _nucleo_taubin(passos=TAUBIN_PASSOS):
     nucleo = np.ones(1, dtype=np.float64)
     for _ in range(passos):
@@ -714,7 +714,7 @@ def reduzir_vertices_do_anel(pontos, tolerancia_mm=0.12, passes=1):
         b = atual[indices + 1, :2] - a
         v = atual[indices, :2] - a
         vv = (b * b).sum(axis=1)
-        # Vértices de retorno e fendas estreitas permanecem representados.
+
         t = (v * b).sum(axis=1) / np.maximum(vv, 1e-20)
         erro2 = ((v - t[:, None] * b) ** 2).sum(axis=1)
         tirar = (t > 0) & (t < 1) & (erro2 <= (tolerancia_mm / passes) ** 2)
@@ -739,13 +739,13 @@ def reduzir_anel_por_orcamento(pontos, fracao, tolerancia_mm):
     area_abs = abs(area)
     if area_abs < 4 or np.min(np.ptp(xy, axis=0)) < 1.0:
         return p
-    # Em anéis pequenos, o orçamento cede à resolução do órgão.
+
     if area_abs < 40:
         tolerancia_mm = min(tolerancia_mm, 0.10)
     alvo = max(8, int(np.ceil(fracao * len(p))))
     reduzido = cv2.approxPolyDP(entrada, tolerancia_mm, True).reshape(-1, 2)
-    # O OpenCV devolve amostras da entrada. Voltar aos índices conserva os
-    # float64 originais, o plano, o sentido do contorno e seu primeiro ponto.
+
+
     chaves = entrada.view(np.int64).ravel()
     ordem = np.argsort(chaves)
     ordenadas = chaves[ordem]
@@ -756,7 +756,7 @@ def reduzir_anel_por_orcamento(pontos, fracao, tolerancia_mm):
     if len(selecionados) < 3:
         return p
     if len(selecionados) < alvo:
-        # Distribui os pontos restantes pelos arcos mais compridos em amostras.
+
         lacunas = np.diff(selecionados, append=n) - 1
         disponiveis = int(lacunas.sum())
         quotas = lacunas * ((alvo - len(selecionados)) / disponiveis)
@@ -770,13 +770,13 @@ def reduzir_anel_por_orcamento(pontos, fracao, tolerancia_mm):
         selecionados = np.sort(np.concatenate((selecionados, novos)))
     if len(selecionados) == n:
         return p
-    # Repor um ponto pode subdividir uma corda do DP em outra de erro maior.
-    # Confira todos os pontos de cada arco físico contra a corda que o substituirá.
+
+
     for _ in range(4):
         tam = np.diff(selecionados, append=n)
         inicio = np.repeat(selecionados, tam)
         fim = np.repeat(np.roll(selecionados, -1), tam)
-        # A TC pode ser oblíqua: a tolerância vale no espaço físico DICOM 3D.
+
         direcao = p[fim] - p[inicio]
         v = p - p[inicio]
         fator = np.einsum("ij,ij->i", v, direcao) / np.maximum(1e-20, np.einsum("ij,ij->i", direcao, direcao))
@@ -791,8 +791,8 @@ def reduzir_anel_por_orcamento(pontos, fracao, tolerancia_mm):
     area_final = cv2.contourArea(entrada[selecionados], oriented=True)
     limite_area = 0.005 * area_abs
     if abs(area_final - area) > limite_area:
-        # Em regiões curvas, muitos cortes pequenos no mesmo sentido somam
-        # perda de área. Restaura os subarcos responsáveis por essa diferença.
+
+
         seguinte = np.roll(xy, -1, axis=0)
         produto = xy[:, 0] * seguinte[:, 1] - xy[:, 1] * seguinte[:, 0]
         origem = xy[selecionados]
@@ -817,6 +817,81 @@ def reduzir_anel_por_orcamento(pontos, fracao, tolerancia_mm):
         if abs(cv2.contourArea(entrada[selecionados], oriented=True) - area) > limite_area:
             return p
     return p[selecionados]
+
+
+def _dentro_dos_aneis(pontos, aneis):
+    """Regra par-ímpar: um anel dentro de outro é furo."""
+    dentro = np.zeros(len(pontos), dtype=bool)
+    x, y = pontos[:, 0, None], pontos[:, 1, None]
+    for a in aneis:
+        b = np.roll(a, -1, axis=0)
+        cruza = (a[:, 1] > y) != (b[:, 1] > y)
+        dy = np.where(b[:, 1] == a[:, 1], 1.0, b[:, 1] - a[:, 1])
+        corte = a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / dy
+        dentro ^= ((cruza & (x < corte)).sum(axis=1) % 2).astype(bool)
+    return dentro
+
+
+def _na_borda_mais_proxima(pontos, aneis):
+    """Ponto mais próximo, e a distância, sobre os lados dos anéis."""
+    a = np.vstack(aneis)
+    v = np.vstack([np.roll(k, -1, axis=0) for k in aneis]) - a
+    d = pontos[:, None] - a
+    t = np.clip((d * v).sum(-1) / np.maximum((v * v).sum(-1), 1e-12), 0, 1)
+    q = a + t[..., None] * v
+    dist = np.linalg.norm(pontos[:, None] - q, axis=-1)
+    k = dist.argmin(axis=1)
+    i = np.arange(len(pontos))
+    return q[i, k], dist[i, k]
+
+
+def ceder_borda(anel, limites, passo_mm=0.5, teto_mm=2.0, recuo_mm=0.02,
+                conter=False):
+    """Leva à borda de cada limite os pontos do anel que estão dentro dele.
+
+    Com `conter`, leva os que estão fora: o anel passa a morar no limite.
+
+    `limites` é uma lista de estruturas, cada uma com os seus anéis no mesmo
+    plano; a primeira tem prioridade. Devolve (anel, maior desvio em mm). Um
+    desvio acima do teto, ou um anel que se cruza, devolve (None, 0.0).
+    """
+    p = np.asarray(anel, dtype=np.float64)
+    maior, mudou = 0.0, False
+    for aneis in list(limites) + list(limites)[:1]:
+        aneis = [np.asarray(a, dtype=np.float64) for a in aneis if len(a) > 2]
+        if not aneis or len(p) < 3:
+            continue
+        todos = np.vstack(aneis)
+        if not conter and (np.any(todos.min(0) > p.max(0) + passo_mm)
+                           or np.any(todos.max(0) < p.min(0) - passo_mm)):
+            continue
+        lado = np.roll(p, -1, axis=0) - p
+        comprimento = np.linalg.norm(lado, axis=1)
+        _q, perto = _na_borda_mais_proxima(p, aneis)
+        dentro = _dentro_dos_aneis(p, aneis) != conter
+        ao_lado = ((np.minimum(perto, np.roll(perto, -1)) <= comprimento)
+                   | dentro | np.roll(dentro, -1))
+        partes = np.where(ao_lado, np.ceil(comprimento / passo_mm), 1)
+        partes = np.maximum(partes, 1).astype(int)
+        i = np.repeat(np.arange(len(p)), partes)
+        j = np.arange(len(i)) - np.repeat(np.cumsum(partes) - partes, partes)
+        denso = p[i] + lado[i] * (j / partes[i])[:, None]
+        dentro = _dentro_dos_aneis(denso, aneis) != conter
+        if not dentro.any():
+            continue
+        q, dist = _na_borda_mais_proxima(denso[dentro], aneis)
+        if dist.max() > teto_mm:
+            return None, 0.0
+        sentido = (q - denso[dentro]) / np.maximum(dist, 1e-9)[:, None]
+        denso[dentro] = q + recuo_mm * sentido
+        fica = (j == 0) | dentro
+        p = denso[fica]
+        salto = np.linalg.norm(p - np.roll(p, 1, axis=0), axis=1)
+        p = p[salto > 1e-3]
+        maior, mudou = max(maior, float(dist.max())), True
+    if mudou and (len(p) < 3 or aneis_em_contato(p)):
+        return None, 0.0
+    return p, maior
 
 
 def aneis_em_contato(a, b=None):
@@ -998,8 +1073,8 @@ def suavizar_conjunto(partes, mm, grade, limiar=0.5, so_no_plano=False,
                   for e in range(3))
     uniao = np.zeros(tuple(c.stop - c.start for c in caixa), dtype=bool)
 
-    # Num conjunto clínico as partes são disjuntas. Teste na caixa justa;
-    # a busca por par, que identifica o erro original, só roda em colisão.
+
+
     for k in nomes:
         justa = tuple(slice(a, b + 1) for a, b in lim_de[k])
         sub = tuple(slice(j.start - c.start, j.stop - c.start) for j, c in zip(justa, caixa))
@@ -1010,7 +1085,7 @@ def suavizar_conjunto(partes, mm, grade, limiar=0.5, so_no_plano=False,
     melhor = _campo(uniao.shape, np.float32)
     quem = _campo(uniao.shape, np.int16)
     for i, k in enumerate(nomes):
-        # Duas vezes o raio real do núcleo para não refletir sinal na borda artificial.
+
         folga_local = [2 * max(0, int(4 * v + 0.5)) for v in sig_de[k]]
         glob = tuple(slice(max(c.start, lo - f), min(c.stop, hi + 1 + f))
                      for c, (lo, hi), f in zip(caixa, lim_de[k], folga_local))
@@ -1045,7 +1120,7 @@ def suavizar_conjunto(partes, mm, grade, limiar=0.5, so_no_plano=False,
     for i, k in enumerate(nomes):
         sub = vence & (quem == i)
         if compactar is not None:
-            # Recorte cada estrutura, em vez de reter a caixa de todo o grupo.
+
             limites = ndimage.find_objects(sub.view(np.uint8))
             if limites:
                 local = limites[0]

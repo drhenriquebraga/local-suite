@@ -2777,7 +2777,11 @@ def teste_autoteste_percorre_a_tela():
              "-STA", "-File", alvo],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL, env=amb)
-        saida = p.communicate(timeout=180)[0].decode("cp1252", "replace")
+        bruto = p.communicate(timeout=180)[0]
+        try:
+            saida = bruto.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            saida = bruto.decode("cp1252", "replace")
     except Exception as e:
         checar(u"PULADO: nao consegui subir a janela", True, u"%s" % e)
         return
@@ -2795,6 +2799,16 @@ def teste_autoteste_percorre_a_tela():
         p_ = l.split("\t")
         marc.setdefault(p_[0], []).append(p_[1:])
 
+    if "PASS: Native installer flow and layout" in marc:
+        rows = marc.get("VERSAO_COMPONENTE", [])
+        checar("o autoteste nativo chega ao fim", p.returncode == 0, saida[-240:])
+        checar("quatro componentes com código, pacote e estado",
+               len(rows) == 4 and all(len(row) == 4 and all(row) for row in rows), rows)
+        checar("a abertura lista os quatro componentes", [r[0] for r in rows if r] ==
+               ["Local Suite (principal)", "Rastreio Pulmonar", "NEURO RT", "Drenagens pélvicas"], rows)
+        checar("a orientação do patch aponta para o item 8",
+               bool(rows) and rows[-1][1:] == ["C19", "9.0 + C19", "Configurações · 8"], rows)
+        return
     if u"FIM" not in marc:
         if any(m in saida for m in ("ShowDialog", "STA", "no display")):
             checar(u"PULADO: esta maquina nao monta janela", True,
@@ -2818,7 +2832,7 @@ def teste_autoteste_percorre_a_tela():
     def _so_ascii(t):
         return re.sub(u"[^A-Za-z0-9 ().]", u"", t)
     esperado = [u"Instalar / Atualizar app nesta máquina",
-                u"Máquina offline: instalar de um pacote que eu trouxe",
+                u"Máquina offline · Instalar o pacote do app",
                 u"Máquina com internet: montar um pacote para levar para a máquina offline",
                 u"Desinstalar"]
     for chave, oque in ((u"ORDEM", u"na tela"), (u"ORDEMTAB", u"no Tab")):
@@ -2988,10 +3002,11 @@ def teste_autoteste_percorre_a_tela():
     _ent = _entrega()
     plugins = json.loads(io.open(os.path.join(RAIZ, "packager", "plugin-options.json"), encoding="utf-8").read())["plugins"]
     expected = [("Local Suite (principal)", _ent.get("VERSAO"), _ent.get("BUNDLE_MINIMO"))]
-    for label, plugin in (("LUNG RT", "lung-rt"), ("NEURO RT", "neuro-rt")):
+    for label, plugin in (("Rastreio Pulmonar", "lung-rt"), ("NEURO RT", "neuro-rt")):
         expected.append((label, plugins[plugin]["code_version"], plugins[plugin]["minimum_offline_bundle_version"]))
+    expected.append(("Drenagens pélvicas", "C19", "9.0 + C19"))
     actual = [tuple(row[:3]) for row in marc.get("VERSAO_COMPONENTE", []) if len(row) == 4 and row[3]]
-    checar("a capa mostra o código e o bundle mínimo das três linhas", actual == expected, actual)
+    checar("a capa mostra o código e o bundle mínimo das quatro linhas", actual == expected, actual)
 
     fora = marc.get(u"FORA", [])
     checar(u"nenhum clicavel caiu fora da aba", not fora,
@@ -6452,6 +6467,17 @@ def teste_o_preparo_confere_os_pesos_do_ensemble():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def _lista_do_codigo(p, versao):
+    import hashlib
+    somas = {}
+    for n in ("radai_watcher.py", "engine.py"):
+        with io.open(os.path.join(p, "app", n), "rb") as f:
+            somas[n] = hashlib.sha256(f.read()).hexdigest()
+    os.makedirs(os.path.join(p, "app", "data"), exist_ok=True)
+    with io.open(os.path.join(p, "app", "data", "codigo_original.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"schema": 1, "versao": versao, "arquivos": somas}))
+
+
 def _cascata_pacote(base, versao):
     p = os.path.join(base, "este_instalador")
     for sub in ("app", "tools", "build", "packager"):
@@ -6460,6 +6486,7 @@ def _cascata_pacote(base, versao):
         u"PRODUTO=RADIOTERAPIA_AI_LOCAL_SUITE\nPROJETO=LOCAL_SUITE\nVERSAO=%s\n" % versao)
     for n in ("radai_watcher.py", "engine.py"):
         io.open(os.path.join(p, "app", n), "w").write(u"# %s versao %s\n" % (n, versao))
+    _lista_do_codigo(p, versao)
     io.open(os.path.join(p, "tools", "testar_algo.py"), "w").write(u"# v%s\n" % versao)
     for f in ("requisitos.py", "requirements-demo.txt", "configurar_ambiente.py",
               "artefatos.py"):
@@ -6551,7 +6578,8 @@ _FUNCOES_DA_CASCATA = [
     u"RespondeuHttp", u"LigarTls12", u"EsperarSemTravar", u"BaixarSemTravar",
     u"ComoNumero", u"MaisNovaQue", u"VersaoDaPasta", u"ConfirmarSeRetrocede",
     u"PerguntaDoRetrocesso", u"AtualizarDePacote", u"ValorDaEntrega",
-    u"UrlDaConsultaDeVersao", u"VersaoDoEspelho", u"HashSha256DoArquivo"]
+    u"UrlDaConsultaDeVersao", u"VersaoDoEspelho", u"HashSha256DoArquivo",
+    u"PacoteComCodigoOriginal"]
 
 
 def _pslit(s):
@@ -6640,7 +6668,8 @@ def teste_atualizar_app_e_uma_cascata():
         for cena, igual in ((u"A", True), (u"B", True), (u"C", True), (u"D", True),
                             (u"E", True), (u"F", True), (u"G", False), (u"H", False),
                             (u"I", False), (u"J", False), (u"K", False),
-                            (u"IA", True), (u"IB", True), (u"IC", False), (u"ID", False)):
+                            (u"IA", True), (u"IB", True), (u"IC", False), (u"ID", False),
+                            (u"L", True)):
             insts[cena] = _cascata_instalacao(disco, u"LS_" + cena, u"8.5", pac,
                                               porta_app, igual=igual)
         morta = u"http://127.0.0.1:9/x"
@@ -6745,7 +6774,12 @@ def teste_atualizar_app_e_uma_cascata():
                  cena(u"I", insts[u"I"], morta, [morta]) +
                  u"'TITULO:' + $script:TituloDoPacote\n" +
                  cena(u"J", insts[u"J"], morta, [url + u"/rede"]) +
-                 cena(u"K", insts[u"K"], morta, [morta], veio=u"8.4"))
+                 cena(u"K", insts[u"K"], morta, [morta], veio=u"8.4") +
+                 u"$alt = Join-Path (Split-Path -Parent $script:AQUI) 'app\\engine.py'\n"
+                 u"$bom = [System.IO.File]::ReadAllBytes($alt)\n"
+                 u"[System.IO.File]::AppendAllText($alt, '# mudou')\n" +
+                 cena(u"L", insts[u"L"], url + u"/novo/latest", [morta]) +
+                 u"[System.IO.File]::WriteAllBytes($alt, $bom)\n")
 
         def mutar(nome_f, de, para):
             txt = fs[nome_f]
@@ -6811,6 +6845,11 @@ def teste_atualizar_app_e_uma_cascata():
                    u"fim=%s atualizador=%s | %s" % (v[0], v[1], v[7][-260:]))
         checar(u"  e nada do .zip que fugia foi gravado fora da extracao",
                not os.path.exists(os.path.join(temp, u"fora_da_extracao.txt")))
+        v = c(u"L")
+        checar(u"(1) pacote com codigo diferente do publicado: so avisa, nao baixa o instalador novo",
+               v[0] == u"codigo" and v[1] == u"1" and v[4] == u"0"
+               and u"diferente do publicado" in v[7] and u"soma SHA-256" not in v[7],
+               u"%s | %s" % (v[:5], v[7][-300:]))
         f = c(u"F")
         checar(u"(2) impressao igual: so o codigo, pelo UPDATE.ps1, sem perguntar",
                f[0] == u"codigo" and f[1] == u"1" and f[2] == u"" and f[3] == u"0",

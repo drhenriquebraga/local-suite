@@ -1,11 +1,12 @@
-NeuroRT é uma camada de interface, execução e integração, sob licença MIT.
+NeuroRT é uma camada de interface, execução e integração. Copyright 2026 Henrique
+Braga, licença Apache-2.0. As versões até 1.3.22 foram publicadas sob a licença MIT.
 Os modelos e o motor de segmentação são de terceiros: Raidionics / SINTEF.
 
 raidionicsseg 1.5.2: BSD-2-Clause, copyright 2022 SINTEF Digital, Health Research.
 Modelos Raidionics release 1.2.0: BSD-2-Clause, copyright 2023 David Bouget.
 Textos integrais: licenses/RAIDIONICS_ENGINE.txt e licenses/RAIDIONICS_MODELS.txt.
 Avisos e disclaimer devem acompanhar redistribuições de fonte e binários.
-A licença MIT deste módulo não substitui licenças das dependências ou pesos.
+A licença deste módulo não substitui licenças das dependências ou pesos.
 
 Fontes verificadas em 11/10/2026:
 https://github.com/dbouget/raidionics_seg_lib
@@ -24,8 +25,7 @@ Nidus RT — código e documentação incorporados ao plugin (Apache-2.0)
 As fontes app/radai_nidus.py e app/radai_nidus_screen.py derivam de
 NIDUS_RT, revisão 4067bddc3c875af62c6917362661d3d3d1d0036b.
 Licença original integral: licenses/NIDUS_RT_APACHE_2.txt.
-Créditos e documentos originais foram preservados; a licença MIT do NeuroRT
-não substitui Apache-2.0 nesses arquivos. A integração é ativada pela instalação
+Créditos e documentos originais foram preservados. A integração é ativada pela instalação
 versionada do plugin no host.
 
 Distribuição plugin 1.0.0

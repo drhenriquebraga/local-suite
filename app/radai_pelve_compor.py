@@ -9,12 +9,98 @@ import numpy as np
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
-ndi = nd
 REGRAS_SHA = "6116b653de66e8f0fcdb1a7f52fb828054de935f5c1bc1e5888121b80810b7cf"
 NB = np.ones((3,3,3),bool)
 PL = NB[1]
-nb, pl = NB, PL
-MM = 6
+
+def _caixa(a, folga=0):
+    c = []
+    for i in range(a.ndim):
+        p = np.flatnonzero(a.any(tuple(j for j in range(a.ndim) if j != i)))
+        if not p.size:
+            return None
+        c.append(slice(max(0, int(p[0]) - folga), min(a.shape[i], int(p[-1]) + 1 + folga)))
+    return tuple(c)
+
+def rotular(a, vizinhanca=None):
+    """Mesmos rótulos e mesma ordem de scipy.ndimage.label, só na caixa ocupada."""
+    a = np.asarray(a, bool)
+    if a.ndim == 2:
+        # GUARDA: CCL_WU numera na ordem da primeira linha varrida, como o SciPy. O algoritmo padrão não.
+        cheia = vizinhanca is not None and np.asarray(vizinhanca).all()
+        n, l = cv2.connectedComponentsWithAlgorithm(a.astype("u1"), 8 if cheia else 4, cv2.CV_32S, cv2.CCL_WU)
+        return l, n - 1
+    l, c = np.zeros(a.shape, np.int32), _caixa(a)
+    if c is None:
+        return l, 0
+    l[c], n = nd.label(a[c], vizinhanca)
+    return l, n
+
+def dilatar(a, structure=None, iterations=1):
+    a = np.asarray(a, bool)
+    fora, c = np.zeros_like(a), _caixa(a, iterations)
+    if c is None:
+        return fora
+    if structure is None or np.shape(structure) != (3,) * a.ndim or not np.asarray(structure).all():
+        fora[c] = nd.binary_dilation(a[c], structure, iterations=iterations)
+        return fora
+    if a.ndim == 2:
+        fora[c] = cv2.dilate(a[c].astype("u1"), np.ones((3, 3), "u1"), iterations=iterations).view(bool)
+        return fora
+    return vizinhos(a, (2 * iterations + 1,) * 3)
+
+def vizinhos(a, size):
+    """Dilatação por uma caixa ZYX de lados ímpares. Equivale ao filtro de máximo numa máscara."""
+    fora, c = np.zeros_like(a), _caixa(a, max(size) // 2)
+    if c is None:
+        return fora
+    caixa = np.ones(size[1:], "u1")
+    m = np.stack([cv2.dilate(s, caixa) for s in a[c].astype("u1")])
+    r = m.copy()
+    for k in range(1, size[0] // 2 + 1):
+        r[k:] |= m[:-k]
+        r[:-k] |= m[k:]
+    fora[c] = r.view(bool)
+    return fora
+
+def erodir(a, structure=None, border_value=0):
+    a = np.asarray(a, bool)
+    if structure is not None or border_value:
+        return nd.binary_erosion(a, structure=structure, border_value=border_value)
+    r = a.copy()
+    for i in range(a.ndim):
+        v, s = np.moveaxis(r, i, 0), np.moveaxis(a, i, 0)
+        v[1:] &= s[:-1]
+        v[:-1] &= s[1:]
+        v[0] = v[-1] = False
+    return r
+
+def filtrar(a, s, corte=3):
+    """Gaussiana da máscara. Fora da caixa ocupada, com a folga do núcleo, o resultado é zero."""
+    fora = np.zeros(a.shape, "f")
+    c = _caixa(a, int(corte * max(s) + .5) + 1)
+    if c is not None:
+        fora[c] = nd.gaussian_filter(a[c].astype("f"), s, mode="nearest", truncate=corte)
+    return fora
+
+def ligado(a, ref, minz=1, vizinhanca=NB):
+    """Peças de a que tocam ref, com ao menos minz cortes."""
+    l, n = rotular(a, vizinhanca)
+    ok = np.zeros(n + 1, bool)
+    ok[l[ref]] = True
+    ok[0] = False
+    if minz > 1:
+        for i, box in enumerate(nd.find_objects(l), 1):
+            if box[0].stop - box[0].start < minz:
+                ok[i] = False
+    return ok[l]
+
+def encostado(a, ref):
+    return ligado(a, dilatar(ref), vizinhanca=None)
+
+def maior(a):
+    l, n = rotular(a, NB)
+    return l == 1 + np.bincount(l.ravel())[1:].argmax() if n else a.copy()
 
 def arvores():
     raw = (Path(__file__).parent / "data/pelve-regras.json").read_bytes()
@@ -24,10 +110,6 @@ def arvores():
 
 def peak(a):
     return int(a.sum((1,2)).argmax()) + 1 if a.any() else None
-
-def big3(a):
-    lab, _ = ndi.label(a, np.ones((3, 3, 3), 'u1'))
-    return lab == 1 + np.bincount(lab.ravel())[1:].argmax() if a.any() else a
 
 def disk(q):
     r = int(np.sqrt(q))
@@ -48,8 +130,6 @@ def expand(m, mm):
                 out[j - off] |= v
     return out.view(bool)
 
-big = big3
-
 def start_level(d, models, mark):
     mid = d['mid']
     left = np.array([m[:, :, :mid].sum((1, 2)) for m in models])
@@ -66,12 +146,12 @@ def start_level(d, models, mark):
     raise ValueError('Sem suporte bilateral estável para o início. Revisar a série.')
 
 def clean(m):
-    lab, n = ndi.label(m, np.ones((3, 3, 3), np.uint8))
+    lab, n = rotular(m, np.ones((3, 3, 3), np.uint8))
     count = np.bincount(lab.ravel())
     return m & (count[lab] >= 4)
 
 def crosses(a, mid):
-    labels, _ = ndi.label(a[:, mid - 9:mid + 10], np.ones((3, 3)))
+    labels, _ = rotular(a[:, mid - 9:mid + 10], np.ones((3, 3)))
     return bool(np.intersect1d(labels[:, 0], labels[:, -1]).any())
 
 def bridge(d, q, nodes, top):
@@ -99,7 +179,7 @@ def bridge(d, q, nodes, top):
         if not sac.any():
             continue
         front = np.where(sac, yy, len(yy)).min(0)
-        front = ndi.minimum_filter1d(front, 5)
+        front = nd.minimum_filter1d(front, 5)
         zone = (abs(xx - mid) <= 14) & (yy < front) & (yy >= front - 17) & (front < len(yy))
         allowed = zone & ~(q['veto'][j] | q['guard'][j] | q['central'][j])
         a = q['umtv'][j]
@@ -108,7 +188,7 @@ def bridge(d, q, nodes, top):
         for src in candidates:
             fill = src & allowed
             block = slice(mid - 14, mid + 15)
-            labels, _ = ndi.label((nodes[j] | fill)[:, block], np.ones((3, 3)))
+            labels, _ = rotular((nodes[j] | fill)[:, block], np.ones((3, 3)))
             shared = set(labels[:, 5]) & set(labels[:, -6]) - {0}
             if not shared:
                 continue
@@ -124,372 +204,356 @@ def bridge(d, q, nodes, top):
 
 c9 = dict(start_level=start_level, clean=clean, crosses=crosses, bridge=bridge)
 
-def _etapa12():
-    NB = PL
-    def distance(a):
-        if not a.any():
-            return np.full(a.shape, 500, np.float32)
-        return cv2.distanceTransform(np.ascontiguousarray(~a, dtype=np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+def distance(a):
+    if not a.any():
+        return np.full(a.shape, 500, np.float32)
+    return cv2.distanceTransform(np.ascontiguousarray(~a, dtype=np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
 
-    def signed(a):
-        return np.where(a, distance(~a) - 0.5, 0.5 - distance(a))
+def signed(a):
+    return np.where(a, distance(~a) - 0.5, 0.5 - distance(a))
 
-    def stable(a, n=9):
-        lab, count = nd.label(a)
-        if count == 0:
-            return a
-        ok = np.bincount(lab.ravel()) >= n
-        ok[0] = False
-        for i, box in enumerate(nd.find_objects(lab)):
-            if box[0].stop - box[0].start < 2:
-                ok[i + 1] = False
-        return ok[lab]
+def stable(a, n=9):
+    lab, count = rotular(a)
+    if count == 0:
+        return a
+    ok = np.bincount(lab.ravel()) >= n
+    ok[0] = False
+    for i, box in enumerate(nd.find_objects(lab)):
+        if box[0].stop - box[0].start < 2:
+            ok[i + 1] = False
+    return ok[lab]
 
-    def attached(changes, ref):
-        lab, n = nd.label(changes)
-        if not n:
-            return changes
-        touch = np.unique(lab[nd.binary_dilation(ref)])
-        keep = np.zeros(n + 1, bool)
-        keep[touch] = True
-        keep[0] = False
-        return keep[lab]
+def no_split(old, delmask):
+    accepted = np.zeros_like(delmask)
+    for j in np.flatnonzero(delmask.any((1, 2))):
+        a = old[j]
+        b = a & ~delmask[j]
+        labels, n = rotular(a, PL)
+        if rotular(b, PL)[1] != n or len(np.unique(labels[b])) != n:
+            continue
+        if (nd.binary_fill_holes(b) & ~b & delmask[j]).any():
+            continue
+        accepted[j] = delmask[j]
+    return accepted
 
-    def no_split(old, delmask):
-        accepted = np.zeros_like(delmask)
-        for j in np.flatnonzero(delmask.any((1, 2))):
-            a = old[j]
-            b = a & ~delmask[j]
-            labels, n = nd.label(a, NB)
-            if nd.label(b, NB)[1] != n or len(np.unique(labels[b])) != n:
-                continue
-            if (nd.binary_fill_holes(b) & ~b & delmask[j]).any():
-                continue
-            accepted[j] = delmask[j]
-        return accepted
-
-    def transition(q, d):
-        out = np.zeros_like(q['nodes'])
-        if not d['f']:
-            return out
-        x = np.arange(out.shape[2])
-        for side, half in [('D', x < d['mid']), ('E', x >= d['mid'])]:
-            top = d['sides'][side]['head'] - 1
-            prev = q['ext'][top] & half
-            if not prev.any():
-                continue
-            for step in range(1, min(9, top + 1)):
-                i = top - step
-                u = q['umtv'][i]
-                w = q['draw'][i]
-                if not u.any() or not w.any():
-                    break
-                near = distance(prev)
-                both = u & w
-                choice = both | u & (distance(w) <= max(1.0, 4.0 - step * 0.4))
-                eligible = choice & half & (near <= 2.25) & ~(q['guard'][i] | q['veto'][i] | q['skin'][i] | q['seedIng'][i])
-                if (eligible & both & (near == 0)).sum() < 4:
-                    break
-                labels, n = nd.label(eligible, NB)
-                keep = np.bincount(labels[prev & both], minlength=n + 1) >= 4
-                keep[0] = False
-                prev = keep[labels]
-                out[i] |= prev & ~(q['nodes'][i] | q['central'][i])
-        return attached(stable(out), q['nodes'])
-
-    def fusion(q, d, meta):
-        new = np.zeros_like(q['nodes'])
-        cut = new.copy()
-        mid = d['mid']
-        stop = d['stop']
-        zmax = meta['pico']
-        protect = q['six'] | q['pre'] | q['connector'] | q['modelCap'] | q['central'] | q['commonModels']
-        if stop is None or any(('incompleta do DRAW' in s or 'Marco sacral incerto' in s for s in d['notes'])):
-            return (new, cut, new.copy())
-        for j in range(zmax):
-            u = q['umtv'][j]
-            w = q['draw'][j]
-            mask = q['nodes'][j]
-            if not (u.any() and w.any() and mask.any()):
-                continue
-            su = signed(u)
-            sw = signed(w)
-            for side, sl in [('D', slice(0, mid)), ('E', slice(mid, None))]:
-                part = (j, slice(None), sl)
-                pair = (u & w)[:, sl]
-                if pair.sum() < 25:
-                    continue
-                if j + 1 > d['sides'][side]['hi'] and j + 1 > stop + 3:
-                    c = q['com'][j]
-                    if not c[:, sl].any() or not q['six'][part].any():
-                        continue
-                    norm = su * 0.55 + sw * 0.45 >= 0
-                    extra = u & (w | norm) & (distance(c) <= 4) & (distance(q['six'][j]) <= 6)
-                    new[part] = extra[:, sl]
-                elif j + 1 < stop - 3 and (not d['f']) and (j + 1 > meta['organs']['pr']['end']):
-                    l = q['int'][j] | q['ext'][j] | q['obt'][j]
-                    if (pair & l[:, sl]).sum() < 20:
-                        continue
-                    mean = su * 0.45 + sw * 0.55
-                    rim = l & w & ~u & (mean < 0) & (distance(~mask) <= 3.2)
-                    rim &= ~q['com'][j] & (distance(q['choi'][j]) > 2) & (distance(q['central'][j]) > 1.5)
-                    cut[part] = rim[:, sl]
-        new &= ~(q['veto'] | q['guard'] | q['central'] | q['nodes'] | q['skin'])
-        new = attached(stable(new), q['com'])
-        cut = stable(no_split(q['nodes'], stable(cut & ~protect)))
-        cut = no_split(q['nodes'], cut)
-        if not d['f']:
-            hi = meta['organs']['pr']['end']
-            new[:hi] = False
-            cut[:hi] = False
-        return (new, cut, transition(q, d))
-
-    def axial_contact(a, base):
-        labels, n = nd.label(a, NB)
-        if not n:
-            return a
-        ok = np.bincount(labels[nd.binary_dilation(base, NB)], minlength=n + 1) > 0
-        ok[0] = False
-        return ok[labels]
-
-    def supported(a, base):
-        touch = nd.maximum_filter(a | base, size=(1, 3, 3))
-        near = np.zeros_like(a)
-        near[1:] |= touch[:-1]
-        near[:-1] |= touch[1:]
-        return attached(a & near, base)
-
-    def trim(old, remove, protected, allow):
-        result = np.zeros_like(old)
-        for j in np.flatnonzero(remove.any((1, 2))):
-            a = old[j]
-            piece = remove[j] & a & ~protected[j]
-            labels, n = nd.label(a, NB)
-            for tag in np.unique(labels[piece]):
-                region = labels == tag
-                change = piece & region
-                after = region & ~change
-                l, m = nd.label(after, NB)
-                if m > 1:
-                    counts = np.bincount(l.ravel())
-                    counts[0] = 0
-                    residual = after & (l != counts.argmax())
-                    if (residual & (~allow[j] | protected[j])).any() or residual.sum() > 10:
-                        continue
-                    change |= residual
-                    after &= ~residual
-                if not after.any() and region.sum() > 14:
-                    continue
-                if (nd.binary_fill_holes(after) & change).any():
-                    continue
-                result[j] |= change
-        return result
-
-    def canal(q, top, cap, ok):
-        x = q['nodes']
-        js = np.flatnonzero(q['modelCap'].any((1, 2)))
-        if not len(js):
-            return
-        start = js[0]
-        region = q['modelCap'][start:top]
-        guide = max((q['umtv'], q['draw']), key=lambda v: (v[start:top] & region).sum())
-        for i in range(start - 1, max(0, start - 7), -1):
-            if not (x[i].any() and x[i - 1].any() and guide[i].any()):
-                break
-            z = start - i
-            near = x[i + 1] | cap[i + 1]
-            shape = (signed(near) + signed(x[i - 1])) * 0.5
-            if x[i].sum() >= 0.98 * min(near.sum(), x[i - 1].sum()):
-                continue
-            taper = max(0.0, 3.65 - 0.57 * z)
-            proposed = guide[i] & ok[i] & (distance(x[i]) <= taper) & (shape >= -0.55)
-            if not (x[i] & near).any():
-                break
-            candidate = axial_contact(proposed, x[i])
-            budget = max(0, round((int(near.sum()) + int(x[i - 1].sum())) / 2) - int(x[i].sum()))
-            if candidate.sum() > budget:
-                score = nd.gaussian_filter(shape, 0.85) + 0.12 * signed(guide[i])
-                idx = np.flatnonzero(candidate)
-                take = idx[np.argsort(-score.ravel()[idx], kind='stable')[:budget]]
-                candidate.fill(False)
-                candidate.flat[take] = True
-            cap[i] = axial_contact(candidate, x[i])
-
-    def presacral(q, stop, top, mid, ok, gain, notch, tip):
-        x = q['nodes']
-        rows, cols = np.ogrid[:x.shape[1], :x.shape[2]]
-        for j in range(stop - 1, top - 1):
-            mask = x[j]
-            if not mask.any():
-                continue
-            u, w = (q['umtv'][j], q['draw'][j])
-            if not (u.any() and w.any()):
-                continue
-            if q['sac'][j].any() and q['pre'][j].any():
-                models = u | w | q['rawDraw'][j] | q['rawU'][j]
-                posterior = np.max(np.where(mask, rows, -100), axis=0)
-                loc = (distance(q['pre'][j]) <= 6) & (distance(q['sac'][j]) <= 9)
-                ext = models & loc & ok[j] & (rows > posterior) & (rows <= posterior + 5)
-                for _ in range(5):
-                    last = mask | gain[j]
-                    gain[j, 1:] |= ext[1:] & last[:-1]
-                closed = nd.binary_closing(mask | gain[j], nd.iterate_structure(NB, 3))
-                near = (distance(q['pre'][j]) <= 4) & (distance(mask) <= 2.85)
-                notch[j] = closed & models & near & ok[j] & ~gain[j]
-            if q['ps'][j].any() and q['bow'][j].any():
-                db = distance(q['bow'][j])
-                dp = distance(q['ps'][j])
-                rim = q['ext'][j] & w & ~u & ((distance(u) > 1.5) | (dp + db <= 4.5)) & (distance(q['six'][j]) > 3)
-                thin = rim & (db <= 4.5) & (dp <= 8.5) & (dp + db <= 10.2)
-                tip[j] = thin & ~q['com'][j] & ~q['pre'][j]
-
-    def contorno_retal(q, stop, low, base):
-        ret = q['rectRaw']
-        out = np.zeros_like(ret)
-        params = []
-        yy, xx = np.ogrid[:ret.shape[1], :ret.shape[2]]
-        for j in range(max(0, low - 1), stop - 1):
-            r = ret[j]
-            if r.sum() < 30:
-                continue
-            cy, cx = nd.center_of_mass(r)
-            y, x = np.where(r)
-            anterior = np.percentile(y, 1) - 3.7
-            width = max(6, (np.percentile(x, 98) - np.percentile(x, 2)) / 2)
-            central = base[j] & ~q['nodes'][j] & (yy >= anterior - 6) & (yy <= cy + 6)
-            coords = np.where(central)[1]
-            if not len(coords):
-                continue
-            left = cx - np.min(coords)
-            right = np.max(coords) - cx
-            radii = np.clip([left * 0.89, right * 0.89], width + 6, width + 16)
-            end = min((d['head'] for d in q['sides'].values())) + 6
-            scale = np.clip(min(end + 2 - (j + 1), j + 1 - q['topPr']) / 4, 0, 1)
-            radii = np.maximum(radii - 2.25 * scale, width + 5)
-            params.append((j, cy, cx, cy - anterior, *radii))
-        if not params:
-            return out
-        params = np.asarray(params)
-        for row in params:
-            i = int(row[0])
-            neighbors = params[np.abs(params[:, 0] - i) <= 2]
-            cy, cx, ry, left, right = np.median(neighbors[:, 1:], 0) * 0.72 + row[1:] * 0.28
-            rx = np.where(xx < cx, left, right)
-            out[i] = ((xx - cx) / rx) ** 2 + ((yy - cy) / max(ry, 6)) ** 2 <= 1
+def transition(q, d):
+    out = np.zeros_like(q['nodes'])
+    if not d['f']:
         return out
+    x = np.arange(out.shape[2])
+    for side, half in [('D', x < d['mid']), ('E', x >= d['mid'])]:
+        top = d['sides'][side]['head'] - 1
+        prev = q['ext'][top] & half
+        if not prev.any():
+            continue
+        for step in range(1, min(9, top + 1)):
+            i = top - step
+            u = q['umtv'][i]
+            w = q['draw'][i]
+            if not u.any() or not w.any():
+                break
+            near = distance(prev)
+            both = u & w
+            choice = both | u & (distance(w) <= max(1.0, 4.0 - step * 0.4))
+            eligible = choice & half & (near <= 2.25) & ~(q['guard'][i] | q['veto'][i] | q['skin'][i] | q['seedIng'][i])
+            if (eligible & both & (near == 0)).sum() < 4:
+                break
+            labels, n = rotular(eligible, PL)
+            keep = np.bincount(labels[prev & both], minlength=n + 1) >= 4
+            keep[0] = False
+            prev = keep[labels]
+            out[i] |= prev & ~(q['nodes'][i] | q['central'][i])
+    return encostado(stable(out), q['nodes'])
 
-    def base_prostata(q, pr, stop, ok, exclude, low_c, low_o):
-        top, peak = (pr['end'], pr['peak'])
-        start = max(peak + 1, top - 5)
-        floor = max(peak - 1, top - 10, 1)
-        if top - peak < 3 or (pr['start'] == 1 and top < 14):
-            return
-        for j in range(floor - 1, top):
-            gland = q['pr'][j]
-            if not gland.any():
+def fusion(q, d, meta):
+    new = np.zeros_like(q['nodes'])
+    cut = new.copy()
+    mid = d['mid']
+    stop = d['stop']
+    zmax = meta['pico']
+    protect = q['six'] | q['pre'] | q['connector'] | q['modelCap'] | q['central'] | q['commonModels']
+    if stop is None or any(('incompleta do DRAW' in s or 'Marco sacral incerto' in s for s in d['notes'])):
+        return (new, cut, new.copy())
+    for j in range(zmax):
+        u = q['umtv'][j]
+        w = q['draw'][j]
+        mask = q['nodes'][j]
+        if not (u.any() and w.any() and mask.any()):
+            continue
+        su = signed(u)
+        sw = signed(w)
+        for side, sl in [('D', slice(0, mid)), ('E', slice(mid, None))]:
+            part = (j, slice(None), sl)
+            pair = (u & w)[:, sl]
+            if pair.sum() < 25:
                 continue
-            y, x = np.where(gland)
-            cy, cx = nd.center_of_mass(gland)
-            yy, xx = np.ogrid[:gland.shape[0], :gland.shape[1]]
-            valid = ok[j] & ~exclude[j] & ~q['sv'][j] & ~gland
+            if j + 1 > d['sides'][side]['hi'] and j + 1 > stop + 3:
+                c = q['com'][j]
+                if not c[:, sl].any() or not q['six'][part].any():
+                    continue
+                norm = su * 0.55 + sw * 0.45 >= 0
+                extra = u & (w | norm) & (distance(c) <= 4) & (distance(q['six'][j]) <= 6)
+                new[part] = extra[:, sl]
+            elif j + 1 < stop - 3 and (not d['f']) and (j + 1 > meta['organs']['pr']['end']):
+                l = q['int'][j] | q['ext'][j] | q['obt'][j]
+                if (pair & l[:, sl]).sum() < 20:
+                    continue
+                mean = su * 0.45 + sw * 0.55
+                rim = l & w & ~u & (mean < 0) & (distance(~mask) <= 3.2)
+                rim &= ~q['com'][j] & (distance(q['choi'][j]) > 2) & (distance(q['central'][j]) > 1.5)
+                cut[part] = rim[:, sl]
+    new &= ~(q['veto'] | q['guard'] | q['central'] | q['nodes'] | q['skin'])
+    new = encostado(stable(new), q['com'])
+    cut = stable(no_split(q['nodes'], stable(cut & ~protect)))
+    cut = no_split(q['nodes'], cut)
+    if not d['f']:
+        hi = meta['organs']['pr']['end']
+        new[:hi] = False
+        cut[:hi] = False
+    return (new, cut, transition(q, d))
+
+def axial_contact(a, base):
+    labels, n = rotular(a, PL)
+    if not n:
+        return a
+    ok = np.bincount(labels[dilatar(base, PL)], minlength=n + 1) > 0
+    ok[0] = False
+    return ok[labels]
+
+def supported(a, base):
+    touch = vizinhos(a | base, size=(1, 3, 3))
+    near = np.zeros_like(a)
+    near[1:] |= touch[:-1]
+    near[:-1] |= touch[1:]
+    return encostado(a & near, base)
+
+def trim(old, remove, protected, allow):
+    result = np.zeros_like(old)
+    for j in np.flatnonzero(remove.any((1, 2))):
+        a = old[j]
+        piece = remove[j] & a & ~protected[j]
+        labels, n = rotular(a, PL)
+        for tag in np.unique(labels[piece]):
+            region = labels == tag
+            change = piece & region
+            after = region & ~change
+            l, m = rotular(after, PL)
+            if m > 1:
+                counts = np.bincount(l.ravel())
+                counts[0] = 0
+                residual = after & (l != counts.argmax())
+                if (residual & (~allow[j] | protected[j])).any() or residual.sum() > 10:
+                    continue
+                change |= residual
+                after &= ~residual
+            if not after.any() and region.sum() > 14:
+                continue
+            if (nd.binary_fill_holes(after) & change).any():
+                continue
+            result[j] |= change
+    return result
+
+def canal(q, top, cap, ok):
+    x = q['nodes']
+    js = np.flatnonzero(q['modelCap'].any((1, 2)))
+    if not len(js):
+        return
+    start = js[0]
+    region = q['modelCap'][start:top]
+    guide = max((q['umtv'], q['draw']), key=lambda v: (v[start:top] & region).sum())
+    for i in range(start - 1, max(0, start - 7), -1):
+        if not (x[i].any() and x[i - 1].any() and guide[i].any()):
+            break
+        z = start - i
+        near = x[i + 1] | cap[i + 1]
+        shape = (signed(near) + signed(x[i - 1])) * 0.5
+        if x[i].sum() >= 0.98 * min(near.sum(), x[i - 1].sum()):
+            continue
+        taper = max(0.0, 3.65 - 0.57 * z)
+        proposed = guide[i] & ok[i] & (distance(x[i]) <= taper) & (shape >= -0.55)
+        if not (x[i] & near).any():
+            break
+        candidate = axial_contact(proposed, x[i])
+        budget = max(0, round((int(near.sum()) + int(x[i - 1].sum())) / 2) - int(x[i].sum()))
+        if candidate.sum() > budget:
+            score = nd.gaussian_filter(shape, 0.85) + 0.12 * signed(guide[i])
+            idx = np.flatnonzero(candidate)
+            take = idx[np.argsort(-score.ravel()[idx], kind='stable')[:budget]]
+            candidate.fill(False)
+            candidate.flat[take] = True
+        cap[i] = axial_contact(candidate, x[i])
+
+def presacral(q, stop, top, mid, ok, gain, notch, tip):
+    x = q['nodes']
+    rows, cols = np.ogrid[:x.shape[1], :x.shape[2]]
+    for j in range(stop - 1, top - 1):
+        mask = x[j]
+        if not mask.any():
+            continue
+        u, w = (q['umtv'][j], q['draw'][j])
+        if not (u.any() and w.any()):
+            continue
+        if q['sac'][j].any() and q['pre'][j].any():
+            models = u | w | q['rawDraw'][j] | q['rawU'][j]
+            posterior = np.max(np.where(mask, rows, -100), axis=0)
+            loc = (distance(q['pre'][j]) <= 6) & (distance(q['sac'][j]) <= 9)
+            ext = models & loc & ok[j] & (rows > posterior) & (rows <= posterior + 5)
+            for _ in range(5):
+                last = mask | gain[j]
+                gain[j, 1:] |= ext[1:] & last[:-1]
+            closed = nd.binary_closing(mask | gain[j], nd.iterate_structure(PL, 3))
+            near = (distance(q['pre'][j]) <= 4) & (distance(mask) <= 2.85)
+            notch[j] = closed & models & near & ok[j] & ~gain[j]
+        if q['ps'][j].any() and q['bow'][j].any():
+            db = distance(q['bow'][j])
+            dp = distance(q['ps'][j])
+            rim = q['ext'][j] & w & ~u & ((distance(u) > 1.5) | (dp + db <= 4.5)) & (distance(q['six'][j]) > 3)
+            thin = rim & (db <= 4.5) & (dp <= 8.5) & (dp + db <= 10.2)
+            tip[j] = thin & ~q['com'][j] & ~q['pre'][j]
+
+def contorno_retal(q, stop, low, base):
+    ret = q['rectRaw']
+    out = np.zeros_like(ret)
+    params = []
+    yy, xx = np.ogrid[:ret.shape[1], :ret.shape[2]]
+    for j in range(max(0, low - 1), stop - 1):
+        r = ret[j]
+        if r.sum() < 30:
+            continue
+        cy, cx = nd.center_of_mass(r)
+        y, x = np.where(r)
+        anterior = np.percentile(y, 1) - 3.7
+        width = max(6, (np.percentile(x, 98) - np.percentile(x, 2)) / 2)
+        central = base[j] & ~q['nodes'][j] & (yy >= anterior - 6) & (yy <= cy + 6)
+        coords = np.where(central)[1]
+        if not len(coords):
+            continue
+        left = cx - np.min(coords)
+        right = np.max(coords) - cx
+        radii = np.clip([left * 0.89, right * 0.89], width + 6, width + 16)
+        end = min((d['head'] for d in q['sides'].values())) + 6
+        scale = np.clip(min(end + 2 - (j + 1), j + 1 - q['topPr']) / 4, 0, 1)
+        radii = np.maximum(radii - 2.25 * scale, width + 5)
+        params.append((j, cy, cx, cy - anterior, *radii))
+    if not params:
+        return out
+    params = np.asarray(params)
+    for row in params:
+        i = int(row[0])
+        neighbors = params[np.abs(params[:, 0] - i) <= 2]
+        cy, cx, ry, left, right = np.median(neighbors[:, 1:], 0) * 0.72 + row[1:] * 0.28
+        rx = np.where(xx < cx, left, right)
+        out[i] = ((xx - cx) / rx) ** 2 + ((yy - cy) / max(ry, 6)) ** 2 <= 1
+    return out
+
+def base_prostata(q, pr, stop, ok, exclude, low_c, low_o):
+    top, peak = (pr['end'], pr['peak'])
+    start = max(peak + 1, top - 5)
+    floor = max(peak - 1, top - 10, 1)
+    if top - peak < 3 or (pr['start'] == 1 and top < 14):
+        return
+    for j in range(floor - 1, top):
+        gland = q['pr'][j]
+        if not gland.any():
+            continue
+        y, x = np.where(gland)
+        cy, cx = nd.center_of_mass(gland)
+        yy, xx = np.ogrid[:gland.shape[0], :gland.shape[1]]
+        valid = ok[j] & ~exclude[j] & ~q['sv'][j] & ~gland
+        u = q['umtv'][j] | q['rawU'][j]
+        ch = q['choi14'][j] | q['choi15'][j]
+        anchor = ch & u & valid
+        lo = j + 1 < start
+        expansion = 0.1 if j + 1 < start - 2 else 1.45 if lo else 2.1
+        use = (distance(anchor) <= expansion) & u & valid
+        if not lo:
+            use |= q['origNodes'][j] & u & valid
+        for half in (xx < cx, xx >= cx):
+            if (anchor & half).sum() >= 10 or (not lo and (q['origNodes'][j] & half).sum() >= 12):
+                low_o[j] |= use & half
+        if lo:
+            continue
+        front = np.percentile(y, 3) - max(1, min(6, j + 2 - start))
+        sides = (xx < x.min() + 2) | (xx > x.max() - 2) | (yy >= cy)
+        rear = np.max(y) + min(18, 8 + 2 * (j + 1 - start))
+        candidate = q['origCentral'][j] & u & valid & (yy >= front) & (yy <= rear) & sides & ~low_o[j]
+        low_c[j] = axial_contact(candidate, gland | low_o[j] | q['origNodes'][j])
+    low_o[:] = encostado(low_o, q['obt'] | low_c)
+    low_c[:] = encostado(low_c, q['pr'] | q['central'] | low_o)
+
+def inferiores(q, d, ok, turn, reach, back, inner):
+    mid, stop = (d['mid'], d['stop'])
+    yy, xx = np.ogrid[:ok.shape[1], :ok.shape[2]]
+    for side, half in [('D', xx < mid), ('E', xx >= mid)]:
+        s = d['sides'][side]
+        head = s['head']
+        if s['uncertain']:
+            continue
+        for j in range(max(0, head - 9), stop - 1):
             u = q['umtv'][j] | q['rawU'][j]
-            ch = q['choi14'][j] | q['choi15'][j]
-            anchor = ch & u & valid
-            lo = j + 1 < start
-            expansion = 0.1 if j + 1 < start - 2 else 1.45 if lo else 2.1
-            use = (distance(anchor) <= expansion) & u & valid
-            if not lo:
-                use |= q['origNodes'][j] & u & valid
-            for half in (xx < cx, xx >= cx):
-                if (anchor & half).sum() >= 10 or (not lo and (q['origNodes'][j] & half).sum() >= 12):
-                    low_o[j] |= use & half
-            if lo:
+            w = q['rawDraw'][j]
+            mask = q['nodes'][j]
+            if not u.any() or not w.any() or (not (mask & half).any()):
                 continue
-            front = np.percentile(y, 3) - max(1, min(6, j + 2 - start))
-            sides = (xx < x.min() + 2) | (xx > x.max() - 2) | (yy >= cy)
-            rear = np.max(y) + min(18, 8 + 2 * (j + 1 - start))
-            candidate = q['origCentral'][j] & u & valid & (yy >= front) & (yy <= rear) & sides & ~low_o[j]
-            low_c[j] = axial_contact(candidate, gland | low_o[j] | q['origNodes'][j])
-        low_o[:] = attached(low_o, q['obt'] | low_c)
-        low_c[:] = attached(low_c, q['pr'] | q['central'] | low_o)
-
-    def inferiores(q, d, ok, turn, reach, back, inner):
-        mid, stop = (d['mid'], d['stop'])
-        yy, xx = np.ogrid[:ok.shape[1], :ok.shape[2]]
-        for side, half in [('D', xx < mid), ('E', xx >= mid)]:
-            s = d['sides'][side]
-            head = s['head']
-            if s['uncertain']:
-                continue
-            for j in range(max(0, head - 9), stop - 1):
-                u = q['umtv'][j] | q['rawU'][j]
-                w = q['rawDraw'][j]
-                mask = q['nodes'][j]
-                if not u.any() or not w.any() or (not (mask & half).any()):
+            avail = ok[j] & half
+            if j + 1 >= head:
+                part = q['ext'][j] & half
+                if part.any():
+                    dist = distance(part)
+                    loc = (dist <= 2.25) & ((distance(u) <= 2) | (dist <= 1.45))
+                    turn[j] |= axial_contact(avail & w & loc, part)
+            else:
+                part = q['obt'][j] & half
+                if not part.any():
                     continue
-                avail = ok[j] & half
-                if j + 1 >= head:
-                    part = q['ext'][j] & half
-                    if part.any():
-                        dist = distance(part)
-                        loc = (dist <= 2.25) & ((distance(u) <= 2) | (dist <= 1.45))
-                        turn[j] |= axial_contact(avail & w & loc, part)
-                else:
-                    part = q['obt'][j] & half
-                    if not part.any():
-                        continue
-                    cap = np.min(np.where(part)[0])
-                    z = head - j - 1
-                    loc = (yy <= cap + 2) & (yy >= cap - 9) & (distance(part) <= 9) & (distance(w) <= 3.25)
-                    sel = (u | w & (distance(u) <= 1)) & avail & loc & ~q['seedIng'][j]
-                    reach[j] |= axial_contact(sel, part)
-                if stop - j - 1 <= 7:
-                    part = q['int'][j] & half
-                    if part.any():
-                        posterior = np.max(np.where(part)[0])
-                        loc = (yy >= posterior - 5) & (distance(part) <= 2.3)
-                        back[j] |= axial_contact(avail & w & loc, part)
-                        near = q['rectRaw'][j]
-                        if near.any():
-                            cy, cx = nd.center_of_mass(near)
-                            inner[j] |= part & u & ~w & (yy > cy + 1) & (abs(xx - cx) < 19) & (distance(w) > 1.4)
+                cap = np.min(np.where(part)[0])
+                z = head - j - 1
+                loc = (yy <= cap + 2) & (yy >= cap - 9) & (distance(part) <= 9) & (distance(w) <= 3.25)
+                sel = (u | w & (distance(u) <= 1)) & avail & loc & ~q['seedIng'][j]
+                reach[j] |= axial_contact(sel, part)
+            if stop - j - 1 <= 7:
+                part = q['int'][j] & half
+                if part.any():
+                    posterior = np.max(np.where(part)[0])
+                    loc = (yy >= posterior - 5) & (distance(part) <= 2.3)
+                    back[j] |= axial_contact(avail & w & loc, part)
+                    near = q['rectRaw'][j]
+                    if near.any():
+                        cy, cx = nd.center_of_mass(near)
+                        inner[j] |= part & u & ~w & (yy > cy + 1) & (abs(xx - cx) < 19) & (distance(w) > 1.4)
 
-    def compute(q, d, meta):
-        orig = q['before']
-        top = meta['pico']
-        stop = d['stop']
-        keys = 'cap tip sacFill notch peri turn reach tail lowC lowO openTrim'.split()
-        out = {n: np.zeros_like(orig) for n in keys}
-        if stop is None or any(('incompleta do DRAW' in s or 'Marco sacral incerto' in s for s in d['notes'])):
-            return out
-        blocked = q['veto'] | q['skin'] | q['guard'] | q['bone'] | q['ps'] | q['bow'] | q['rectRaw'] | q['seedIng']
-        if not meta['f']:
-            blocked |= q['sv'] | q['pr']
-        ok = ~(orig | blocked)
-        ok[top:] = False
-        canal(q, top, out['cap'], ok)
-        presacral(q, stop, top, d['mid'], ok, out['sacFill'], out['notch'], out['tip'])
-        if not meta['f']:
-            pr = meta['organs']['pr']
-            q['sides'] = d['sides']
-            q['topPr'] = pr['end']
-            ex = contorno_retal(q, stop, pr['peak'], q['origCentral'])
-            base_prostata(q, pr, stop, ok, ex, out['lowC'], out['lowO'])
-            out['peri'] = ex & q['central'] & ~q['nodes']
-            ok[:pr['end']] = False
-            inferiores(q, d, ok, out['turn'], out['reach'], out['tail'], out['openTrim'])
-        preserve = q['six'] | q['connector'] | q['modelCap'] | q['pre'] | q['commonModels']
-        if not meta['f']:
-            preserve |= q['pr']
-        for n in ('cap', 'notch', 'sacFill', 'turn', 'reach', 'tail'):
-            out[n] = supported(out[n] & ok, q['nodes'])
-        for n, allow in [('tip', q['ext']), ('openTrim', q['int']), ('peri', q['central'])]:
-            out[n] = trim(orig, out[n], preserve, allow)
+def compute(q, d, meta):
+    orig = q['before']
+    top = meta['pico']
+    stop = d['stop']
+    keys = 'cap tip sacFill notch peri turn reach tail lowC lowO openTrim'.split()
+    out = {n: np.zeros_like(orig) for n in keys}
+    if stop is None or any(('incompleta do DRAW' in s or 'Marco sacral incerto' in s for s in d['notes'])):
         return out
-
-    return distance, fusion, attached, compute
-
-distance, fusion, attached, compute = _etapa12()
+    blocked = q['veto'] | q['skin'] | q['guard'] | q['bone'] | q['ps'] | q['bow'] | q['rectRaw'] | q['seedIng']
+    if not meta['f']:
+        blocked |= q['sv'] | q['pr']
+    ok = ~(orig | blocked)
+    ok[top:] = False
+    canal(q, top, out['cap'], ok)
+    presacral(q, stop, top, d['mid'], ok, out['sacFill'], out['notch'], out['tip'])
+    if not meta['f']:
+        pr = meta['organs']['pr']
+        q['sides'] = d['sides']
+        q['topPr'] = pr['end']
+        ex = contorno_retal(q, stop, pr['peak'], q['origCentral'])
+        base_prostata(q, pr, stop, ok, ex, out['lowC'], out['lowO'])
+        out['peri'] = ex & q['central'] & ~q['nodes']
+        ok[:pr['end']] = False
+        inferiores(q, d, ok, out['turn'], out['reach'], out['tail'], out['openTrim'])
+    preserve = q['six'] | q['connector'] | q['modelCap'] | q['pre'] | q['commonModels']
+    if not meta['f']:
+        preserve |= q['pr']
+    for n in ('cap', 'notch', 'sacFill', 'turn', 'reach', 'tail'):
+        out[n] = supported(out[n] & ok, q['nodes'])
+    for n, allow in [('tip', q['ext']), ('openTrim', q['int']), ('peri', q['central'])]:
+        out[n] = trim(orig, out[n], preserve, allow)
+    return out
 
 classes = ['central','com','int','ext','obt','pre','border']
 def bounds(m, r):
@@ -498,7 +562,7 @@ def bounds(m, r):
 
 def features(q):
     old = q['old']
-    face = np.column_stack(np.where(old & ~nd.binary_erosion(old)))
+    face = np.column_stack(np.where(old & ~erodir(old)))
     ix = tuple(face.T)
     vals = {}
     for name in ['bl', 'rectRaw', 'bone', 'ps', 'bow', 'sac', 'six', 'choi', 'rawU', 'rawDraw', 'pr']:
@@ -506,7 +570,7 @@ def features(q):
         if a is None or not a.any():
             vals[name] = np.full(len(face), 24.0)
             continue
-        b = np.column_stack(np.where(a & ~nd.binary_erosion(a)))
+        b = np.column_stack(np.where(a & ~erodir(a)))
         v = cKDTree(b).query(face, distance_upper_bound=16)[0]
         vals[name] = np.minimum(16, v) * np.where(a[ix], -1.5, 1.5)
     roi = bounds(old, 6)
@@ -533,13 +597,6 @@ def evaluate(x, trees):
             pos[i] = np.where(x[i, feat[t]] <= lim[t], left[t], right[t])
         out += value[pos]
     return out / len(trees)
-
-def connected(src, mask):
-    lab, n = nd.label(mask, NB)
-    good = np.zeros(n + 1, bool)
-    good[lab[nd.binary_dilation(src, NB)]] = True
-    good[0] = False
-    return good[lab]
 
 def deformation(q, face, delta):
     a = q['old']
@@ -573,35 +630,35 @@ def deformation(q, face, delta):
         return (np.zeros_like(a), np.zeros_like(a))
     plus[:region[0]] = False
     plus[region[-1] + 1:] = False
-    plus &= ~veto & nd.binary_dilation(q['rawU'] | q['rawDraw'] | q['choi'], NB)
+    plus &= ~veto & dilatar(q['rawU'] | q['rawDraw'] | q['choi'], NB)
     minus &= valid & ~protected
 
     def regular(g):
-        lab, n = nd.label(g, NB)
+        lab, n = rotular(g, NB)
         accept = np.array([False] + [box[0].stop - box[0].start >= 2 for box in nd.find_objects(lab)])
         return accept[lab] & (np.bincount(lab.ravel()) >= 6)[lab]
     minus = regular(minus)
     if minus.any():
-        minus = connected(~a, minus)
-        lab, n = nd.label(a, NB)
+        minus = ligado(minus, dilatar(~a, NB))
+        lab, n = rotular(a, NB)
         eroded = a & ~minus
-        L, nb = nd.label(eroded, NB)
-        if nb != n or len(np.unique(lab[eroded])) != n:
+        L, pecas = rotular(eroded, NB)
+        if pecas != n or len(np.unique(lab[eroded])) != n:
             working = np.pad(a, 1)
             indices = np.column_stack(np.where(minus))
             layers = dist[minus[roi]]
             for z, y, x in indices[np.argsort(layers, kind='stable')]:
                 box = working[z:z + 3, y:y + 3, x:x + 3]
                 box[1, 1, 1] = False
-                if nd.label(box, NB)[1] != 1:
+                if rotular(box, NB)[1] != 1:
                     box[1, 1, 1] = True
             stay = working[1:-1, 1:-1, 1:-1] & minus
-            minus &= ~nd.binary_dilation(stay, NB)
-            minus = connected(~a, minus)
+            minus &= ~dilatar(stay, NB)
+            minus = ligado(minus, dilatar(~a, NB))
             survivors = a & ~minus
-            if nd.label(survivors, NB)[1] != n or len(np.unique(lab[survivors])) != n:
+            if rotular(survivors, NB)[1] != n or len(np.unique(lab[survivors])) != n:
                 minus.fill(False)
-    plus = connected(a & ~minus, regular(plus))
+    plus = ligado(regular(plus), dilatar(a & ~minus, NB))
     return (plus, minus)
 
 def distribute(q, plus, minus):
@@ -612,13 +669,13 @@ def distribute(q, plus, minus):
         initial = np.zeros(q['old'][roi].shape, 'u1')
         for j, k in enumerate(classes[:-1], 1):
             initial[parts[k][roi]] = j
-        seeds = np.column_stack(np.where((initial > 0) & ~nd.binary_erosion(initial > 0)))
+        seeds = np.column_stack(np.where((initial > 0) & ~erodir(initial > 0)))
         d, i = cKDTree(seeds).query(coords - np.array([s.start for s in roi]))
         chosen = initial[tuple(seeds[i].T)]
         for j, k in enumerate(classes[:-1], 1):
             add = np.zeros_like(plus)
             add[tuple(coords[chosen == j].T)] = True
-            parts[k] |= connected(parts[k], add)
+            parts[k] |= ligado(add, dilatar(parts[k], NB))
     masks = {**parts}
     masks['nodes'] = np.logical_or.reduce([parts[t] for t in classes[1:]])
     masks['central'] &= ~masks['nodes']
@@ -637,7 +694,7 @@ def calcular(q, f, x, names, modelo):
     assert not (old & ~final & (q['six'] | q['commonModels'] | q['modelCap'] | q['connector'] | q.get('pr', False))).any()
     assert not (final & ~old & (q['veto'] | q['guard'] | q['skin'] | q['bl'] | q['bone'] | q['rectRaw'] | q['ps'] | q['bow'] | q['ing'])).any()
     assert not (out['central'] & out['nodes']).any()
-    assert nd.label(final, NB)[1] <= nd.label(old, NB)[1]
+    assert rotular(final, NB)[1] <= rotular(old, NB)[1]
     if 'pr' in q:
         assert not (q['pr'] & ~final).any() and (not (q['sv'] & final).any())
     return out
@@ -646,27 +703,27 @@ def proximidade(a, mm):
     return distance(a) * 1.5 <= mm
 
 def persistente(a, minimo=3):
-    labels, n = nd.label(a, NB)
+    labels, n = rotular(a, NB)
     ok = np.array([False] + [box[0].stop - box[0].start >= minimo for box in nd.find_objects(labels)])
     return ok[labels]
 
 def preservar(base, retirada):
     if not retirada.any():
         return retirada
-    lbl, n = nd.label(base, NB)
+    lbl, n = rotular(base, NB)
     final = base & ~retirada
-    if nd.label(final, NB)[1] == n and len(np.unique(lbl[final])) == n:
+    if rotular(final, NB)[1] == n and len(np.unique(lbl[final])) == n:
         return retirada
     keep = np.pad(base, 1)
     for z, y, x in zip(*np.where(retirada)):
         area = keep[z:z + 3, y:y + 3, x:x + 3]
         area[1, 1, 1] = False
-        if nd.label(area, NB)[1] != 1:
+        if rotular(area, NB)[1] != 1:
             area[1, 1, 1] = True
     stay = retirada & keep[1:-1, 1:-1, 1:-1]
-    ret = retirada & ~nd.binary_dilation(stay, NB)
+    ret = retirada & ~dilatar(stay, NB)
     final = base & ~ret
-    if nd.label(final, NB)[1] != n or len(np.unique(lbl[final])) != n:
+    if rotular(final, NB)[1] != n or len(np.unique(lbl[final])) != n:
         return np.zeros_like(ret)
     return ret
 
@@ -686,9 +743,9 @@ def alcas(q):
         bolsa = proximidade(q['bag'][j], 1.5)
         borda = proximidade(~base[j], 7.5)
         prop = b & proximo & bolsa & borda
-        seed = prop & junto & q['bag'][j] & nd.binary_dilation(~base[j], np.ones((3, 3)))
+        seed = prop & junto & q['bag'][j] & dilatar(~base[j], np.ones((3, 3)))
         if seed.any():
-            labels, n = nd.label(prop, np.ones((3, 3)))
+            labels, n = rotular(prop, np.ones((3, 3)))
             ok = np.bincount(labels[seed], minlength=n + 1) >= 1
             ok[0] = False
             faixa[j] = ok[labels]
@@ -726,7 +783,7 @@ def sacral(q):
         if not suporte[j - start].any():
             break
         anterior = suporte[j - start]
-    lab, n = nd.label(suporte, NB)
+    lab, n = rotular(suporte, NB)
     contato = np.bincount(lab[-1][basal[stop]], minlength=n + 1)
     apoio = np.bincount(lab[q['choi16'][start:stop]], minlength=n + 1)
     use = (contato >= 5) & (apoio >= 10)
@@ -749,21 +806,6 @@ def compor(q, perfil, histerectomia=False):
 
 def ativos(a):
     return np.flatnonzero(a.any((1, 2)))
-
-def filtrar(a, s):
-    return nd.gaussian_filter(a.astype('f'), s, mode='nearest', truncate=3)
-
-def ligado(a, b, minz=1):
-    if not a.any():
-        return a
-    l, n = nd.label(a, NB)
-    ok = np.bincount(l[b], minlength=n + 1) > 0
-    ok[0] = False
-    if minz > 1:
-        for i, box in enumerate(nd.find_objects(l), 1):
-            if box[0].stop - box[0].start < minz:
-                ok[i] = False
-    return ok[l]
 
 def parede(q, tc, musculo, end):
     shape = q['nodes'].shape
@@ -792,7 +834,7 @@ def parede(q, tc, musculo, end):
     tecido = musculo[:hi] & ~osso & (t > -10) & (t < 135)
     a = filtrar(tecido, (1.05, 0.95, 0.95))
     parede_tc = interno & (t >= 14) & (t < 89) & (tc0 < 138) & (tc0 > -32)
-    junto = nd.maximum_filter(ant, size=(3, 7, 7))
+    junto = vizinhos(ant, size=(3, 7, 7))
     candidato = (a >= 0.42) & interno | parede_tc & junto
     seed = interno & (a > 0.53) & junto
     bruto = ligado(candidato, seed, 3)
@@ -810,7 +852,7 @@ def arredondar(mask, sup, libre, low, high):
         fatia = mask[j]
         if not fatia.any():
             continue
-        l, n = nd.label(fatia, PL)
+        l, n = rotular(fatia, PL)
         for i, box in enumerate(nd.find_objects(l), 1):
             sl = tuple((slice(max(0, s.start - 10), min(d, s.stop + 10)) for d, s in zip(fatia.shape, box)))
             part = l[sl] == i
@@ -822,7 +864,7 @@ def arredondar(mask, sup, libre, low, high):
         if n > 1:
             hit = np.zeros_like(fatia, 'u1')
             for i in range(1, n + 1):
-                hit += nd.binary_dilation(l == i, PL, iterations=2)
+                hit += dilatar(l == i, PL, iterations=2)
             curva[j] &= hit < 2
     return curva & sup & libre & ~mask
 
@@ -849,7 +891,7 @@ def processar(q, tc, musculo, end, perfil):
         if limite > low:
             oferta = u & livre & (z < limite + 3)
             ext = ligado(oferta | old, old) & oferta & ~old
-            ext[limite:] = ext[limite:] & nd.binary_dilation(base[limite:], NB, iterations=3)
+            ext[limite:] = ext[limite:] & dilatar(base[limite:], NB, iterations=3)
     veto_musculo = wall & ~prot
     inicial = (base | ext) & ~veto_musculo
     bruto = inicial | org
@@ -857,11 +899,11 @@ def processar(q, tc, musculo, end, perfil):
     suporte = votos >= 1
     fill = arredondar(bruto, suporte, livre, low, high)
     tail = zona & (z <= ativos(q['central'])[0] + 6)
-    pre = nd.binary_dilation(q['pre'][low:high], NB, iterations=4)
+    pre = dilatar(q['pre'][low:high], NB, iterations=4)
     costa = np.zeros_like(base)
     costa[low:high] = pre
     aux = filtrar(bruto[:high], (1.5, 3.2, 3.2))
-    lado = nd.maximum_filter(wall[:high], size=(3, 15, 15))
+    lado = vizinhos(wall[:high], size=(3, 15, 15))
     fill[:high] |= livre[:high] & ~bruto[:high] & u[:high] & (tail[:high] & ((aux > 0.19) | lado & (aux > 0.055)) | costa[:high] & q['rawDraw'][:high] & (aux > 0.23))
     fill &= ~q['corte14'] | (votos >= 2)
     arr = bruto | fill
@@ -894,28 +936,28 @@ def limpar(q, a):
         ok = old & q['rawU'] & ~(q['veto'] | q['guard'] | q['rectRaw'] | q['bow'] | q['bone'] | q['ps'] | q['bl'])
         cadeia = [ok[lo]]
         for j in range(lo + 1, min(len(new), lo + 4)):
-            cadeia.append(nd.binary_dilation(cadeia[-1], np.ones((3, 3))) & ok[j])
+            cadeia.append(dilatar(cadeia[-1], np.ones((3, 3))) & ok[j])
             encontro = cadeia[-1] & new[j]
             if not encontro.any():
                 continue
             for z in range(j - 1, lo - 1, -1):
-                encontro = nd.binary_dilation(encontro, np.ones((3, 3))) & cadeia[z - lo]
+                encontro = dilatar(encontro, np.ones((3, 3))) & cadeia[z - lo]
                 a['limite15'][z] = encontro & ~new[z]
             break
         new |= a['limite15']
         a['pelve15'] |= a['limite15']
         a['retMus'] &= ~a['limite15']
     prot = prot | a['limite15']
-    l, n = nd.label(new, NB)
-    l0, n0 = nd.label(old, NB)
+    l, n = rotular(new, NB)
+    l0, n0 = rotular(old, NB)
     sizes = np.bincount(l.ravel())
     rec = a.get('residuo', np.zeros_like(old)).copy()
     plano = np.ones((3, 3), bool)
     for j in np.flatnonzero(a['retMus'].any((1, 2))):
-        la, nax = nd.label(new[j], plano)
+        la, nax = rotular(new[j], plano)
         if nax < 2:
             continue
-        lo0, _ = nd.label(old[j], plano)
+        lo0, _ = rotular(old[j], plano)
         conta = np.bincount(lo0.ravel())
         conta[0] = 0
         for i in np.flatnonzero(np.bincount(la.ravel()) <= 12):
@@ -924,10 +966,10 @@ def limpar(q, a):
             reg = la == i
             if (reg & prot[j]).any() or not (conta[lo0[reg]] >= 60).any():
                 continue
-            if not (nd.binary_dilation(reg, plano, iterations=2) & a['retMus'][j]).any():
+            if not (dilatar(reg, plano, iterations=2) & a['retMus'][j]).any():
                 continue
             rec[j] |= reg
-    if rec.any() and nd.label(new & ~rec, NB)[1] > n:
+    if rec.any() and rotular(new & ~rec, NB)[1] > n:
         rec = a.get('residuo', np.zeros_like(old)).copy()
     for i in range(1, n + 1):
         if sizes[i] * 0.003375 >= 0.5:
@@ -972,7 +1014,7 @@ def distribuir(q, r):
     vazio = (id0 == 0) & r['pelve15']
     if vazio.any():
         pts = np.column_stack(np.where(vazio))
-        face = np.column_stack(np.where((id0 > 0) & ~nd.binary_erosion(id0 > 0)))
+        face = np.column_stack(np.where((id0 > 0) & ~erodir(id0 > 0)))
         idx = cKDTree(face).query(pts)[1]
         id0[tuple(pts.T)] = id0[tuple(face[idx].T)]
     for i, n in enumerate(nomes, 1):
@@ -985,17 +1027,17 @@ def reforcar(q, r, musculo):
     original = r['final']
     zona = q['rawU'] & q['rawDraw'] | q['choi'] & (q['rawU'] | q['rawDraw'])
     livre = ~(q['bow'] | q['guard'] | q['rectRaw'] | q['bl'] | q['ps'] | q['bone'] | q['hip'] | q['veto'] | q['skin'] | original)
-    adj = nd.binary_dilation(r['pelve15'], NB, iterations=2)
+    adj = dilatar(r['pelve15'], NB, iterations=2)
     sup = filtrar(zona, (1.2, 1.0, 1.0))
     limite = filtrar(musculo, (0.85, 0.85, 0.85))
     tecido = filtrar(r['parede'], (1.0, 0.95, 0.95))
     apoio = (sup >= 0.32) & zona
     apoio |= q['rawU'] & (filtrar(q['rawU'], (1.2, 1.0, 1.0)) > 0.53) & (limite < 0.28)
     lateral = r['retMus'] & adj & apoio & livre & (limite < 0.54) & (tecido < 0.87) & ~musculo
-    borda = q['corte14'] & adj & livre & ~r['parede'] & q['rawDraw'] & nd.maximum_filter(q['rawU'] | q['choi'], size=(3, 5, 5))
+    borda = q['corte14'] & adj & livre & ~r['parede'] & q['rawDraw'] & vizinhos(q['rawU'] | q['choi'], size=(3, 5, 5))
     borda &= filtrar(q['rawDraw'], (0.95, 1.2, 1.2)) > 0.48
-    borda &= nd.binary_dilation(r['pelve15'], NB) & ~nd.binary_dilation(q['bow'])
-    centro = nd.binary_dilation(r['central'], NB, iterations=2) & livre & ~r['parede'] & q['rawU'] & ~q['corte14']
+    borda &= dilatar(r['pelve15'], NB) & ~dilatar(q['bow'])
+    centro = dilatar(r['central'], NB, iterations=2) & livre & ~r['parede'] & q['rawU'] & ~q['corte14']
     centro &= filtrar(r['central'], (1.3, 1.4, 1.4)) > 0.28
     if r['central'].any():
         centro[:ativos(r['central'])[0]] = False
@@ -1010,7 +1052,7 @@ def reforcar(q, r, musculo):
     return ganho
 
 def nivel(m, ultimo=True):
-    return int(ativos(big(m))[-1 if ultimo else 0]) + 1 if m.any() else 0
+    return int(ativos(maior(m))[-1 if ultimo else 0]) + 1 if m.any() else 0
 
 def segmentar(q, org, f):
     u, w = (q['rawU'], q['rawDraw'])
@@ -1085,7 +1127,7 @@ def segmentar(q, org, f):
     sc = filtrar(q['choi'], (1, 1.8, 1.8))
     amt = np.clip((z - stop + 8) / 18, 0, 1).astype('f')
     score = (0.58 - 0.14 * amt) * su + (0.3 + 0.14 * amt) * sw + 0.12 * sc
-    near = nd.maximum_filter(q['choi'] | six, size=(3, 11, 11))
+    near = vizinhos(q['choi'] | six, size=(3, 11, 11))
     inside = (u | w) & (score >= 0.45)
     inside |= pair | q['choi'] & (u | w) & (score > 0.26) | (z >= stop) & near & w & (sw > 0.59)
     base = (inside | (z < stop) & u | q['modelCap'] | six) & clear & (z <= top)
@@ -1143,7 +1185,7 @@ def segmentar(q, org, f):
     q['before'] = q['nodes'] | q['central'] | q.get('pr', False)
     a = compute(q.copy(), d, meta)
     drop = a['tip'] | a['openTrim'] | a['peri']
-    keep = attached(np.logical_or.reduce([a[n] for n in ('cap', 'sacFill', 'notch', 'reach', 'tail', 'turn', 'lowC', 'lowO')]), q['before'] & ~drop)
+    keep = encostado(np.logical_or.reduce([a[n] for n in ('cap', 'sacFill', 'notch', 'reach', 'tail', 'turn', 'lowC', 'lowO')]), q['before'] & ~drop)
     for n, adds in dict(com=['cap'], pre=['sacFill', 'notch'], ext=['turn'], int=['tail'], obt=['reach', 'lowO'], central=['lowC']).items():
         q[n] &= ~drop
         for add in adds:
@@ -1201,433 +1243,406 @@ def volume(q, ct, org, f, mus):
     q[perfil] = final
     return d
 
-def _etapa17():
-    def shared(labels, a, b):
-        return bool((set(np.unique(labels[a])) & set(np.unique(labels[b]))) - {0})
+def shared(labels, a, b):
+    return bool((set(np.unique(labels[a])) & set(np.unique(labels[b]))) - {0})
 
-    def path(area, start, end, scores):
-        ys, xs = np.where(start | end | area)
-        if not len(xs):
-            return None
-        y0, x0 = (int(ys.min()), int(xs.min()))
-        box = np.s_[y0:ys.max() + 1, x0:xs.max() + 1]
-        a = area[box]
-        s = start[box]
-        e = end[box]
-        score = scores[box]
-        possible = nd.label(a | s | e, pl)[0]
-        if not shared(possible, s, e):
-            return None
-        src = np.column_stack(np.where(s & nd.binary_dilation(a | e, pl)))
-        heap = [(0.0, int(y), int(x)) for y, x in src]
-        heapq.heapify(heap)
-        dist = np.full(a.shape, np.inf)
-        dist[s] = 0
-        parent = {}
-        h, w = dist.shape
-        while heap:
-            d, y, x = heapq.heappop(heap)
-            if d != dist[y, x]:
-                continue
-            if e[y, x]:
-                out = np.zeros_like(area)
-                while (y, x) in parent:
-                    out[y + y0, x + x0] = True
-                    y, x = parent[y, x]
-                return out & ~(start | end)
-            for v, u, m in ((1, 0, 1), (0, 1, 1), (-1, 0, 1), (0, -1, 1), (1, 1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (-1, -1, 1.414)):
-                j, i = (y + v, x + u)
-                if not (0 <= j < h and 0 <= i < w and (a[j, i] or e[j, i])):
-                    continue
-                ndist = d + float(score[j, i]) * m
-                if ndist < dist[j, i]:
-                    parent[j, i] = (y, x)
-                    dist[j, i] = ndist
-                    heapq.heappush(heap, (ndist, j, i))
+def path(area, start, end, scores):
+    ys, xs = np.where(start | end | area)
+    if not len(xs):
         return None
-
-    def pair(s, mid, width):
-        l, n = nd.label(s, pl)
-        size = np.bincount(l.ravel())
-        if not n:
-            return
-
-        def side(roi):
-            cnt = np.bincount(l[roi].ravel(), minlength=n + 1)
-            cnt[0] = 0
-            j = int(cnt.argmax())
-            if cnt[j] < 6 or size[j] < 12:
-                return 0
-            return j
-        a, b = (side(np.s_[:, :mid - width]), side(np.s_[:, mid + width:]))
-        if not a or not b or a == b:
-            return
-        return (l == a, l == b)
-
-    def surface(q, j):
-        names = ['rectRaw', 'bow', 'bl', 'drawBl', 'drawRec', 'cbBl']
-        forbid = q['bone'][j] | q['ps'][j] | q['ing'][j]
-        solid = np.zeros_like(forbid)
-        deep = solid.copy()
-        for n in names:
-            if n not in q:
+    y0, x0 = (int(ys.min()), int(xs.min()))
+    box = np.s_[y0:ys.max() + 1, x0:xs.max() + 1]
+    a = area[box]
+    s = start[box]
+    e = end[box]
+    score = scores[box]
+    possible = rotular(a | s | e, PL)[0]
+    if not shared(possible, s, e):
+        return None
+    src = np.column_stack(np.where(s & dilatar(a | e, PL)))
+    heap = [(0.0, int(y), int(x)) for y, x in src]
+    heapq.heapify(heap)
+    dist = np.full(a.shape, np.inf)
+    dist[s] = 0
+    parent = {}
+    h, w = dist.shape
+    while heap:
+        d, y, x = heapq.heappop(heap)
+        if d != dist[y, x]:
+            continue
+        if e[y, x]:
+            out = np.zeros_like(area)
+            while (y, x) in parent:
+                out[y + y0, x + x0] = True
+                y, x = parent[y, x]
+            return out & ~(start | end)
+        for v, u, m in ((1, 0, 1), (0, 1, 1), (-1, 0, 1), (0, -1, 1), (1, 1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (-1, -1, 1.414)):
+            j, i = (y + v, x + u)
+            if not (0 <= j < h and 0 <= i < w and (a[j, i] or e[j, i])):
                 continue
-            s = q[n][j]
-            solid |= s
-            deep |= nd.binary_erosion(s, border_value=1)
-        deep |= nd.binary_erosion(solid, border_value=1)
-        return (forbid, solid, deep)
+            ndist = d + float(score[j, i]) * m
+            if ndist < dist[j, i]:
+                parent[j, i] = (y, x)
+                dist[j, i] = ndist
+                heapq.heappush(heap, (ndist, j, i))
+    return None
 
-    def join(q, j, vol, mid, zone, allow=False, posterior=False, preferred=None):
-        near = nd.binary_dilation(zone, pl, iterations=3)
-        parts = pair(vol & near, mid, 7 if posterior else 12)
-        zero = np.zeros_like(vol)
-        if parts is None:
+def pair(s, mid, width):
+    l, n = rotular(s, PL)
+    size = np.bincount(l.ravel())
+    if not n:
+        return
+
+    def side(roi):
+        cnt = np.bincount(l[roi].ravel(), minlength=n + 1)
+        cnt[0] = 0
+        j = int(cnt.argmax())
+        if cnt[j] < 6 or size[j] < 12:
+            return 0
+        return j
+    a, b = (side(np.s_[:, :mid - width]), side(np.s_[:, mid + width:]))
+    if not a or not b or a == b:
+        return
+    return (l == a, l == b)
+
+def surface(q, j):
+    names = ['rectRaw', 'bow', 'bl', 'drawBl', 'drawRec', 'cbBl']
+    forbid = q['bone'][j] | q['ps'][j] | q['ing'][j]
+    solid = np.zeros_like(forbid)
+    deep = solid.copy()
+    for n in names:
+        if n not in q:
+            continue
+        s = q[n][j]
+        solid |= s
+        deep |= erodir(s, border_value=1)
+    deep |= erodir(solid, border_value=1)
+    return (forbid, solid, deep)
+
+def join(q, j, vol, mid, zone, allow=False, posterior=False, preferred=None):
+    near = dilatar(zone, PL, iterations=3)
+    parts = pair(vol & near, mid, 7 if posterior else 12)
+    zero = np.zeros_like(vol)
+    if parts is None:
+        return (zero, zero, '')
+    a, b = parts
+    fixed, solid, deep = surface(q, j)
+    support = q['rawU'][j] | q['rawDraw'][j] | q['choi'][j]
+    score = 1.0 + 2.0 * ~support + 1.5 * ~q['rawU'][j] + 1.0 * q['guard'][j] + 60.0 * solid
+    if preferred is not None:
+        score += np.where(preferred, 0.0, 2.0)
+    region = zone & ~fixed
+    for name, free in [('livre', ~(solid | q['guard'][j])), ('margem', ~solid), ('borda', ~deep)]:
+        if name == 'borda' and (not allow):
+            continue
+        cand = region & (free | vol)
+        p = path(cand, a, b, score)
+        if p is None:
+            continue
+        p &= ~vol
+        if not p.any():
             return (zero, zero, '')
-        a, b = parts
-        fixed, solid, deep = surface(q, j)
-        support = q['rawU'][j] | q['rawDraw'][j] | q['choi'][j]
-        score = 1.0 + 2.0 * ~support + 1.5 * ~q['rawU'][j] + 1.0 * q['guard'][j] + 60.0 * solid
-        if preferred is not None:
-            score += np.where(preferred, 0.0, 2.0)
-        region = zone & ~fixed
-        for name, free in [('livre', ~(solid | q['guard'][j])), ('margem', ~solid), ('borda', ~deep)]:
-            if name == 'borda' and (not allow):
-                continue
-            cand = region & (free | vol)
-            p = path(cand, a, b, score)
-            if p is None:
-                continue
-            p &= ~vol
-            if not p.any():
-                return (zero, zero, '')
-            if p.sum() > (38 if posterior else 64) or (p & solid).sum() > 6:
-                continue
-            grow = nd.binary_dilation(p, pl) & region & support & ~(solid | q['guard'][j] | vol)
-            return (p | grow, p & solid, name)
-        return (zero, zero, 'pendente')
+        if p.sum() > (38 if posterior else 64) or (p & solid).sum() > 6:
+            continue
+        grow = dilatar(p, PL) & region & support & ~(solid | q['guard'][j] | vol)
+        return (p | grow, p & solid, name)
+    return (zero, zero, 'pendente')
 
-    def obturador(vol, q, j, mid, free):
-        y, x = np.ogrid[:vol.shape[0], :vol.shape[1]]
-        extra = np.zeros_like(vol)
-        for side in [x < mid, x >= mid]:
-            ext = q['ext'][j] & vol & side
-            obt = q['obt'][j] & vol & side
-            if not obt.any():
-                continue
-            guide = side & (q['choi14'][j] | q['choi15'][j] | q['rawDraw'][j] | q['rawU'][j])
-            ant = int(np.where(obt)[0].min())
-            tip = obt & (y <= ant + 4)
-            pos = (y <= ant + 4) & (y >= ant - 6)
-            area = nd.binary_dilation(tip, pl, iterations=5) & side & pos & free
-            extra |= area & (guide | nd.binary_dilation(guide, pl)) & ~(q['musculo'][j] & ~q['rawDraw'][j])
-            if not ext.any():
-                continue
-            de = nd.distance_transform_edt(~ext)
-            do = nd.distance_transform_edt(~obt)
-            distance = de[obt].min()
-            if distance > 23:
-                continue
-            between = (de + do <= distance + 6) & side
-            close = between & free & ~(q['parede'][j] & q['musculo'][j] & ~guide)
-            local = (vol | extra) & side & between
-            aa, bb = (ext & local, obt & local)
-            if not aa.any() or not bb.any():
-                continue
-            if shared(nd.label(local, pl)[0], aa, bb):
-                extra |= close & guide & (de + do <= distance + 3)
-                continue
-            p = path(local | close, aa, bb, 1.0 + 1.5 * ~guide + 0.18 * (de + do))
-            if p is not None and p.sum() <= 27:
-                extra |= nd.binary_dilation(p, pl, iterations=2) & close
-        return extra & ~vol
+def obturador(vol, q, j, mid, free):
+    y, x = np.ogrid[:vol.shape[0], :vol.shape[1]]
+    extra = np.zeros_like(vol)
+    for side in [x < mid, x >= mid]:
+        ext = q['ext'][j] & vol & side
+        obt = q['obt'][j] & vol & side
+        if not obt.any():
+            continue
+        guide = side & (q['choi14'][j] | q['choi15'][j] | q['rawDraw'][j] | q['rawU'][j])
+        ant = int(np.where(obt)[0].min())
+        tip = obt & (y <= ant + 4)
+        pos = (y <= ant + 4) & (y >= ant - 6)
+        area = dilatar(tip, PL, iterations=5) & side & pos & free
+        extra |= area & (guide | dilatar(guide, PL)) & ~(q['musculo'][j] & ~q['rawDraw'][j])
+        if not ext.any():
+            continue
+        de = nd.distance_transform_edt(~ext)
+        do = nd.distance_transform_edt(~obt)
+        distance = de[obt].min()
+        if distance > 23:
+            continue
+        between = (de + do <= distance + 6) & side
+        close = between & free & ~(q['parede'][j] & q['musculo'][j] & ~guide)
+        local = (vol | extra) & side & between
+        aa, bb = (ext & local, obt & local)
+        if not aa.any() or not bb.any():
+            continue
+        if shared(rotular(local, PL)[0], aa, bb):
+            extra |= close & guide & (de + do <= distance + 3)
+            continue
+        p = path(local | close, aa, bb, 1.0 + 1.5 * ~guide + 0.18 * (de + do))
+        if p is not None and p.sum() <= 27:
+            extra |= dilatar(p, PL, iterations=2) & close
+    return extra & ~vol
 
-    def levels(m):
-        return np.flatnonzero(m.any((1, 2)))
+def span(m):
+    z = ativos(m)
+    return [int(z[0]) + 1, int(z[-1]) + 1] if z.size else [0, 0]
 
-    def span(m):
-        z = levels(m)
-        return [int(z[0]) + 1, int(z[-1]) + 1] if z.size else [0, 0]
+def harmonizar(raw, livre, fixed):
+    a = raw.copy()
+    for _ in range(2):
+        score = filtrar(a, (1.18, 0.82, 0.82), 2.7)
+        center = a[1:-1]
+        missing = ~center & a[:-2] & a[2:]
+        spike = center & ~a[:-2] & ~a[2:]
+        put = missing & livre[1:-1] & (score[1:-1] > 0.22)
+        drop = spike & ~fixed[1:-1] & (score[1:-1] < 0.78)
+        center[put] = True
+        center[drop] = False
+    return a
 
-    def ml(m):
-        return round(float(m.sum()) * 0.003375, 3)
+def stable_edge(m, axis, high):
+    idx = np.arange(m.shape[axis]).reshape((1, -1, 1) if axis == 1 else (1, 1, -1))
+    edge = np.where(m, idx, -1 if high else m.shape[axis])
+    r = (edge.max(axis) if high else edge.min(axis)).astype('f')
+    ok = m.any(axis)
+    weight = nd.gaussian_filter(ok.astype('f'), (0.98, 1.2))
+    z = nd.gaussian_filter(r * ok, (0.98, 1.2)) / np.maximum(0.001, weight)
+    result = np.where(ok, r * 0.55 + 0.45 * z, z)
+    return (result, ok | (weight > 0.21))
 
-    def major(m):
-        l, n = nd.label(m, nb)
-        if n <= 1:
-            return m.copy()
-        return l == 1 + np.argmax(np.bincount(l.ravel())[1:])
+def uterus(q):
+    a = q['utCB']
+    bl = q['bl'] | q['cbBl'] | q['drawBl']
+    deep = np.zeros_like(a)
+    for n in ('bl', 'cbBl', 'drawBl'):
+        m = q[n]
+        for j in ativos(m):
+            deep[j] |= nd.distance_transform_edt(m[j]) > 2
+    cut = q['bow'] | q['rectRaw'] | q['drawRec'] | deep | q['bone'] | q['ps'] | q['art'] | q['vein']
+    core = a & ~(cut | bl)
+    touch = a & bl & ~cut
+    touch &= dilatar(core, structure=nd.generate_binary_structure(3, 1)[1:2], iterations=2)
+    contact = touch.copy()
+    contact[1:-1] &= (touch | core)[:-2] | (touch | core)[2:]
+    t = maior(core | contact)
+    if t.sum() < max(300, 0.25 * a.sum()) or len(ativos(t)) < 3:
+        t.fill(False)
+    return (t, t & bl, a & ~t)
 
-    def smooth(m, s):
-        return nd.gaussian_filter(m.astype('f'), s, mode='nearest', truncate=2.7)
+def dividir(q, mask, central, bridge, mid, stop):
+    names = ['com', 'int', 'ext', 'obt', 'pre']
+    tags = np.zeros_like(mask, dtype='u1')
+    for i, n in enumerate(names, 1):
+        tags[q[n] & mask] = i
+    tags[bridge & mask] = 5
+    tags[central] = 0
+    add = mask & ~central & (tags == 0)
+    if add.any():
+        coord = np.column_stack(np.where(add))
+        base = np.column_stack(np.where((tags > 0) & ~erodir(tags > 0)))
+        if not len(base):
+            raise ValueError('Drenagens sem suporte')
+        pick = cKDTree(base).query(coord)[1]
+        tags[add] = tags[tuple(base[pick].T)]
+    low = tags[:stop - 1]
+    low[low == 5] = 2
+    for i, n in enumerate(names, 1):
+        q[n] = tags == i
+    q['nodes'] = tags > 0
+    q['central'] = central
+    assert np.array_equal(mask, central | q['nodes'])
 
-    def attached(m, ref):
-        label, n = nd.label(m, nb)
-        keep = np.zeros(n + 1, bool)
-        keep[np.unique(label[ref])] = True
-        keep[0] = False
-        return keep[label]
-
-    def harmonizar(raw, livre, fixed):
-        a = raw.copy()
-        for _ in range(2):
-            score = smooth(a, (1.18, 0.82, 0.82))
-            center = a[1:-1]
-            missing = ~center & a[:-2] & a[2:]
-            spike = center & ~a[:-2] & ~a[2:]
-            put = missing & livre[1:-1] & (score[1:-1] > 0.22)
-            drop = spike & ~fixed[1:-1] & (score[1:-1] < 0.78)
-            center[put] = True
-            center[drop] = False
-        return a
-
-    def stable_edge(m, axis, high):
-        idx = np.arange(m.shape[axis]).reshape((1, -1, 1) if axis == 1 else (1, 1, -1))
-        edge = np.where(m, idx, -1 if high else m.shape[axis])
-        r = (edge.max(axis) if high else edge.min(axis)).astype('f')
-        ok = m.any(axis)
-        weight = nd.gaussian_filter(ok.astype('f'), (0.98, 1.2))
-        z = nd.gaussian_filter(r * ok, (0.98, 1.2)) / np.maximum(0.001, weight)
-        result = np.where(ok, r * 0.55 + 0.45 * z, z)
-        return (result, ok | (weight > 0.21))
-
-    def uterus(q):
-        a = q['utCB']
-        bl = q['bl'] | q['cbBl'] | q['drawBl']
-        deep = np.zeros_like(a)
-        for n in ('bl', 'cbBl', 'drawBl'):
-            m = q[n]
-            for j in levels(m):
-                deep[j] |= nd.distance_transform_edt(m[j]) > 2
-        cut = q['bow'] | q['rectRaw'] | q['drawRec'] | deep | q['bone'] | q['ps'] | q['art'] | q['vein']
-        core = a & ~(cut | bl)
-        touch = a & bl & ~cut
-        touch &= nd.binary_dilation(core, structure=nd.generate_binary_structure(3, 1)[1:2], iterations=2)
-        contact = touch.copy()
-        contact[1:-1] &= (touch | core)[:-2] | (touch | core)[2:]
-        t = major(core | contact)
-        if t.sum() < max(300, 0.25 * a.sum()) or len(levels(t)) < 3:
-            t.fill(False)
-        return (t, t & bl, a & ~t)
-
-    def dividir(q, mask, central, bridge, mid, stop):
-        names = ['com', 'int', 'ext', 'obt', 'pre']
-        tags = np.zeros_like(mask, dtype='u1')
-        for i, n in enumerate(names, 1):
-            tags[q[n] & mask] = i
-        tags[bridge & mask] = 5
-        tags[central] = 0
-        add = mask & ~central & (tags == 0)
-        if add.any():
-            coord = np.column_stack(np.where(add))
-            base = np.column_stack(np.where((tags > 0) & ~nd.binary_erosion(tags > 0)))
-            if not len(base):
-                raise ValueError('Drenagens sem suporte')
-            pick = cKDTree(base).query(coord)[1]
-            tags[add] = tags[tuple(base[pick].T)]
-        low = tags[:stop - 1]
-        low[low == 5] = 2
-        for i, n in enumerate(names, 1):
-            q[n] = tags == i
-        q['nodes'] = tags > 0
-        q['central'] = central
-        assert np.array_equal(mask, central | q['nodes'])
-
-    def compor(q, d, spine, discs):
-        f = d['f']
-        mid = d['mid']
-        stop = d['stop']
-        top = d['start']
-        u = q['rawU']
-        w = q['rawDraw']
-        choi = q['choi']
-        plane = np.zeros_like(u)
-        prim = plane if f else q['pr'] | q['sv']
-        previous = q['gyn' if f else 'pro'].copy()
-        base = previous & ~prim
-        z, y, x = np.ogrid[1:len(u) + 1, :u.shape[1], :u.shape[2]]
-        low = span(u if f else w)[0]
-        if not low:
-            raise ValueError('Sem modelo de limite inferior')
-        allowed = (z >= low) & (z <= top)
-        hard = q['bone'] | q['ps'] | q['bow'] | q['bl'] | q['rectRaw'] | q['ing'] | prim
-        if f:
-            hard |= q['cbBl'] | q['drawBl']
-        free = allowed & ~(hard | q['guard'])
-        hip = d['sides']
-        hi = np.where(x < mid, hip['D']['hi'], hip['E']['hi'])
-        comum = (z > hi - 3) & (z <= top)
-        art = q['art'] | q['vein']
-        post, valid = stable_edge(w, 1, True)
-        posterior = np.where(w, y, 0).max(1)
-        cap = np.where(w.any(1), np.minimum(posterior, np.rint(post)), np.rint(post))
-        around = nd.maximum_filter(spine, size=(11, 19, 5))
-        disk = comum & around & valid[:, None, :] & (y > cap[:, None, :]) & ~art
-        six = q['six'] & allowed & ~disk
-        shell = six & ~(u | w | choi | art)
-        far = ~nd.maximum_filter(u | w | choi, size=(3, 7, 7))
-        distant = np.zeros_like(six)
-        for j in levels(shell & far):
-            distant[j] = nd.distance_transform_edt(~art[j]) > 3.6 if art[j].any() else True
-        thin = ((smooth(six, (1.35, 1.4, 1.4)) < 0.39) | distant & far) & shell
-        six &= ~thin
-        protected = six | art & base & allowed
-        can = free & ~disk
-        raw = base & can
-        near = nd.maximum_filter(raw, size=(5, 13, 13))
-        gain = comum & u & can & near & ~q['parede'] & ~q['musculo']
-        raw |= gain
-        lt, vl = stable_edge(w & (x < mid), 2, False)
-        rt, vr = stable_edge(w & (x >= mid), 2, True)
-        outside = (x < np.rint(lt)[:, :, None]) & vl[:, :, None] & (x < mid) | (x > np.rint(rt)[:, :, None]) & vr[:, :, None] & (x >= mid)
-        zone = (z < stop) & (z >= span(w)[0]) & ((abs(x - mid) > 12) | q['musculo'] | q['parede'])
-        lateral = zone & outside & ~(w | protected) & ~q['central']
-        band = nd.maximum_filter(q['colon'], size=(3, 9, 9))
-        median = plane.copy()
-        for j in levels(band & raw & ~w):
-            if j + 1 >= stop or j + 1 < max(hip['D']['head'], hip['E']['head']) or (not w[j].any()):
-                continue
-            outer = raw[j] & band[j] & ~w[j] & ~protected[j]
-            dist = nd.distance_transform_edt(~w[j])
-            edge = nd.distance_transform_edt(raw[j])
-            median[j] = outer & (dist >= 1.5) & (dist > edge + 0.4)
-        raw &= ~(median | lateral | thin)
-        central = q['central'] & raw
-        tail = plane.copy()
-        if f:
-            ut, utb, rejeitado = uterus(q)
-            q.update(uterus=ut, utBl=utb, utOut=rejeitado, utMargem=ut & q['guard'])
-            end = min(span(q['nodes'])[0] + 2, span(w)[0] + 3, stop - 1)
-            tail = u & can & (z <= end) & ((abs(x - mid) < 27) | ~q['musculo'])
-            central |= tail & ~q['nodes']
-        else:
-            end = d['pr']
-            if low <= end:
-                tail = (z <= end) & can & (w | u & ~outside & (abs(x - mid) < 32) & ~q['parede'])
-                central |= tail
-            ut = plane
-        raw |= tail
-        opened = plane.copy()
-        for j in range(max(low - 1, stop - 9), stop - 1):
+def compor17(q, d, spine, discs):
+    f = d['f']
+    mid = d['mid']
+    stop = d['stop']
+    top = d['start']
+    u = q['rawU']
+    w = q['rawDraw']
+    choi = q['choi']
+    plane = np.zeros_like(u)
+    prim = plane if f else q['pr'] | q['sv']
+    previous = q['gyn' if f else 'pro'].copy()
+    base = previous & ~prim
+    z, y, x = np.ogrid[1:len(u) + 1, :u.shape[1], :u.shape[2]]
+    low = span(u if f else w)[0]
+    if not low:
+        raise ValueError('Sem modelo de limite inferior')
+    allowed = (z >= low) & (z <= top)
+    hard = q['bone'] | q['ps'] | q['bow'] | q['bl'] | q['rectRaw'] | q['ing'] | prim
+    if f:
+        hard |= q['cbBl'] | q['drawBl']
+    free = allowed & ~(hard | q['guard'])
+    hip = d['sides']
+    hi = np.where(x < mid, hip['D']['hi'], hip['E']['hi'])
+    comum = (z > hi - 3) & (z <= top)
+    art = q['art'] | q['vein']
+    post, valid = stable_edge(w, 1, True)
+    posterior = np.where(w, y, 0).max(1)
+    cap = np.where(w.any(1), np.minimum(posterior, np.rint(post)), np.rint(post))
+    around = vizinhos(spine, size=(11, 19, 5))
+    disk = comum & around & valid[:, None, :] & (y > cap[:, None, :]) & ~art
+    six = q['six'] & allowed & ~disk
+    shell = six & ~(u | w | choi | art)
+    far = ~vizinhos(u | w | choi, size=(3, 7, 7))
+    distant = np.zeros_like(six)
+    for j in ativos(shell & far):
+        distant[j] = nd.distance_transform_edt(~art[j]) > 3.6 if art[j].any() else True
+    thin = ((filtrar(six, (1.35, 1.4, 1.4), 2.7) < 0.39) | distant & far) & shell
+    six &= ~thin
+    protected = six | art & base & allowed
+    can = free & ~disk
+    raw = base & can
+    near = vizinhos(raw, size=(5, 13, 13))
+    gain = comum & u & can & near & ~q['parede'] & ~q['musculo']
+    raw |= gain
+    lt, vl = stable_edge(w & (x < mid), 2, False)
+    rt, vr = stable_edge(w & (x >= mid), 2, True)
+    outside = (x < np.rint(lt)[:, :, None]) & vl[:, :, None] & (x < mid) | (x > np.rint(rt)[:, :, None]) & vr[:, :, None] & (x >= mid)
+    zone = (z < stop) & (z >= span(w)[0]) & ((abs(x - mid) > 12) | q['musculo'] | q['parede'])
+    lateral = zone & outside & ~(w | protected) & ~q['central']
+    band = vizinhos(q['colon'], size=(3, 9, 9))
+    median = plane.copy()
+    for j in ativos(band & raw & ~w):
+        if j + 1 >= stop or j + 1 < max(hip['D']['head'], hip['E']['head']) or (not w[j].any()):
+            continue
+        outer = raw[j] & band[j] & ~w[j] & ~protected[j]
+        dist = nd.distance_transform_edt(~w[j])
+        edge = nd.distance_transform_edt(raw[j])
+        median[j] = outer & (dist >= 1.5) & (dist > edge + 0.4)
+    raw &= ~(median | lateral | thin)
+    central = q['central'] & raw
+    tail = plane.copy()
+    if f:
+        ut, utb, rejeitado = uterus(q)
+        q.update(uterus=ut, utBl=utb, utOut=rejeitado, utMargem=ut & q['guard'])
+        end = min(span(q['nodes'])[0] + 2, span(w)[0] + 3, stop - 1)
+        tail = u & can & (z <= end) & ((abs(x - mid) < 27) | ~q['musculo'])
+        central |= tail & ~q['nodes']
+    else:
+        end = d['pr']
+        if low <= end:
+            tail = (z <= end) & can & (w | u & ~outside & (abs(x - mid) < 32) & ~q['parede'])
+            central |= tail
+        ut = plane
+    raw |= tail
+    opened = plane.copy()
+    for j in range(max(low - 1, stop - 9), stop - 1):
+        sac = q['sac'][j]
+        sp = np.where(sac)
+        if not len(sp[0]):
+            continue
+        front = np.where(sac, y[0], u.shape[1]).min(0)
+        front = nd.minimum_filter1d(front, 5)
+        back = (y[0] >= front - 18) & (front < u.shape[1])
+        half = min(18, 16 + (stop - j - 2))
+        region = back & (abs(x[0] - mid) <= half) & ~protected[j]
+        opened[j] = region & ~u[j] & raw[j]
+        l = rotular(raw[j] & back, PL)[0]
+        if shared(l, back & (x[0] < mid - 7), back & (x[0] > mid + 7)):
+            opened[j] |= region & (abs(x[0] - mid) <= 2 + min(3, stop - 2 - j)) & raw[j]
+    raw &= ~opened
+    obtExtra = plane.copy()
+    for j in ativos(q['obt'] & raw):
+        if j + 1 < stop:
+            add = obturador(raw[j], q, j, mid, can[j] & ~(opened[j] | median[j]))
+            raw[j] |= add
+            obtExtra[j] = add
+            q['obt'][j] |= add
+    allowed2 = can & ~(lateral | median | thin | opened)
+    support = u | w | choi
+    blend = filtrar(raw, (1.06, 1.15, 1.15), 2.7)
+    rsmooth = (blend >= 0.48) & allowed2 & support
+    raw = rsmooth | raw & (blend > 0.34) | protected | obtExtra & (blend > 0.26)
+    raw |= tail & ((z == low) | f & (z <= end)) | (z == top) & base & can
+    raw &= allowed
+    if f:
+        ut &= allowed
+        q['utBl'] &= ut
+        q['utMargem'] &= ut
+        q['utOut'] = q['utCB'] & ~ut
+    raw &= ~(opened & ~protected)
+    del blend, rsmooth, around, near, band
+    preserve = protected | raw & ((z == top) | (z == low))
+    raw = harmonizar(raw, (support | obtExtra) & allowed2, preserve)
+    del allowed2, preserve
+    central |= raw & ~q['nodes'] & dilatar(central, NB, iterations=2) & (z < stop)
+    central &= raw
+    extra = plane.copy()
+    pre = plane.copy()
+    exception = plane.copy()
+    notes = {'central': {}, 'pre': {}}
+    profiles = raw | prim | ut
+    smooth_zone = vizinhos(u | w, size=(3, 5, 5))
+    for j in ativos(raw):
+        if j + 1 >= stop and j + 1 <= min(top, stop + 11):
             sac = q['sac'][j]
-            sp = np.where(sac)
-            if not len(sp[0]):
+            if not sac.any():
                 continue
-            front = np.where(sac, y[0], u.shape[1]).min(0)
-            front = nd.minimum_filter1d(front, 5)
-            back = (y[0] >= front - 18) & (front < u.shape[1])
-            half = min(18, 16 + (stop - j - 2))
-            region = back & (abs(x[0] - mid) <= half) & ~protected[j]
-            opened[j] = region & ~u[j] & raw[j]
-            l = nd.label(raw[j] & back, pl)[0]
-            if shared(l, back & (x[0] < mid - 7), back & (x[0] > mid + 7)):
-                opened[j] |= region & (abs(x[0] - mid) <= 2 + min(3, stop - 2 - j)) & raw[j]
-        raw &= ~opened
-        obtExtra = plane.copy()
-        for j in levels(q['obt'] & raw):
-            if j + 1 < stop:
-                add = obturador(raw[j], q, j, mid, can[j] & ~(opened[j] | median[j]))
-                raw[j] |= add
-                obtExtra[j] = add
-                q['obt'][j] |= add
-        allowed2 = can & ~(lateral | median | thin | opened)
-        support = u | w | choi
-        blend = smooth(raw, (1.06, 1.15, 1.15))
-        rsmooth = (blend >= 0.48) & allowed2 & support
-        raw = rsmooth | raw & (blend > 0.34) | protected | obtExtra & (blend > 0.26)
-        raw |= tail & ((z == low) | f & (z <= end)) | (z == top) & base & can
-        raw &= allowed
-        if f:
-            ut &= allowed
-            q['utBl'] &= ut
-            q['utMargem'] &= ut
-            q['utOut'] = q['utCB'] & ~ut
-        raw &= ~(opened & ~protected)
-        del blend, rsmooth, around, near, band
-        preserve = protected | raw & ((z == top) | (z == low))
-        raw = harmonizar(raw, (support | obtExtra) & allowed2, preserve)
-        del allowed2, preserve
-        central |= raw & ~q['nodes'] & nd.binary_dilation(central, nb, iterations=2) & (z < stop)
-        central &= raw
-        extra = plane.copy()
-        pre = plane.copy()
-        exception = plane.copy()
-        notes = {'central': {}, 'pre': {}}
-        profiles = raw | prim | ut
-        smooth_zone = nd.maximum_filter(u | w, size=(3, 5, 5))
-        for j in levels(raw):
-            if j + 1 >= stop and j + 1 <= min(top, stop + 11):
-                sac = q['sac'][j]
-                if not sac.any():
-                    continue
-                front = nd.minimum_filter1d(np.where(sac, y[0], u.shape[1]).min(0), 5)
-                region = (abs(x[0] - mid) <= 21) & (y[0] < front) & (y[0] >= front - 18) & (front < u.shape[1])
-                add, touch, state = join(q, j, profiles[j], mid, region, True, True, u[j] | w[j])
-                if state:
-                    notes['pre'][str(j + 1)] = state
-                pre[j] = add
-            elif j + 1 < stop - 3 and (j + 1 <= max((v['head'] for v in hip.values())) + 5 or ut[j].any() or prim[j].any()) and (central[j].any() or tail[j].any() or ut[j].any() or prim[j].any()):
-                supported = u[j] if f else u[j] | w[j]
-                span0 = supported & (abs(x[0] - mid) <= 12)
-                if not span0.any():
-                    continue
-                rows = np.where(span0)[0]
-                band2 = (y[0] >= rows.min() - 6) & (y[0] <= rows.max() + 6) & (abs(x[0] - mid) <= 39)
-                region = band2 & smooth_zone[j] & ~opened[j]
-                add, touch, state = join(q, j, profiles[j], mid, region, True, False, supported)
-                if state:
-                    notes['central'][str(j + 1)] = state
-                extra[j] = add
-            else:
+            front = nd.minimum_filter1d(np.where(sac, y[0], u.shape[1]).min(0), 5)
+            region = (abs(x[0] - mid) <= 21) & (y[0] < front) & (y[0] >= front - 18) & (front < u.shape[1])
+            add, touch, state = join(q, j, profiles[j], mid, region, True, True, u[j] | w[j])
+            if state:
+                notes['pre'][str(j + 1)] = state
+            pre[j] = add
+        elif j + 1 < stop - 3 and (j + 1 <= max((v['head'] for v in hip.values())) + 5 or ut[j].any() or prim[j].any()) and (central[j].any() or tail[j].any() or ut[j].any() or prim[j].any()):
+            supported = u[j] if f else u[j] | w[j]
+            span0 = supported & (abs(x[0] - mid) <= 12)
+            if not span0.any():
                 continue
-            exception[j] = touch
-        extra &= ~(raw | prim | ut)
-        pre &= ~(raw | prim | ut)
-        raw |= extra | pre
-        gapPr = plane.copy()
-        if not f:
-            j = low - 2
-            if 0 < j < len(raw) - 1 and (not (raw[j] | prim[j]).any()) and prim[j - 1].any():
-                gapPr[j] = prim[j - 1] & central[j + 1] & raw[j + 1] & u[j] & ~(hard[j] | q['guard'][j] | q['drawBl'][j] | q['drawRec'][j])
-            q['gapPr'] = gapPr
-        final = raw | prim | ut | gapPr
-        lab, n = nd.label(final, nb)
-        size = np.bincount(lab.ravel())
-        keep = size * 0.003375 >= 1
-        keep[0] = False
-        keep[np.unique(lab[protected | prim | ut])] = True
-        keep[0] = False
-        kept = keep[lab]
-        raw &= kept
-        extra &= kept
-        pre &= kept
-        exception &= kept
-        limite_ts = raw & discs & nd.maximum_filter(spine, size=(11, 19, 5)) & ~(art | ut | prim | gapPr | exception | extra | pre)
-        antes_ts = raw | prim | ut | gapPr
-        depois_ts = antes_ts & ~limite_ts
-        assert nd.label(depois_ts, nb)[1] <= nd.label(antes_ts, nb)[1]
-        raw &= ~limite_ts
-        q['discoTS'] = limite_ts
-        final = raw | prim | ut | gapPr
-        central = (central | extra) & raw & ~pre
-        dividir(q, raw, central, pre, mid, stop)
-        q.update(antes=previous, ganho=final & ~previous, perda=previous & ~final, discoDraw=previous & disk & ~final, paredeDraw=base & lateral & ~final, transicao=tail & final, abertura=opened & ~final, conecta=extra, fechaPre=pre, excecao=exception, ajuste6=q['six'] & ~final, semUtero=raw | prim | gapPr)
-        q['six'] = six & final
-        q['gyn' if f else 'pro'] = final
-        q['obtExtra'] = obtExtra & final
-        assert not (final & ~previous & ~(support | prim | ut | extra | pre | obtExtra)).any()
-        assert not (q['six'] & ~final).any()
-        assert not (previous & ~final & (art & allowed & ~hard)).any()
-        assert not (raw & (q['bl'] | q['bow'] | q['rectRaw']) & ~exception).any()
-        assert not (raw & ~allowed).any()
-        assert np.array_equal(q['nodes'] | central | prim | ut | gapPr, final)
-        if f:
-            assert not (ut & (q['bow'] | q['rectRaw'] | q['drawRec'])).any()
-        return dict(inferior=low, abertura=stop - 1, limiteCentral=span(central)[0], inicio=top, pontes=notes, componentes=nd.label(final, nb)[1])
-
-    return compor
-
-compor17 = _etapa17()
+            rows = np.where(span0)[0]
+            band2 = (y[0] >= rows.min() - 6) & (y[0] <= rows.max() + 6) & (abs(x[0] - mid) <= 39)
+            region = band2 & smooth_zone[j] & ~opened[j]
+            add, touch, state = join(q, j, profiles[j], mid, region, True, False, supported)
+            if state:
+                notes['central'][str(j + 1)] = state
+            extra[j] = add
+        else:
+            continue
+        exception[j] = touch
+    extra &= ~(raw | prim | ut)
+    pre &= ~(raw | prim | ut)
+    raw |= extra | pre
+    gapPr = plane.copy()
+    if not f:
+        j = low - 2
+        if 0 < j < len(raw) - 1 and (not (raw[j] | prim[j]).any()) and prim[j - 1].any():
+            gapPr[j] = prim[j - 1] & central[j + 1] & raw[j + 1] & u[j] & ~(hard[j] | q['guard'][j] | q['drawBl'][j] | q['drawRec'][j])
+        q['gapPr'] = gapPr
+    final = raw | prim | ut | gapPr
+    lab, n = rotular(final, NB)
+    size = np.bincount(lab.ravel())
+    keep = size * 0.003375 >= 1
+    keep[0] = False
+    keep[np.unique(lab[protected | prim | ut])] = True
+    keep[0] = False
+    kept = keep[lab]
+    raw &= kept
+    extra &= kept
+    pre &= kept
+    exception &= kept
+    limite_ts = raw & discs & vizinhos(spine, size=(11, 19, 5)) & ~(art | ut | prim | gapPr | exception | extra | pre)
+    antes_ts = raw | prim | ut | gapPr
+    depois_ts = antes_ts & ~limite_ts
+    assert rotular(depois_ts, NB)[1] <= rotular(antes_ts, NB)[1]
+    raw &= ~limite_ts
+    q['discoTS'] = limite_ts
+    final = raw | prim | ut | gapPr
+    central = (central | extra) & raw & ~pre
+    dividir(q, raw, central, pre, mid, stop)
+    q.update(antes=previous, ganho=final & ~previous, perda=previous & ~final, discoDraw=previous & disk & ~final, paredeDraw=base & lateral & ~final, transicao=tail & final, abertura=opened & ~final, conecta=extra, fechaPre=pre, excecao=exception, ajuste6=q['six'] & ~final, semUtero=raw | prim | gapPr)
+    q['six'] = six & final
+    q['gyn' if f else 'pro'] = final
+    q['obtExtra'] = obtExtra & final
+    assert not (final & ~previous & ~(support | prim | ut | extra | pre | obtExtra)).any()
+    assert not (q['six'] & ~final).any()
+    assert not (previous & ~final & (art & allowed & ~hard)).any()
+    assert not (raw & (q['bl'] | q['bow'] | q['rectRaw']) & ~exception).any()
+    assert not (raw & ~allowed).any()
+    assert np.array_equal(q['nodes'] | central | prim | ut | gapPr, final)
+    if f:
+        assert not (ut & (q['bow'] | q['rectRaw'] | q['drawRec'])).any()
+    return dict(inferior=low, abertura=stop - 1, limiteCentral=span(central)[0], inicio=top, pontes=notes, componentes=rotular(final, NB)[1])
 
 def grade(s, mid, heads):
     z, y, x = np.ogrid[1:s[0] + 1, :s[1], :s[2]]
@@ -1670,7 +1685,7 @@ def limite(origem, cav, prep, width, prot=True, acima=False):
     return origem & (allowed | guard) if prot else origem & allowed
 
 def separar(a, check=False):
-    l, n = nd.label(a, nb)
+    l, n = rotular(a, NB)
     if n <= 1:
         return (0, 0)
     sizes = np.bincount(l.ravel())[1:]
@@ -1683,7 +1698,7 @@ def regularizar(raw, lim, guard, z, f):
         c = a[1:-1]
         adj = a[:-2] & a[2:]
         add = ~c & raw[1:-1] & adj
-        near = nd.maximum_filter(c, size=(1, 3, 3))
+        near = vizinhos(c, size=(1, 3, 3))
         add &= near
         rem = c & ~(a[:-2] | a[2:]) & (raw[:-2] | raw[2:]) & ~fixed[1:-1]
         if not add.any() and (not rem.any()):
@@ -1691,18 +1706,6 @@ def regularizar(raw, lim, guard, z, f):
         c[add] = True
         c[rem] = False
     return a
-
-def variacao(a, sel):
-    a = a.astype('i1')
-    step = a[1:] - a[:-1]
-    op = step[1:] * step[:-1] < 0
-    return int((op & sel[1:-1]).sum())
-
-def curvas(a, z):
-    at = np.where((abs(z) <= 21).any((1, 2)))[0]
-    r = a[at[0]:at[-1] + 1]
-    area = r.sum(axis=(1, 2), dtype=np.int64) * 2.25
-    return [int(variacao(r, np.ones((len(r), 1, 1), bool))), round(float(np.abs(np.diff(area, 2)).mean()), 3), int(np.max(np.logical_xor(r[1:], r[:-1]).sum(axis=(1, 2))))]
 
 def perdas(a, b, q, mid):
     lost = []
@@ -1712,14 +1715,14 @@ def perdas(a, b, q, mid):
         for j in np.flatnonzero(ext.any((1, 2)) & obt.any((1, 2))):
 
             def same(m):
-                l = nd.label(m[j, :, ix], pl)[0]
+                l = rotular(m[j, :, ix], PL)[0]
                 return bool((set(np.unique(l[ext[j]])) & set(np.unique(l[obt[j]]))) - {0})
             if same(a) and (not same(b)):
                 lost.append((int(j + 1), side))
     return lost
 
 def interno(a):
-    labs, n = nd.label(~a)
+    labs, n = rotular(~a)
     if n == 0:
         return np.zeros_like(a)
     use = np.ones(n + 1, bool)
@@ -1762,144 +1765,131 @@ def corrigir(raw, m, g, z, f, mid, q):
         return m.copy()
     return b
 
-def _etapa19():
-    def ligado(m, ref):
-        lab, n = nd.label(m, nb)
-        ok = np.zeros(n + 1, bool)
-        if n:
-            ok[np.unique(lab[nd.maximum_filter(ref, size=3)])] = True
-        ok[0] = False
-        return ok[lab]
-
-    def caudal(q, ban, prim, base):
-        pr = q['pr']
-        lo = np.flatnonzero(pr.any((1, 2)))
-        central = np.flatnonzero(q['central'].any((1, 2)))
-        add, rem = (np.zeros_like(base), np.zeros_like(base))
-        if len(lo) < 4 or not len(central):
-            return (add, rem)
-        cut = central[0]
-        n = min(9, int(round(0.45 * len(lo))))
-        ini = max(lo[0] + 1, cut - n)
-        ini = max(ini, int(lo[0] + 0.4 * len(lo)))
-        if ini >= cut:
-            return (add, rem)
-        z1 = min(len(pr), cut + 12)
-        sl = np.s_[ini:z1]
-        ref = pr[sl]
-        z, y, x = np.ogrid[ini:z1, :pr.shape[1], :pr.shape[2]]
-        anchor = pr[max(0, cut - 9):cut + 3]
-        if not anchor.any():
-            return (add, rem)
-        _, j, i = np.where(anchor)
-        x0 = np.median(i)
-        limit = np.percentile(j, 98)
-        dy = (z - cut).astype('f')
-        stop = limit + 1.5 + 0.8 * np.maximum(dy + 4, 0) + 0.115 * np.maximum(dy, 0) ** 2
-        lateral = abs(x - x0)
-        width = np.minimum(32, np.percentile(abs(i - x0), 99) + 6 + 1.45 * (z - ini))
-        posterior = stop - 0.012 * np.maximum(lateral - 9, 0) ** 2
-        u = q['rawU'][sl] & q['cavity'][sl] & ~ban[sl] & ~q['parede'][sl]
-        raw = u & (y <= posterior) & (lateral <= width) & (z < cut)
-        fixed = prim | q['nodes'] | q['art'] | q['vein'] | q.get('gapPr', False) | q['conecta'] | q['fechaPre'] | q['rawDraw']
-        excess = q['central'][sl] & q['rawU'][sl] & ~fixed[sl] & (y > posterior) & (lo[-1] >= cut)
-        candidate = raw | base[sl] & ~excess
-        sm = nd.gaussian_filter(candidate.astype('f'), (0.95, 1, 1))
-        th = np.where(z == ini, 0.6, 0.45)
-        add[sl] = raw & (sm >= th) & ~base[sl]
-        rem[sl] = excess & (sm < 0.57) & base[sl]
-        add = ligado(add, base & ~rem)
+def caudal(q, ban, prim, base):
+    pr = q['pr']
+    lo = np.flatnonzero(pr.any((1, 2)))
+    central = np.flatnonzero(q['central'].any((1, 2)))
+    add, rem = (np.zeros_like(base), np.zeros_like(base))
+    if len(lo) < 4 or not len(central):
         return (add, rem)
+    cut = central[0]
+    n = min(9, int(round(0.45 * len(lo))))
+    ini = max(lo[0] + 1, cut - n)
+    ini = max(ini, int(lo[0] + 0.4 * len(lo)))
+    if ini >= cut:
+        return (add, rem)
+    z1 = min(len(pr), cut + 12)
+    sl = np.s_[ini:z1]
+    ref = pr[sl]
+    z, y, x = np.ogrid[ini:z1, :pr.shape[1], :pr.shape[2]]
+    anchor = pr[max(0, cut - 9):cut + 3]
+    if not anchor.any():
+        return (add, rem)
+    _, j, i = np.where(anchor)
+    x0 = np.median(i)
+    limit = np.percentile(j, 98)
+    dy = (z - cut).astype('f')
+    stop = limit + 1.5 + 0.8 * np.maximum(dy + 4, 0) + 0.115 * np.maximum(dy, 0) ** 2
+    lateral = abs(x - x0)
+    width = np.minimum(32, np.percentile(abs(i - x0), 99) + 6 + 1.45 * (z - ini))
+    posterior = stop - 0.012 * np.maximum(lateral - 9, 0) ** 2
+    u = q['rawU'][sl] & q['cavity'][sl] & ~ban[sl] & ~q['parede'][sl]
+    raw = u & (y <= posterior) & (lateral <= width) & (z < cut)
+    fixed = prim | q['nodes'] | q['art'] | q['vein'] | q.get('gapPr', False) | q['conecta'] | q['fechaPre'] | q['rawDraw']
+    excess = q['central'][sl] & q['rawU'][sl] & ~fixed[sl] & (y > posterior) & (lo[-1] >= cut)
+    candidate = raw | base[sl] & ~excess
+    sm = nd.gaussian_filter(candidate.astype('f'), (0.95, 1, 1))
+    th = np.where(z == ini, 0.6, 0.45)
+    add[sl] = raw & (sm >= th) & ~base[sl]
+    rem[sl] = excess & (sm < 0.57) & base[sl]
+    add = ligado(add, dilatar(base & ~rem, NB))
+    return (add, rem)
 
-    def frente(q, base, mid, ban):
-        old = q['ext17']
-        v = old & (q['art'] | q['vein'])
-        anterior = np.zeros_like(base)
-        for ix in (slice(None, mid), slice(mid, None)):
-            for z in np.flatnonzero(v[:, :, ix].any((1, 2))):
-                y = np.where(v[z, :, ix])[0]
-                anterior[z, :int(np.median(y)) + 1, ix] = True
-        lost = anterior & old & ~q['c18']
-        band = lost & q['six17'] & ~ban & ~q['parede']
-        around = nd.maximum_filter(q['cavity'], size=(1, 3, 3))
-        supported = q['rawU'] | q['rawDraw'] | q['choi']
-        near = nd.maximum_filter(old, size=(1, 3, 3))
-        stable = np.zeros_like(old)
-        stable[1:-1] = near[:-2] & near[2:]
-        take = band & stable & (around | supported)
-        box = nd.find_objects(old, max_label=1)[0] if old.any() else None
-        if box:
-            score = nd.gaussian_filter((take[box] | q['ext'][box]).astype('f'), (0.9, 0.72, 0.72))
-            take[box] &= score >= 0.4
-        return (ligado(take, q['ext'] & base), lost)
+def frente(q, base, mid, ban):
+    old = q['ext17']
+    v = old & (q['art'] | q['vein'])
+    anterior = np.zeros_like(base)
+    for ix in (slice(None, mid), slice(mid, None)):
+        for z in np.flatnonzero(v[:, :, ix].any((1, 2))):
+            y = np.where(v[z, :, ix])[0]
+            anterior[z, :int(np.median(y)) + 1, ix] = True
+    lost = anterior & old & ~q['c18']
+    band = lost & q['six17'] & ~ban & ~q['parede']
+    around = vizinhos(q['cavity'], size=(1, 3, 3))
+    supported = q['rawU'] | q['rawDraw'] | q['choi']
+    near = vizinhos(old, size=(1, 3, 3))
+    stable = np.zeros_like(old)
+    stable[1:-1] = near[:-2] & near[2:]
+    take = band & stable & (around | supported)
+    box = nd.find_objects(old, max_label=1)[0] if old.any() else None
+    if box:
+        score = nd.gaussian_filter((take[box] | q['ext'][box]).astype('f'), (0.9, 0.72, 0.72))
+        take[box] &= score >= 0.4
+    return (ligado(take, dilatar(q['ext'] & base, NB)), lost)
 
-    def calcular(q, f, mid):
-        full = q['c18']
-        prim = q['uterus'] if f else q['pr'] | q['sv']
-        ban = np.zeros_like(full)
-        for n in 'bow rectRaw bl drawBl cbBl drawRec bone ps discs guard musculo'.split():
-            if n in q:
-                ban |= q[n]
-        prot = prim | q['art'] | q['vein'] | q.get('gapPr', False) | q['conecta'] | q['fechaPre']
-        vetado = q['tampado'] & ban & ~prim
-        base = full & ~vetado
-        ext, lost = frente(q, base, mid, ban)
-        edge = nd.maximum_filter(q['cavity'], size=(1, 3, 3)) & ~q['cavity']
-        back = q['c17'] & ~full & q['rawU'] & q['rawDraw'] & edge & ~ban & ~q['parede'] & ~q['ext17'] & ~q['obt17']
-        back &= nd.maximum_filter(q['nodes'], size=(1, 3, 3))
-        stable = np.zeros_like(back)
-        stable[1:-1] = q['c17'][:-2] & q['c17'][2:]
-        back &= stable & (q['int17'] | q['com17'] | q['pre17'])
-        add, cut = caudal(q, ban, prim, base) if not f else (np.zeros_like(full), np.zeros_like(full))
-        if f:
-            z, y, x = np.ogrid[:len(base), :base.shape[1], :base.shape[2]]
-            border = q['central'] & ~q['cavity'] & ~(prot | q['nodes'] | q['rawDraw']) & (abs(x - mid) > 24)
-            border &= q['parede'] | (abs(x - mid) > 32)
-            support = q['rawU'] & q['cavity'] & ~(ban | full) & (abs(x - mid) > 20)
-            close = nd.maximum_filter(base, size=(1, 5, 5)) & nd.maximum_filter(q['central'], size=(1, 5, 5))
-            add = support & close & q['parede'] & ~q['musculo'] & (z >= np.flatnonzero(q['central'].any((1, 2)))[0])
-            add &= nd.gaussian_filter((add | base).astype('f'), (0.9, 0.8, 0.8)) > 0.48
-            add = ligado(add, base & ~border)
-            sm = nd.gaussian_filter((base & ~border).astype('f'), (0.95, 0.85, 0.85))
-            cut = border & base & (sm < 0.43)
-        root = base | add | ext | back
-        keep = root & ~cut
-        if separar(keep)[0] > separar(root)[0] or perdas(root, keep, q, mid):
-            lab, num = nd.label(cut, nb)
-            keep = root.copy()
-            for li, roi in enumerate(nd.find_objects(lab), 1):
-                piece = lab[roi] == li
-                keep[roi][piece] = False
-                if separar(keep)[0] > separar(root)[0] or perdas(root, keep, q, mid):
-                    keep[roi][piece] = True
-                    for layer in range(3):
-                        strip = piece & keep[roi] & ~nd.binary_erosion(keep, structure=pl[None])[roi]
-                        if not strip.any():
-                            break
-                        keep[roi][strip] = False
-                        if separar(keep)[0] > separar(root)[0] or perdas(root, keep, q, mid):
-                            keep[roi][strip] = True
-                            break
-            cut = root & ~keep
-        for _ in range(2):
-            up, here, dn = (keep[2:], keep[1:-1], keep[:-2])
-            trial = keep.copy()
-            trial[1:-1][(up == dn) & (here != up) & (here != base[1:-1])] = up[(up == dn) & (here != up) & (here != base[1:-1])]
-            if separar(trial)[0] > separar(keep)[0] or perdas(keep, trial, q, mid):
-                break
-            keep = trial
-        smooth = preencher(keep)
-        holes = smooth & ~keep
-        block = holes & ban
-        final = smooth & ~block
-        assert not (final & ~full & ban).any() and (not (prim & ~final).any())
-        assert not (full & ~final & (prot & ~vetado)).any()
-        assert not perdas(base, final, q, mid)
-        return (final, dict(frente19=ext & final, consenso19=back & final, recorte19=lost, cauda19=add & final, recuo19=cut & ~final, veto19=vetado, alerta19=block, preenchido19=holes & ~ban))
-
-    return calcular
-
-calcular19 = _etapa19()
+def calcular19(q, f, mid):
+    full = q['c18']
+    prim = q['uterus'] if f else q['pr'] | q['sv']
+    ban = np.zeros_like(full)
+    for n in 'bow rectRaw bl drawBl cbBl drawRec bone ps discs guard musculo'.split():
+        if n in q:
+            ban |= q[n]
+    prot = prim | q['art'] | q['vein'] | q.get('gapPr', False) | q['conecta'] | q['fechaPre']
+    vetado = q['tampado'] & ban & ~prim
+    base = full & ~vetado
+    ext, lost = frente(q, base, mid, ban)
+    edge = vizinhos(q['cavity'], size=(1, 3, 3)) & ~q['cavity']
+    back = q['c17'] & ~full & q['rawU'] & q['rawDraw'] & edge & ~ban & ~q['parede'] & ~q['ext17'] & ~q['obt17']
+    back &= vizinhos(q['nodes'], size=(1, 3, 3))
+    stable = np.zeros_like(back)
+    stable[1:-1] = q['c17'][:-2] & q['c17'][2:]
+    back &= stable & (q['int17'] | q['com17'] | q['pre17'])
+    add, cut = caudal(q, ban, prim, base) if not f else (np.zeros_like(full), np.zeros_like(full))
+    if f:
+        z, y, x = np.ogrid[:len(base), :base.shape[1], :base.shape[2]]
+        border = q['central'] & ~q['cavity'] & ~(prot | q['nodes'] | q['rawDraw']) & (abs(x - mid) > 24)
+        border &= q['parede'] | (abs(x - mid) > 32)
+        support = q['rawU'] & q['cavity'] & ~(ban | full) & (abs(x - mid) > 20)
+        close = vizinhos(base, size=(1, 5, 5)) & vizinhos(q['central'], size=(1, 5, 5))
+        add = support & close & q['parede'] & ~q['musculo'] & (z >= np.flatnonzero(q['central'].any((1, 2)))[0])
+        add &= nd.gaussian_filter((add | base).astype('f'), (0.9, 0.8, 0.8)) > 0.48
+        add = ligado(add, dilatar(base & ~border, NB))
+        sm = nd.gaussian_filter((base & ~border).astype('f'), (0.95, 0.85, 0.85))
+        cut = border & base & (sm < 0.43)
+    root = base | add | ext | back
+    keep = root & ~cut
+    if separar(keep)[0] > separar(root)[0] or perdas(root, keep, q, mid):
+        lab, num = rotular(cut, NB)
+        keep = root.copy()
+        for li, roi in enumerate(nd.find_objects(lab), 1):
+            piece = lab[roi] == li
+            keep[roi][piece] = False
+            if separar(keep)[0] > separar(root)[0] or perdas(root, keep, q, mid):
+                keep[roi][piece] = True
+                for layer in range(3):
+                    strip = piece & keep[roi] & ~erodir(keep, structure=PL[None])[roi]
+                    if not strip.any():
+                        break
+                    keep[roi][strip] = False
+                    if separar(keep)[0] > separar(root)[0] or perdas(root, keep, q, mid):
+                        keep[roi][strip] = True
+                        break
+        cut = root & ~keep
+    for _ in range(2):
+        up, here, dn = (keep[2:], keep[1:-1], keep[:-2])
+        trial = keep.copy()
+        trial[1:-1][(up == dn) & (here != up) & (here != base[1:-1])] = up[(up == dn) & (here != up) & (here != base[1:-1])]
+        if separar(trial)[0] > separar(keep)[0] or perdas(keep, trial, q, mid):
+            break
+        keep = trial
+    smooth = preencher(keep)
+    holes = smooth & ~keep
+    block = holes & ban
+    final = smooth & ~block
+    assert not (final & ~full & ban).any() and (not (prim & ~final).any())
+    assert not (full & ~final & (prot & ~vetado)).any()
+    assert not perdas(base, final, q, mid)
+    return (final, dict(frente19=ext & final, consenso19=back & final, recorte19=lost, cauda19=add & final, recuo19=cut & ~final, veto19=vetado, alerta19=block, preenchido19=holes & ~ban))
 
 def compor19(q, ct, org, feminino, musculo, fim_musculo, cavidade, discos):
     """Entrada derivada de uma única aquisição. As matrizes de trabalho são consumidas."""

@@ -15,19 +15,10 @@ EXPLICACAO = u"Escolha um componente para instalar ou atualizar. Se já tiver o 
 
 PELVE = """<div class="plugin-install">
 <h3 data-radai-frase>Drenagens pélvicas</h3>
-<div class="pi-overview">
+<div class="pi-status"><output id="pelvePesos" role="status" aria-live="polite" data-radai-frase>Conferindo os pesos…</output></div>
+<div class="pi-overview" style="margin-top:12px">
   <div class="pi-panel">
-    <strong data-radai-frase>Atualização offline</strong>
-    <input type="file" id="pelveOfflineFile" accept=".zip,application/zip" hidden>
-    <button type="button" class="ui-envio pi-drop" id="btPelveOffline">
-      <span class="ui-envio-ic" aria-hidden="true">%s</span>
-      <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
-      <span class="ui-envio-dica">LOCAL_SUITE_PELVE_C19.zip</span>
-    </button>
-  </div>
-  <div class="pi-panel">
-    <strong data-radai-frase>Instalação automática</strong>
-    <button type="button" class="ui-bt" id="btPelveAuto" aria-expanded="false" aria-controls="pelveRede" data-radai-frase>Baixar dos autores</button>
+    <button type="button" class="ui-bt" id="btPelveAuto" aria-expanded="false" aria-controls="pelveRede" data-radai-frase>Instalação automática</button>
     <div id="pelveRede" hidden>
       <p data-radai-frase>Rode a partir de um computador com Internet e livre acesso aos repositórios.</p>
       <p data-radai-frase>Reserve 2,6 GB. Use os modelos de acordo com os termos dos autores.</p>
@@ -35,6 +26,19 @@ PELVE = """<div class="plugin-install">
       <button type="button" class="ui-bt" id="btPelveConfirmar" data-radai-frase>Baixar e instalar</button>
     </div>
   </div>
+  <div class="pi-panel">
+    <strong data-radai-frase>Atualização offline</strong>
+    <input type="file" id="pelveOfflineFile" accept=".zip,application/zip" hidden>
+    <button type="button" class="ui-envio pi-drop" id="btPelveOffline">
+      <span class="ui-envio-ic" aria-hidden="true">%s</span>
+      <span class="ui-envio-tit" data-radai-frase>Arraste o ZIP ou clique para escolher</span>
+      <span class="ui-envio-dica">Drenagens pélvicas · .zip</span>
+    </button>
+  </div>
+</div>
+<div class="pi-overview">
+ <div class="pi-panel"><button class="ui-bt" type="button" id="btPelveConferir" data-radai-frase>Conferir pesos</button></div>
+ <dl class="pi-versions"><div><dt data-radai-frase>Código carregado</dt><dd id="pelveCodigo">—</dd></div></dl>
 </div>
 <output id="pelveOfflineStatus" class="pi-source" role="status" aria-live="polite"></output>
 </div>""" % radai_ui.icone("ui:subir")

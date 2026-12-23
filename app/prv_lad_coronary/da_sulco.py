@@ -89,15 +89,22 @@ def pontos_do_sulco(A, dLV, dRV, mio, vd, ev, usar_ev, sp, raio_busca_mm=12.0):
 
 
 def sem_saltos(pontos, sp, maximo_mm=12.0):
-    """Tira o ponto que salta para longe dos vizinhos: a junção às vezes cai do lado errado num corte isolado."""
-    zs = sorted(pontos, reverse=True)
-    bons = []
-    for z in zs:
-        p = np.array(pontos[z], float)
-        if bons and np.linalg.norm((p - np.array(bons[-1])) * sp) > maximo_mm + sp[2] * (bons[-1][2] - z - 1):
-            continue
-        bons.append(tuple(int(v) for v in p))
-    return bons
+    """Fica com a sequência coerente mais longa, de cima para baixo. A junção às vezes cai do lado errado num corte
+    isolado; se esse corte for o primeiro, ele sai, em vez de fazer descartar o sulco inteiro."""
+    p = np.array([pontos[z] for z in sorted(pontos, reverse=True)], float)
+    if not len(p):
+        return []
+    tamanho, anterior = np.ones(len(p), int), np.full(len(p), -1)
+    for i in range(1, len(p)):
+        ligam = np.linalg.norm((p[:i] - p[i]) * sp, axis=1) <= maximo_mm + sp[2] * (p[:i, 2] - p[i, 2] - 1)
+        if ligam.any():
+            anterior[i] = int(np.argmax(np.where(ligam, tamanho[:i], 0)))
+            tamanho[i] = tamanho[anterior[i]] + 1
+    bons, i = [], int(np.argmax(tamanho))
+    while i >= 0:
+        bons.append(tuple(int(v) for v in p[i]))
+        i = anterior[i]
+    return bons[::-1]
 
 
 def continuar_ate_o_apice(A, dLV, mio, inicio, sp):

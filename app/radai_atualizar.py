@@ -50,6 +50,8 @@ M_DECISAO = u"Não consegui decidir se a atualização pode ser só do código."
 M_ABRIR = u"Não consegui abrir o atualizador."
 M_PASTA = u"Não consegui preparar a pasta da atualização."
 
+SO_DO_ORIGINAL = (u"comecar", u"esperar", u"interromper", u"bundle", u"instalador")
+
 _TRAVA = threading.RLock()
 _E = {"etapa": LIVRE, "motivo_chave": u"", "detalhe": u"", "progresso": 0,
       "tamanho_gib": None, "disco_gib": None, "tempo_min": None,
@@ -127,6 +129,16 @@ def _segurar_a_fila(sim):
 def _soltar_se_segurei():
     if _CTX.get("segurei"):
         _segurar_a_fila(False)
+
+
+def codigo_alterado():
+    import radai_original
+    return radai_original.alterada()
+
+
+def _bloqueio_do_alterado():
+    import radai_original
+    return radai_original.M_ATUALIZAR
 
 
 def pasta_do_programa():
@@ -580,6 +592,8 @@ def _impedimento_offline(programa):
 
 
 def abrir_setup_offline(programa, pasta, digest):
+    if codigo_alterado():
+        return {"erro": _bloqueio_do_alterado()}
     import radai_setup_offline as offline
     raiz, atual, nova = offline.preparar(programa, pasta, digest)
     decisao, saida = decidir(raiz, programa)
@@ -630,6 +644,8 @@ def abrir_setup_offline(programa, pasta, digest):
 def iniciar_no_arranque(info, porta):
     if info.get("estado") != "nova" or info.get("fonte") != "espelho" or not porta:
         return
+    if codigo_alterado():
+        return
     with _TRAVA:
         programa = pasta_do_programa()
         if _offline_ativo() or etapa() != LIVRE or not e_instalacao(programa) or o_que_segura(_status()):
@@ -663,6 +679,9 @@ def agir(acao, porta=None):
     acao = str(acao or u"")
     with _TRAVA:
         atual = _E["etapa"]
+        if acao in SO_DO_ORIGINAL and codigo_alterado():
+            _mudar(etapa=ERRO, motivo_chave=_bloqueio_do_alterado(), detalhe=u"")
+            return estado_publico()
         if _offline_ativo() and acao in ("comecar", "interromper", "esperar", "bundle", "instalador"):
             return estado_publico()
         if acao in (u"comecar", u"esperar", u"interromper") and \
@@ -737,6 +756,7 @@ def estado_publico():
         t = V.para_a_tela()
         d.update({"aqui": t.get("aqui"), "publicada": t.get("publicada"),
                   "link": t.get("link"), "nova": t.get("nova"),
+                  "alterada": bool(t.get("alterada")),
                   "consulta_estado": t.get("estado"),
                   "consulta_fonte": t.get("fonte"),
                   "consulta_erro": t.get("erro"),
@@ -790,6 +810,13 @@ def montar(app, ler_vigia=None, registrar=None):
         return Response(content=versao_js(),
                         media_type="application/javascript",
                         headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/setup-offline/pelve/estado")
+    def _pelve_estado():
+        import radai_pelve as motor
+        pronto = motor.disponivel()
+        estado = "ready" if pronto else ("partial" if motor.pastas()[0].is_dir() else "missing")
+        return JSONResponse({"codigo": "C19", "estado": estado}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/setup-offline/pelve/progresso")
     def _pelve_progresso():
@@ -863,6 +890,8 @@ def montar(app, ler_vigia=None, registrar=None):
             import radai_pelve_patch as patch
         if not 0 < tamanho <= (patch.LIMITE if pelve else offline.MAX_ZIP):
             return JSONResponse({"erro": offline.INVALIDO}, status_code=413)
+        if not pelve and codigo_alterado():
+            return JSONResponse({"erro": _bloqueio_do_alterado()}, status_code=409)
         idioma = request.headers.get("x-radai-idioma", "pt-BR")[:12]
         programa = pasta_do_programa()
         with _TRAVA:
@@ -1177,7 +1206,7 @@ JS = u"""<script id="radai-atualizar-js">
    barra(null);
    var bs = [];
    if(d.pode_abrir_instalador) bs.push({rot:'Abrir o instalador', cls:'pri', fn:function(){ pedir('instalador').then(pintar) }});
-   if(d.link) bs.push({rot:'Baixar o instalador mais recente', href:d.link});
+   if(d.link) bs.push({rot:d.alterada?'Ver no GitHub':'Baixar o instalador mais recente', href:d.link});
    bs.push({rot:'Fechar', fn:function(){ pedir('cancelar'); fechar() }});
    botoes(bs);
   } else {
@@ -1194,9 +1223,9 @@ JS = u"""<script id="radai-atualizar-js">
    msg.textContent=T(frase)+(sufixo?' · '+sufixo:'');
   }
   const arquivo=files[0];
-  const pelve=arquivo && arquivo.name.toUpperCase()==='LOCAL_SUITE_PELVE_C19.ZIP';
+  const pelve=arquivo && (soPelve ? arquivo.name.toLowerCase().endsWith('.zip') : arquivo.name.toUpperCase()==='LOCAL_SUITE_PELVE_C19.ZIP');
   if(soPelve && (!pelve || files.length!==1 || !arquivo.size || arquivo.size>1350*1024*1024)){
-   mostrar('Escolha o patch das drenagens pélvicas.','error','LOCAL_SUITE_PELVE_C19.zip');return;
+   mostrar('Escolha o patch das drenagens pélvicas.','error','.zip');return;
   }
   if(files.length!==1 || !arquivo.name.toLowerCase().endsWith('.zip') || !arquivo.size || (pelve?arquivo.size>1350*1024*1024:arquivo.size>256*1024*1024)){
    mostrar('Escolha um SETUP mais recente da Local Suite.','error');return;
@@ -1221,13 +1250,34 @@ JS = u"""<script id="radai-atualizar-js">
    else if(d.cancelado)mostrar('Atualização cancelada.');
    else if(d.modo==='codigo')mostrar('Atualizando o aplicativo…','ok',d.versao);
    else if(d.modo==='pacote')mostrar('Instalador aberto','ok',d.versao);
-   else if(d.modo==='pelve')mostrar('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.','ok',d.versao);
+   else if(d.modo==='pelve'){conferirPelve();mostrar('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.','ok',d.versao);}
    else mostrar('Pacote conferido','ok',d.versao);
   };
   xhr.onerror=()=>mostrar('O app não respondeu.','error');
   xhr.onloadend=()=>{setupUpload=null;bt.disabled=false;};
   xhr.send(arquivo);
  }
+ async function conferirPelve(){
+  const bt=document.getElementById('btPelveConferir'), out=document.getElementById('pelvePesos');
+  if(!bt || bt.disabled)return;
+  bt.disabled=true;out.textContent=T('Conferindo os pesos…');
+  try{
+   const r=await fetch('/api/setup-offline/pelve/estado',{cache:'no-store'});
+   if(!r.ok)throw Error();
+   const d=await r.json();
+   out.dataset.state=d.estado;
+   out.textContent=T(({ready:'Pesos prontos',missing:'Pesos não instalados',partial:'Pesos incompletos'})[d.estado]);
+   document.getElementById('pelveCodigo').textContent=d.codigo;
+  }catch{out.textContent=T('O app não respondeu.');}
+  finally{bt.disabled=false;}
+ }
+ function observarPelve(){
+  const item=document.getElementById('ps_pelve');
+  if(!item)return;
+  const check=()=>{if(!item.hidden)conferirPelve();};
+  new MutationObserver(check).observe(item,{attributes:true,attributeFilter:['hidden']});check();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',observarPelve,{once:true});else observarPelve();
  async function baixarPelve(bt){
   const msg=document.getElementById('pelveOfflineStatus'), local=document.getElementById('btPelveOffline');
   if(bt.disabled || setupUpload)return;
@@ -1250,13 +1300,14 @@ JS = u"""<script id="radai-atualizar-js">
    if(!r.ok || d.modo!=='pelve'){
     msg.dataset.state='error';msg.textContent=T(d.erro||'O app não respondeu.');
    }else{
-    msg.dataset.state='ok';msg.textContent=T('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.');
+    conferirPelve();msg.dataset.state='ok';msg.textContent=T('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.');
    }
   }catch(_){msg.dataset.state='error';msg.textContent=T('O app não respondeu.');}
   finally{ativo=false;clearTimeout(timer);bt.disabled=local.disabled=false;}
  }
  document.addEventListener('click',e=>{
   if(!e.target.closest)return;
+  if(e.target.closest('#btPelveConferir'))conferirPelve();
   const auto=e.target.closest('#btPelveAuto');
   if(auto){
    const rede=document.getElementById('pelveRede');
@@ -1305,7 +1356,7 @@ JS = u"""<script id="radai-atualizar-js">
    if(erro){erro.textContent=!d.consultando&&d.consulta_erro?String(d.consulta_erro):'';
     erro.hidden=!erro.textContent;}
    var agora=document.getElementById('btAtuAgora');
-   if(agora){ agora.hidden=!d.nova; agora.style.display=d.nova?'':'none' }
+   if(agora){ var pode=d.nova&&!d.alterada; agora.hidden=!pode; agora.style.display=pode?'':'none' }
    if(d.consultando){ setTimeout(function(){ pedir('estado').then(mostrar) },600); return }
    document.dispatchEvent(new Event('radai-versao-consultada'));
    try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(e){}

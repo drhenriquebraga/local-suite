@@ -172,6 +172,23 @@ class RevisaoMotores(unittest.TestCase):
             self.assertTrue({'Ventricle_L_ai','Ventricle_R_ai'} <= nomes,nomes)
             if codigo == 'mama':
                 self.assertNotIn('Myocardium_ai', nomes)
+            self._conferir_ventriculos(rt, cee)
+
+    def _conferir_ventriculos(self, rt, cavidade):
+        import radai_geom
+        numero={int(n.ROINumber):str(n.ROIName) for n in rt.StructureSetROISequence}
+        aneis={}
+        for r in rt.ROIContourSequence:
+            for c in r.ContourSequence:
+                p=np.asarray(c.ContourData,float).reshape(-1,3)
+                aneis.setdefault(numero[int(r.ReferencedROINumber)],{}).setdefault(round(p[0,2],2),[]).append(p[:,:2])
+        def cortes(nome):
+            return len(aneis[nome])
+        self.assertGreater(cortes('Ventricle_L_ai'),int(cavidade.any((1,2)).sum()))
+        for nome in ('Ventricle_L_ai','Ventricle_R_ai'):
+            for z,meus in aneis[nome].items():
+                for p in meus:
+                    self.assertTrue(radai_geom._dentro_dos_aneis(p,aneis['Heart_ai'][z]).all(),(nome,z))
 
     def test_retorno_do_filho_preserva_a_classe_do_ve(self):
         faltas=[];status=[]

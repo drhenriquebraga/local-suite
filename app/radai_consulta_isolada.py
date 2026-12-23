@@ -10,11 +10,12 @@ import threading
 import time
 
 _VAGAS = threading.BoundedSemaphore(3)
-# Pelo menos uma das três vagas permanece disponível para navegação local.
+
 _EXTERNAS = threading.BoundedSemaphore(2)
 _MAPEAMENTO = threading.BoundedSemaphore(1)
 PRAZO_PASTA = 5
-_OPERACOES = {"conferir_pasta", "validar_pasta", "config_ler", "config_avaliar", "dedicado_prever", "pastas", "pastas_reserva", "lung_series", "historico_neuro", "mapear_unidade", "frota"}
+_OPERACOES = {"conferir_pasta", "validar_pasta", "config_ler", "config_avaliar", "dedicado_prever", "pastas", "pastas_reserva", "lung_series", "historico_neuro", "mapear_unidade", "frota",
+              "estacoes", "limpar_estacoes"}
 
 
 def _limitar_descendentes():
@@ -46,6 +47,10 @@ def _consultar(operacao, dados):
     if operacao == "frota":
         from radai_overnight import consultar_frota
         return consultar_frota(dados)
+    if operacao in {"estacoes", "limpar_estacoes"}:
+        import radai_overnight
+        return (radai_overnight.estacoes_na_pasta if operacao == "estacoes"
+                else radai_overnight.limpar_estacoes)(dados)
     if operacao == "pastas":
         import radai_batch
         return radai_batch.consultar_explorador(dados)
@@ -102,11 +107,26 @@ async def conferir_pasta(request, caminho, escrita=False):
                 "escrita": False, "aviso": "", "detalhe": str(exc), **erro_da_consulta(exc)}
 
 
+async def consultar_estacoes(request, pedido, maquina, limpar=False):
+    pedido = pedido if isinstance(pedido, dict) else {}
+    raizes, estacoes = pedido.get("raizes"), pedido.get("estacoes")
+    raizes = [str(p).strip().strip('"') for p in raizes if str(p or "").strip()][:32] if isinstance(raizes, list) else []
+    dados = {"raizes": [p for p in raizes if os.path.isabs(p)], "maquina": maquina,
+             "estacoes": estacoes if isinstance(estacoes, list) else []}
+    try:
+        return await ler(request, "limpar_estacoes" if limpar else "estacoes", dados, prazo=12)
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "estacoes": [], **erro_da_consulta(exc)}
+
+
 def _externa(operacao, dados):
     if operacao == "config_avaliar":
         from radai_archive import _parece_rede
         return (_parece_rede(dados["arquivo"]) or
                 bool(dados["novos"].get("ROOT") and _parece_rede(dados["novos"]["ROOT"])))
+    if operacao in {"estacoes", "limpar_estacoes"}:
+        from radai_archive import _parece_rede
+        return any(_parece_rede(p) for p in dados["raizes"])
     if operacao in {"pastas", "pastas_reserva", "conferir_pasta", "validar_pasta", "config_ler"}:
         caminho = str(dados.get("caminho") or "").strip().strip('"')
         if not caminho:

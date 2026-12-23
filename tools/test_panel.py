@@ -1507,8 +1507,8 @@ def teste_a_config_tem_cartoes_de_funcao():
            u"O que o vigia varre" not in pag.split(u"var GRUPOS=")[-1][:900]
            and u"Bibliotecas do TotalSegmentator" not in pag.split(u"var GRUPOS=")[-1][:900])
     nums = _re.findall(r'<span class="ps-num"[^>]*>(\d+)</span>', corpo)
-    checar(u"os numeros do HTML ja nascem 1..12, sem repetir",
-           nums == [str(i) for i in range(1, 13)], str(nums))
+    checar(u"os numeros do HTML ja nascem 1..11, sem repetir; o Sobre nao tem numero",
+           nums == [str(i) for i in range(1, 12)], str(nums))
     cnums = _re.findall(r'<span class="n">(\d+)</span>', corpo)
     checar(u"  e os dos cartoes tambem", cnums == nums, str(cnums))
     checar(u"o seletor de idioma tem as duas ancoras no mesmo elemento",
@@ -2647,8 +2647,8 @@ _MEDIR_CARTOES = u"""async () => {
     out.push({id: id, existe: !!s,
               aberta: !!s && !s.classList.contains('fechado'),
               visivel: !!r && r.top >= tb - 2 && r.top < innerHeight,
-              num_igual: !!s && c.querySelector('.n').textContent.trim()
-                         === s.querySelector('.ps-num').textContent.trim()});
+              num_igual: !!s && (c.querySelector('.n') || {}).textContent
+                         === (s.querySelector('.ps-num') || {}).textContent});
     window.scrollTo(0, 0);
   }
   let aplicou = null;
@@ -2810,7 +2810,7 @@ def teste_config_no_navegador():
                str(c))
     _nums = cc.get("nums") or []
     checar(u"[1280 px] as secoes sao numeradas 1..N, sem repetir",
-           _nums == [str(i) for i in range(1, len(_nums) + 1)] and len(_nums) == 12,
+           _nums == [str(i) for i in range(1, len(_nums) + 1)] and len(_nums) == 11,
            str(_nums))
     checar(u"[1280 px] o «Usar este valor» da recomendacao troca o DEVICE "
            u"para auto (ele procurava `[name=DEVICE]`, e o campo tem `id`)",
@@ -3150,7 +3150,7 @@ def teste_o_cartao_de_atualizar_da_o_link_permanente():
            str(_sobra(t5)))
     import radai_atualizar as atu
     checar(u"a consulta so oferece atualizar ao encontrar versao nova",
-           "agora.hidden=!d.nova" in atu.JS and "pedir('consultar').then(mostrar)" in atu.JS)
+           "pode=d.nova&&!d.alterada; agora.hidden=!pode" in atu.JS and "pedir('consultar').then(mostrar)" in atu.JS)
     checar(u"antes de consultar a versao, o botao fica oculto e o SETUP offline continua disponivel",
            'id="btAtuAgora" hidden' in t6 and 'id="btSetupOffline"' in t6)
     checar(u"a ajuda distingue a consulta e o download apos o clique",

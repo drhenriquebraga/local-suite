@@ -1737,7 +1737,7 @@ async def _buracos_da_l3(pg, root):
     checar(u"a porta: «Reconstruções 3D» sai em alemao (era «Reconstruções3D», "
            u"sem chave)", lido.get("h2") == de.get(u"Reconstruções 3D"),
            repr(lido.get("h2")))
-    checar(u"  e o «Por» da autoria tambem", lido.get("por") == de.get(u"Por"),
+    checar(u"  e o «Código original» da autoria tambem", lido.get("por") == de.get(u"Código original"),
            repr(lido.get("por")))
     checar(u"o Rodar agora: a contagem da varredura sai pelo MOLDE",
            bool(lido.get("msg")) and bool(_molde_re(

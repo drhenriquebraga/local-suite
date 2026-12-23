@@ -13,6 +13,20 @@ import radai_pelve_patch as patch_pelve
 
 
 class Config(unittest.TestCase):
+    def test_pesos_locais(self):
+        import radai_pelve as motor
+        app = FastAPI()
+        update.montar(app)
+        with TestClient(app) as client, tempfile.TemporaryDirectory() as folder, \
+             patch.object(motor, 'disponivel') as ready, patch.object(motor, 'pastas', return_value=(Path(folder)/'patch',)):
+            url = '/api/setup-offline/pelve/estado'
+            ready.return_value = False
+            self.assertEqual(client.get(url).json(), {'estado': 'missing', 'codigo': 'C19'})
+            (Path(folder)/'patch').mkdir()
+            self.assertEqual(client.get(url).json()['estado'], 'partial')
+            ready.return_value = True
+            self.assertEqual(client.get(url).json()['estado'], 'ready')
+
     def test_rede_pelve(self):
         app = FastAPI()
         with patch.dict(update._CTX, {}, clear=True), tempfile.TemporaryDirectory() as tmp, \

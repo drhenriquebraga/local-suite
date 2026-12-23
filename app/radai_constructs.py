@@ -251,6 +251,242 @@ def sem_cartilagem_costal(m, masks, cru=None):
     return (_bool(m) & ~_bool(cart)) if _tem(cart) else _bool(m).copy()
 
 
+CAMPO_DO_PERICARDIO_MM = 4.5
+FRACAO_DO_PERICARDIO = 0.25
+CAMPO_DA_VEIA_PULMONAR_MM = 3.0
+FRACAO_JUNTO_DA_VEIA = 0.35
+TOPO_CHEIO_MM = 7.5
+ALTURA_ARREDONDADA_MM = 60.0
+TRANSICAO_ARREDONDADA_MM = 12.0
+RECUO_MAXIMO_DO_TOPO_MM = 7.5
+PERICARDIO_QUE_FIXA_O_TOPO = 0.82
+AREA_MINIMA_NO_ARREDONDADO = 0.5
+AREA_MINIMA_NA_CUPULA = 0.25
+CUPULA_MM = 10.0
+SECAO_DA_CROSSA = (405.0, 30.0)
+LASCA_ARTERIAL_MM = 4.5
+LASCA_ANTERIOR_MM = 9.0
+
+
+def _secao_dominante(corte, spacing):
+    """Área em mm² e largura em mm da maior peça do corte."""
+    from scipy import ndimage
+    rot, n = ndimage.label(corte, np.ones((3, 3), int))
+    if not n:
+        return 0.0, 0.0
+    conta = np.bincount(rot.ravel())
+    conta[0] = 0
+    k = int(conta.argmax())
+    colunas = np.flatnonzero((rot == k).any(axis=0))
+    return (float(conta[k]) * spacing[1] * spacing[2],
+            float(colunas[-1] - colunas[0]) * spacing[2])
+
+
+def _fim_da_crossa_mm(modelo, aorta, topo, spacing):
+    """Do topo do coração até a crossa do tronco pulmonar terminar, em mm.
+
+    A crossa aparece no coração do modelo como a peça mais larga do corte. Ela
+    termina onde a área e a largura caem juntas. None sem crossa reconhecível.
+    """
+    dz = spacing[0]
+    vasos = modelo if aorta is None else (modelo & ~aorta)
+    alto = topo + int(round(3.0 / dz))
+    if alto >= vasos.shape[0]:
+        return None
+    fundo = max(0, topo - int(np.ceil(21.0 / dz)))
+    perfil = [_secao_dominante(vasos[z], spacing)
+              for z in range(alto, fundo - 1, -1)]
+    acima = alto - topo
+    if any(a < SECAO_DA_CROSSA[0] or l < SECAO_DA_CROSSA[1]
+           for a, l in perfil[:acima + 1]):
+        return None
+    adiante = max(1, int(round(3.0 / dz)))
+    for k in range(1, int(18.0 / dz) + 1):
+        proximas = perfil[acima + k:acima + k + adiante]
+        if len(proximas) < adiante:
+            return None
+        area = max(a for a, _l in perfil[:acima + k])
+        largura = max(l for _a, l in perfil[:acima + k])
+        if (max(a for a, _l in proximas) < 0.70 * area
+                and max(l for _a, l in proximas) < 0.85 * largura):
+            return k * dz
+    return None
+
+
+def arredondar_coracao(m, pericardio, modelo, grade, aorta=None, veias=None,
+                       log=None):
+    """Contorno superior do Heart_ai em uma passada, sem modelo treinado.
+
+    Os 6 cm superiores ficam limitados ao campo suavizado do pericárdio bruto,
+    que solta as projeções vasculares e deixa a borda curva. Onde a veia
+    pulmonar encosta, o limite aperta e a borda para no pericárdio. O topo só
+    desce onde a crossa do tronco pulmonar explica o excesso. Nunca acrescenta
+    voxel.
+    """
+    from scipy import ndimage
+    from radai_skin import _de_canonico, _espacamento_canonico, _para_canonico
+    m = _bool(m)
+    if not (_tem(pericardio) and _tem(modelo) and m.any()):
+        _falar(log, u"Heart_ai: sem o pericardio da trunk_cavities ou o "
+                    u"coracao do modelo, o contorno superior nao foi "
+                    u"arredondado")
+        return m, {}
+    sp = _espacamento_canonico(grade)
+    h = _para_canonico(m, grade)
+    caixa = ndimage.find_objects(h.astype(np.uint8))[0]
+    folga = [int(np.ceil(3 * CAMPO_DO_PERICARDIO_MM / v)) + 1 for v in sp]
+    caixa = tuple(slice(max(0, s.start - f), min(n, s.stop + f))
+                  for s, f, n in zip(caixa, folga, h.shape))
+    h = h[caixa]
+    peri = _para_canonico(_bool(pericardio), grade)[caixa]
+    mod = _para_canonico(_bool(modelo), grade)[caixa]
+    ao = _para_canonico(_bool(aorta), grade)[caixa] if _tem(aorta) else None
+    area = h.sum(axis=(1, 2))
+    topo = int(np.flatnonzero(area)[-1])
+
+    fim = _fim_da_crossa_mm(mod, ao, topo, sp)
+    recuo = min(RECUO_MAXIMO_DO_TOPO_MM, (fim or 0.0) / 2.0)
+    sai = 0
+    while (topo - sai > 0 and area[topo - sai]
+           and (sai + 1) * sp[0] <= recuo + 1e-6
+           and (peri[topo - sai] & h[topo - sai]).sum()
+           < PERICARDIO_QUE_FIXA_O_TOPO * area[topo - sai]):
+        sai += 1
+
+    campo = ndimage.gaussian_filter(
+        peri.astype(np.float32), [CAMPO_DO_PERICARDIO_MM / v for v in sp],
+        mode="nearest", truncate=3.0)
+    altura = (np.arange(len(h)) - topo) * sp[0] + ALTURA_ARREDONDADA_MM
+    rampa = np.clip(altura / TRANSICAO_ARREDONDADA_MM, 0.0, 1.0)[:, None, None]
+    novo = h & (campo >= FRACAO_DO_PERICARDIO * rampa)
+    if _tem(veias):
+        junto = ndimage.gaussian_filter(
+            _para_canonico(_bool(veias), grade)[caixa].astype(np.float32),
+            [CAMPO_DA_VEIA_PULMONAR_MM / v for v in sp], mode="nearest",
+            truncate=3.0)
+        # GUARDA: dentro do pericárdio a veia não tira nada do coração.
+        novo &= peri | (campo >= (FRACAO_DO_PERICARDIO
+                                  + FRACAO_JUNTO_DA_VEIA * junto) * rampa)
+    if sai:
+        novo[topo - sai + 1:] = False
+    ficam = np.flatnonzero(area[:topo - sai + 1])
+    resta = novo.sum(axis=(1, 2))
+    # GUARDA: pericárdio truncado ou em desacordo não pode comer o coração.
+    minima = np.where((topo - ficam) * sp[0] < CUPULA_MM,
+                      AREA_MINIMA_NA_CUPULA, AREA_MINIMA_NO_ARREDONDADO)
+    if not len(ficam) or (resta[ficam] < minima * area[ficam]).any():
+        _falar(log, u"Heart_ai: o pericardio e o coracao discordam nesta "
+                    u"serie; o contorno superior ficou como estava")
+        return m, {"arredondamento": "recusado"}
+    saida = _para_canonico(np.zeros_like(m), grade).copy()
+    saida[caixa] = novo
+    saida = _de_canonico(saida, grade)
+    vx = float(np.prod(sp)) / 1000.0
+    info = {"arredondado_cm3": round(float(area.sum() - novo.sum()) * vx, 2),
+            "topo_retirado_mm": round(sai * sp[0], 2),
+            "fim_da_crossa_mm": None if fim is None else round(fim, 2)}
+    _falar(log, u"Heart_ai: contorno superior arredondado pelo pericardio "
+                u"(-%.2f cm3); topo %.1f mm mais baixo"
+           % (info["arredondado_cm3"], info["topo_retirado_mm"]))
+    return saida, info
+
+
+def lascas_das_arterias(arterias, coracao, grade):
+    """Películas arteriais coladas ao coração, corte a corte.
+
+    São a margem dos vasos que sobra em volta do Heart_ai, e não um vaso. O que
+    resiste a uma abertura de 4,5 mm é vaso e fica de fora; na face anterior,
+    onde só há aorta ascendente e tronco pulmonar, o limite é 9 mm.
+    """
+    from scipy import ndimage
+    from radai_skin import _de_canonico, _espacamento_canonico, _para_canonico
+    a, h = _bool(arterias), _bool(coracao)
+    saida = np.zeros_like(h)
+    if not (a.any() and h.any()):
+        return saida
+    sp = _espacamento_canonico(grade)
+    ac, hc = _para_canonico(a, grade), _para_canonico(h, grade)
+    folga = (0,) + tuple(int(np.ceil(3 * LASCA_ANTERIOR_MM / v))
+                         for v in sp[1:])
+    caixa = tuple(slice(max(0, s.start - f), s.stop + f) for s, f in
+                  zip(ndimage.find_objects(hc.astype(np.uint8))[0], folga))
+    oito = np.ones((3, 3), bool)
+
+    def disco(diametro):
+        ny, nx = (max(1, int(round(diametro / 2.0 / v))) for v in sp[1:])
+        yy, xx = np.ogrid[-ny:ny + 1, -nx:nx + 1]
+        return (yy / float(ny)) ** 2 + (xx / float(nx)) ** 2 <= 1.2
+
+    def restos(corte, junto, elemento):
+        vaso = ndimage.binary_dilation(
+            ndimage.binary_erosion(corte, elemento, border_value=1), elemento)
+        vaso = ndimage.binary_dilation(vaso, oito)
+        rot, n = ndimage.label(corte & ~vaso, oito)
+        toca = np.unique(rot[junto]) if n else np.zeros(1, int)
+        return rot, toca[toca > 0]
+
+    fina, anterior = disco(LASCA_ARTERIAL_MM), disco(LASCA_ANTERIOR_MM)
+    ac, hc = ac[caixa], hc[caixa]
+    fora = np.zeros_like(hc)
+    for z in np.flatnonzero(ac.any(axis=(1, 2)) & hc.any(axis=(1, 2))):
+        corte = ac[z] & ~hc[z]
+        junto = corte & ndimage.binary_dilation(hc[z], oito)
+        if not junto.any():
+            continue
+        rot, toca = restos(corte, junto, fina)
+        fora[z] = np.isin(rot, toca) & (rot > 0)
+        meio = np.flatnonzero(hc[z].any(axis=1)).mean()
+        rot, toca = restos(corte, junto, anterior)
+        for k in toca:
+            peca = rot == k
+            if np.flatnonzero(peca.any(axis=1)).max() < meio:
+                fora[z] |= peca
+    inteiro = _para_canonico(saida, grade).copy()
+    inteiro[caixa] = fora
+    return _de_canonico(inteiro, grade)
+
+
+def pericardio_do_topo(m, pericardio, aorta, grade):
+    """O pericárdio dos cortes de cima que o Heart_ai ainda não cobre."""
+    from scipy import ndimage
+    from radai_skin import _de_canonico, _espacamento_canonico, _para_canonico
+    h = _para_canonico(_bool(m), grade)
+    falta = np.zeros_like(h)
+    topo = int(np.flatnonzero(h.any(axis=(1, 2)))[-1])
+    peri = _para_canonico(_bool(pericardio), grade)
+    ao = _para_canonico(_bool(aorta), grade) if _tem(aorta) else None
+    cortes = int(TOPO_CHEIO_MM / _espacamento_canonico(grade)[0] + 1e-6)
+    oito = np.ones((3, 3), bool)
+    for z in range(max(0, topo - cortes), topo + 1):
+        novo = peri[z] & ~h[z]
+        if ao is not None:
+            novo &= ~ao[z]
+        # GUARDA: só entra a peça encostada no coração do próprio corte.
+        rot, n = ndimage.label(novo, oito)
+        toca = np.unique(rot[ndimage.binary_dilation(h[z], oito)]) if n else ()
+        falta[z] = np.isin(rot, [k for k in toca if k])
+    return _de_canonico(falta, grade)
+
+
+def completar_coracao(m, arterias, proibido, grade, pericardio=None,
+                      aorta=None, log=None):
+    """Inclui no Heart_ai as películas arteriais e o pericárdio do topo."""
+    livre = True if proibido is None else ~_bool(proibido)
+    m = _bool(m)
+    com_filme = m | (lascas_das_arterias(arterias, m, grade) & livre)
+    novo = com_filme
+    if _tem(pericardio) and com_filme.any():
+        novo = com_filme | (pericardio_do_topo(com_filme, pericardio, aorta,
+                                               grade) & livre)
+    info = {"borda_arterial_cm3": round(_cm3(com_filme & ~m, grade), 2),
+            "topo_cheio_cm3": round(_cm3(novo & ~com_filme, grade), 2)}
+    if any(info.values()):
+        _falar(log, u"Heart_ai: incluidas as bordas arteriais coladas a ele "
+                    u"(+%.2f cm3) e o pericardio do topo (+%.2f cm3)"
+               % (info["borda_arterial_cm3"], info["topo_cheio_cm3"]))
+    return novo, info
+
+
 def coracao_antes_da_suavizacao(m, masks, grade, cru=None, pericardio=None,
                                 log=None):
     novo = sem_cartilagem_costal(m, masks, cru)
@@ -1076,8 +1312,8 @@ def bag_bowel_oar(masks, grade, log=None, cru=None, construidas=None):
             notas.append(nota_colon)
         bag = _devolver_alcas(bag, inteiros, colon, cav, h)
         um, n_ped = radai_geom.maior_componente_e_contagem(bag)
-        # A bolsa pode conter alças elegíveis isoladas, sem preencher a lacuna
-        # que as separa do envelope principal.
+
+
         final = _devolver_alcas(um, inteiros, colon, cav, h)
         caiu = bag & ~final
         bag = final
@@ -1302,7 +1538,7 @@ def _somar_laringe_cads(suite, cads, tireoide, cricoide, spacing_yx):
                 borda = pontos[ConvexHull(pontos).vertices]
                 permitido[polygon(borda[:, 0], borda[:, 1], s.shape)] = True
             except QhullError:
-                pass  # cartilagem linear ou pontual neste corte
+                pass
         if t.any():
             centro = np.nonzero(s)[1].mean()
             ty, tx = np.nonzero(t)

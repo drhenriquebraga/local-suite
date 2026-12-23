@@ -7605,11 +7605,6 @@ def _no_threadpool(fn, *a, **kw):
     return run_in_threadpool(fn, *a, **kw)
 
 
-AVISO_SEM_STATUS_DIR = (u"Sem STATUS_DIR em Configurações, cada estação só "
-                        u"enxerga a si mesma. Combine uma pasta comum com o "
-                        u"TI para ver a noite inteira numa tela.")
-
-
 def _corpo_da_folha_do_turno():
     import radai_ui
     campos = (
@@ -7627,6 +7622,7 @@ def _corpo_da_folha_do_turno():
         u'<button type="button" class="ui-bt" id="ov_testar" data-radai-frase>Testar</button>'
         u'<div class="ov-laudo" id="ov_root_laudo" role="status" '
         u'aria-live="polite"></div>'
+        u'<div class="ov-estacoes" id="ov_estacoes" role="status" hidden></div>'
         u'</div>'
         u'<div class="ov-dois">'
         u'<div class="ov-campo">'
@@ -7664,12 +7660,9 @@ def _corpo_da_folha_do_turno():
         u'<input type="checkbox" role="switch" id="ov_lung" disabled aria-describedby="ov_lung_info">'
         u'<span data-radai-frase>Detectar nódulos pulmonares neste turno</span></label>'
         u'<span id="ov_lung_info" class="ov-dica" role="status" data-radai-frase>Verificando o Rastreio Pulmonar…</span>'
-        u'<button type="button" class="ui-bt" id="ov_frota_bt"><span data-radai-frase>Frota:</span> &#8635;</button>'
-        u'<div class="ov-frota" id="ov_frota" role="status"></div>'
         u'%(fronteira)s'
         u'</div></template>'
-        % {"campos": campos,
-           "fronteira": tag_da_fronteira()})
+        % {"campos": campos, "fronteira": tag_da_fronteira()})
 
 
 PAGINA_VIGIA = u"""<!doctype html><html><head><meta charset="utf-8">
@@ -7701,22 +7694,17 @@ PAGINA_VIGIA = u"""<!doctype html><html><head><meta charset="utf-8">
 <script>@VIGIAJS@</script></main></body></html>"""
 
 
-CSS_VIGIA = u""".ov-frota-aviso{margin:14px 0 0;font-size:12px;line-height:1.55;
- color:var(--text-dim,#72829b)}
-.ov-frota-aviso[hidden]{display:none}
-.ov-frota:empty{display:none}
-.ov-form .rc-fronteira{margin-top:16px}
-
-.ov-frota{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
-.ov-frota.so-eu{display:block;font-size:12px;line-height:1.5;
- color:var(--text-dim,#72829b);padding:9px 11px;border-radius:var(--r-md,6px);
- background:var(--panel-2,#0f1729);border:1px solid var(--line,#1e293b)}
-.ov-chip{display:inline-flex;align-items:baseline;gap:5px;padding:5px 10px;
- border-radius:99px;background:var(--panel-2,#0f1729);
- border:1px solid var(--line,#1e293b);font-size:11.5px;
- color:var(--text-dim,#72829b)}
-.ov-chip b{color:var(--text,#e6edf7);font:600 13px/1 var(--font-display,inherit);
- font-variant-numeric:tabular-nums}
+CSS_VIGIA = u""".ov-form .rc-fronteira{margin-top:16px}
+.ov-estacoes{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--text-dim)}
+.ov-estacoes[hidden]{display:none}
+.ov-estacoes p{margin:0}
+.ov-estacoes .aviso{color:var(--warn,#E1B23B)}
+.ov-est-titulo{color:var(--text-muted);font-weight:600}
+.ov-est{margin:6px 0}
+.ov-est b{color:var(--text)}
+.ov-est.velha{padding:10px 12px;border-radius:var(--r-md);
+ border:1px solid var(--borda-aviso,#4a3a18);background:var(--fundo-aviso,#1c1608);color:var(--text-muted)}
+.ov-est-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
 .ov-form button{margin:0}
 .ov-lung{display:inline-flex;align-items:center;gap:9px;margin-top:14px;color:var(--text);cursor:pointer}
 .ov-lung[data-disponivel="0"]{opacity:.58;cursor:default}
@@ -7768,7 +7756,8 @@ JS_VIGIA = u"""var NIGHT_ON = false;
 
 var OV = {cfg: null, painel: null, laudo: null, t: null, pai: '', pasta: '',
           escuta: null, turno: false, pendente: false, rootAdiado: false,
-          tremerAoAbrir: false, turnoId:'', lungConsultado:'', lungConsultaEm:0};
+          tremerAoAbrir: false, turnoId:'', lungConsultado:'', lungConsultaEm:0,
+          estCtl: null, estEspera: 0, vivas: {}};
 function _ovQ(sel){ return document.querySelector('.ui-pnl ' + sel) }
 function _ovMod(v){
  v = String(v || 'CT').toUpperCase().replace(/;/g, ',').replace(/ /g, ',')
@@ -7838,11 +7827,11 @@ function _ovLaudo(txt, cls){
  l.className = 'ov-laudo' + (cls ? (' ' + cls) : '');
  uiTexto(l, txt);
 }
-// Apenas "Testar" lê os destinos. Editar ou restaurar a lista só invalida o laudo anterior.
+// Apenas "Testar" confere os destinos. Editar ou restaurar a lista só invalida o laudo anterior.
 function _ovAlterouRaizes(){
  if(OV.teste) OV.teste.abort();
  OV.teste=null; OV.laudo=null;
- _ovLaudo('', ''); _ovEstado();
+ _ovLaudo('', ''); _ovEstado(); _ovVerEstacoes(600);
 }
 function _ovTestar(){
  _ovAlterouRaizes();
@@ -7974,7 +7963,6 @@ function _ovLigar(){
   if(t.closest('#ov_root_bt')){ _ovAbrirPastas(); return }
   if(t.closest('#ov_root_add')){ _ovAdicionarRaiz(); return }
   if(t.closest('#ov_testar')){ _ovTestar(); return }
-  if(t.closest('#ov_frota_bt')){ _ovConsultarFrota(); return }
   var procurar = t.closest('[data-ov-procurar]');
   if(procurar){ _ovAbrirPastas(procurar.closest('.ov-root').querySelector('[data-ov-root]')); return }
  };
@@ -7990,7 +7978,7 @@ function _ovLigar(){
 }
 function _ovSoltar(){
  if(OV.teste){ OV.teste.abort(); OV.teste=null }
- _ovPararFrota();
+ _ovPararEstacoes();
  var e = OV.escuta; if(!e) return;
  e.v.removeEventListener('keydown', e.tecla, true);
  e.v.removeEventListener('click', e.clique);
@@ -8009,7 +7997,7 @@ function _ovSemBotao(){
 function folhaOvernight(){
  if(NIGHT_ON){ _ovJaNaFila(); return }
  var corpo = document.getElementById('ov_folha_corpo');
- OV.cfg = null; OV.laudo = null; OV.tremerAoAbrir = false;
+ OV.cfg = null; OV.laudo = null; OV.tremerAoAbrir = false; OV.vivas = {};
  OV.painel = uiPainel({
   titulo: 'Incluir Overnight Run',
   html: corpo ? corpo.innerHTML : '',
@@ -8030,48 +8018,102 @@ function folhaOvernight(){
  if(window.uiRevelar) window.uiRevelar(_ovQ('.ov-form'), true);
  try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(x){}
 }
-var consultaFrotaFolha=null;
-function _ovPararFrota(){
- if(consultaFrotaFolha)consultaFrotaFolha.ctl.abort();
- consultaFrotaFolha=null;
+function _ovPararEstacoes(){
+ clearTimeout(OV.estEspera);
+ if(OV.estCtl) OV.estCtl.abort();
+ OV.estCtl = null;
 }
-document.addEventListener('ui-fechar-leituras',function(ev){
- if(consultaFrotaFolha && ev.target.contains(consultaFrotaFolha.alvo))_ovPararFrota();
+// GUARDA: aqui só se lê a pasta de presença das estações; a pasta do turno só é conferida pelo «Testar».
+function _ovVerEstacoes(espera, tentativa){
+ _ovPararEstacoes();
+ var alvo = _ovQ('#ov_estacoes'); if(!alvo) return;
+ var pastas = JSON.parse(_ovValores().ROOTS);
+ alvo.hidden = !pastas.length;
+ if(!pastas.length || document.hidden) return;
+ _ovEstacoesFrase(alvo, 'Conferindo se há outra estação rodando nesta pasta…');
+ OV.estEspera = setTimeout(function(){ _ovPedirEstacoes('', {raizes: pastas}, tentativa || 0) }, espera);
+}
+function _ovPedirEstacoes(rota, pedido, tentativa){
+ var alvo = _ovQ('#ov_estacoes'), ctl = OV.estCtl = new AbortController();
+ return fetch('/api/overnight/estacoes' + rota, {method:'POST', signal:ctl.signal,
+  headers:{'Content-Type':'application/json'}, body: JSON.stringify(pedido)})
+ .then(function(r){ if(!r.ok) throw Error(r.status); return r.json() }).catch(function(){ return {} })
+ .then(function(d){
+  if(ctl.signal.aborted || OV.estCtl !== ctl || !alvo.isConnected) return;
+  OV.estCtl = null;
+  if(d.codigo === 'ocupado' && tentativa < 3){ _ovVerEstacoes(1200, tentativa + 1); return }
+  d.limpar = pedido.estacoes;
+  _ovPintarEstacoes(alvo, pedido, d);
+ });
+}
+function _ovEstacoesFrase(alvo, frase, classe){
+ var p = document.createElement('p');
+ p.className = classe || ''; uiTexto(p, frase); alvo.replaceChildren(p);
+ if(window.radaiRetraduzir) window.radaiRetraduzir();
+}
+function _ovTempoSemSinal(min){
+ return min < 60 ? Math.round(min) + ' min' : min < 2880 ? Math.round(min / 60) + ' h' : Math.round(min / 1440) + ' d';
+}
+function _ovPintarEstacoes(alvo, pedido, d){
+ var es = d.estacoes || [], varias = pedido.raizes.length > 1;
+ if(!d.ok || (!es.length && (d.sem_acesso || []).length)){
+  _ovEstacoesFrase(alvo, 'Não consegui abrir a pasta para ver as outras estações.', 'aviso'); return;
+ }
+ if(!es.length && (d.nuvem || []).length){
+  _ovEstacoesFrase(alvo, 'Esta pasta sincroniza com a nuvem. Nela, uma estação não avisa a outra.', 'aviso'); return;
+ }
+ if(!es.length){
+  _ovEstacoesFrase(alvo, varias ? 'Nenhuma outra estação está rodando nestas pastas.'
+                                : 'Nenhuma outra estação está rodando nesta pasta.'); return;
+ }
+ function por(pai, tag, frase, classe){
+  var e = document.createElement(tag); e.className = classe || ''; uiTexto(e, frase); pai.append(e, ' '); return e;
+ }
+ function duvidosa(m){ return m.confirmar && !OV.vivas[m.maquina] }
+ function identificar(m){
+  var li = por(alvo, 'div', '', 'ov-est'), linha = por(li, 'p', '');
+  por(linha, 'b', m.maquina);
+  if(m.turno_desde){
+   por(linha, 'span', 'desde');
+   por(linha, 'span', new Date(m.turno_desde * 1000).toLocaleString(document.documentElement.lang || navigator.language,
+    {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}));
+  }
+  if(m.parada){ por(linha, 'span', 'sem sinal há'); por(linha, 'span', _ovTempoSemSinal(m.muda_min)) }
+  if(varias) por(linha, 'span', m.raiz);
+  return li;
+ }
+ alvo.replaceChildren();
+ var rodando = es.filter(function(m){ return !duvidosa(m) });
+ if(rodando.length){
+  por(alvo, 'p', varias ? 'Outras estações rodando nestas pastas' : 'Outras estações rodando nesta pasta', 'ov-est-titulo');
+  rodando.forEach(identificar);
+  por(alvo, 'p', 'Elas dividem o trabalho: a série que uma começou, a outra não pega.');
+ }
+ es.filter(duvidosa).forEach(function(m){
+  var li = identificar(m); li.className = 'ov-est velha';
+  por(li, 'p', 'O vigia desta estação foi aberto há mais de 24 horas e parou de dar sinal. Ela ainda está rodando, ou é resquício de um encerramento e posso limpar?');
+  if((d.limpar || []).indexOf(m.maquina) >= 0)
+   por(li, 'p', 'Não consegui limpar: a estação voltou a dar sinal ou a pasta não aceita a exclusão.', 'aviso');
+  var acoes = por(li, 'div', '', 'ov-est-acoes');
+  var viva = por(acoes, 'button', 'Ainda está rodando', 'ui-bt'), limpar = por(acoes, 'button', 'É resquício, limpar', 'ui-bt');
+  viva.type = limpar.type = 'button';
+  viva.onclick = function(){ OV.vivas[m.maquina] = true; _ovPintarEstacoes(alvo, pedido, d) };
+  limpar.onclick = function(){
+   viva.disabled = limpar.disabled = true; _ovPararEstacoes();
+   _ovPedirEstacoes('/limpar', {raizes: pedido.raizes, estacoes: [m.maquina]}, 3);
+  };
+ });
+ if(window.radaiRetraduzir) window.radaiRetraduzir();
+}
+document.addEventListener('ui-fechar-leituras', function(ev){
+ if(ev.target.contains(_ovQ('#ov_estacoes'))) _ovPararEstacoes();
 });
 document.addEventListener('visibilitychange',function(){
- if(document.hidden){_ovPararFrota(); if(OV.teste)_ovAlterouRaizes()}
+ if(!OV.escuta) return;
+ if(document.hidden){ _ovPararEstacoes(); if(OV.teste)_ovAlterouRaizes() }
+ else _ovVerEstacoes(0);
 });
 window.addEventListener('pagehide',_ovSoltar);
-function _ovConsultarFrota(){
- var alvo=_ovQ('#ov_frota');
- if(!alvo || alvo.offsetParent===null || document.hidden || consultaFrotaFolha)return;
- var ctl=new AbortController();
- consultaFrotaFolha={alvo:alvo,ctl:ctl};
- fetch('/api/overnight/frota',{signal:ctl.signal}).then(function(r){return r.json()})
-  .then(function(d){
-   if(ctl.signal.aborted || !alvo.isConnected)return;
-   var r = (d && d.resumo) || {};
-   var av = _ovQ('#ov_frota_aviso');
-   if(d && d.configurado === false){
-    alvo.className = 'ov-frota'; alvo.innerHTML = '';
-    if(av){ av.hidden = false; if(d.aviso) uiTexto(av, d.aviso) }
-    return;
-   }
-   if(av) av.hidden = true;
-   alvo.className = 'ov-frota';
-   alvo.innerHTML = '';
-   [['máquinas', r.n || 0], ['trabalhando', r.trabalhando || 0],
-    ['paradas', r.paradas || 0]].forEach(function(par){
-    var c = document.createElement('span');
-    c.className = 'ov-chip';
-    var n = document.createElement('b'); n.textContent = String(par[1]);
-    var t = document.createElement('span');
-    t.setAttribute('data-radai-frase', ''); t.textContent = par[0];
-    c.appendChild(n); c.appendChild(t); alvo.appendChild(c);
-   });
-   if(typeof window.radaiRetraduzir === 'function') window.radaiRetraduzir();
-  }).catch(function(){}).finally(function(){if(consultaFrotaFolha && consultaFrotaFolha.ctl===ctl)consultaFrotaFolha=null;});
-}
 function _ovCard(txt){ var tx = document.getElementById('cd_night_tx'); if(tx && txt) uiTexto(tx, txt) }
 function _ovErro(msg){
  uiPainel({titulo: 'Overnight Run', corpo: String(msg || ''), ok: 'Fechar', so_ok: true});
