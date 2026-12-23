@@ -63,6 +63,38 @@ class ColunaDosProtocolos(unittest.TestCase):
             return route.fulfill(content_type="application/javascript", body="")
         return route.fulfill(json={})
 
+    def test_pelve_zip_renomeado_por_arraste_e_selecao(self):
+        import radai_atualizar, radai_plugins_ui
+        pagina = ('<!doctype html><html><body><div id="ps_pelve">' +
+                  radai_plugins_ui.PELVE + '</div>' + radai_atualizar.PARA_A_CASCA + '</body></html>')
+        p = self.page
+        uploads = []
+        def pacote(r):
+            uploads.append((r.request.headers.get("x-radai-patch"),r.request.post_data_buffer))
+            r.fulfill(json={"modo":"pelve", "versao":"C19"})
+        p.route("**/teste-pelve", lambda r: r.fulfill(content_type="text/html",body=pagina))
+        p.route("**/api/setup-offline/pelve/estado",
+                lambda r: r.fulfill(json={"codigo":"C19","estado":"ready"}))
+        p.route("**/api/setup-offline/pacote",pacote)
+        p.goto('http://suite.test/teste-pelve')
+        p.wait_for_function("document.querySelector('#pelvePesos').dataset.state==='ready'")
+        self.assertEqual(p.locator('#pelveCodigo').inner_text(), "C19")
+        self.assertFalse(p.locator('#pelveRede').is_visible())
+        p.locator('#btPelveAuto').click()
+        self.assertTrue(p.locator('#pelveRede').is_visible())
+        p.locator('#btPelveAuto').click()
+        with p.expect_response("**/api/setup-offline/pacote"):
+            p.locator("#btPelveOffline").evaluate("""el=>{
+              const dt=new DataTransfer();
+              dt.items.add(new File(['teste1'],'nome personalizado.ZIP'));
+              el.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));
+            }""")
+        p.wait_for_function("!document.querySelector('#btPelveOffline').disabled")
+        with p.expect_response("**/api/setup-offline/pacote"):
+            p.locator('#pelveOfflineFile').set_input_files(
+                {"name":"outro.zip","mimeType":"application/zip","buffer":b"teste2"})
+        self.assertEqual(uploads,[('pelve-c19',b'teste1'),('pelve-c19',b'teste2')])
+
     def abrir_serie(self, modalidade):
         self.page.evaluate("""mod => {
             const s = {modalidade:mod, pasta:'fantoma', uid:'1.2.3.'+(mod==='CT'?1:2), cortes:100};
@@ -186,16 +218,30 @@ class ColunaDosProtocolos(unittest.TestCase):
         p.locator('.cg-marca svg path').first.wait_for(state="attached")
         self.assertTrue(p.locator('.cg-marca svg').is_visible())
         p.set_viewport_size({"width":1440, "height":900})
-        p.route("**/config", lambda r: r.fulfill(content_type="text/html", body=radai_roteiro.PARA_A_CASCA))
+        import radai_panel, radai_plugins_ui
+        pagina = radai_plugins_ui.config_page(radai_panel.PAGINA_CONFIG)
+        p.route("**/config", lambda r: r.fulfill(content_type="text/html", body=pagina.replace("</body>", radai_roteiro.PARA_A_CASCA + "</body>")))
         p.route("**/api/roteiro/estilo.css", lambda r: r.fulfill(path=radai_roteiro.DATA / "roteiro-suite.css"))
         p.route("**/api/roteiro/interface.js", lambda r: r.fulfill(path=radai_roteiro.DATA / "roteiro-suite.js"))
         p.route("**/api/roteiro/telas", lambda r: r.fulfill(json={"/config": ["Configurações", "Dica"]}))
         p.goto('http://suite.test/config')
         avatar = p.locator('#suite-guide-launch')
-        self.assertEqual(avatar.bounding_box(), {"x":1240, "y":700, "width":152, "height":152})
+        pos = avatar.bounding_box()
+        for name, value in dict(x=48, y=730.4, width=121.6, height=121.6).items():
+            self.assertAlmostEqual(pos[name], value, delta=.1)
         self.assertIn('Como posso ajudar?', avatar.get_attribute("aria-label"))
         avatar.click()
         self.assertIn('COMO POSSO AJUDAR?', p.locator('#suite-page-help').inner_text())
+        p.get_by_text('Ocultar ajudante', exact=True).click()
+        self.assertTrue(avatar.is_hidden())
+        p.reload()
+        avatar.wait_for(state='attached')
+        self.assertTrue(avatar.is_hidden())
+        p.locator('[data-alvo="ps_geral"]').click()
+        p.locator('#restaurarAjudante').click()
+        self.assertTrue(avatar.is_visible())
+        self.assertEqual(p.locator("#ps_geral #arq").count(), 1)
+        self.assertEqual(p.locator(".rc-estacao .rc-frase").count(), 0)
 
     def test_exemplos_de_fabrica_sem_alterar_os_da_estacao(self):
         self.abrir_serie("CT")

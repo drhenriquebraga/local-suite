@@ -12,10 +12,11 @@ from pathlib import Path
 import stat
 import tempfile
 
-VERSION = '1.2'
+VERSION = '1.3'
 
 
-PREVIOUS_TERMS = ('1.1', '65a214a9a3bd2a02e3014020792f671b2d6d7b45825c0ab80704bafec91308d0')
+PREVIOUS_TERMS = (('1.1', '65a214a9a3bd2a02e3014020792f671b2d6d7b45825c0ab80704bafec91308d0'),
+                  ('1.2', '161b4b34992a5d2302b39c90379d4dae8acb16f75e5af1d31217367ce8f58bc9'))
 STAGES = ('installation', 'first_use')
 CLAUSES = (
     ('scope', 'NEURO RT é um plugin de estudo e pesquisa da Local Suite.'),
@@ -27,7 +28,7 @@ CLAUSES = (
      'serviço. Resultados são sugestões não aprovadas (UNAPPROVED). Nenhuma tela '
      'aprova contornos. Revisão e aprovação para tratamento são atos do profissional '
      'responsável no TPS.'),
-    ('licenses', 'A integração NEURO RT é MIT; o Nidus e o núcleo compartilhado mantêm '
+    ('licenses', 'A integração NEURO RT, o Nidus e o núcleo compartilhado usam a licença '
      'Apache-2.0. Componentes, modelos, pesos e atlas preservam suas licenças próprias, '
      'avisos e atribuições distribuídos em LICENSE, NOTICE, licenses e catalog. Este '
      'aceite não concede uma licença geral aos pesos nem altera licenças originais.'),
@@ -82,7 +83,7 @@ def accepted(config_dir, stage):
                 and value.get('plugin_id') == 'neuro-rt'
                 and value.get('accepted') is True and value.get('stage') == stage
                 and (value.get('version'), value.get('digest')) in
-                    ((current['version'], current['digest']), PREVIOUS_TERMS)
+                    ((current['version'], current['digest']), *PREVIOUS_TERMS)
                 and isinstance(value.get('accepted_at'), str) and bool(value['accepted_at']))
     except (OSError, ValueError, UnicodeError):
         return False

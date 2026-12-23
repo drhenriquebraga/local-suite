@@ -16,8 +16,8 @@ synthetic phantoms the batteries build.
 
 ## What is in scope
 
-The code in this repository: the shell shared by the six apps, the local
-server's routes, the installer, the updater and the packager. The findings
+The code in this repository: the app and its modules, the local
+server's routes, the setup, the updater and the packager. The findings
 that matter most are the ones that expose patient data or let the program act
 where it should not:
 
@@ -26,20 +26,19 @@ where it should not:
 - Anything that sends an image, a structure or a patient identifier off the
   workstation, or puts a patient's folder path in a URL.
 - Anything that writes patient data into a folder that syncs to the cloud.
-- Anything that makes the installer or the updater accept a package it
+- Anything that makes the setup or the updater accept a package it
   should refuse, or close a process that is not the program's own.
 
-Each of the six apps has its own repository in the same organization; a
-finding in an app's code can be reported there or here. The segmentation
-models and the third-party libraries are their authors' work: a problem in
-one of them belongs with its authors, listed in [NOTICE](NOTICE).
+The segmentation models and the third-party libraries are their authors' work: a
+problem in one of them belongs with its authors, listed in [NOTICE](NOTICE).
 
 ## Not a medical device
 
-The author assigns no medical purpose to Local Suite. It is not a medical
-device and is not validated for clinical use, so a clinically wrong result
-is a correctness bug, not a vulnerability. It is welcome through
-**[radioterapia.ai](https://radioterapia.ai)**, without patient data.
+Local Suite is not medical software. It is code for teaching and research in
+machine learning on DICOM images, with no regulatory clearance and no clinical
+validation. A wrong contour is a correctness bug, not a vulnerability. Reports
+are welcome through **[radioterapia.ai](https://radioterapia.ai)**, without
+patient data.
 
 ## Supported versions
 

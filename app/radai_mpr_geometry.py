@@ -47,6 +47,7 @@ class PatientGrid:
         shape = (1,) + tuple(self.shape[k] for k in order_axes[1:])
         from scipy.ndimage import affine_transform
         return affine_transform(arr, matrix, offset, output_shape=shape, order=order,
+                                output=np.float32 if order and arr.dtype==np.int16 else None,
                                 mode='grid-constant', cval=fill, prefilter=False)[0]
 
     def apply_plane(self, arr, axis, index, selected, value):

@@ -302,7 +302,8 @@ def _model_points(local, shape, step):
 def model_input(vol,native_spacing,affine,local):
     from scipy.ndimage import affine_transform
     shape,step=_model_grid(vol.shape,native_spacing)
-    sampled=affine_transform(vol,np.diag(step),output_shape=tuple(shape),order=1,mode='nearest',prefilter=False)
+    # GUARDA: o volume pode ser int16. Sem o tipo de saída, a interpolação arredondaria as UH.
+    sampled=affine_transform(vol,np.diag(step),output_shape=tuple(shape),output=np.float32,order=1,mode='nearest',prefilter=False)
     model_affine=affine.copy()
     model_affine[:3,:3]=affine[:3,:3]@np.diag(step[::-1])
     model_points=_model_points(local,shape,step)
@@ -850,7 +851,7 @@ def infer(session, data, parar=None):
                 check()
                 return {"identified": matches[0], "cached": True}
         geometry = crop_geometry(session, points[0])
-        check(session.geo["volume"][geometry[1]].nbytes * 4 + LIMIT**3 * 12)
+        check(session.geo["volume"][geometry[1]].size * 16 + LIMIT**3 * 12)
     with _lease(session, execution, check) as worker:
         with session.lock:
             check()
@@ -1174,7 +1175,7 @@ def _run_group(session, q, group):
     center = np.rint((points.min(0) + points.max(0)) / 2).astype(int)
     first = crop_geometry(session, center)
     volume = session.geo["volume"][first[1]]
-    check(volume.nbytes * 4 + LIMIT**3 * 12)
+    check(volume.size * 16 + LIMIT**3 * 12)
     with _lease(session, execution, check, wait=True) as worker:
         single = len(group) == 1 and _uses_points(group[0]["item"])
         wanted = sorted({c for j in group for c in (j["item"].get("parts") or [j["label"]])})

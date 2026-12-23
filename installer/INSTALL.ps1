@@ -312,7 +312,7 @@ function CriarAtalhos($DESTINO, $RAIZ) {
             $s = $ws.CreateShortcut($lnk)
             $s.TargetPath       = $alvo
             $s.WorkingDirectory = $DESTINO
-            $s.Description      = "Local Suite - Dr. Henrique Braga (abre em http://127.0.0.1:8777/)"
+            $s.Description      = "Local Suite - codigo original: Henrique Braga (abre em http://127.0.0.1:8777/)"
             if ($temIcone) { $s.IconLocation = ($icone + ',0') }
             $s.Save()
             $feitos++

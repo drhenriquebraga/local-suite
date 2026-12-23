@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.10"
-DATA_DOCS = "2026-12-21"
+VERSAO_DOCS = "3.11"
+DATA_DOCS = "2026-12-23"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.11": "9a4dc2fb79b11c6c3681605e81e34da5c195a358e466824fc1d78fa819fe3374",
     "3.10": "328b45c77342dba75115d0a78f88500d5f02c6aebdcd734f5ced41d723bd6642",
     "3.9": "2f2abe769f974e612dd2edbb915eca6d13471c40653ae916a898c89cbc609d24",
     "3.8": "a20fa3fb54a061bc34412d6b286eac9659dd215fd1ba571f04b2757b81734186",
@@ -50,7 +51,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -268,8 +269,8 @@ def registrar_aceite(quem="", itens=None, catalogo_sha256=None, sem_finalidade_m
 
 PONTOS = [
     ("finalidade",
-     u"O autor não atribui finalidade médica à Local Suite. Ela não é dispositivo médico.",
-     u"Ela não tem registro na ANVISA, marcação CE nem autorização da FDA e não foi validada para uso clínico. A clínica que compila e usa um build interno responde por ele, e quem reempacota, registra ou vende um produto derivado responde por ele como fabricante. Os autores de cada modelo definem as condições de uso do código e dos pesos. Consulte as licenças na ficha do componente."),
+     u"A Local Suite não é software médico. É um código aberto para ensino e pesquisa de machine learning em imagens DICOM.",
+     u"Ela não tem registro na ANVISA, marcação CE nem autorização da FDA e não tem validação clínica. Os testes automatizados conferem só o funcionamento do código. Quem monta, altera ou usa um build responde por ele, e quem reempacota, registra ou vende um produto derivado responde por ele como fabricante. Os autores de cada modelo definem as condições de uso do código e dos pesos. Consulte as licenças na ficha do componente."),
     ("unapproved",
      u"Nenhuma estrutura gerada aqui pode ser usada para tratar.",
      u"Toda estrutura é uma sugestão de IA não aprovada (ApprovalStatus = UNAPPROVED). Os comparadores identificam o modelo no nome da ROI dentro do RTSTRUCT escolhido. Com nomes próprios da estação, a descrição conserva o nome padrão e a indicação de sugestão não aprovada. A aprovação médica ocorre no sistema de planejamento."),
@@ -447,7 +448,7 @@ POLITICA = u"""<!doctype html><html><head><meta charset="utf-8">
  <span class="rc-chip"><i>§</i> Documento</span>
  <h1>Política de <span data-radai-t="1">Privacidade</span></h1>
 </div>
-<p class="sub">Local Suite · Dr. Henrique Braga — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
+<p class="sub">Local Suite · código original: Henrique Braga — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
 <p data-radai-frase>O diagnóstico de desempenho registra na estação as etapas, a geometria dos recortes, o dispositivo e o uso de recursos. O relatório pode ser exportado pelo usuário.</p>
@@ -881,12 +882,14 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
 <h3>Ao abrir a suíte e ao registrar casos</h3>
 <p>A interface conversa com o motor nesta estação, pelo endereço local <code>127.0.0.1</code>. Abrir o painel e deixá-lo parado não inicia consulta de versões nem teste de internet. O registro de casos mantém a conexão como «não verificada». Ele não faz sondas DNS ou conexões TCP para preencher esse campo.</p>
 <p>Na revisão do código da suíte, uma verificação procura chamadas de rede fora de uma lista curta de módulos autorizados. Ela examina o código Python da suíte e não o que faz um programa de terceiro que ele executa.</p>
+<h3>Código igual ao publicado</h3>
+<p>Ao abrir, o programa compara os próprios arquivos com a lista da versão publicada. A comparação é feita nesta estação, sem usar a rede. Se o código foi alterado, o app avisa quando há código novo e mostra o link do GitHub, não baixa nem instala versões novas e não envia relatos de falha.</p>
 <h3>A pergunta das conexões externas</h3>
 <p>Na primeira abertura, o programa pergunta se esta estação pode fazer conexões externas. Sem o sim — inclusive quando a pergunta é fechada —, a verificação de atualizações, o espelho de atualização, a instalação de plugins pela internet e os downloads ficam desligados. A escolha muda em Configurações › Geral, é desta máquina e não vai na exportação das configurações.</p>
 <h3>Quando você escolhe Verificar atualizações em Configurações</h3>
-<p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho oficial em <code>drhenriquebraga.com.br</code>. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a porta de entrada pode indicá-la com um aviso e um ponto na engrenagem. A instalação começa quando você pede a atualização.</p>
+<p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho do autor em <code>drhenriquebraga.com.br</code>. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a porta de entrada pode indicá-la com um aviso e um ponto na engrenagem. A instalação começa quando você pede a atualização.</p>
 <p>As informações dos plugins NEURO RT e LUNG RT disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
-<p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. No Overnight Run, a tela de frota lê arquivos da subpasta <code>.radai-status</code> de cada origem elegível do turno. Fora do turno, usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. A descoberta da frota não envia anúncios UDP. Os campos desse compartilhamento estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
+<p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. No Overnight Run, a estação grava um arquivo de presença na subpasta <code>.radai-status</code> de cada pasta do turno e o apaga quando o turno termina. A janela do turno lê esses arquivos para dizer quais outras estações trabalham na mesma pasta. Se um arquivo ficar mais de 24 horas sem sinal, ela pergunta antes de apagá-lo. Pasta reconhecida como sincronizada com a nuvem não recebe esse arquivo. Fora do turno, a estação usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. Não há anúncio UDP. Os campos desse arquivo estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
 <p><b>A estatística de uso do TotalSegmentator fica desligada.</b> De fábrica,
 a biblioteca envia a <code>stats.totalsegmentator.com</code> um relatório de
 uso a cada predição. Este programa grava <code>send_usage_stats=false</code> no
@@ -1104,7 +1107,7 @@ A importação mostra uma prévia; o aplicativo mantém na estação a cópia da
  grava o RTSTRUCT em outra árvore, repetindo as pastas a partir da pasta dos
  exames — o que inclui a pasta do paciente.</li>
  <li><b><code>STATUS_DIR</code></b> (arquivo de configuração, vazio de
- fábrica): quando o trabalho autorizado exige sinalizar a frota, cada máquina grava ali o seu sinal de vida — nome da máquina,
+ fábrica): cada máquina grava ali o seu sinal de vida. No Overnight Run, o mesmo registro vai para a subpasta <code>.radai-status</code> das pastas do turno, com a hora em que o turno abriu. Os campos são o nome da máquina,
  versão, tamanho da fila, quantas séries estão adiadas (as que esperam a vez
  depois de uma falta de memória), o caminho da pasta dos exames e, da série
  em curso, os oito últimos dígitos do UID, o número de cortes, a data e a
@@ -1280,7 +1283,7 @@ TERMOS = u"""<!doctype html><html><head><meta charset="utf-8">
  <span class="rc-chip"><i>§</i> Documento</span>
  <h1>Termos de <span>Uso</span></h1>
 </div>
-<p class="sub">Local Suite · Dr. Henrique Braga — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
+<p class="sub">Local Suite · código original: Henrique Braga — versão """ + VERSAO_DOCS + u""", de """ + DATA_DOCS + u""".</p>
 
 <div class="cx aviso">
 <h3>Sem finalidade médica</h3>
@@ -1298,23 +1301,32 @@ de cada titular.
 <a href="/licencas-ferramentas">Consultar finalidade, autoria, licenças e fontes de todos os componentes.</a></p>
 
 <p>Este programa executa e compara modelos de segmentação de terceiros.
-<b>O autor não lhe atribui finalidade médica.</b> <b>Não é dispositivo
-médico</b>, não possui registro na ANVISA, marcação CE ou autorização da FDA,
-não foi validado para uso clínico, e toda saída é <b>rascunho sujeito a
-revisão médica</b>.</p>
+<b>Não é software médico</b>: é código aberto para ensino e pesquisa de
+machine learning em imagens DICOM, e o autor não lhe atribui finalidade médica.
+<b>Não é dispositivo médico</b>, não possui registro na ANVISA, marcação CE ou
+autorização da FDA e não tem validação clínica. Toda saída é <b>rascunho
+sujeito a revisão médica</b>. Os testes automatizados do projeto conferem o
+funcionamento do código, e não a anatomia nem o uso clínico.</p>
 
-<p><b>Três regimes, conforme quem implanta e para quê.</b> O código publicado
-é distribuído sob a licença Apache-2.0, sem garantia, e quem o baixa, modifica
-e usa responde pelo próprio build. O build que uma clínica compila e usa só no
-próprio serviço é software desenvolvido internamente, sob a responsabilidade
-dela (no Brasil, RDC ANVISA 657/2022, Art. 5º; em outro país, a regra de lá).
-Quem reempacota, registra ou vende um produto derivado torna-se o fabricante
-legal desse produto e responde pela validação, pelo sistema de gestão da
-qualidade (ISO 13485, IEC 62304, ISO 14971), pelo registro e pela vigilância
-pós-mercado. Nenhum teste, métrica ou publicação deste projeto valida o
-produto de terceiro nem constitui endosso. Os nomes Local Suite
-e THE FORGE, e o nome do autor, não podem sugerir origem,
-aprovação ou endosso de um build derivado (arquivo TRADEMARK.md do repositório).</p>
+<p><b>Quem responde por cada build.</b> O código é distribuído sob a licença
+Apache-2.0, sem garantia. O instalador ajuda cada pessoa a montar o próprio
+build a partir do código aberto, e quem monta, altera ou usa um build responde
+por ele. Uma clínica que monta um build para usar só no próprio serviço segue a
+regra do seu país. No Brasil, o Art. 5º da RDC ANVISA 657/2022 trata do software
+das classes de risco I e II desenvolvido pelo próprio serviço, e cabe ao serviço
+verificar se o seu caso se enquadra. Quem reempacota, registra ou vende um
+produto derivado torna-se o fabricante legal desse produto e responde pela
+validação, pelo sistema de gestão da qualidade (ISO 13485, IEC 62304, ISO
+14971), pelo registro e pela vigilância pós-mercado. Nenhum teste, métrica ou
+publicação deste projeto valida o produto de terceiro nem constitui endosso.</p>
+
+<p><b>Autoria e identidade visual.</b> O código original é de Henrique Braga. Os
+nomes Local Suite e THE FORGE, o nome do autor, a foto, o avatar e a arte do
+app ficam fora da licença Apache-2.0 e acompanham só a cópia com o código igual
+ao publicado (arquivo TRADEMARK.md do repositório). Se o código for alterado, o
+app continua funcionando com aparência neutra, mantém o crédito do código
+original com o link do repositório e deixa de se atualizar sozinho: quem altera
+busca o código novo no GitHub.</p>
 
 <p>As estruturas geradas saem como <b>sugestão não aprovada</b>
 (<code>ApprovalStatus = UNAPPROVED</code>), com sufixo de procedência no nome
@@ -2156,9 +2168,10 @@ um dia for construído, entra pela mesma porta: desligado de fábrica, anunciado
 log, registrado no caso.</p>
 
 <h3>De quem é a fronteira</h3>
-<p>Numa <b>instalação in-house brasileira</b>, sob a isenção do art. 5º da
-RDC 657/2022, a decisão de classe seria do próprio serviço, e uma única função
-de achado ligada a mudaria. Enquanto o projeto foi só isso, o código não
+<p>Numa <b>instalação in-house brasileira</b>, o art. 5º da RDC
+657/2022 alcança só o software das classes de risco I e II desenvolvido pelo
+próprio serviço. A decisão de classe é do serviço, e uma única função de achado
+ligada pode mudá-la. Enquanto o projeto foi só isso, o código não
 executava detecção nenhuma.</p>
 <p>O produto é <b>código aberto</b>, que cada serviço adapta, valida e registra
 na jurisdição dele. <b>A fronteira não desapareceu: ela é de quem liga</b> — e
@@ -2632,7 +2645,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.10 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.11 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2644,7 +2657,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.10</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.11</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data

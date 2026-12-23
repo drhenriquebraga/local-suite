@@ -558,7 +558,9 @@ dentro de v%(versao)s\ veio de copia manual.
 
 O QUE E ESSE ARQUIVO, E O QUE ELE NAO E
 
-Ele e o SETUP -- instala, atualiza e desinstala --, e cabe num e-mail.
+Ele e o SETUP -- ajuda cada pessoa a montar o proprio build a partir do codigo
+aberto, atualiza e desinstala --, e cabe num e-mail. Quem monta e usa responde
+pelo build. Nao e software medico.
 Ele nao carrega os modelos.
 
 Em latest\ ha uma copia com o nome fixo _SETUP_LATEST.zip. E o MESMO
@@ -645,6 +647,11 @@ pede uma decisao propria para instalar ou atualizar.
 
 LEIA_ME = u"""Local Suite %(versao)s
 
+This installer helps you assemble your own build from the open-source code of
+Local Suite. Whoever assembles, changes or uses a build answers for it.
+This is not medical software; it is code for teaching and research in machine
+learning on DICOM images.
+
   1. Open this ZIP in Windows File Explorer.
   2. Open START_HERE_TO_INSTALL_LOCAL_SUITE.cmd and choose your language.
      You can also start the installer from an extracted folder. If your
@@ -679,10 +686,9 @@ for missing components. The log shows the estimate for each volume.
 The public CT effort demonstration downloads with the dependencies and can
 travel inside the offline suite package.
 
-The author assigns no medical purpose to this suite. It is not a medical
-device, and every output is a draft subject to medical review. When your
-selection introduces new terms, review them in the installer and accept once
-to continue. The reader groups the software and the third-party models and
+Local Suite is not a medical device, and every output is a draft that requires
+physician review. When your selection introduces new terms, review them in the
+installer and accept once to continue. The reader groups the software and the third-party models and
 links to the authors' terms.
 The PRV LAD Coronary is suite code (prv-lad-coronary, Dr. Henrique Braga, Apache-2.0) with no
 trained weights, built on the MOOSE cardiac chambers (CC BY 4.0).
@@ -696,8 +702,9 @@ workstation requires its own operator consent before installing or updating.
 If the preparer stops with an error, its log is kept in
 %%LOCALAPPDATA%%\\RadioterapiaAI\\logs - the error screen says which file.
 
-This is study and research material. It is NOT a medical device and it is not
-validated for clinical use. Every structure comes out as an UNAPPROVED
+Local Suite has no regulatory clearance and no clinical validation. Automated
+tests check software function only, not anatomical or clinical accuracy. Every
+structure comes out as an UNAPPROVED
 SUGGESTION; reviewing and approving remains a medical act, in the planning
 system.
 

@@ -219,6 +219,9 @@ def report(card, source, *, tasks=(), structures=(), reason='', memory=False, ca
     global _worker
     try:
         import radai_config
+        import radai_original
+        if radai_original.alterada():
+            return
         outcome = {'falhou': 'failed', 'parcial': 'partial'}.get(card.get('estado'))
         ticket = card.get('id')
         if not outcome or source not in ('batch', 'watcher', 'engine', 'record') or not isinstance(ticket, str):

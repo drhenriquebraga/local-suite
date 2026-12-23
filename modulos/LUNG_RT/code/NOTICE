@@ -1,6 +1,7 @@
 LUNG RT 1.1.0
 
-Original plugin code: MIT, Radioterapia.AI contributors. Host Local Suite and
+Original plugin code: Apache-2.0, Copyright 2026 Henrique Braga. Versions up to
+1.1.18 were published under the MIT License. Host Local Suite and
 ContourLab remain separately licensed and are reused through their APIs.
 No host Python, Torch, model weights or standalone runtime is included here.
 

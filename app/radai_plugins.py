@@ -380,7 +380,7 @@ def montar(app, cfg=None):
              'token': secrets.token_urlsafe(32), 'host_services': None}
     entry.update(load_lock=threading.RLock(), load_complete=threading.Event(),
                  closed=threading.Event(), load_thread=None,
-                 load_started=False, verification={},
+                 load_started=False, bootstrap_done=threading.Event(), verification={},
                  release_check={'state': 'idle', 'reason': ''},
                  local_sources={}, external_installer=None)
     app.state.neuro_plugin_entry = entry
@@ -402,7 +402,10 @@ def montar(app, cfg=None):
     cfg.setdefault('neuro_external_install', external_install)
     provider = radai_neuro_install.build_provider(suite_root, info, cfg)
     entry['update_provider'] = provider
-    provider.verification_in_progress = lambda: entry['load_started'] and not entry['load_complete'].is_set()
+
+
+    provider.verification_in_progress = lambda: (entry['load_started'] and
+        not entry['bootstrap_done'].is_set() and not entry['load_complete'].is_set())
     _UPDATE_PROVIDER = provider
     cfg.setdefault('neuro_install', provider.install)
 
@@ -411,6 +414,7 @@ def montar(app, cfg=None):
             if entry['closed'].is_set():
                 return
             preparar_codigo_integrado()
+            entry['bootstrap_done'].set()
             if entry['closed'].is_set():
                 return
             entry['installation'] = dict(entry['installation'], reason='Verificando a instalação do NEURO RT.')

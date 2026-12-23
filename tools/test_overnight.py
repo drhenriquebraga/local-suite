@@ -83,7 +83,7 @@ def teste_o_modulo_e_so_stdlib():
             topo += [a.name.split(".")[0] for a in no.names]
         elif isinstance(no, ast.ImportFrom) and no.module:
             topo.append(no.module.split(".")[0])
-    PADRAO = {"json", "os", "socket", "time", "hashlib", "sys", "re"}
+    PADRAO = {"json", "os", "socket", "subprocess", "time", "hashlib", "sys", "re"}
     fora = [m for m in topo if m not in PADRAO]
     checar(u"nenhum import de topo fora da stdlib", not fora, str(fora))
     checar(u"e o turno nao chama mais o limpador (a pausa de servicos saiu)",
@@ -1393,6 +1393,7 @@ function _ovCard(){}
 function _ovErro(m){ ERROS.push(String(m)) }
 function filaEstado(){}
 function _ovQ(){ return null }
+function _ovVerEstacoes(){}
 function _ovPorNaFila(){ CHAMADAS.push('fila'); return Promise.resolve() }
 function fetch(u, o){
  CHAMADAS.push(u);

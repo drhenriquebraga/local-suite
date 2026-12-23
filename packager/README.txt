@@ -3,6 +3,10 @@ Local Suite - Preparador
 
 O QUE E ISTO
 
+Um instalador que ajuda voce a montar o seu proprio build a partir do codigo
+aberto da Local Suite. Quem monta e usa responde pelo build. Nao e software
+medico: e codigo para ensino e pesquisa de machine learning em imagens DICOM.
+
 Este preparador roda UMA VEZ, numa maquina que tenha internet e permissao
 para baixar arquivos. Ele monta o pacote que sera instalado na estacao.
 
@@ -136,5 +140,5 @@ SE ALGO DER ERRADO
   A tela de erro do START_HERE.cmd diz qual arquivo e mostra as ultimas
   linhas dele.
 
-  Ferramenta de apoio. Nao validada para uso clinico. Toda saida e rascunho
-  sujeito a revisao medica.
+  Sem registro e sem validacao clinica. Toda saida e rascunho sujeito a
+  revisao medica.

@@ -582,8 +582,8 @@ $mMarca.Add_Paint({
     }
 })
 $cab.Controls.Add($mMarca)
-$autorSuite = 'Dr. Henrique Braga'
-$cab.Controls.Add((NovoRotulo $autorSuite 470 22 205 22 10 'Regular' $script:Cor.Fraco))
+$autorSuite = 'Código original: Henrique Braga'
+$cab.Controls.Add((NovoRotulo $autorSuite 470 22 270 22 10 'Regular' $script:Cor.Fraco))
 $script:MarcaDoCabecalho = $mMarca
 
 function _VaoEntreCores {
@@ -943,15 +943,15 @@ $pnEstado.Controls.Add($rotOnde)
 $tabelaVersoes = New-Object System.Windows.Forms.TableLayoutPanel
 $tabelaVersoes.Name = 'CompatibilityTable'
 $tabelaVersoes.Location = New-Object Drawing.Point(20, 268)
-$tabelaVersoes.Size = New-Object Drawing.Size(($aba0.ClientSize.Width - 40), 100)
+$tabelaVersoes.Size = New-Object Drawing.Size(($aba0.ClientSize.Width - 40), 120)
 $tabelaVersoes.Anchor = 'Top,Left,Right'
 $tabelaVersoes.ColumnCount = 4
-$tabelaVersoes.RowCount = 4
+$tabelaVersoes.RowCount = 5
 foreach ($largura in @(22,24,29,25)) {
     $null = $tabelaVersoes.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', $largura))
 }
-for ($linha = 0; $linha -lt 4; $linha++) {
-    $null = $tabelaVersoes.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 25))
+for ($linha = 0; $linha -lt 5; $linha++) {
+    $null = $tabelaVersoes.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 20))
 }
 function CelulaDeVersao($texto, $coluna, $linha, $estilo, $cor) {
     $campo = NovoRotulo $texto 0 0 1 1 9 $estilo $cor
@@ -981,7 +981,8 @@ $script:LinhasVersao = @()
 foreach ($item in @(
         @{id='principal'; nome='Local Suite (principal)'; codigo=$script:VERSAO_INSTALADOR; minimo=$script:BUNDLE_MINIMO},
         @{id='lung-rt'; nome='Rastreio Pulmonar'; codigo=(DadoDeVersaoPlugin 'lung-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'lung-rt' 'minimum_offline_bundle_version')},
-        @{id='neuro-rt'; nome='NEURO RT'; codigo=(DadoDeVersaoPlugin 'neuro-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'neuro-rt' 'minimum_offline_bundle_version')})) {
+        @{id='neuro-rt'; nome='NEURO RT'; codigo=(DadoDeVersaoPlugin 'neuro-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'neuro-rt' 'minimum_offline_bundle_version')},
+        @{id='pelve'; nome='Drenagens pélvicas'; codigo='C19'; minimo='9.0 + C19'})) {
     $linha = $script:LinhasVersao.Count + 1
     $null = CelulaDeVersao $item.nome 0 $linha 'Bold' $script:Cor.Texto
     $item.celCodigo = CelulaDeVersao '' 1 $linha 'Regular' $script:Cor.Texto
@@ -1053,6 +1054,10 @@ function PintarVersoes {
         $item.celCodigo.Text = if ($item.codigo) { $item.codigo } else { T 'Não informado' }
         $item.celMinimo.Text = if ($item.minimo) { $item.minimo } else { T 'Não informado' }
         $estado = [string]$script:BundlesAtuais[$item.id]
+        if ($item.id -eq 'pelve') {
+            $item.celEstacao.Text = T 'Configurações · 8'
+            continue
+        }
         $item.celEstacao.Text = switch ($estado) {
             'online'  { T 'Via internet' }
             'unknown' { T 'Sem registro de versão' }
@@ -1071,7 +1076,7 @@ $btModo1.Font = Fonte 13 'Bold'
 $btModo1.FlatAppearance.BorderSize = 2
 $btModo1.BackColor = $script:Cor.Ok
 $btModo1.ForeColor = $script:Cor.Painel
-$btModo3 = NovoBotao 'Máquina offline: instalar de um pacote que eu trouxe' 20 186 445 40 $script:Cor.Titulo
+$btModo3 = NovoBotao 'Máquina offline · Instalar o pacote do app' 20 186 445 40 $script:Cor.Titulo
 $btModo2 = NovoBotao 'Montar pacotes do app e dos plugins para levar' 485 186 445 40 $script:Cor.Titulo
 foreach ($bMenor in @($btModo3, $btModo2)) { $bMenor.Font = Fonte 9 'Regular' }
 $btModo5 = NovoBotao 'Desinstalar' 20 398 150 28 $script:Cor.Critico
@@ -1140,7 +1145,7 @@ $form.Add_FormClosed({
 $script:LegendasDaPorta = @()
 foreach ($par in @(
         @($btModo1, 'Confere se o programa já está nesta máquina. Se está, atualiza o que precisa e mantém a sua configuração; se não está, baixa e instala tudo.'),
-        @($btModo3, 'Não baixa nada: instala o .zip preparado em outra máquina. Para estação sem internet.'),
+        @($btModo3, 'Use o ZIP do app. Adicione plugins e patches no app em Configurações → 8.'),
         @($btModo2, 'Escolha os pacotes que serão preparados para a estação offline.'))) {
     $b = $par[0]
     $leg = NovoRotulo $par[1] $b.Left ($b.Bottom + 2) $b.Width 30 8 'Regular' $script:Cor.Fraco
@@ -1766,7 +1771,7 @@ function SemOrigemDoPacote {
     param([string]$Detalhe = '')
     $frase = (T 'Não consegui baixar o pacote de dados (bundle) da Local Suite nesta rede: o GitHub, de onde vêm o runtime e os modelos, não respondeu. Nada foi instalado nem trocado.') +
              "`r`n`r`n" +
-             (T 'Clique, na tela 1, em «Máquina offline: instalar de um pacote que eu trouxe» e aponte o .zip do pacote completo, montado numa máquina com acesso ao GitHub.')
+             (T 'Clique, na tela 1, em «Máquina offline · Instalar o pacote do app» e aponte o .zip do pacote completo, montado numa máquina com acesso ao GitHub.')
     if ($Detalhe) { $frase += "`r`n`r`n" + $Detalhe }
     Registrar $frase 'erro'
     Sessao 'pacote: o GitHub nao respondeu; o operador volta a tela 1 para o pacote trazido'
@@ -1825,6 +1830,19 @@ function HashSha256DoArquivo([string]$Caminho) {
         try { return [BitConverter]::ToString($algoritmo.ComputeHash($leitor)).Replace('-', '').ToLowerInvariant() }
         finally { $algoritmo.Dispose() }
     } finally { $leitor.Dispose() }
+}
+
+function PacoteComCodigoOriginal {
+    $raiz = Split-Path -Parent $script:AQUI
+    if (Test-Path -LiteralPath (Join-Path $raiz 'forge\app\forge_servidor.py') -PathType Leaf) { return $true }
+    $app = Join-Path $raiz 'app'
+    try {
+        $dados = Get-Content -LiteralPath (Join-Path $app 'data\codigo_original.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+        foreach ($item in $dados.arquivos.PSObject.Properties) {
+            if ((HashSha256DoArquivo (Join-Path $app $item.Name)) -ne [string]$item.Value) { return $false }
+        }
+        return [bool]@($dados.arquivos.PSObject.Properties).Count
+    } catch { return $false }
 }
 
 function BaixarInstaladorNovo {
@@ -1981,6 +1999,9 @@ function AtualizarApp {
         Registrar ('  cascata 1/4: o instalador v' + $script:CascataVeioDe +
                    ' acabou de baixar este pela rede; nao consulto a release de novo')
         $rede = $true
+    } elseif (-not (PacoteComCodigoOriginal)) {
+        Registrar '  cascata 1/4: o codigo deste pacote e diferente do publicado; o codigo novo fica no GitHub e nao e baixado daqui' 'alerta'
+        $rede = HaRede
     } else {
         $la = VersaoPublicada
         $rede = [bool]$la.respondeu
@@ -2494,6 +2515,8 @@ $btModo5.Add_Click({
 
 $script:BotoesDaPorta = @($btModo1, $btModo3, $btModo2, $btModo5)
 foreach ($bPorta in $script:BotoesDaPorta) { $aba0.Controls.Add($bPorta) }
+$rotMontar = NovoRotulo 'Este instalador ajuda você a montar o seu próprio build a partir do código aberto da Local Suite. Quem monta e usa responde pelo build. Não é software médico: é código para ensino e pesquisa de machine learning em imagens DICOM.' 20 398 600 48 8 'Regular' $script:Cor.Fraco
+$aba0.Controls.Add($rotMontar)
 function AjustarLarguraDaCapa {
     $largura = [Math]::Max(1, $aba0.ClientSize.Width - 40)
     $btModo1.Width = $largura
@@ -2508,6 +2531,8 @@ function AjustarLarguraDaCapa {
     $legendas[2].Width = $btModo2.Width
     $btModo5.Left = $aba0.ClientSize.Width - 20 - $btModo5.Width
     $btModo5.Top = $aba0.ClientSize.Height - 14 - $btModo5.Height
+    $rotMontar.Width = $btModo5.Left - 40
+    $rotMontar.Top = $aba0.ClientSize.Height - 10 - $rotMontar.Height
 }
 $aba0.Add_SizeChanged({ AjustarLarguraDaCapa })
 AjustarLarguraDaCapa
@@ -2966,7 +2991,7 @@ function AcharOuBaixarPython {
     } catch {
         Falhar ("Nao consegui baixar o Python:`n" + $_.Exception.Message + "`n`n" +
                 (T 'Esta maquina precisa de internet para PREPARAR o pacote.') + "`n" +
-                (T 'Se nao ha rede aqui (ou o proxy pede senha), volte ao passo 0 e escolha "Máquina offline: instalar de um pacote que eu trouxe" - esse caminho nao baixa nada.'))
+                (T 'Se nao ha rede aqui (ou o proxy pede senha), volte ao passo 0 e escolha "Máquina offline · Instalar o pacote do app" - esse caminho nao baixa nada.'))
         return $null
     }
     $tam = (Get-Item -LiteralPath $zip).Length
@@ -3622,7 +3647,7 @@ function AtualizarDePacote {
     }
     if ((PastaQueOPacoteOcupa (Split-Path -Parent $pasta) $vz.projeto) -ine $pasta) {
         [System.Windows.Forms.MessageBox]::Show(
-            ((T 'A instalacao achada esta numa pasta de outro nome, e este pacote instala numa pasta {0}. Use "Máquina offline: instalar de um pacote que eu trouxe" e escolha a pasta.') -f $vz.projeto) +
+            ((T 'A instalacao achada esta numa pasta de outro nome, e este pacote instala numa pasta {0}. Use "Máquina offline · Instalar o pacote do app" e escolha a pasta.') -f $vz.projeto) +
             "`r`n`r`n" + $pasta, (T 'Atualizar'), 'OK', 'Warning') | Out-Null
         return 'recusado'
     }

@@ -291,6 +291,12 @@ def link_do_instalador(url_pagina=None, nome=None):
 
 
 _RESUMO_PT = {
+    "Heart drafts have a revised upper limit, a smoother outline and a left ventricle that includes the myocardium.":
+        "Coração com novo limite superior, contorno mais suave e ventrículo esquerdo com miocárdio.",
+    "The watcher shows which other workstations are working on the selected folder.":
+        "O Vigia mostra quais outras estações trabalham na pasta escolhida.",
+    "Settings has a new About section, and this update asks you to accept the updated terms.":
+        "Configurações tem a seção Sobre, e esta atualização pede o aceite dos novos Termos.",
     "Run Right Breast, Left Breast and Craniospinal examples from the first column.":
         "Use Mama Direita, Mama Esquerda e Neuro-Eixo na primeira coluna de Rodar Agora.",
     "Choose individual neck levels and filter the list when customizing protocols.":
@@ -716,6 +722,11 @@ def para_a_tela():
                 fora["link"] = (d.get("instalador") or {}).get("url") or u""
             else:
                 fora["link"] = link_do_instalador(d.get("url") or None) or u""
+        import radai_original
+        if radai_original.alterada():
+            fora["alterada"] = True
+            fora.pop("bytes_instalador", None)
+            fora["link"] = radai_original.LINK_VERSOES if fora["nova"] else u""
     except Exception:
         pass
     return fora

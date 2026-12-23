@@ -5,6 +5,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import zipfile
 
 try:
@@ -529,6 +530,11 @@ def teste_falha_de_ambiente_nao_vira_falha_de_serie():
 
     r = L.iniciar([], marcadores=marcadores)
     checar("lista vazia não é barrada por ambiente", not r.get("ambiente"))
+
+    limite = time.time() + 60
+    while L._JOB["rodando"] and time.time() < limite:
+        time.sleep(0.05)
+    checar("e os lotes deste teste terminam", not L._JOB["rodando"])
 
 
 def teste_o_erro_da_serie_chega_na_tela():

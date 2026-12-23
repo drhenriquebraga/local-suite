@@ -58,7 +58,13 @@ function r3gLerStl(buf){
   }
  }
  pos = pos.slice(0, nv * 3);
- var nrm = new Float32Array(nv * 3);
+ var nrm = r3gNormais(pos,idx);
+ var centro = T ? [(lo[0]+hi[0])/2, (lo[1]+hi[1])/2, (lo[2]+hi[2])/2] : [0, 0, 0];
+ return {pos: pos, nrm: nrm, idx: idx, nv: nv, T: T, lo: lo, hi: hi, centro: centro};
+}
+
+function r3gNormais(pos,idx){
+ var nv=pos.length/3,T=idx.length/3,nrm = new Float32Array(nv * 3);
  for(var f = 0; f < T; f++){
   var i0 = 3*idx[3*f], i1 = 3*idx[3*f+1], i2 = 3*idx[3*f+2];
   var ux = pos[i1] - pos[i0], uy = pos[i1+1] - pos[i0+1], uz = pos[i1+2] - pos[i0+2];
@@ -73,9 +79,7 @@ function r3gLerStl(buf){
   if(l > 1e-12){ nrm[3*v] /= l; nrm[3*v+1] /= l; nrm[3*v+2] /= l }
   else { nrm[3*v] = 0; nrm[3*v+1] = 0; nrm[3*v+2] = 1 }
  }
- var centro = T ? [(lo[0]+hi[0])/2, (lo[1]+hi[1])/2, (lo[2]+hi[2])/2] : [0, 0, 0];
- return {pos: pos, nrm: nrm, idx: idx, nv: nv, T: T, lo: lo, hi: hi,
-         centro: centro};
+ return nrm;
 }
 
 function r3gMalhaDe(pos, nrm, idx, linhas){

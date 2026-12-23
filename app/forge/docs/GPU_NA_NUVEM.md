@@ -138,7 +138,7 @@ O `LICENCAS.md` de cada exportação é a fonte para aquele conjunto: ele só ci
 
 | Peça | O que faz | Licença | Autoria |
 |---|---|---|---|
-| Acabamento da Local Suite | suavizações e pós-processamento das segmentações automáticas, quando o projeto pede | Apache-2.0, código sem pesos | Dr. Henrique Braga e colaboradores |
+| Acabamento da Local Suite | suavizações e pós-processamento das segmentações automáticas, quando o projeto pede | Apache-2.0, código sem pesos | Dr. Henrique Braga |
 | PRV da descendente anterior | rascunho algorítmico do PRV_DA pelo sulco interventricular, sobre as câmaras do MOOSE | Apache-2.0, sem pesos treinados | Dr. Henrique Braga |
 | THE FORGE | coorte, desenho, revisão, procedência e exportação | Apache-2.0 | Dr. Henrique Braga |
 | nnU-Net v2 | treino | Apache-2.0 | Isensee F. e colaboradores, DKFZ |

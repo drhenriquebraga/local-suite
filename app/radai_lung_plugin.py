@@ -150,8 +150,7 @@ def _accepted(root):
     import radai_lung_install as sdk
     try:
         value = sdk._json(sdk._inside(root,'Plugins/LUNG RT/config/consent.json'),8192)
-        policy = _policy()
-        return value.get('schema') == 'lung-rt/consent-receipt/1' and value.get('accepted') is True and value.get('digest') == policy['digest'] and value.get('version') == policy['version']
+        return value.get('schema') == 'lung-rt/consent-receipt/1' and value.get('accepted') is True and sdk.termos_aceitos(value)
     except (OSError, ValueError):
         return False
 

@@ -309,11 +309,9 @@ def teste_a_folha_do_turno():
            u"ov-escolha" not in c and u'id="ov_pausar"' not in c
            and u"ov_balao" not in c and u"SysMain" not in c
            and u"Nunca tocados" not in c)
-    aviso = re.search(r'<p class="ov-frota-aviso" id="ov_frota_aviso" hidden '
-                      r'data-radai-frase>(.*?)</p><div class="ov-frota"', c, re.S)
-    checar(u"  o aviso do STATUS_DIR fica logo acima da frota, oculto até a "
-           u"frota responder", bool(aviso)
-           and u"Sem STATUS_DIR em Configurações" in aviso.group(1), c[-400:])
+    checar(u"  o aviso das outras estações fica junto da pasta, sem botão de frota",
+           c.index(u'id="ov_root_laudo"') < c.index(u'id="ov_estacoes"') < c.index(u'id="ov_mod"')
+           and u"ov_frota" not in c and u"Frota" not in c)
     js = _sem_comentario(_js(_pagina()))
     checar(u"R19: o «Iniciar sem salvar» saiu da folha",
            u"ov_bt_sem" not in js and u"Iniciar sem salvar" not in js
@@ -536,7 +534,9 @@ def teste_as_frases_tem_os_doze_idiomas():
         u"PROTOCOLOS RECONSTRUÇÕES 3D", L.POR_QUE_A_BASE_RODA_SEMPRE,
         L.ROTULO_DO_MAPA_3D, R.FRASE_DA_FRONTEIRA, R.ROTULO_DO_INICIAR,
         u"a seleção não está mais disponível — escolha as séries de novo no DicomBridge",
-        u"%s série(s) da seleção não foram achadas", L.AVISO_SEM_STATUS_DIR,
+        u"%s série(s) da seleção não foram achadas",
+        u"Nenhuma outra estação está rodando nesta pasta.", u"Outras estações rodando nesta pasta",
+        u"Ainda está rodando", u"É resquício, limpar",
         u"a fila está vazia — use «Adicionar as selecionadas à fila»", ALERTA]
     for mod in ("CT", "MR"):
         for p in MD.protocolos_3d_de(mod):
@@ -909,16 +909,17 @@ async def _navegar(exe, root, prints):
                    sorted(bts) == sorted([u"Cancelar", u"Salvar e incluir na fila"])
                    and not await pg.evaluate("!!document.getElementById('ov_bt_sem')"),
                    u" | ".join(bts))
-            bal = await pg.evaluate("""() => { const b = document.querySelector('.ui-pnl #ov_frota_aviso');
+            await pg.wait_for_function("(document.querySelector('.ui-pnl #ov_estacoes')||{textContent:''}).textContent.trim().length > 0")
+            bal = await pg.evaluate("""() => { const b = document.querySelector('.ui-pnl #ov_estacoes');
                if(!b) return {existe: false};
                b.scrollIntoView({block:'nearest'});
                const r = b.getBoundingClientRect(), c = document.querySelector('.ui-pnl .pnl-corpo').getBoundingClientRect();
                return {existe: true, vis: !b.hidden && r.height > 0, t: b.textContent,
                        dentro: r.left >= c.left && r.right <= c.right,
                        caixa: !!document.querySelector('.ui-pnl #ov_pausar')}; }""")
-            checar(u"[tela] R18: sem STATUS_DIR, o aviso aparece na folha, dentro dela, "
+            checar(u"[tela] R18: o aviso das outras estações aparece na folha, dentro dela, "
                    u"e a caixa dos serviços não existe mais",
-                   bal.get("existe") and bal.get("vis") and u"STATUS_DIR" in bal.get("t", u"")
+                   bal.get("existe") and bal.get("vis") and u"estaç" in bal.get("t", u"")
                    and bal.get("dentro") and not bal.get("caixa"),
                    json.dumps({k: bal.get(k) for k in ("existe", "vis", "dentro", "caixa")}))
             fr = await pg.evaluate("(document.querySelector('.ui-pnl .rc-fronteira')||{}).textContent||''")

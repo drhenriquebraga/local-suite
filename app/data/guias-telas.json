@@ -31,7 +31,9 @@
     "O idioma altera o que envio para o planejamento?",
     "Os nomes gravados nas estruturas seguem o item 5. O idioma muda os textos da interface.",
     "Como volto à aparência da estação?",
-    "Selecione Sistema para seguir a preferência do Windows."
+    "Selecione Sistema para seguir a preferência do Windows.",
+    "Como faço o ajudante voltar?",
+    "Clique em Mostrar ajudante neste item. Para escondê-lo, abra a ajuda e escolha Ocultar ajudante."
   ],
   "/config#ps_processamento": [
     "2 · Processamento",
@@ -105,7 +107,7 @@
     "Sem internet, prepare o ZIP em outro computador pelo instalador e traga o arquivo fechado para o componente correspondente.",
     "Para preparar nesta estação, escolha a instalação automática. O acesso aos repositórios dos autores é necessário durante o download.",
     "Qual ZIP libera a pelve?",
-    "Em Drenagens pélvicas, solte LOCAL_SUITE_PELVE_C19.zip na área offline. Confirme a origem e aguarde a conferência. Reabra Rodar Agora.",
+    "Em Drenagens pélvicas, solte o ZIP do patch na área offline. O nome pode variar. Aguarde a validação e use Conferir pesos antes de reabrir Rodar Agora.",
     "Onde atualizo o programa?",
     "Use o item 6. A atualização de código e a instalação dos pesos são independentes.",
     "Posso usar o ZIP de outro componente?",
@@ -132,17 +134,17 @@
     "O JSON contém preferências. Para instalar pesos use o item 8."
   ],
   "/config#ps_sobre": [
-    "11 · Sobre",
+    "Sobre",
+    "Veja quem desenvolveu o código original e o que é a Local Suite.",
     "Confira a versão instalada e a identificação desta instalação.",
     "Abra Referências e licenças para consultar as fontes dos modelos.",
-    "Use o item 6 para consultar atualizações do programa.",
-    "Como identifico esta estação?",
-    "Abra Identificação da instalação para conferir como o rebuild local está identificado.",
+    "Quem responde por esta instalação?",
+    "Quem montou o build. Cada instalação é um build montado por quem a instala.",
     "Preciso de conexão?",
     "Os dados locais aparecem offline. Os links externos, como GitHub, dependem de rede."
   ],
   "/config#secDesinst": [
-    "12 · Desinstalar",
+    "11 · Desinstalar",
     "Salve o trabalho e aguarde a fila terminar.",
     "Exporte as preferências no item 10 e confira as cópias de segurança necessárias.",
     "Abra a ferramenta de remoção e confira a lista de arquivos antes de confirmar.",
@@ -159,7 +161,7 @@
     "Como atualizar sem internet?",
     "Leve o SETUP da Suite até a estação. Arraste o arquivo para a área de atualização por pacote. Confira versão e requisitos antes de confirmar.",
     "Como preparar os pesos da pelve?",
-    "No instalador, escolha montar pacotes para levar e selecione Pelve C19. Reserve 2,6 GB. Use as fontes dos autores ou uma pasta local. Arraste LOCAL_SUITE_PELVE_C19.zip para Atualização offline e confirme. Não redistribua o ZIP.",
+    "No instalador, escolha montar pacotes para levar e selecione Pelve C19. Reserve 2,6 GB. Use as fontes dos autores ou uma pasta local. No item 8 das Configurações, solte o ZIP em Drenagens pélvicas e confirme. Não redistribua o ZIP.",
     "Como retomar um download bloqueado?",
     "Escolha novamente a mesma pasta de destino. Para completar com arquivos originais, use as subpastas umtv, cervix, Choi, DRAW720 e DRAW722 na origem. Os arquivos são conferidos por SHA-256. Aceitamos também os ZIPs originais do Zenodo para Choi e cervix.",
     "Onde personalizo o STUDY?",
@@ -170,12 +172,16 @@
   "/contourlab/editor": [
     "Click AI Studio",
     "Abra a série e confira se os três planos mostram o mesmo caso.",
-    "Marque o alvo com o clique esquerdo. Para retirar uma região, use Excluir ou Alt + clique esquerdo.",
+    "Abra Segmentar com Click AI e marque o alvo com o clique esquerdo. Para retirar uma região, use Excluir ou Alt + clique esquerdo.",
     "Confira a prévia nos três cortes, adicione à sessão e clique em Salvar quando terminar.",
     "O clique direito apaga um ponto?",
     "Ele abre o menu radial. Para corrigir a máscara, use as ferramentas de inclusão ou exclusão.",
     "Adicionar ao caso já grava o arquivo?",
-    "A alteração fica na sessão. Revise as estruturas pendentes e use Salvar antes de sair."
+    "A alteração fica na sessão. Revise as estruturas pendentes e use Salvar antes de sair.",
+    "Como vejo os contornos em 3D?",
+    "Abra Reconstrução 3D na barra superior. As estruturas aparecem uma por vez. Ao editar um contorno, clique em atualizar para reconstruir a prévia.",
+    "A vista explodida modifica os contornos?",
+    "Não. O controle separa as estruturas apenas na cena 3D. Volte a zero para vê-las na posição original."
   ],
   "/ver": [
     "Comparar contornos",

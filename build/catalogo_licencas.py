@@ -351,7 +351,7 @@ def extras(checkouts):
             body = ""
         label = ("Apache-2.0" if "apache license" in body else "MIT" if "mit license" in body
                  else "Consultar a licença no repositório do componente.")
-        row = item("suite-"+normal(key),key,goals[key],"Henrique Braga e colaboradores",label,SEM_PESOS,
+        row = item("suite-"+normal(key),key,goals[key],"Henrique Braga",label,SEM_PESOS,
                    [("Repositório do componente",source)],["Aplicativo"],[comp["tag"]],["full"],key,source="Componente da Local Suite")
         row["integracao"] = "Módulo integrado pelo Dr. Henrique Braga."
         row['evidencia_versao'] = 'Tag do repositório fonte fixada em componentes.lock.json.'

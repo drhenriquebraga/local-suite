@@ -17,6 +17,71 @@
     "bn"
   ],
   "frases": {
+    "Rastreio Pulmonar": {
+      "en": "Lung Screening",
+      "es": "Cribado pulmonar",
+      "de": "Lungenscreening",
+      "fr": "Dépistage pulmonaire",
+      "it": "Screening polmonare",
+      "pl": "Skrining płuc",
+      "ja": "肺の検診",
+      "zh-CN": "肺部筛查",
+      "ar": "فحص الرئة",
+      "ko": "폐 검진",
+      "bn": "ফুসফুসের স্ক্রিনিং"
+    },
+    "Drenagens pélvicas": {
+      "en": "Pelvic nodes",
+      "es": "Ganglios pélvicos",
+      "de": "Beckenlymphknoten",
+      "fr": "Ganglions pelviens",
+      "it": "Linfonodi pelvici",
+      "pl": "Węzły miednicy",
+      "ja": "骨盤リンパ節",
+      "zh-CN": "盆腔淋巴结",
+      "ar": "العقد الحوضية",
+      "ko": "골반 림프절",
+      "bn": "পেলভিক নোড"
+    },
+    "Configurações · 8": {
+      "en": "Settings · 8",
+      "es": "Ajustes · 8",
+      "de": "Einstellungen · 8",
+      "fr": "Paramètres · 8",
+      "it": "Impostazioni · 8",
+      "pl": "Ustawienia · 8",
+      "ja": "設定 · 8",
+      "zh-CN": "设置 · 8",
+      "ar": "الإعدادات · 8",
+      "ko": "설정 · 8",
+      "bn": "সেটিংস · 8"
+    },
+    "Máquina offline · Instalar o pacote do app": {
+      "en": "Offline · Install app package",
+      "es": "Sin conexión · Instalar el paquete de la app",
+      "de": "Offline · App-Paket installieren",
+      "fr": "Hors ligne · Installer le paquet de l’appli",
+      "it": "Offline · Installa il pacchetto dell’app",
+      "pl": "Offline · Zainstaluj pakiet aplikacji",
+      "ja": "オフライン · アプリのパッケージをインストール",
+      "zh-CN": "离线 · 安装应用包",
+      "ar": "دون اتصال · تثبيت حزمة التطبيق",
+      "ko": "오프라인 · 앱 패키지 설치",
+      "bn": "অফলাইন · অ্যাপ প্যাকেজ ইনস্টল করুন"
+    },
+    "Use o ZIP do app. Adicione plugins e patches no app em Configurações → 8.": {
+      "en": "Use the app ZIP. Add plugins and patches in the app under Settings → 8.",
+      "es": "Usa el ZIP de la app. Añade plugins y parches en Ajustes → 8 de la app.",
+      "de": "App-ZIP verwenden. Plugins und Patches in der App unter Einstellungen → 8 hinzufügen.",
+      "fr": "Utilisez le ZIP de l’appli. Ajoutez les extensions et correctifs dans Paramètres → 8.",
+      "it": "Usa lo ZIP dell’app. Aggiungi plugin e patch nell’app in Impostazioni → 8.",
+      "pl": "Użyj ZIP aplikacji. Wtyczki i poprawki dodaj w aplikacji w Ustawienia → 8.",
+      "ja": "アプリのZIPを指定。プラグインとパッチはアプリの設定 → 8 で追加します。",
+      "zh-CN": "使用应用 ZIP。在应用内的设置 → 8 添加插件和补丁。",
+      "ar": "استخدم ملف ZIP للتطبيق. أضف الملحقات والتصحيحات في إعدادات التطبيق ← 8.",
+      "ko": "앱 ZIP을 사용하세요. 플러그인과 패치는 앱 설정 → 8에서 추가하세요.",
+      "bn": "অ্যাপের ZIP ব্যবহার করুন। প্লাগইন ও প্যাচ অ্যাপের সেটিংস → 8 থেকে যোগ করুন।"
+    },
     "Revisar termos e tentar novamente": {
       "en": "Review terms and retry",
       "es": "Revisar condiciones y reintentar",
@@ -2695,31 +2760,31 @@
       "ko": "인터넷 없음: 가져온 전체 패키지의 .zip을 선택하세요",
       "bn": "ইন্টারনেট নেই: আপনার আনা একটি সম্পূর্ণ প্যাকেজের .zip বেছে নিন"
     },
-    "Se nao ha rede aqui (ou o proxy pede senha), volte ao passo 0 e escolha \"Máquina offline: instalar de um pacote que eu trouxe\" - esse caminho nao baixa nada.": {
-      "en": "If there is no network here (or the proxy asks for a password), go back to step 0 and choose \"Offline machine: install from a package I brought\" - that path downloads nothing.",
-      "es": "Si aquí no hay red (o el proxy pide contraseña), vuelva al paso 0 y elija \"Máquina sin conexión: instalar desde un paquete que traje\": esa ruta no descarga nada.",
-      "de": "Wenn hier kein Netz ist (oder der Proxy ein Passwort verlangt), gehen Sie zurück zu Schritt 0 und wählen „Rechner ohne Internet: aus einem mitgebrachten Paket installieren“ - dieser Weg lädt nichts herunter.",
-      "fr": "S'il n'y a pas de réseau ici (ou si le proxy demande un mot de passe), revenez à l'étape 0 et choisissez « Machine hors ligne : installer depuis un paquet apporté » - ce chemin ne télécharge rien.",
-      "it": "Se qui non c'è rete (o il proxy chiede una password), torna al passo 0 e scegli \"Macchina offline: installa da un pacchetto che ho portato\": quel percorso non scarica nulla.",
-      "pl": "Jeśli nie ma tu sieci (lub proxy prosi o hasło), wróć do kroku 0 i wybierz „Maszyna offline: zainstaluj z przyniesionego pakietu” - ta droga nic nie pobiera.",
-      "ja": "ここにネットワークがない場合（またはプロキシがパスワードを求める場合）は、ステップ 0 に戻り「オフラインのマシン：持ってきたパッケージからインストール」を選んでください。この経路は何もダウンロードしません。",
-      "zh-CN": "如果这里没有网络（或代理要求密码），请返回步骤 0 并选择“离线机器：从我带来的安装包安装”——该路径不会下载任何内容。",
-      "ar": "إذا لم تكن هناك شبكة هنا (أو طلب الوكيل كلمة مرور)، عد إلى الخطوة 0 واختر «جهاز غير متصل: التثبيت من حزمة أحضرتها» — هذا المسار لا يُنزّل شيئًا.",
-      "ko": "여기에 네트워크가 없거나 프록시가 비밀번호를 요구하면 0단계로 돌아가 「오프라인 컴퓨터: 가져온 패키지로 설치」를 선택하세요. 이 경로는 아무것도 내려받지 않습니다.",
-      "bn": "এখানে নেটওয়ার্ক না থাকলে (বা প্রক্সি পাসওয়ার্ড চাইলে), ধাপ 0-এ ফিরে গিয়ে \"অফলাইন মেশিন: আমার আনা প্যাকেজ থেকে ইনস্টল করুন\" বেছে নিন — এই পথে কিছু ডাউনলোড হয় না।"
+    "Se nao ha rede aqui (ou o proxy pede senha), volte ao passo 0 e escolha \"Máquina offline · Instalar o pacote do app\" - esse caminho nao baixa nada.": {
+      "en": "If there is no network here (or the proxy asks for a password), go back to step 0 and choose \"Offline · Install app package\" - that path downloads nothing.",
+      "es": "Si aquí no hay red (o el proxy pide contraseña), vuelva al paso 0 y elija \"Sin conexión · Instalar el paquete de la app\": esa ruta no descarga nada.",
+      "de": "Wenn hier kein Netz ist (oder der Proxy ein Passwort verlangt), gehen Sie zurück zu Schritt 0 und wählen „Offline · App-Paket installieren“ - dieser Weg lädt nichts herunter.",
+      "fr": "S'il n'y a pas de réseau ici (ou si le proxy demande un mot de passe), revenez à l'étape 0 et choisissez « Hors ligne · Installer le paquet de l’appli » - ce chemin ne télécharge rien.",
+      "it": "Se qui non c'è rete (o il proxy chiede una password), torna al passo 0 e scegli \"Offline · Installa il pacchetto dell’app\": quel percorso non scarica nulla.",
+      "pl": "Jeśli nie ma tu sieci (lub proxy prosi o hasło), wróć do kroku 0 i wybierz „Offline · Zainstaluj pakiet aplikacji” - ta droga nic nie pobiera.",
+      "ja": "ここにネットワークがない場合（またはプロキシがパスワードを求める場合）は、ステップ 0 に戻り「オフライン · アプリのパッケージをインストール」を選んでください。この経路は何もダウンロードしません。",
+      "zh-CN": "如果这里没有网络（或代理要求密码），请返回步骤 0 并选择“离线 · 安装应用包”——该路径不会下载任何内容。",
+      "ar": "إذا لم تكن هناك شبكة هنا (أو طلب الوكيل كلمة مرور)، عد إلى الخطوة 0 واختر «دون اتصال · تثبيت حزمة التطبيق» — هذا المسار لا يُنزّل شيئًا.",
+      "ko": "여기에 네트워크가 없거나 프록시가 비밀번호를 요구하면 0단계로 돌아가 「오프라인 · 앱 패키지 설치」를 선택하세요. 이 경로는 아무것도 내려받지 않습니다.",
+      "bn": "এখানে নেটওয়ার্ক না থাকলে (বা প্রক্সি পাসওয়ার্ড চাইলে), ধাপ 0-এ ফিরে গিয়ে \"অফলাইন · অ্যাপ প্যাকেজ ইনস্টল করুন\" বেছে নিন — এই পথে কিছু ডাউনলোড হয় না।"
     },
-    "A instalacao achada esta numa pasta de outro nome, e este pacote instala numa pasta {0}. Use \"Máquina offline: instalar de um pacote que eu trouxe\" e escolha a pasta.": {
-      "en": "The installation found is in a folder with another name, and this package installs into a folder named {0}. Use \"Offline machine: install from a package I brought\" and choose the folder.",
-      "es": "La instalación encontrada está en una carpeta con otro nombre, y este paquete instala en una carpeta {0}. Use \"Máquina sin conexión: instalar desde un paquete que traje\" y elija la carpeta.",
-      "de": "Die gefundene Installation liegt in einem Ordner mit anderem Namen, und dieses Paket installiert in einen Ordner {0}. Verwenden Sie „Rechner ohne Internet: aus einem mitgebrachten Paket installieren“ und wählen Sie den Ordner.",
-      "fr": "L'installation trouvée est dans un dossier d'un autre nom, et ce paquet s'installe dans un dossier {0}. Utilisez « Machine hors ligne : installer depuis un paquet apporté » et choisissez le dossier.",
-      "it": "L'installazione trovata è in una cartella con un altro nome, e questo pacchetto installa in una cartella {0}. Usi \"Macchina offline: installa da un pacchetto che ho portato\" e scelga la cartella.",
-      "pl": "Znaleziona instalacja jest w folderze o innej nazwie, a ten pakiet instaluje się w folderze {0}. Użyj „Maszyna offline: zainstaluj z przyniesionego pakietu” i wybierz folder.",
-      "ja": "見つかったインストールは別の名前のフォルダーにあり、このパッケージは {0} という名前のフォルダーにインストールされます。「オフラインのマシン：持ってきたパッケージからインストール」を使い、フォルダーを選んでください。",
-      "zh-CN": "找到的安装位于另一个名称的文件夹中，而此安装包会安装到名为 {0} 的文件夹。请使用“离线机器：从我带来的安装包安装”并选择文件夹。",
-      "ar": "التثبيت الذي عُثر عليه موجود في مجلد باسم آخر، وهذه الحزمة تُثبَّت في مجلد باسم {0}. استخدم «جهاز غير متصل: التثبيت من حزمة أحضرتها» واختر المجلد.",
-      "ko": "찾은 설치는 다른 이름의 폴더에 있고, 이 패키지는 {0} 폴더에 설치됩니다. '오프라인 컴퓨터: 가져온 패키지로 설치'를 사용해 폴더를 선택하세요.",
-      "bn": "পাওয়া ইনস্টলেশনটি অন্য নামের একটি ফোল্ডারে আছে, আর এই প্যাকেজটি {0} নামের ফোল্ডারে ইনস্টল হয়। «অফলাইন মেশিন: আমার আনা প্যাকেজ থেকে ইনস্টল করুন» ব্যবহার করে ফোল্ডারটি বেছে নিন।"
+    "A instalacao achada esta numa pasta de outro nome, e este pacote instala numa pasta {0}. Use \"Máquina offline · Instalar o pacote do app\" e escolha a pasta.": {
+      "en": "The installation found is in a folder with another name, and this package installs into a folder named {0}. Use \"Offline · Install app package\" and choose the folder.",
+      "es": "La instalación encontrada está en una carpeta con otro nombre, y este paquete instala en una carpeta {0}. Use \"Sin conexión · Instalar el paquete de la app\" y elija la carpeta.",
+      "de": "Die gefundene Installation liegt in einem Ordner mit anderem Namen, und dieses Paket installiert in einen Ordner {0}. Verwenden Sie „Offline · App-Paket installieren“ und wählen Sie den Ordner.",
+      "fr": "L'installation trouvée est dans un dossier d'un autre nom, et ce paquet s'installe dans un dossier {0}. Utilisez « Hors ligne · Installer le paquet de l’appli » et choisissez le dossier.",
+      "it": "L'installazione trovata è in una cartella con un altro nome, e questo pacchetto installa in una cartella {0}. Usi \"Offline · Installa il pacchetto dell’app\" e scelga la cartella.",
+      "pl": "Znaleziona instalacja jest w folderze o innej nazwie, a ten pakiet instaluje się w folderze {0}. Użyj „Offline · Zainstaluj pakiet aplikacji” i wybierz folder.",
+      "ja": "見つかったインストールは別の名前のフォルダーにあり、このパッケージは {0} という名前のフォルダーにインストールされます。「オフライン · アプリのパッケージをインストール」を使い、フォルダーを選んでください。",
+      "zh-CN": "找到的安装位于另一个名称的文件夹中，而此安装包会安装到名为 {0} 的文件夹。请使用“离线 · 安装应用包”并选择文件夹。",
+      "ar": "التثبيت الذي عُثر عليه موجود في مجلد باسم آخر، وهذه الحزمة تُثبَّت في مجلد باسم {0}. استخدم «دون اتصال · تثبيت حزمة التطبيق» واختر المجلد.",
+      "ko": "찾은 설치는 다른 이름의 폴더에 있고, 이 패키지는 {0} 폴더에 설치됩니다. '오프라인 · 앱 패키지 설치'를 사용해 폴더를 선택하세요.",
+      "bn": "পাওয়া ইনস্টলেশনটি অন্য নামের একটি ফোল্ডারে আছে, আর এই প্যাকেজটি {0} নামের ফোল্ডারে ইনস্টল হয়। «অফলাইন · অ্যাপ প্যাকেজ ইনস্টল করুন» ব্যবহার করে ফোল্ডারটি বেছে নিন।"
     },
     "Esta instalacao e antiga: falta o entrega.txt ao lado do radai_watcher.py. Use «Instalar / Atualizar app nesta máquina», que instala o programa inteiro por cima e mantem a sua configuracao; depois Desinstalar volta a funcionar.": {
       "en": "This installation is old: entrega.txt is missing next to radai_watcher.py. Use «Install / Update app on this machine», which installs the whole program over it and keeps your configuration; after that, Uninstall works again.",
@@ -3019,6 +3084,32 @@
       "ar": "يُغلق الزر الأخضر أدناه هذا المثبِّت ويفتح التطبيق.",
       "ko": "아래 녹색 버튼을 누르면 이 설치 프로그램이 닫히고 앱이 열립니다.",
       "bn": "নিচের সবুজ বোতামটি এই ইনস্টলার বন্ধ করে অ্যাপটি খোলে।"
+    },
+    "Este instalador ajuda você a montar o seu próprio build a partir do código aberto da Local Suite. Quem monta e usa responde pelo build. Não é software médico: é código para ensino e pesquisa de machine learning em imagens DICOM.": {
+      "en": "This installer helps you assemble your own build from the open-source code of Local Suite. Whoever assembles and uses a build answers for it. This is not medical software; it is code for teaching and research in machine learning on DICOM images.",
+      "es": "Este instalador le ayuda a montar su propio build a partir del código abierto de Local Suite. Quien lo monta y lo usa responde por él. No es software médico: es código para enseñanza e investigación de machine learning en imágenes DICOM.",
+      "de": "Dieses Installationsprogramm hilft Ihnen, aus dem quelloffenen Code der Local Suite Ihren eigenen Build zusammenzustellen. Wer ihn zusammenstellt und nutzt, ist dafür verantwortlich. Keine medizinische Software: Code für Lehre und Forschung zu Machine Learning an DICOM-Bildern.",
+      "fr": "Cet installateur vous aide à assembler votre propre build à partir du code ouvert de Local Suite. La personne qui l’assemble et l’utilise en répond. Ce n’est pas un logiciel médical : c’est du code pour l’enseignement et la recherche en machine learning sur des images DICOM.",
+      "it": "Questo programma di installazione ti aiuta ad assemblare il tuo build dal codice aperto di Local Suite. Chi lo assembla e lo usa ne risponde. Non è un software medico: è codice per l’insegnamento e la ricerca di machine learning su immagini DICOM.",
+      "pl": "Ten instalator pomaga złożyć własny build z otwartego kodu Local Suite. Za build odpowiada osoba, która go składa i używa. To nie jest oprogramowanie medyczne, lecz kod do nauczania i badań nad uczeniem maszynowym na obrazach DICOM.",
+      "ja": "このインストーラーは、Local Suite のオープンソースコードからご自身のビルドを組み立てるお手伝いをします。ビルドの責任は、組み立てて使用する人にあります。医療用ソフトウェアではなく、DICOM 画像を用いた機械学習の教育と研究のためのコードです。",
+      "zh-CN": "本安装程序帮助您用 Local Suite 的开源代码组装自己的构建。组装和使用构建的人对其负责。这不是医疗软件，而是用于 DICOM 图像机器学习教学与研究的代码。",
+      "ar": "يساعدك برنامج التثبيت هذا على تجميع نسختك الخاصة من الشيفرة المفتوحة لـ Local Suite. من يجمّع النسخة ويستخدمها مسؤول عنها. ليست برنامجًا طبيًا، بل شيفرة للتعليم والبحث في التعلم الآلي على صور DICOM.",
+      "ko": "이 설치 프로그램은 Local Suite의 오픈소스 코드로 자신만의 빌드를 조립하도록 도와줍니다. 빌드에 대한 책임은 조립하고 사용하는 사람에게 있습니다. 의료용 소프트웨어가 아니라 DICOM 영상 머신러닝의 교육과 연구를 위한 코드입니다.",
+      "bn": "এই ইনস্টলার আপনাকে Local Suite-এর ওপেন সোর্স কোড থেকে নিজের বিল্ড সাজাতে সাহায্য করে। যিনি বিল্ড সাজান ও ব্যবহার করেন, দায় তাঁরই। এটি চিকিৎসা সফটওয়্যার নয়; এটি DICOM ছবিতে মেশিন লার্নিং শেখানো ও গবেষণার কোড।"
+    },
+    "Código original: Henrique Braga": {
+      "en": "Original code: Henrique Braga",
+      "es": "Código original: Henrique Braga",
+      "de": "Originalcode: Henrique Braga",
+      "fr": "Code original: Henrique Braga",
+      "it": "Codice originale: Henrique Braga",
+      "pl": "Kod oryginalny: Henrique Braga",
+      "ja": "元のコード: Henrique Braga",
+      "zh-CN": "原始代码: Henrique Braga",
+      "ar": "الشيفرة الأصلية: Henrique Braga",
+      "ko": "원본 코드: Henrique Braga",
+      "bn": "মূল কোড: Henrique Braga"
     },
     "Ferramenta de apoio. Não validada para uso clínico.": {
       "en": "Support tool. Not validated for clinical use.",
@@ -3904,18 +3995,18 @@
       "ko": "Local Suite 전체 패키지(번들)의 .zip을 지정하세요",
       "bn": "Local Suite-এর সম্পূর্ণ প্যাকেজের (বান্ডল) .zip দেখিয়ে দিন"
     },
-    "Clique, na tela 1, em «Máquina offline: instalar de um pacote que eu trouxe» e aponte o .zip do pacote completo, montado numa máquina com acesso ao GitHub.": {
-      "en": "On screen 1, click «Offline machine: install from a package I brought» and point to the .zip of the complete package, prepared on a machine that can reach GitHub.",
-      "es": "En la pantalla 1, haga clic en «Máquina sin conexión: instalar desde un paquete que traje» e indique el .zip del paquete completo, preparado en una máquina con acceso a GitHub.",
-      "de": "Klicken Sie auf Bildschirm 1 auf «Rechner ohne Internet: aus einem mitgebrachten Paket installieren» und wählen Sie die .zip-Datei des vollständigen Pakets, erstellt auf einem Rechner mit Zugang zu GitHub.",
-      "fr": "Sur l’écran 1, cliquez sur « Machine hors ligne : installer depuis un paquet apporté » et indiquez le .zip du paquet complet, préparé sur une machine ayant accès à GitHub.",
-      "it": "Nella schermata 1, fai clic su «Macchina offline: installa da un pacchetto che ho portato» e indica lo .zip del pacchetto completo, preparato su una macchina con accesso a GitHub.",
-      "pl": "Na ekranie 1 kliknij «Maszyna offline: zainstaluj z przyniesionego pakietu» i wskaż plik .zip pełnego pakietu, przygotowanego na maszynie z dostępem do GitHub.",
-      "ja": "画面 1 で「オフラインのマシン：持ってきたパッケージからインストール」をクリックし、GitHub に接続できるマシンで作成した完全パッケージの .zip を指定してください。",
-      "zh-CN": "请在第 1 屏点击“离线机器：从我带来的安装包安装”，并指定在可访问 GitHub 的机器上准备好的完整安装包 .zip。",
-      "ar": "في الشاشة 1، انقر «جهاز غير متصل: التثبيت من حزمة أحضرتها» وحدّد ملف .zip للحزمة الكاملة، المُعدّة على جهاز يصل إلى GitHub.",
-      "ko": "화면 1에서 «오프라인 컴퓨터: 가져온 패키지로 설치»을 누르고, GitHub에 접속할 수 있는 컴퓨터에서 만든 전체 패키지의 .zip을 지정하세요.",
-      "bn": "স্ক্রিন 1-এ «অফলাইন মেশিন: আমার আনা প্যাকেজ থেকে ইনস্টল করুন» ক্লিক করুন এবং GitHub-এ পৌঁছাতে পারে এমন মেশিনে তৈরি সম্পূর্ণ প্যাকেজের .zip দেখিয়ে দিন।"
+    "Clique, na tela 1, em «Máquina offline · Instalar o pacote do app» e aponte o .zip do pacote completo, montado numa máquina com acesso ao GitHub.": {
+      "en": "On screen 1, click «Offline · Install app package» and point to the .zip of the complete package, prepared on a machine that can reach GitHub.",
+      "es": "En la pantalla 1, haga clic en «Sin conexión · Instalar el paquete de la app» e indique el .zip del paquete completo, preparado en una máquina con acceso a GitHub.",
+      "de": "Klicken Sie auf Bildschirm 1 auf «Offline · App-Paket installieren» und wählen Sie die .zip-Datei des vollständigen Pakets, erstellt auf einem Rechner mit Zugang zu GitHub.",
+      "fr": "Sur l’écran 1, cliquez sur « Hors ligne · Installer le paquet de l’appli » et indiquez le .zip du paquet complet, préparé sur une machine ayant accès à GitHub.",
+      "it": "Nella schermata 1, fai clic su «Offline · Installa il pacchetto dell’app» e indica lo .zip del pacchetto completo, preparato su una macchina con accesso a GitHub.",
+      "pl": "Na ekranie 1 kliknij «Offline · Zainstaluj pakiet aplikacji» i wskaż plik .zip pełnego pakietu, przygotowanego na maszynie z dostępem do GitHub.",
+      "ja": "画面 1 で「オフライン · アプリのパッケージをインストール」をクリックし、GitHub に接続できるマシンで作成した完全パッケージの .zip を指定してください。",
+      "zh-CN": "请在第 1 屏点击“离线 · 安装应用包”，并指定在可访问 GitHub 的机器上准备好的完整安装包 .zip。",
+      "ar": "في الشاشة 1، انقر «دون اتصال · تثبيت حزمة التطبيق» وحدّد ملف .zip للحزمة الكاملة، المُعدّة على جهاز يصل إلى GitHub.",
+      "ko": "화면 1에서 «오프라인 · 앱 패키지 설치»을 누르고, GitHub에 접속할 수 있는 컴퓨터에서 만든 전체 패키지의 .zip을 지정하세요.",
+      "bn": "স্ক্রিন 1-এ «অফলাইন · অ্যাপ প্যাকেজ ইনস্টল করুন» ক্লিক করুন এবং GitHub-এ পৌঁছাতে পারে এমন মেশিনে তৈরি সম্পূর্ণ প্যাকেজের .zip দেখিয়ে দিন।"
     },
     "Escolher outro arquivo?": {
       "en": "Choose another file?",

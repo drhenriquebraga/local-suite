@@ -365,7 +365,11 @@ def gravar(porta, url=None, pasta=None, pasta_do_programa=None,
            tradutor=None):
     traduzir, lang = tradutor() if tradutor else tradutor_da_estacao()
     frases = dict((k, traduzir(v)) for (k, v) in FRASES.items())
-    pagina = montar(porta, frases, lang, marca(pasta_do_programa))
+    import radai_original
+    neutra = radai_original.alterada()
+    pagina = montar(porta, frases, lang, u"" if neutra else marca(pasta_do_programa))
+    if neutra:
+        pagina = radai_original.neutralizar_html(pagina)
     destino = caminho(porta, pasta)
     # GUARDA: o estado da abertura anterior (que pode ter falhado) sai antes
     # de a página nova abrir; senão ela mostraria a falha velha.

@@ -507,6 +507,9 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
                 out.pop(nome, None)
                 if nome in alvos:
                     recusar(nome)
+        elif "heart_myocardium" in out:
+            # GUARDA: a rede separa a cavidade da parede. O ventrículo esquerdo entregue é o órgão inteiro.
+            out["heart_ventricle_left"] = _uniao_compacta([lv, out["heart_myocardium"]], forma)
     else:
         tab = {i: nome for i, nome in CADS556.items() if nome in alvos}
         out = prever(cx, tab) if tab else {}

@@ -31,7 +31,7 @@ import _componentes
 OK = FALHAS = 0
 
 APROVADOS = {
-    u"henrique-braga.jpg": u"90e40287fa956789e3ece8ce446ebc85d4b7ee07746ab66bb277e929eee2b1b2",
+    u"henrique-braga.jpg": u"d0ee4d6ae565e28e8b44570657915f3c5581336c680eac4f20f3fc3aab9e7ca3",
     u"Anton-Regular.ttf":
         u"a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab",
     u"local-suite-vidros-v2.png":
@@ -451,7 +451,7 @@ def teste_a_pagina():
     texto = _texto(p)
     checar(u"a fronteira inteira, UMA vez",
            texto.count(FRONTEIRA_TXT) == 1, FRONTEIRA_TXT)
-    checar(u"  e a autoria", u"Por Henrique Braga" in texto)
+    checar(u"  e a autoria", u"Código original: Henrique Braga" in texto)
     rod = re.search(r'(?s)<footer class="ls-rodape">(.*?)</footer>', m)
     rod = rod.group(1) if rod else u""
     checar(u"  as duas no <footer>, visíveis (não em title)",

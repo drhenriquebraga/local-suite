@@ -196,6 +196,22 @@
     } catch {} finally {starting=false;}
   }
   let pages, launcher, route, help;
+  const hideKey = 'suite.ajudante.oculto';
+  let hidden = false;
+  try { hidden = localStorage.getItem(hideKey)==='1'; } catch {}
+  function helperVisibility(value,save=false) {
+    hidden=value;
+    if(save) try { localStorage.setItem(hideKey,value?'1':'0'); } catch {}
+    if(hidden) dismissHelp();
+    if(launcher) launcher.hidden=hidden;
+    const restore=document.getElementById('restaurarAjudante');
+    if(restore) {
+      restore.disabled=!hidden;
+      restore.onclick=()=>helperVisibility(false,true);
+      document.getElementById('estadoAjudante').textContent=(t=>window.radaiFrase?.(t)||t)(hidden?'Ajudante oculto':'Ajudante visível');
+    }
+  }
+  window.addEventListener('storage',e=>{if(e.key===hideKey || e.key===null)helperVisibility(e.newValue==='1');});
   function dismissHelp() {
     if (!help) return;
     help.close(); help.remove(); help = null;
@@ -229,7 +245,10 @@
     const closeButton = el('button','Voltar à tela','rt-next');
     closeButton.type = 'button';
     closeButton.onclick = dismissHelp;
-    article.append(closeButton);
+    const actions=el('div','','rt-actions'), hide=el('button','Ocultar ajudante','rt-hide');
+    hide.type='button'; hide.title='Para mostrar novamente, abra Configurações → 1. Geral';
+    hide.onclick=()=>helperVisibility(true,true);
+    actions.append(closeButton,hide); article.append(actions);
     box.append(article); document.body.append(box);
     box.addEventListener('cancel', e => {e.preventDefault(); dismissHelp();});
     box.addEventListener('click', e => {
@@ -254,7 +273,7 @@
     const face = el('img'); face.alt=''; face.src='/api/roteiro/avatar/avatar';
     face.onerror=() => {launcher.textContent='?';};
     launcher.append(face); launcher.onclick = openHelp;
-    document.body.append(launcher);
+    launcher.hidden=hidden; document.body.append(launcher);
   }
   async function pageGuide() {
     const path=location.pathname.replace(/\/+$/,'');
@@ -269,7 +288,7 @@
       } else showLauncher(path);
     } catch { /* A ausência do guia não interrompe a tela de trabalho. */ }
   }
-  function init(){pageGuide();if(location.pathname!=='/forge'){prefs();start();}}
+  function init(){helperVisibility(hidden);pageGuide();if(location.pathname!=='/forge'){prefs();start();}}
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
   document.addEventListener('radai-janela',start);
   document.addEventListener('visibilitychange',start);

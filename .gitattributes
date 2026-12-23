@@ -22,6 +22,7 @@ installer/** -text
 packager/** -text
 tools/** -text
 build/* -text
+CITATION.cff -text
 LICENSE -text
 NOTICE -text
 PACKAGE_SIZE.txt -text
@@ -29,4 +30,5 @@ README.md -text
 TRADEMARK.md -text
 VERSION.txt -text
 _requisitos.json -text
+app/data/codigo_original.json -text
 entrega.txt -text

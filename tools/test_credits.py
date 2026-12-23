@@ -112,9 +112,11 @@ def teste_notice_credita_cada_componente():
     checar("e nao diz que os autores pedem a citacao (o repositorio nao pede)",
            "Os autores pedem a citacao do artigo" not in plano)
 
-    checar("separa os dois regimes do mesmo codigo",
-           "CODIGO PUBLICADO" in n.upper() and "BUILD INTERNO" in n.upper())
-    checar("e cita a norma do build interno", "657/2022" in n)
+    checar("separa o codigo publicado do build de cada clinica",
+           "CODIGO PUBLICADO" in n and "BUILD DE UMA CLINICA" in n)
+    checar("e cita a norma do build da clinica", "657/2022" in n)
+    checar("e deixa foto, avatar e arte fora da Apache-2.0",
+           "FORA DA LICENCA APACHE-2.0" in n and "henrique-braga.jpg" in n)
     checar("a fronteira clinica esta escrita", "UNAPPROVED" in n)
 
 
@@ -214,7 +216,7 @@ def teste_notice_da_o_endereco_de_cada_licenca():
         checar("as bibliotecas de apoio: a licenca %s tem endereco" % nome,
                nome in apoio and url in apoio)
     checar("e o NOTICE diz que o endereco esta nele (a frase que os Termos "
-           "e o README repetem)",
+           "repetem)",
            "O nome e o endereco da licenca de cada componente estao aqui"
            in " ".join(n.split()))
 
@@ -878,22 +880,18 @@ def teste_notice_cobre_cada_biblioteca_fixada():
 
     import radai_consent as _CS
     termos = " ".join(re.sub(r"<[^>]+>", " ", _CS.TERMOS).split())
-    readme = " ".join(ler("README.md").split())
     _FRASES = (
         ("os Termos",
          u"endereço da licença de cada componente estão no NOTICE",
          u"endereço da licença de cada modelo e de cada biblioteca que o "
-         u"pacote fixa estão no NOTICE"),
-        ("o README",
-         u"the name and address of every third-party licence",
-         u"of every library the package pins"))
+         u"pacote fixa estão no NOTICE"),)
 
     def _conjunto_errado(textos):
         return [nome for (nome, larga, estreita) in _FRASES
                 if larga in textos[nome] or estreita not in textos[nome]]
-    textos = {"os Termos": termos, "o README": readme}
+    textos = {"os Termos": termos}
     errados = _conjunto_errado(textos)
-    checar("os Termos e o README dizem o conjunto que o NOTICE cobre, e nao "
+    checar("os Termos dizem o conjunto que o NOTICE cobre, e nao "
            "«cada componente»", not errados, ", ".join(errados))
     checar("e os Termos dizem onde esta a licenca das transitivas",
            u"levam a licença delas no metadado do pacote instalado" in termos)

@@ -1360,7 +1360,23 @@ def distancia_assinada(fatia):
 
 
 
+def _original():
+    """O radai_original da suíte que traz esta pasta, ou None quando a Forge roda sozinha."""
+    import importlib.util
+    for pasta in (APP.parent, APP.parent.parent / "app"):
+        fonte = pasta / "radai_original.py"
+        if fonte.is_file():
+            spec = importlib.util.spec_from_file_location("radai_original", fonte)
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            return modulo
+    return None
+
+
 def criar_handler(forge):
+    original = _original()
+    neutra = original is not None and original.alterada()
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -1518,7 +1534,13 @@ def criar_handler(forge):
             alvo = (WEB / rel).resolve()
             if not alvo.is_relative_to(WEB.resolve()) or not alvo.is_file():
                 alvo = WEB / "index.html"
-            self.responder(200, TIPOS.get(alvo.suffix.lower(), "application/octet-stream"), alvo.read_bytes())
+            tipo, corpo = TIPOS.get(alvo.suffix.lower(), "application/octet-stream"), alvo.read_bytes()
+            if neutra:
+                troca = original.substituto("/" + alvo.name)
+                if troca:
+                    return self.responder(*troca)
+                corpo = original.neutralizar(tipo, corpo)
+            self.responder(200, tipo, corpo)
 
     return Handler
 
