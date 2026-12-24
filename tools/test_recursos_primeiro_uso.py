@@ -59,7 +59,7 @@ class RecursosDoPrimeiroUso(unittest.TestCase):
                 preparar._previas_publicadas(pasta)
             del perfis['medio']
             arq.write_text(json.dumps(manifesto), encoding='utf-8')
-            with self.assertRaisesRegex(ValueError, 'seis STUDYs'):
+            with self.assertRaisesRegex(ValueError, 'six complete STUDYs'):
                 preparar._previas_publicadas(pasta)
 
     def test_montagem_preserva_estacao_e_transfere_as_previas(self):

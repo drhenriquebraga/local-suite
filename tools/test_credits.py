@@ -299,8 +299,8 @@ def teste_os_empacotadores_levam_a_atribuicao():
         return
     b = ler("build/configurar_ambiente.py")
     checar("o bundle copia os dois", '"LICENSE", "NOTICE"' in b)
-    checar("e ABORTA se faltarem", "PAREI: falta o %s" in b)
-    checar("dizendo que e da Apache-2.0", "Apache-2.0 exige" in b)
+    checar("e ABORTA se faltarem", "STOPPED: %s is missing" in b)
+    checar("dizendo que e da Apache-2.0", "Apache-2.0 requires" in b)
 
     p = ler("build/empacotar_instalador.py")
     checar("o instalador leve leva o LICENSE e o NOTICE",

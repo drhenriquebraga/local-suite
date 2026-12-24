@@ -1,7 +1,7 @@
 ﻿param([string]$Destino = "", [string]$Python = "", [switch]$SemPerguntar,
       [switch]$SoEncerrar, [switch]$SoDecidir, [int]$EsperarPid = 0,
       [switch]$Reabrir, [string]$SinalPronto = "", [string]$ChavePronto = "", [int]$TetoReabrirS = 300,
-      [string]$ReciboDoPreparo = "", [switch]$SomenteLocal)
+      [string]$ReciboDoPreparo = "", [switch]$SomenteLocal, [switch]$PeloPreparo)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -34,7 +34,8 @@ public static class RadaiConsoleAtualizacao {
  public static string Ler() { IntPtr h=CreateFile("CONIN$",0xC0000000,3,IntPtr.Zero,3,0,IntPtr.Zero); if(h==IntPtr.Zero || h==new IntPtr(-1)) return ""; uint n; var b=new StringBuilder(256); return ReadConsole(h,b,255,out n,IntPtr.Zero) ? b.ToString().Trim() : ""; }
 }' | Out-Null
     }
-    $script:ConsoleDisponivel = [RadaiConsoleAtualizacao]::Abrir()
+    # GUARDA: chamado pelo instalador, o console existe mas fica oculto. Escrever ou esperar Enter nele some com o motivo da falha e trava a tela.
+    $script:ConsoleDisponivel = (-not $PeloPreparo) -and [RadaiConsoleAtualizacao]::Abrir()
     $script:ConsoleExtra = (-not $SoDecidir) -and $script:ConsoleDisponivel -and [RadaiConsoleAtualizacao]::Propria() -and [RadaiConsoleAtualizacao]::Redirecionada()
 } catch { }
 $script:LogDoAtualizador = ""
@@ -50,6 +51,23 @@ function Diga($t) {
     if ($script:ConsoleExtra) { [RadaiConsoleAtualizacao]::Escrever(([string]$t + "`r`n")) }
     else { Write-Host $t }
     if ($script:LogManual) { Anote $t }
+}
+function Etapa($n, $t) {
+    Diga ""
+    Diga ("  Step " + $n + " of 5. " + $t)
+}
+function Andamento($feitos, $total, $oque) {
+    if ($total -le 0) { return }
+    $agora = [Math]::Floor(4 * $feitos / $total)
+    if ($agora -gt [Math]::Floor(4 * ($feitos - 1) / $total)) {
+        Diga ("    " + (25 * $agora) + "% (" + $feitos + " of " + $total + " files " + $oque + ")")
+    }
+}
+function MotivoLegivel($m) {
+    if ([string]$m -match '^PATCH_BYTES=(\d+)$') {
+        return ("additional components, " + [Math]::Ceiling([double]$Matches[1] / 1MB) + " MB")
+    }
+    return [string]$m
 }
 $script:CodigoEmTroca = $false
 $script:CodigoCompleto = $false
@@ -88,7 +106,7 @@ function PareCom($t, $codigo) {
     [void](PublicarProntidao $false $t)
     Diga ""
     Diga "============================================================"
-    Diga "  A ATUALIZACAO NAO ACONTECEU"
+    Diga "  THE UPDATE DID NOT HAPPEN"
     Diga ""
     foreach ($l in ($t -split "`n")) { Diga ("  " + $l) }
     Diga "============================================================"
@@ -108,7 +126,7 @@ function CriarAtalhos($DESTINO, $RAIZ) {
         $alvo = Join-Path $DESTINO "start_watcher.cmd"
     }
     if (-not (Test-Path -LiteralPath $alvo)) {
-        Diga "   AVISO: start_watcher.cmd nao veio no pacote; sem atalhos."
+        Diga "   WARNING: start_watcher.cmd is not in the package, so no shortcut was created."
         return 0
     }
     $icone = ""
@@ -121,14 +139,14 @@ function CriarAtalhos($DESTINO, $RAIZ) {
     if ($env:RADAI_ATALHOS_NA_RAIZ) {
         $menu = Join-Path $RAIZ "_atalhos_menu"
         $destinos = @(
-            @{ pasta = (Join-Path $RAIZ "_atalhos_desktop"); rotulo = "area de trabalho (modo de teste)" },
-            @{ pasta = $menu;                                rotulo = "menu Iniciar (modo de teste)" }
+            @{ pasta = (Join-Path $RAIZ "_atalhos_desktop"); rotulo = "Desktop (test mode)" },
+            @{ pasta = $menu;                                rotulo = "Start menu (test mode)" }
         )
     } else {
         $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Local Suite"
         $destinos = @(
-            @{ pasta = [Environment]::GetFolderPath("Desktop"); rotulo = "area de trabalho" },
-            @{ pasta = $menu;                                   rotulo = "menu Iniciar" }
+            @{ pasta = [Environment]::GetFolderPath("Desktop"); rotulo = "Desktop" },
+            @{ pasta = $menu;                                   rotulo = "Start menu" }
         )
     }
 
@@ -162,22 +180,22 @@ function CriarAtalhos($DESTINO, $RAIZ) {
                                 [string]::Equals([IO.Path]::GetDirectoryName($anterior.TargetPath), $DESTINO.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
                                 Remove-Item -LiteralPath $antigo -Force -ErrorAction Stop
                             }
-                        } catch { Anote ("atalho antigo preservado: " + $_.Exception.Message) }
+                        } catch { Anote ("old shortcut kept: " + $_.Exception.Message) }
                     }
                 }
             }
             Diga ("   " + $d.rotulo + ": " + $lnk)
         } catch {
-            Diga ("   AVISO: nao consegui criar o atalho em " + $d.rotulo + ".")
-            Anote ("atalho " + $d.rotulo + " falhou: " + $_.Exception.Message)
+            Diga ("   WARNING: could not create the shortcut in " + $d.rotulo + ".")
+            Anote ("shortcut " + $d.rotulo + " failed: " + $_.Exception.Message)
         }
     }
     if (-not $temIcone) {
-        Diga "   (nenhum .ico no pacote: atalhos com o icone padrao)"
-        Anote "icone ausente"
+        Diga "   (no icon file in the package: the shortcuts use the default icon)"
+        Anote "no icon"
     }
     if ($feitos -eq 0) {
-        Diga ("   Abra direto: " + $alvo)
+        Diga ("   Open it directly: " + $alvo)
     }
     return $feitos
 }
@@ -192,7 +210,7 @@ function ReabrirOApp([switch]$Avulso) {
     if (-not $pyA) { $pyA = Join-Path $pasta "python\python.exe" }
     $lanc = Join-Path $pasta "radai_lancador.py"
     if (-not (Test-Path -LiteralPath $pyA) -or -not (Test-Path -LiteralPath $lanc)) {
-        $script:MotivoReabrir = "Nao achei o Python ou o lancador da instalacao."
+        $script:MotivoReabrir = "the Python or the launcher of this installation was not found."
         return $false
     }
     $pR = PortaDaInstalacao $pasta
@@ -202,7 +220,7 @@ function ReabrirOApp([switch]$Avulso) {
     try {
         $script:ProcessoNovo = Start-Process -FilePath $pyA -ArgumentList $lista -WorkingDirectory $pasta -WindowStyle Hidden -PassThru
         $script:JaReabriu = $true
-        Diga "  reabrindo o app em uma janela propria"
+        Diga "  Opening the app in its own window"
         return $true
     } catch {
         $script:MotivoReabrir = $_.Exception.Message
@@ -227,7 +245,7 @@ function PainelNovo($porta, $versao, $antigo) {
     } finally { $resp.Dispose() }
     if ($d.radai -ne $true -or [int]$d.pid -le 0 -or ([int]$antigo -gt 0 -and [int]$d.pid -eq [int]$antigo)) { return $false }
     if (([string]$d.aqui).TrimStart('v') -ne ([string]$versao).TrimStart('v')) {
-        $script:MotivoReabrir = "O painel respondeu com outra versao: " + [string]$d.aqui
+        $script:MotivoReabrir = "the app answered with another version: " + [string]$d.aqui
         return $false
     }
     return ($d.janela_pronta -eq $true)
@@ -242,42 +260,42 @@ function AguardarPainelNovo($porta, $versao) {
         if ($script:ProcessoNovo) {
             try {
                 if ($script:ProcessoNovo.HasExited -and $script:ProcessoNovo.ExitCode -ne 0) {
-                    $script:MotivoReabrir = "O lancador terminou com codigo " + $script:ProcessoNovo.ExitCode
+                    $script:MotivoReabrir = "the launcher ended with code " + $script:ProcessoNovo.ExitCode
                     return $false
                 }
             } catch { }
         }
         if ((Get-Date) -ge $proximaMensagem) {
-            Diga ("  5/5  Esperando o painel da v" + $versao + " abrir... " + [int]((Get-Date)-$inicio).TotalSeconds + " s")
+            Diga ("    Waiting for v" + $versao + " to open... " + [int]((Get-Date)-$inicio).TotalSeconds + " s")
             $proximaMensagem = (Get-Date).AddSeconds(5)
         }
         Start-Sleep -Milliseconds 500
     }
-    $script:MotivoReabrir = "O painel da versao nova nao respondeu em " + $TetoReabrirS + " s."
+    $script:MotivoReabrir = "no answer in " + $TetoReabrirS + " s."
     return $false
 }
 function Sair($codigo) {
     if ($Reabrir) {
         if ($codigo -eq 0) {
-            Diga "  esta janela fecha sozinha em 5 s"
+            Diga "  This window closes by itself in 5 s"
             Start-Sleep -Seconds 5
         } else {
             if ($script:CodigoEmTroca -and -not $script:CodigoCompleto) {
-                Diga "  A copia nao terminou. Nao abra uma instalacao parcialmente atualizada."
-                Diga "  Corrija o motivo acima e execute este instalador novamente."
+                Diga "  The copy did not finish. Do not open a partially updated installation."
+                Diga "  Fix the reason shown above and run this installer again."
             } else {
-                Diga "  O aplicativo pode ser reaberto pelo atalho da area de trabalho."
+                Diga "  You can open the app again from the desktop shortcut."
             }
-            if ($script:LogFalhou -or -not $script:LogDoAtualizador) { Diga "  Nao consegui gravar o log; copie a mensagem desta janela." }
-            else { Diga "  O diagnostico esta em radai_atualizar.log na pasta do programa." }
+            if ($script:LogFalhou -or -not $script:LogDoAtualizador) { Diga "  Could not write the log file; copy the message from this window." }
+            else { Diga "  Details were saved to radai_atualizar.log in the program folder." }
             $naoInterativo = [Environment]::GetCommandLineArgs() -contains '-NonInteractive'
             if ($script:ConsoleDisponivel -and -not $naoInterativo) {
                 if (-not $script:CodigoEmTroca -or $script:CodigoCompleto) {
-                    Diga "  R + Enter: reabrir o aplicativo. Enter: fechar esta janela."
+                    Diga "  R + Enter: open the app again. Enter: close this window."
                     $resposta = [RadaiConsoleAtualizacao]::Ler()
                     if ($resposta -match '^[Rr]$') { [void](ReabrirOApp -Avulso) }
                 } else {
-                    Diga "  Pressione Enter para fechar esta janela."
+                    Diga "  Press Enter to close this window."
                     [void][RadaiConsoleAtualizacao]::Ler()
                 }
             }
@@ -289,7 +307,7 @@ function Sair($codigo) {
 trap {
     [void](PublicarProntidao $false $_.Exception.Message)
     Diga ""
-    Diga ("  ERRO: " + $_.Exception.Message)
+    Diga ("  ERROR: " + $_.Exception.Message)
     Sair 1
 }
 
@@ -314,6 +332,16 @@ function PortaViva($p) {
         $s.Close()
         return $v
     } catch { return $false }
+}
+
+function QuemAtende($p) {
+    try {
+        $c = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction Stop | Select-Object -First 1
+        $w = Get-CimInstance Win32_Process -Filter ("ProcessId=" + [int]$c.OwningProcess) -ErrorAction Stop
+        $linha = [string]$w.CommandLine
+        if (-not $linha) { $linha = [string]$w.Name }
+        return ([char]10 + [char]10 + "Program using the port (PID " + [int]$c.OwningProcess + "):" + [char]10 + "  " + $linha)
+    } catch { return "" }
 }
 
 function EONossoPainel($p) {
@@ -457,19 +485,19 @@ function MarcarMotorEncerrado($porta, $ids) {
 function EncerrarOApp($pasta) {
     $porta = PortaDaInstalacao $pasta
     $ids = @(ProcessosDoApp $pasta $porta)
-    if ($script:FalhaConferirProcessos) { $script:PidsQueFicaram = @("identidade nao conferida"); return "resistiu" }
+    if ($script:FalhaConferirProcessos) { $script:PidsQueFicaram = @("not verified"); return "resistiu" }
     if ($ids.Count -eq 0) { return "nada" }
-    Diga ("  o app esta aberto nesta pasta (PID " + ($ids -join ", ") + "): encerrando")
+    Diga ("  The app is open from this folder (PID " + ($ids -join ", ") + "). Closing it now...")
     if ((PortaViva $porta) -and (EONossoPainel $porta)) {
         if (PedirParaEncerrar $porta) {
-            Diga "  pedi ao app que feche, como o Fechar tudo da engrenagem"
+            Diga "  Asked the app to close, the same as Close everything in its menu. Waiting up to 30 s..."
             $vivos = @(EsperarSumir $ids $pasta 30)
         }
     }
     $aForca = @()
     for ($rodada = 0; $rodada -lt 3; $rodada++) {
         $agora = @(ProcessosDoApp $pasta $porta)
-        if ($script:FalhaConferirProcessos) { $script:PidsQueFicaram = @("identidade nao conferida"); return "resistiu" }
+        if ($script:FalhaConferirProcessos) { $script:PidsQueFicaram = @("not verified"); return "resistiu" }
         if ($agora.Count -eq 0) { break }
         foreach ($i in $agora) {
             if (-not (ProcessoDaPasta $i $pasta)) { continue }
@@ -481,28 +509,28 @@ function EncerrarOApp($pasta) {
                 if (-not $conferido -or [Math]::Abs($processoAlvo.StartTime.ToUniversalTime().Ticks - [long]$conferido.selo) -ge 10000) { continue }
                 Stop-Process -InputObject $processoAlvo -Force -ErrorAction Stop
                 $aForca += $i
-                Diga ("  encerrado a forca: PID " + $i)
+                Diga ("  It did not close by itself, so it was ended: PID " + $i)
             } catch {
-                Diga ("  nao consegui encerrar o PID " + $i + " (" + $_.Exception.Message + ")")
+                Diga ("  Could not end PID " + $i + " (" + $_.Exception.Message + ")")
             }
         }
         $vivos = @(EsperarSumir $agora $pasta 10)
     }
     if ($aForca.Count -gt 0) { MarcarMotorEncerrado $porta $aForca }
     $resto = @(ProcessosDoApp $pasta $porta)
-    if ($script:FalhaConferirProcessos) { $script:PidsQueFicaram = @("identidade nao conferida"); return "resistiu" }
+    if ($script:FalhaConferirProcessos) { $script:PidsQueFicaram = @("not verified"); return "resistiu" }
     if ($resto.Count -gt 0) {
         $script:PidsQueFicaram = $resto
-        Diga ("  continua aberto: PID " + ($resto -join ", "))
+        Diga ("  Still open: PID " + ($resto -join ", "))
         return "resistiu"
     }
-    Diga ("  app encerrado (PID " + ($ids -join ", ") + "); sigo")
+    Diga ("  The app is closed (PID " + ($ids -join ", ") + ").")
     return "encerrado"
 }
 
 if ($SoEncerrar) {
     if (-not $Destino -or -not (Test-Path -LiteralPath (Join-Path $Destino "radai_watcher.py"))) {
-        Diga "  nenhuma instalacao nesta pasta: nada a encerrar"
+        Diga "  There is no installation in this folder, so there is nothing to close."
         exit 0
     }
     $r = EncerrarOApp $Destino
@@ -510,18 +538,18 @@ if ($SoEncerrar) {
     $pE = PortaDaInstalacao $Destino
     if (PortaViva $pE) {
         if (EONossoPainel $pE) {
-            Diga ("  a porta " + $pE + " ainda responde o painel do Local Suite, de um")
-            Diga "  processo que nao e desta pasta ou que nao consegui conferir"
+            Diga ("  Port " + $pE + " is still answered by Local Suite, from a")
+            Diga "  process that is not from this folder or could not be verified."
             exit 4
         }
-        Diga ("  a porta " + $pE + " esta com outro programa, que nao e o app: nao mexo nele")
+        Diga ("  Port " + $pE + " is used by another program, which was left alone.")
     }
-    if ($r -eq "nada") { Diga "  o app nao esta aberto nesta pasta" }
+    if ($r -eq "nada") { Diga "  The app is not open from this folder." }
     exit 0
 }
 
 if ($Reabrir) {
-    try { $Host.UI.RawUI.WindowTitle = "Local Suite - atualizando" } catch { }
+    try { $Host.UI.RawUI.WindowTitle = "Local Suite - updating" } catch { }
     if ($Destino -and (Test-Path -LiteralPath $Destino -PathType Container)) {
         $logA = Join-Path $Destino "radai_atualizar.log"
         $script:LogDoAtualizador = $logA
@@ -534,16 +562,17 @@ if ($Reabrir) {
     }
 }
 
-Diga "============================================================"
-Diga "  Local Suite - atualizar"
-Diga "============================================================"
-Diga ""
+if (-not $PeloPreparo) {
+    Diga "============================================================"
+    Diga "  Local Suite - update"
+    Diga "============================================================"
+}
 
 foreach ($p in @("app", "tools", "entrega.txt")) {
     if (-not (Test-Path -LiteralPath (Join-Path $PACOTE $p))) {
-        Pare ("Este pacote esta incompleto: falta " + $p + [char]10 +
-              "Extraia o .zip inteiro e rode o START_HERE.cmd de la," + [char]10 +
-              "botao Instalar / Atualizar app nesta maquina.")
+        Pare ("This package is incomplete. Missing: " + $p + [char]10 +
+              "Extract the whole .zip and run START_HERE.cmd from there," + [char]10 +
+              "then click Install / Update app on this computer.")
     }
 }
 $VERSAO_NOVA = ""
@@ -552,8 +581,12 @@ foreach ($l in (Get-Content -LiteralPath (Join-Path $PACOTE "entrega.txt") -Enco
     if ($l -match "^\s*VERSAO\s*=\s*(.+?)\s*$") { $VERSAO_NOVA = $Matches[1] }
     if ($l -match "^\s*PROJETO\s*=\s*(.+?)\s*$") { $PROJETO_NOVO = $Matches[1] }
 }
-Diga "  1/5  Conferindo o pacote e a instalacao..."
-Diga ("  pacote:  versao " + $VERSAO_NOVA)
+# GUARDA: o preparador chama uma vez para decidir e outra para copiar; as etapas so aparecem na segunda.
+$SoResposta = $PeloPreparo -and $SoDecidir
+if (-not $SoResposta) {
+    Etapa 1 "Checking the package and the installation"
+    Diga ("  Package:   version " + $VERSAO_NOVA)
+}
 
 $achados = @()
 if ($Destino) {
@@ -591,22 +624,22 @@ if ($Destino) {
 }
 $achados = @($achados | Select-Object -Unique)
 if ($achados.Count -eq 0) {
-    Pare ("Nao achei nenhuma instalacao nesta maquina." + [char]10 + [char]10 +
-          "Se o programa esta noutra pasta, chame com o caminho:" + [char]10 +
+    Pare ("No installation was found on this computer." + [char]10 + [char]10 +
+          "If the program is in another folder, pass its path:" + [char]10 +
           "  UPDATE.ps1 -Destino D:\Radioterapia_AI\LOCAL_SUITE" + [char]10 + [char]10 +
-          "Ou abra o START_HERE.cmd e clique em ATUALIZAR: ele pede a" + [char]10 +
-          "pasta quando nao acha sozinho." + [char]10 + [char]10 +
-          "Para INSTALAR do zero, use o START_HERE.cmd deste pacote." + [char]10 +
-          "Atualizar o que nao existe copiaria codigo sem runtime, e o" + [char]10 +
-          "erro so apareceria na primeira serie da noite.")
+          "Or open START_HERE.cmd and click Install / Update app on this" + [char]10 +
+          "computer: it asks for the folder when it cannot find it." + [char]10 + [char]10 +
+          "For a new installation, use START_HERE.cmd from this package." + [char]10 +
+          "An update only copies program files; it cannot create the" + [char]10 +
+          "Python environment and the models that a new computer needs.")
 }
 $INST = $achados[0]
 $script:PastaAlvo = $INST
 
 if ($achados.Count -gt 1) {
-    Diga "  achei mais de uma instalacao:"
+    Diga "  More than one installation was found:"
     foreach ($a in $achados) { Diga ("    " + $a) }
-    Diga ("  usando a primeira: " + $INST)
+    Diga ("  Using the first one: " + $INST)
 }
 $VERSAO_VELHA = "(desconhecida)"
 $ent = Join-Path $INST "entrega.txt"
@@ -615,21 +648,20 @@ if (Test-Path -LiteralPath $ent) {
         if ($l -match "^\s*VERSAO\s*=\s*(.+?)\s*$") { $VERSAO_VELHA = $Matches[1] }
     }
 }
-Diga ("  instalado: versao " + $VERSAO_VELHA + "  em  " + $INST)
-Diga ""
+if (-not $SoResposta) { Diga ("  Installed: version " + $VERSAO_VELHA + "  in  " + $INST) }
 
 $py = $Python
 if (-not $py) { $py = Join-Path $INST "python\python.exe" }
 if (-not (Test-Path -LiteralPath $py)) { $py = "" }
 $decisor = Join-Path $PACOTE "build\requisitos.py"
 if (-not (Test-Path -LiteralPath $decisor)) {
-    Pare ("Este pacote nao traz o build\requisitos.py, que e quem decide" + [char]10 +
-          "se a atualizacao pode ser offline. Pacote incompleto.")
+    Pare ("This package is incomplete: build\requisitos.py is missing. That" + [char]10 +
+          "file decides whether the update can run without a download.")
 }
 if (-not $py) {
-    Pare ("Nao achei o Python da instalacao (" + $INST + "\python\python.exe)." + [char]10 +
-          "Sem ele nao da para comparar os requisitos, e comparar e o que" + [char]10 +
-          "separa 'copia de codigo' de 'precisa de internet'.")
+    Pare ("The Python of this installation was not found (" + $INST + "\python\python.exe)." + [char]10 +
+          "Without it the installer cannot compare the components and" + [char]10 +
+          "cannot tell a simple file copy from an update that needs a download.")
 }
 
 $script = @'
@@ -662,17 +694,17 @@ $motivos = @()
 $linha = ($saida -split "`n" | Where-Object { $_.Trim().StartsWith("{") } |
           Select-Object -Last 1)
 if (-not $linha) {
-    Pare ("Nao consegui decidir se a atualizacao pode ser offline." + [char]10 +
-          "Quem decide e o Python da instalacao:" + [char]10 +
+    Pare ("Could not decide whether the update can run without a download." + [char]10 +
+          "The check runs with the Python of this installation:" + [char]10 +
           "  " + $py + [char]10 + [char]10 +
-          "Saida dele:" + [char]10 + $saida.Trim())
+          "Its output:" + [char]10 + $saida.Trim())
 }
 try {
     $j = $linha | ConvertFrom-Json
     $pode = [bool]$j.pode
     $motivos = @($j.motivos)
 } catch {
-    Pare ("A resposta do decisor nao e JSON valido:" + [char]10 + $linha)
+    Pare ("The component check returned an unreadable answer:" + [char]10 + $linha)
 }
 
 # GUARDA: o mesmo manifesto da instalação completa seleciona a interface inteira, inclusive o HTML que carrega os estilos e scripts.
@@ -682,35 +714,43 @@ if ($manifestoForge) {
     foreach ($entrada in $manifestoForge.arquivos.PSObject.Properties) {
         $arquivosForge['forge\' + $entrada.Name.Replace('/', '\')] = $entrada.Value
     }
-    if (-not $arquivosForge.ContainsKey('forge\web\index.html')) { Pare "Manifesto da THE FORGE incompleto." }
+    if (-not $arquivosForge.ContainsKey('forge\web\index.html')) { Pare "The FORGE file list in this package is incomplete." }
 }
 
 if ($SoDecidir) {
     # GUARDA: contrato com o botao Atualizar agora do app: 0 so o codigo,
     # 3 precisa de pacote novo; nada e encerrado nem copiado neste modo.
-    if ($pode) { Diga "DECISAO=codigo" } else { Diga "DECISAO=pacote" }
-    foreach ($m in $motivos) { Diga ("MOTIVO=" + $m) }
+    if ($PeloPreparo) {
+        if ($pode) { Diga "  Result: only the program files changed. Nothing to download." }
+        else {
+            Diga "  Result: this version needs components that are not on this computer:"
+            foreach ($m in $motivos) { Diga ("    - " + (MotivoLegivel $m)) }
+        }
+    } else {
+        if ($pode) { Diga "DECISAO=codigo" } else { Diga "DECISAO=pacote" }
+        foreach ($m in $motivos) { Diga ("MOTIVO=" + $m) }
+    }
     if ($pode) { exit 0 }
     exit 3
 }
 
 if (-not $pode) {
-    Diga "  ESTA ATUALIZACAO PRECISA DE INTERNET"
+    Diga "  THIS UPDATE NEEDS A DOWNLOAD"
     Diga ""
-    Diga "  Mudou o que a estacao nao tem como baixar sozinha:"
-    foreach ($m in $motivos) { Diga ("    - " + $m) }
+    Diga "  These components changed and are not on this computer:"
+    foreach ($m in $motivos) { Diga ("    - " + (MotivoLegivel $m)) }
     Diga ""
-    Diga "  O CAMINHO: o botao Instalar / Atualizar app nesta maquina, do"
-    Diga "    START_HERE.cmd, segue sozinho."
-    Diga "    Com internet nesta maquina, ele atualiza tudo na pasta instalada."
-    Diga "    Sem internet aqui, ele pede o .zip de um pacote completo:"
-    Diga "    1. Leve este instalador para uma maquina COM internet"
-    Diga "    2. Rode o START_HERE.cmd e escolha"
-    Diga "         Maquina com internet: montar um pacote para levar para a maquina offline"
-    Diga "    3. Traga o .zip que sair, rode aqui o START_HERE.cmd e clique"
-    Diga "         Instalar / Atualizar app nesta maquina"
+    Diga "  WHAT TO DO: in START_HERE.cmd, click Install / Update app on"
+    Diga "    this computer. It continues by itself."
+    Diga "    With internet, it updates everything in the installed folder."
+    Diga "    Without internet, it asks for the .zip of a complete package:"
+    Diga "    1. Take this installer to a computer WITH internet"
+    Diga "    2. Run START_HERE.cmd and choose"
+    Diga "         Computer with internet: build a package to take to the offline computer"
+    Diga "    3. Bring the resulting .zip, run START_HERE.cmd here and click"
+    Diga "         Install / Update app on this computer"
     Diga ""
-    Diga "  A instalacao atual continua funcionando. Nada foi alterado."
+    Diga "  The current installation still works. Nothing was changed."
     Diga ""
     Sair 3
 }
@@ -723,14 +763,13 @@ $catalogoTermos = Join-Path $PACOTE 'app/data/licencas_suite.json'
 if ($ReciboDoPreparo) {
     $catalogo = Ler-CatalogoSuite $catalogoTermos $perfilAtual
     if (-not (Testar-ReciboInstalador $ReciboDoPreparo $catalogo)) {
-        Diga 'O recibo do preparo não corresponde aos termos vigentes desta instalação.'
+        Diga 'The acceptance on file does not match the current terms of this installation.'
         exit 2
     }
 } elseif (-not (Solicitar-TermosSuite $catalogoTermos $perfilAtual)) { exit 2 }
 
-Diga "  Da para atualizar AQUI: so o codigo mudou."
-Diga "  A galeria publica existente sera reaproveitada sempre que estiver atualizada."
-Diga ""
+Diga "  Only the program files changed. The update runs with what is already here."
+Diga "  The demo gallery already on this computer is kept when it is up to date."
 
 $novos = 0
 $trocados = 0
@@ -772,7 +811,7 @@ function _Relativos($de, $so) {
 function Copiar($de, $para, $so) {
     $n = 0; $t = 0
     foreach ($it in (_Relativos $de $so)) {
-        if (($it.rel -split "[\\/]")[0] -ieq "Plugins") { throw "A atualizacao base nao pode alterar Plugins." }
+        if (($it.rel -split "[\\/]")[0] -ieq "Plugins") { throw "The base update cannot change the Plugins folder." }
         $alvo = Join-Path $para $it.rel
         if (-not (Test-Path -LiteralPath $alvo)) { $n++ }
         elseif ((Get-Item -LiteralPath $alvo).Length -ne $it.f.Length -or
@@ -810,7 +849,7 @@ if ($arquivosForge.Count) {
             $p = Join-Path $p $parte
             $entrada = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
             if ($entrada -and ($entrada.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                Pare "Destino da THE FORGE aponta para um link. Nenhum arquivo foi trocado."
+                Pare "The FORGE folder points to a link. No file was replaced."
             }
         }
     }
@@ -820,18 +859,16 @@ $r2 = Copiar (Join-Path $PACOTE "tools") (Join-Path $INST "tools") $EXT_TOOLS
 $r3 = ContarAvulsos $PACOTE $INST $DOCUMENTOS
 $novos = $r1[0] + $r2[0] + $r3[0]
 $trocados = $r1[1] + $r2[1] + $r3[1]
-Diga ("  " + $novos + " arquivo(s) novo(s), " + $trocados + " atualizado(s)")
-Diga ("  acompanham o codigo: entrega.txt, _requisitos.json, " + ($DOCUMENTOS -join ", "))
-Diga ""
-Diga "  NAO sera tocado: radai_watcher.config, _dados.txt, calibracao\, *.log"
-Diga ""
+Diga ("  " + $novos + " new files and " + $trocados + " changed files to copy.")
+Diga ("  Also copied: entrega.txt, _requisitos.json, " + ($DOCUMENTOS -join ", "))
+Diga "  Not touched: radai_watcher.config, _dados.txt, calibracao\, *.log"
 
 if (-not $SemPerguntar) {
     $c = ""
-    try { $c = Read-Host "  Atualizar? (S/N)" } catch { $c = "" }
-    if ($c.Trim().ToUpper() -ne "S") {
+    try { $c = Read-Host "  Update now? (Y/N)" } catch { $c = "" }
+    if ($c.Trim().ToUpper() -notin @("Y", "S")) {
         Diga ""
-        Diga "  Cancelado. Nada foi alterado."
+        Diga "  Cancelled. Nothing was changed."
         exit 2
     }
 }
@@ -842,11 +879,13 @@ if ($SomenteLocal) { $opcoesGaleria += '--somente-local' }
 & $py -B $galeria conferir $INST @opcoesGaleria
 $conferidaGaleria = $LASTEXITCODE
 $adiarGaleria = $SomenteLocal -and $conferidaGaleria -eq 3
-if ($adiarGaleria) { Diga "  Galeria demonstrativa indisponivel offline. Continuando a atualizacao do codigo." }
-if ($conferidaGaleria -ne 0 -and -not $adiarGaleria) { Pare "Falha ao obter ou conferir a galeria publica. A atualizacao ainda nao alterou o aplicativo." }
+if ($adiarGaleria) { Diga "  The demo gallery is not available offline. The update continues without it." }
+if ($conferidaGaleria -ne 0 -and -not $adiarGaleria) { Pare "Could not get or verify the public demo gallery. The app was not changed." }
 
 $porta = PortaDaInstalacao $INST
-Diga "  2/5  Conferindo gravacao antes de fechar o app..."
+Etapa 2 "Checking that every file can be replaced, then closing the app (about 15 seconds)"
+Diga "  Nothing is changed during this check. The app is closed only after it passes."
+$conferidos = 0
 $fontesDaCopia = @(_Relativos (Join-Path $PACOTE "app") $EXT_APP) + @(_Relativos (Join-Path $PACOTE "tools") $EXT_TOOLS)
 foreach ($grupo in @(@((Join-Path $PACOTE "app"), $INST, $EXT_APP), @((Join-Path $PACOTE "tools"), (Join-Path $INST "tools"), $EXT_TOOLS))) {
     foreach ($item in (_Relativos $grupo[0] $grupo[2])) {
@@ -855,7 +894,7 @@ foreach ($grupo in @(@((Join-Path $PACOTE "app"), $INST, $EXT_APP), @((Join-Path
             foreach ($p in @((Split-Path -Parent $alvoTeste), $alvoTeste)) {
                 $entrada = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
                 if ($entrada -and ($entrada.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                    Pare "O destino do desinstalador e um link. Nenhum arquivo foi trocado."
+                    Pare "The uninstaller folder is a link. No file was replaced."
                 }
             }
         }
@@ -863,6 +902,8 @@ foreach ($grupo in @(@((Join-Path $PACOTE "app"), $INST, $EXT_APP), @((Join-Path
             $testeAcesso = [IO.File]::Open($alvoTeste, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
             $testeAcesso.Dispose()
         }
+        $conferidos++
+        Andamento $conferidos $fontesDaCopia.Count "checked"
     }
 }
 $provaEscrita = Join-Path $INST ("._radai_atualizar_" + [Guid]::NewGuid().ToString('N') + ".tmp")
@@ -876,88 +917,89 @@ foreach ($nomeAvulso in (@('entrega.txt', '_requisitos.json') + $DOCUMENTOS)) {
     }
 }
 [void](ProcessosDoApp $INST (PortaDaInstalacao $INST))
-if ($script:FalhaConferirProcessos) { Pare "Nao consegui conferir os processos do app. Nenhum processo sera encerrado nem arquivo trocado." }
-if ($SinalPronto -and -not (PublicarProntidao $false)) { Pare "Nao consegui gravar a prontidao do atualizador; o app nao sera encerrado e nenhum arquivo sera trocado." }
+if ($script:FalhaConferirProcessos) { Pare "Could not check which app processes are running. Nothing was closed and no file was replaced." }
+if ($SinalPronto -and -not (PublicarProntidao $false)) { Pare "Could not write the updater status file. The app was not closed and no file was replaced." }
 if ($Reabrir) {
     $janelaNova = Join-Path $PACOTE "app\radai_janela.py"
     if (Test-Path -LiteralPath $janelaNova -PathType Leaf) {
         try {
-            Diga "  Fechando somente as janelas do perfil proprio do Local Suite..."
+            Diga "  Closing the Local Suite window..."
             $resultadoJanela = & $py $janelaNova --fechar-para-atualizar 2>&1 | Out-String
             Diga ("  " + $resultadoJanela.Trim())
             $fechamentoJanela = $resultadoJanela.Trim() | ConvertFrom-Json
-            if ($fechamentoJanela.ok -ne $true) { Pare "A janela propria do app nao fechou. Resolva o aviso nela e tente novamente; nenhum arquivo foi trocado." }
-        } catch { Pare "Nao consegui conferir o fechamento da janela propria. Nenhum arquivo foi trocado." }
+            if ($fechamentoJanela.ok -ne $true) { Pare "The app window did not close. Answer the message it is showing and try again. No file was replaced." }
+        } catch { Pare "Could not confirm that the app window closed. No file was replaced." }
     }
 }
 if ($SinalPronto) {
     $prontoNormal = [IO.Path]::GetFullPath($SinalPronto)
-    if (-not $prontoNormal.StartsWith(([IO.Path]::GetFullPath($PACOTE).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { Pare "Sinal de prontidao fora do pacote." }
-    if (-not (PublicarProntidao $true)) { Pare "Nao consegui confirmar a prontidao; nenhum arquivo sera trocado." }
+    if (-not $prontoNormal.StartsWith(([IO.Path]::GetFullPath($PACOTE).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { Pare "The updater status file is outside the package." }
+    if (-not (PublicarProntidao $true)) { Pare "Could not confirm that the updater is ready. No file was replaced." }
 }
-Diga "  2/5  Encerrando o motor antigo..."
+Diga "  Check passed. Closing the app, if it is open..."
 if ($EsperarPid -gt 0) {
     # GUARDA: o app que pediu a atualizacao fecha sozinho, sem o Fechar tudo;
     # so se ele nao fechar em 2 min o encerramento abaixo entra.
-    Diga ("  esperando o app fechar (PID " + $EsperarPid + ")...")
+    Diga ("  Waiting for the app to close (PID " + $EsperarPid + ")...")
     $inicioEspera = Get-Date
     $proximoAviso = $inicioEspera.AddSeconds(5)
     $fimEspera = $inicioEspera.AddSeconds(120)
     while ((Get-Process -Id $EsperarPid -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $fimEspera)) {
         if ((Get-Date) -ge $proximoAviso) {
-            Diga ("  Ainda encerrando o motor antigo... " + [int]((Get-Date)-$inicioEspera).TotalSeconds + " s")
+            Diga ("  Still waiting for the app to close... " + [int]((Get-Date)-$inicioEspera).TotalSeconds + " s")
             $proximoAviso = (Get-Date).AddSeconds(5)
         }
         Start-Sleep -Milliseconds 300
     }
     if (Get-Process -Id $EsperarPid -ErrorAction SilentlyContinue) {
-        if ($SinalPronto) { PareCom "O app ainda esta aberto. Nenhum arquivo foi trocado; tente novamente depois de concluir o encerramento." 4 }
-        Diga "  o app nao fechou sozinho em 2 min: sigo pelo encerramento"
+        if ($SinalPronto) { PareCom "The app is still open. No file was replaced. Try again after it closes." 4 }
+        Diga "  The app did not close by itself in 2 minutes, so the updater will end it."
     } else {
-        Diga "  o app fechou"
+        Diga "  The app is closed."
     }
 }
 while ($true) {
     $enc = EncerrarOApp $INST
+    if ($enc -eq "nada") { Diga "  The app is not open from this folder." }
     if ($enc -ne "resistiu") { break }
     if ($SemPerguntar) {
-        PareCom ("Nao consegui encerrar o app aberto nesta pasta (PID " +
+        PareCom ("Could not close the app that is open from this folder (PID " +
                  ($script:PidsQueFicaram -join ", ") + ")." + [char]10 +
-                 "Feche-o pela engrenagem (Fechar, Fechar tudo) ou pelo" + [char]10 +
-                 "Gerenciador de Tarefas e rode de novo." + [char]10 + [char]10 +
-                 "Trocar o codigo por baixo de um processo em execucao deixa" + [char]10 +
-                 "metade dele com a versao velha ate alguem reiniciar.") 4
+                 "Close it from its menu (Close, Close everything) or in" + [char]10 +
+                 "Task Manager, and run this again." + [char]10 + [char]10 +
+                 "No file was replaced: changing the program while it runs" + [char]10 +
+                 "would leave it half old and half new until a restart.") 4
     }
     $c = ""
-    try { $c = Read-Host "  Nao consegui encerrar o app. Feche-o e tente de novo? (S/N)" } catch { $c = "" }
-    if ($c.Trim().ToUpper() -ne "S") {
+    try { $c = Read-Host "  Could not close the app. Close it and try again? (Y/N)" } catch { $c = "" }
+    if ($c.Trim().ToUpper() -notin @("Y", "S")) {
         Diga ""
-        Diga "  Cancelado. Nada foi alterado."
+        Diga "  Cancelled. Nothing was changed."
         exit 4
     }
 }
 $viva = PortaViva $porta
 if ($viva) {
+    $quem = QuemAtende $porta
     if (EONossoPainel $porta) {
-        Pare ("O Local Suite esta RODANDO na porta " + $porta + "," + [char]10 +
-              "e nao achei o processo dele nesta pasta para encerrar." + [char]10 +
-              "Ele roda sem janela: abra o painel (http://127.0.0.1:" + $porta + "/)," + [char]10 +
-              "clique em FECHAR APP > Fechar tudo e rode este arquivo de novo." + [char]10 + [char]10 +
-              "Trocar o codigo por baixo de um processo em execucao deixa" + [char]10 +
-              "metade dele com a versao velha ate alguem reiniciar.")
+        Pare ("Local Suite is RUNNING on port " + $porta + "," + [char]10 +
+              "and its process is not from this folder, so it was not closed." + [char]10 +
+              "It may have no window: open its panel (http://127.0.0.1:" + $porta + "/)," + [char]10 +
+              "click CLOSE APP > Close everything, and run this again." + [char]10 + [char]10 +
+              "No file was replaced: changing the program while it runs" + [char]10 +
+              "would leave it half old and half new until a restart." + $quem)
     }
-    Pare ("Alguem esta atendendo na porta " + $porta + ", que e a deste" + [char]10 +
-          "programa (chave PORT do radai_watcher.config), e nao responde" + [char]10 +
-          "como o painel do Local Suite." + [char]10 + [char]10 +
-          "Se o Local Suite estiver travado, feche o python.exe dele no" + [char]10 +
-          "Gerenciador de Tarefas e rode de novo. Se for outro programa," + [char]10 +
-          "feche-o, ou troque o PORT no radai_watcher.config." + [char]10 + [char]10 +
-          "Trocar o codigo por baixo de um processo em execucao deixa" + [char]10 +
-          "metade dele com a versao velha ate alguem reiniciar.")
+    Pare ("Another program is using port " + $porta + ", which belongs to" + [char]10 +
+          "this app (PORT in radai_watcher.config), and it does not" + [char]10 +
+          "answer as Local Suite." + [char]10 + [char]10 +
+          "If it is a frozen Local Suite, end its python.exe in Task" + [char]10 +
+          "Manager and run this again. If it is another program, close" + [char]10 +
+          "it, or change PORT in radai_watcher.config." + [char]10 + [char]10 +
+          "No file was replaced: changing the program while it runs" + [char]10 +
+          "would leave it half old and half new until a restart." + $quem)
 }
 
-Diga ""
-Diga "  3/5  Copiando..."
+Etapa 3 "Copying the new program files (do not turn off the computer)"
 $script:ArquivosCopiados = 0
 $script:TotalArquivos = $fontesDaCopia.Count
 $script:CachesDoCodigo = @{}
@@ -967,7 +1009,7 @@ function Aplicar($de, $para, $so) {
         New-Item -ItemType Directory -Path $para -Force | Out-Null
     }
     foreach ($it in (_Relativos $de $so)) {
-        if (($it.rel -split "[\\/]")[0] -ieq "Plugins") { throw "A atualizacao base nao pode alterar Plugins." }
+        if (($it.rel -split "[\\/]")[0] -ieq "Plugins") { throw "The base update cannot change the Plugins folder." }
         $alvo = Join-Path $para $it.rel
         $pasta = Split-Path -Parent $alvo
         if ($pasta -and -not (Test-Path -LiteralPath $pasta)) {
@@ -975,15 +1017,13 @@ function Aplicar($de, $para, $so) {
         }
         Copy-Item -LiteralPath $it.f.FullName -Destination $alvo -Force
         $script:ArquivosCopiados++
-        if ($script:ArquivosCopiados -eq 1 -or $script:ArquivosCopiados % 20 -eq 0 -or $script:ArquivosCopiados -eq $script:TotalArquivos) {
-            Diga ("  Arquivos atualizados: " + $script:ArquivosCopiados + "/" + $script:TotalArquivos)
-        }
+        Andamento $script:ArquivosCopiados $script:TotalArquivos "copied"
         if ($it.f.Extension -eq '.py') { $script:CachesDoCodigo[(Join-Path (Split-Path -Parent $alvo) '__pycache__')] = $true }
     }
 }
 if (-not $adiarGaleria) {
     & $py -B $galeria instalar $INST @opcoesGaleria
-    if ($LASTEXITCODE -ne 0) { Pare "Falha ao instalar o recorte publico do visor de esforcos." }
+    if ($LASTEXITCODE -ne 0) { Pare "Could not install the public demo images of the strain viewer." }
 }
 Aplicar (Join-Path $PACOTE "app") $INST $EXT_APP
 Aplicar (Join-Path $PACOTE "tools") (Join-Path $INST "tools") $EXT_TOOLS
@@ -993,17 +1033,17 @@ if ($arquivosForge.Count) {
         $arquivo = Join-Path $INST $rel
         if (-not (Test-Path -LiteralPath $arquivo -PathType Leaf) -or
             (HashArquivoAtualizacao $arquivo) -ne $arquivosForge[$rel]) {
-            Pare "Arquivo da THE FORGE divergente apos a copia: $rel. Execute novamente a atualizacao."
+            Pare "A FORGE file is different after the copy: $rel. Run the update again."
         }
     }
     [IO.File]::WriteAllText((Join-Path $INST 'forge\VERSAO.json'), ($manifestoForge | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
-    Diga ("  THE FORGE: " + $arquivosForge.Count + " arquivos conferidos por SHA-256.")
+    Diga ("  FORGE: " + $arquivosForge.Count + " files checked with SHA-256.")
 }
 
-Diga "  Limpando somente os caches dos arquivos de codigo atualizados..."
+Diga "  Clearing the old compiled code of the files that changed."
 foreach ($cacheCodigo in $script:CachesDoCodigo.Keys) {
     $cacheNormal = [IO.Path]::GetFullPath($cacheCodigo)
-    if (-not $cacheNormal.StartsWith(([IO.Path]::GetFullPath($INST).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { Pare "Cache fora da instalacao." }
+    if (-not $cacheNormal.StartsWith(([IO.Path]::GetFullPath($INST).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { Pare "Cache folder outside the installation." }
     if (Test-Path -LiteralPath $cacheNormal -PathType Container) { Remove-Item -LiteralPath $cacheNormal -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
@@ -1018,7 +1058,7 @@ foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
             Copy-Item -LiteralPath $fonteNeuroLegado -Destination $arquivoNeuroBackup -ErrorAction Stop
         }
         if ((HashArquivoAtualizacao $arquivoNeuroBackup) -ne $hashNeuroLegado) {
-            throw "Backup do modulo legado Nidus nao confere; remocao interrompida."
+            throw "The backup of the old Nidus module does not match, so the file was not removed."
         }
     }
 }
@@ -1109,9 +1149,9 @@ foreach ($o in $PASTAS_ORFAS) {
     if (Test-Path -LiteralPath $p -PathType Container) {
         try {
             Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop
-            Diga ("  a pasta " + $o + "\ saiu: o programa nao a usa mais")
+            Diga ("  Removed the folder " + $o + "\, which the program no longer uses.")
         } catch {
-            Diga ("  AVISO: nao consegui remover a pasta " + $o + "\ (" + $_.Exception.Message + ")")
+            Diga ("  WARNING: could not remove the folder " + $o + "\ (" + $_.Exception.Message + ")")
         }
     }
 }
@@ -1155,7 +1195,7 @@ try {
         $ondeVelha = ""
         try { if ($velha.caminho) { $ondeVelha = [string]$velha.caminho } } catch { }
         if ($ondeVelha -and ($ondeVelha.TrimEnd('\') -ine $INST.TrimEnd('\'))) {
-            Diga ("  o registro dizia " + $PROJ + " em " + $ondeVelha + "; agora diz esta pasta")
+            Diga ("  The installation list pointed " + $PROJ + " to " + $ondeVelha + "; it now points to this folder.")
         } else {
             foreach ($p in $velha.PSObject.Properties) { $nova[$p.Name] = $p.Value }
         }
@@ -1168,7 +1208,7 @@ try {
     $j[$PROJ] = $nova
     [System.IO.File]::WriteAllText($REG, ($j | ConvertTo-Json -Depth 8),
                                    (New-Object System.Text.UTF8Encoding($false)))
-    Diga ("  _instalados.json: " + $PROJ + " -> " + $VERSAO_NOVA + "  (" + $REG + ")")
+    Diga ("  Installation list: " + $PROJ + " -> " + $VERSAO_NOVA + "  (" + $REG + ")")
     $regDentro = Join-Path $INST "_instalados.json"
     if (Test-Path -LiteralPath $regDentro -PathType Leaf) {
         $jd = [System.IO.File]::ReadAllText($regDentro, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
@@ -1178,14 +1218,13 @@ try {
                 $novoNome = $regDentro + ".antigo_" + (Get-Date -Format "yyyyMMdd-HHmmss")
             }
             Move-Item -LiteralPath $regDentro -Destination $novoNome
-            Diga ("  o registro antigo de dentro da pasta do programa virou " + (Split-Path -Leaf $novoNome))
-            Diga ("  (ele nao e mais lido: o desta instalacao e " + $REG + ")")
+            Diga ("  The old list inside the program folder was renamed to " + (Split-Path -Leaf $novoNome))
+            Diga ("  (it is no longer read; the one in use is " + $REG + ")")
         }
     }
-} catch { Diga ("  AVISO: nao consegui atualizar o " + $REG + " (" + $_.Exception.Message + ")") }
+} catch { Diga ("  WARNING: could not update " + $REG + " (" + $_.Exception.Message + ")") }
 
-Diga ""
-Diga "  4/5  Atalhos: area de trabalho e menu Iniciar"
+Etapa 4 "Updating the desktop and Start menu shortcuts"
 [void](CriarAtalhos $INST $RAIZ)
 $icoNovo = Join-Path $INST "favicon.ico"
 if (Test-Path -LiteralPath $icoNovo) {
@@ -1211,51 +1250,56 @@ if (Test-Path -LiteralPath $icoNovo) {
                     $s.IconLocation = ($icoNovo + ',0')
                     $s.Save()
                     $refeitos++
-                    Diga ("  icone do atalho refeito: " + $f.FullName)
+                    Diga ("  Shortcut icon updated: " + $f.FullName)
                 } catch {
-                    Diga ("  AVISO: nao consegui refazer o icone de " + $f.Name +
+                    Diga ("  WARNING: could not update the icon of " + $f.Name +
                           " (" + $_.Exception.Message + ")")
                 }
             }
         }
     } catch {
-        Diga ("  AVISO: nao consegui abrir os atalhos (" + $_.Exception.Message + ")")
+        Diga ("  WARNING: could not read the shortcuts (" + $_.Exception.Message + ")")
     }
     if ($refeitos -eq 0) {
-        Diga "  (nenhum atalho desta instalacao para refazer o icone)"
+        Diga "  (no shortcut of this installation needed a new icon)"
     }
 }
 
-Diga ""
 $raizPyc = $INST
 $pythonPyc = $py
 $tempoPyc = [Diagnostics.Stopwatch]::StartNew()
-Diga "  Preparando o cache do codigo Python para a primeira abertura..."
+$tituloFinal = "Preparing the first start, so the app opens faster (about 10 seconds)"
+if ($Reabrir) { $tituloFinal = "Preparing and opening the new version" }
+Etapa 5 $tituloFinal
+if ($Reabrir) { Diga "  Preparing the first start, so the app opens faster (about 10 seconds)..." }
 try {
     if (-not (Test-Path -LiteralPath $pythonPyc -PathType Leaf)) { throw 'python' }
     & $pythonPyc -I -m compileall -q -r 0 -j 1 $raizPyc
     if ($LASTEXITCODE -ne 0) { throw 'compileall' }
-    Diga ("  Cache do codigo pronto ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+    Diga ("  Ready ({0:F1} s)." -f $tempoPyc.Elapsed.TotalSeconds)
 } catch {
-    Diga ("  A primeira abertura vai preparar o cache ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+    Diga ("  Not completed ({0:F1} s). The first start will do it and may take longer." -f $tempoPyc.Elapsed.TotalSeconds)
 }
 $script:CodigoCompleto = $true
 if ($Reabrir) {
-    Diga "  5/5  Iniciando a versao nova do Local Suite..."
-    if (-not (ReabrirOApp)) { Pare ("O codigo foi atualizado, mas nao consegui iniciar o app: " + $script:MotivoReabrir) }
+    Diga "  Opening the new version (up to a few minutes on a slow computer)..."
+    if (-not (ReabrirOApp)) { Pare ("The files were updated, but the app could not be started: " + $script:MotivoReabrir) }
     if (-not (AguardarPainelNovo (PortaDaInstalacao $INST) $VERSAO_NOVA)) {
-        Pare ("O codigo foi atualizado, mas a reabertura nao foi confirmada: " + $script:MotivoReabrir)
+        Pare ("The files were updated, but the new app did not answer: " + $script:MotivoReabrir)
     }
-    Diga ("  Painel da v" + $VERSAO_NOVA + " confirmado em um processo novo.")
+    Diga ("  v" + $VERSAO_NOVA + " is open and answering.")
 }
-Diga "============================================================"
-Diga ("  ATUALIZADO. versao " + $VERSAO_VELHA + " -> " + $VERSAO_NOVA)
-Diga "============================================================"
 Diga ""
+Diga "============================================================"
+Diga ("  UPDATED. Version " + $VERSAO_VELHA + " -> " + $VERSAO_NOVA)
+Diga "============================================================"
 if ($Reabrir) {
-    Diga "  O app reabre sozinho, com a sua configuracao."
-} else {
-    Diga "  Abra pelo atalho da area de trabalho, como sempre."
+    Diga ""
+    Diga "  The app opens by itself, with your settings."
+    Diga ""
+} elseif (-not $PeloPreparo) {
+    Diga ""
+    Diga "  Your settings were kept. Open the app from the desktop shortcut."
+    Diga ""
 }
-Diga ""
 Sair 0

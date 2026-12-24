@@ -291,7 +291,7 @@ def teste_uma_raiz_so():
         msg = str(e)
         checar(u"`--destino pendrive` e' recusado", True)
         checar(u"e a recusa DIZ que a raiz foi apagada",
-               u"apagada" in msg.lower(), msg[:90])
+               u"no longer exists" in msg.lower(), msg[:90])
         checar(u"e aponta para onde o bundle nasce agora",
                u"_montagem" in msg, msg[:120])
 

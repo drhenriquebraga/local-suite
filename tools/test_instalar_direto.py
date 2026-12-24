@@ -447,7 +447,7 @@ def teste_modelos_que_alimentam_o_entregue():
                str(inspect.signature(radai_models.pasta_do_modelo)))
 
         def caiu_no_geral():
-            return [l for l in linhas if u"nenhum modelo extra baixado" in l]
+            return [l for l in linhas if u"No extra model was downloaded" in l]
 
         def roda(falha, exigidos=None, sem=(), funcao=None, **kw):
             try:
@@ -458,18 +458,18 @@ def teste_modelos_que_alimentam_o_entregue():
                 return e
         r = roda({u"cranio_buti": IOError(u"sha256 nao bate")})
         checar(u"o download do encefalo falha: o preparo PARA",
-               isinstance(r, C.FaltaModeloExigido) and u"NAO BAIXADO" in str(r)
+               isinstance(r, C.FaltaModeloExigido) and u"NOT DOWNLOADED" in str(r)
                and u"sha256 nao bate" in str(r), repr(r))
         r = roda({u"hnlnl": IOError(u"CRC")})
         checar(u"o dos niveis cervicais falha: o preparo PARA",
-               isinstance(r, C.FaltaModeloExigido) and u"NAO BAIXADO" in str(r)
+               isinstance(r, C.FaltaModeloExigido) and u"NOT DOWNLOADED" in str(r)
                and u"CRC" in str(r), repr(r))
         r = roda({u"cranio_buti": OSError(u"getaddrinfo failed")})
         checar(u"  sem rede: para como SEM CONEXAO (o codigo da tela)",
                isinstance(r, C.SemRede), repr(r))
         r = roda({u"nv_segment_ct": IOError(u"x")})
         checar(u"o de comparacao falha: o pacote sai sem ele, e o log diz",
-               r is None and any(u"NAO BAIXADO" in l for l in linhas), repr(r))
+               r is None and any(u"NOT DOWNLOADED" in l for l in linhas), repr(r))
         r = roda({u"cranio_buti": IOError(u"x")}, exigidos=())
         checar(u"  (isca) sem a lista dos exigidos, o encefalo passava calado",
                r is None, repr(r))
@@ -479,8 +479,8 @@ def teste_modelos_que_alimentam_o_entregue():
         r = roda({})
         checar(u"sem falha nenhuma, a rodada passa: o registro falso cobre o que "
                u"o preparador chama",
-               r is None and not any(u"NAO BAIXADO" in l for l in linhas),
-               repr((r, [l for l in linhas if u"NAO BAIXADO" in l][:1])))
+               r is None and not any(u"NOT DOWNLOADED" in l for l in linhas),
+               repr((r, [l for l in linhas if u"NOT DOWNLOADED" in l][:1])))
         r = roda({}, sem=(u"pasta_do_modelo",))
         checar(u"  (isca) sem a pasta_do_modelo no registro falso, a rodada sem "
                u"falha PARA e diz o que faltou",
@@ -984,7 +984,7 @@ function Registrar { param($Texto, $Tipo) [void]$script:Linhas.Add([string]$Text
 function Pump { }
 InstalarNoLugar '%(prog)s'
 'INST:' + $script:PastaInstalada
-'LOG:' + (($script:Linhas | Where-Object { $_ -match 'nada a copiar|PRONTO' }) -join ' | ')
+'LOG:' + (($script:Linhas | Where-Object { $_ -match 'already in the final folder|DONE' }) -join ' | ')
 'SOBRA:' + (Test-Path -LiteralPath '%(saida)s')
 'AMB:' + [string]$env:RADAI_INSTALAR_NO_LUGAR
 """ % {"aqui": os.path.join(RAIZ, "packager"), "prog": prog,
@@ -1011,16 +1011,16 @@ function Pump { }
 InstalarNoLugar '%(prog)s'
 'INST:' + $script:PastaInstalada
 'OKI:' + $script:InstalouNoLugar
-'LOG:' + (($script:Linhas | Where-Object { $_ -match 'INSTALADO|NAO completou' }) -join ' | ')
+'LOG:' + (($script:Linhas | Where-Object { $_ -match 'INSTALLED|NOT completed' }) -join ' | ')
 """ % {"aqui": falso, "prog": prog2}
             m2, out2 = _rodar_ps(c2, nomes, timeout=240)
             checar(u"(isca) %s: a marca existe, e mesmo assim NAO diz INSTALADO" % rot,
                    not m2.get(u"INST") and m2.get(u"OKI") == u"False"
-                   and u"NAO completou" in (m2.get(u"LOG") or u"")
-                   and u"INSTALADO em" not in (m2.get(u"LOG") or u""),
+                   and u"NOT completed" in (m2.get(u"LOG") or u"")
+                   and u"INSTALLED in" not in (m2.get(u"LOG") or u""),
                    (m2, out2[-300:]))
         checar(u"  e a saida do INSTALL.ps1 chegou ao log do preparador",
-               u"nada a copiar" in (m.get(u"LOG") or u"") and u"PRONTO" in (m.get(u"LOG") or u""),
+               u"already in the final folder" in (m.get(u"LOG") or u"") and u"DONE" in (m.get(u"LOG") or u""),
                m.get(u"LOG"))
         checar(u"  o arquivo de passagem da saida foi apagado", m.get(u"SOBRA") == u"False",
                m.get(u"SOBRA"))

@@ -17,12 +17,12 @@ def atualizar(extracao, *, pasta_pacote=None, estacao=None):
     projeto, antiga, _ = cfg.ler_entrega(extracao)
     suite, nova, produto = cfg.ler_entrega(BUILD.parent)
     if projeto != suite or not (extracao/"INSTALL.ps1").is_file():
-        raise ValueError("A extração não corresponde a um bundle da Local Suite.")
+        raise ValueError("The extracted files are not a Local Suite package.")
     carga = extracao/projeto
     if antiga != nova:
         compat, motivos = requisitos.comparar_estacao(str(BUILD.parent), str(carga))
         if not compat:
-            raise ValueError("Bundle incompatível com o SETUP. " + " ".join(motivos))
+            raise ValueError("This package does not work with this SETUP. " + " ".join(motivos))
     dados = BUILD.parent / "app/data"
     fontes = [dados / "fast_previews"]
     diretorios = [p for p in (pasta_pacote, BUILD.parent, BUILD.parent.parent) if p]
@@ -35,15 +35,15 @@ def atualizar(extracao, *, pasta_pacote=None, estacao=None):
                                  print, diretorios_de_pacotes=pacotes)
     except galeria_publica.GaleriaAusente as exc:
         if antiga == nova:
-            raise ValueError("O bundle desta versão está sem a galeria pública íntegra. "
-                             "Confira o pacote transferido.") from exc
-        print("AVISO: " + str(exc), flush=True)
+            raise ValueError("The package of this version does not have a complete public "
+                             "gallery. Check the file you brought.") from exc
+        print("WARNING: " + str(exc), flush=True)
     perfil = cfg.perfil_do_destino(None,carga)
     ctx = {"bundle": carga, "versao": nova, "projeto": projeto, "produto": produto, "profile": perfil,
-           "galeria_adiada": True}  # A galeria já foi conferida acima em modo offline.
+           "galeria_adiada": True}
     if antiga == nova:
-        # Candidatas diferentes podem levar o mesmo número. O montador oficial
-        # define a lista inteira do código. Pesos e preferências ficam fora dela.
+
+
         with tempfile.TemporaryDirectory(dir=extracao) as pasta:
             novo = Path(pasta)
             cfg._montar_codigo(dict(ctx, bundle=novo, instalar=True))

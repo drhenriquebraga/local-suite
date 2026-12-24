@@ -336,7 +336,7 @@ def ler_comparacoes(limite=None):
                 if not isinstance(reg, dict):
                     continue
                 k = _chave_comp(reg)
-                # A última ocorrência define tanto o valor quanto sua posição.
+
                 ultimo.pop(k, None)
                 ultimo[k] = reg
     except Exception:
@@ -347,8 +347,8 @@ def ler_comparacoes(limite=None):
 
 @contextmanager
 def _travar_indice(p):
-    # Registrar e compactar precisam compartilhar a trava entre processos.
-    # O SO libera o bloqueio quando uma estação encerra o processo.
+
+
     with open(str(p) + ".lock", "a+b") as f:
         f.seek(0)
         if os.name == "nt":
@@ -461,10 +461,10 @@ def _raiz_da_serie(pasta, raizes):
         try:
             if os.path.commonpath((alvo, raiz_d)) == raiz_d:
                 return raiz_d
-        except ValueError:  # unidades diferentes
+        except ValueError:
             continue
-    # Uma série pode ter sido aberta fora das raízes configuradas. Para
-    # podá-la precisamos alcançar o pai real; a unidade sozinha não basta.
+
+
     return os.path.dirname(alvo)
 
 
@@ -474,8 +474,8 @@ def _podar_confirmados(mortos, log):
     p = caminho_acervo(criar=True)
     try:
         with _travar_indice(p):
-            # A sondagem pode ter demorado. Protege novos registros e uma
-            # série que outro processo já moveu para uma pasta diferente.
+
+
             atuais = ler_acervo()
             remocoes = {reg.get("uid") for reg in atuais
                         if mortos.get(reg.get("uid")) == reg}
@@ -601,7 +601,7 @@ def _sondar_acervo(regs, bases, orcamento_s, cursor):
         leitura.parar()
         for _ in range(n):
             tarefas.put(None)
-    # O cursor só leva um número; a ordem pública da lista permanece a mesma.
+
     try:
         from tempfile import NamedTemporaryFile
         with NamedTemporaryFile(mode="w", encoding="ascii", delete=False,
@@ -745,8 +745,8 @@ def raizes_temporarias():
 
 def _marcar_ambiente(caminho):
     import tempfile
-    # O sucessor precisa do TEMP original. A migração do perfil do navegador
-    # de versões anteriores também procura o diretório antigo nesse caminho.
+
+
     original = os.environ.get("TEMP") or os.environ.get("TMP")
     if original and not os.environ.get("RADAI_TEMP_DO_USUARIO"):
         os.environ["RADAI_TEMP_DO_USUARIO"] = original
@@ -951,13 +951,13 @@ _AMBIENTE_ORIGINAL = dict((k, os.environ.get(k)) for k in ("TEMP", "TMP", "TMPDI
 
 
 def _destino_dos(unidade):
-    # QueryDosDeviceW consulta nomes do gerenciador de objetos local.
+
     import ctypes
     resposta = ctypes.create_unicode_buffer(32768)
     if ctypes.windll.kernel32.QueryDosDeviceW(ctypes.c_wchar_p(unidade), resposta, len(resposta)):
         return resposta.value.casefold()
-    # Alguns ambientes Windows restringem a leitura do namespace DOS. O disco
-    # do próprio Windows pode ser reconhecido sem consultar a unidade.
+
+
     if ctypes.windll.kernel32.GetSystemWindowsDirectoryW(resposta, len(resposta)):
         import ntpath
         if ntpath.splitdrive(resposta.value)[0].casefold() == unidade.casefold():
@@ -991,11 +991,11 @@ def _parece_rede(caminho):
             return True
         if destino.startswith(("\\device\\harddisk", "\\device\\cdrom", "\\device\\floppy", "\\device\\ramdisk")):
             return False
-        # SUBST pode apontar para uma unidade mapeada.
+
         if destino.startswith("\\??\\") and len(destino) > 5 and destino[5] == ":":
             unidade = destino[4:6]
             continue
-        # Inclui Mup, redirectores diversos e letras persistidas mas desconectadas.
+
         return True
     return True
 
@@ -1153,7 +1153,9 @@ def escolher_temporaria(candidatos, livre=None, sincroniza=None, provar=None):
         gb = livre(c)
         if gb is None:
             continue
-        medidos.append((-float(gb), ordem, c))
+        # GUARDA: em GB inteiros. No mesmo disco o espaço muda entre uma medida e outra, e a temporária podia cair dentro da
+        # pasta do programa, onde o app recusa extrair o exame de um .zip
+        medidos.append((-round(float(gb)), ordem, c))
     for _gb, _ordem, c in sorted(medidos):
         if provar(c):
             return str(c)
@@ -1370,8 +1372,8 @@ def itens_da_precarga(itens):
 
 
 def _assinatura_da_precarga(arquivos):
-    # NTFS/SMB ChangeTime changes even if copy2 restores LastWriteTime.
-    # Do not use a prefetched series if the file server cannot attest it.
+
+
     saida = []
     for caminho in itens_da_precarga(arquivos):
         with open(caminho, "rb") as f:
@@ -1455,7 +1457,7 @@ class PreCarga:
                         item.update(pasta=pasta, assinatura=antes)
                         pronto = True
             except Exception:
-                # The normal, foreground pipeline owns all user-visible errors.
+
                 pass
             finally:
                 _CONTEXTO_PRECARGA.leitura = None
@@ -1480,10 +1482,10 @@ class PreCarga:
             return copiar(arquivos, destino)
         if item["chave"] != _chave_da_precarga(dono, serie):
             self.cancelar()
-            # A queue reorder must not reserve disk for a third series.
+
             item["fim"].wait()
             return copiar(arquivos, destino)
-        # Reuse the only in-flight copy when the active series finished early.
+
         item["fim"].wait()
         with self.trava:
             reutilizar = self.atual is item and not item["cancelada"]
@@ -1493,8 +1495,8 @@ class PreCarga:
             pasta = item["pasta"]
             try:
                 if _assinatura_da_precarga(arquivos) == item["assinatura"]:
-                    # The destination was just made by the caller. Moving a
-                    # directory is atomic and needs no second copy on disk.
+
+
                     os.rmdir(destino)
                     try:
                         os.replace(pasta / "serie", destino)

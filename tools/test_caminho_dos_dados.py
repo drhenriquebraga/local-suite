@@ -624,6 +624,10 @@ def teste_temporario_no_disco_com_mais_espaco():
     empate = radai_archive.escolher_temporaria(
         [a, b], livre=lambda c: 100.0, sincroniza=lambda c: False)
     checar("empate fica com o primeiro da ordem (a instalacao)", empate == a)
+    medidas = iter((100.0, 100.000004))
+    checar("no mesmo disco, o espaco que muda entre as medidas nao troca a ordem",
+           radai_archive.escolher_temporaria(
+               [a, b], livre=lambda c: next(medidas), sincroniza=lambda c: False) == a)
     recusa = radai_archive.escolher_temporaria(
         [b, a], livre=lambda c: livres.get(c), sincroniza=lambda c: False,
         provar=lambda c: c != b)
@@ -1381,7 +1385,7 @@ def _impressao_dos_contornos(rs):
     return hashlib.sha256("".join(sorted(por_roi)).encode("ascii")).hexdigest()[:16]
 
 
-# ContourData do mesmo fantoma com o gravador do SETUP público 8.30.21.
+
 IMPRESSAO_DO_AXIAL_DE_HOJE = {"eclipse": "58581229f1ca4b64",
                               "monaco": "02ba77897254b430"}
 

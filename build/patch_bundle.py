@@ -28,7 +28,7 @@ MINIMOS = {"programa/entrega.txt", "programa/_requisitos.json", "programa/build/
 
 def partes(v):
     if not isinstance(v, str) or not re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}", v):
-        raise ValueError("Versão inválida. Use, por exemplo, 9.0 ou 9.6.1.")
+        raise ValueError("Invalid version. Use, for example, 9.0 or 9.6.1.")
     return (tuple(map(int, v.split("."))) + (0, 0))[:4]
 
 
@@ -41,11 +41,11 @@ def caminho(raiz, nome):
     partes_nome = nome.split("/")
     if (any(p in ("", ".", "..") or p.endswith((" ", ".")) for p in partes_nome)
             or any(c in nome for c in "\\:\0") or PurePosixPath(nome).is_absolute()):
-        raise ValueError("Caminho inválido no patch.")
+        raise ValueError("Invalid path in the patch.")
     raiz = Path(raiz).resolve()
     alvo = raiz.joinpath(*partes_nome)
     if alvo.resolve() != alvo or any(p.is_symlink() for p in [alvo, *alvo.parents] if p != raiz):
-        raise ValueError("O patch não aceita atalhos nem redirecionamentos.")
+        raise ValueError("The patch does not accept shortcuts or redirects.")
     return alvo
 
 
@@ -67,7 +67,7 @@ def indice_da_receita(membros):
     if (not MINIMOS.issubset(lista) or INDICE in lista or
             len({n.casefold() for n in lista}) != len(membros) or not all(map(publico, lista))
             or any(not re.fullmatch("[0-9a-f]{64}", sha) for sha in lista.values())):
-        raise ValueError("SETUP incompleto ou fora do inventário público.")
+        raise ValueError("The SETUP is incomplete or not in the public inventory.")
     return json.dumps({"schema": 1, "files": lista,
                        "resources": sorted({r[1] for r in APROVADOS.values()})},
                       sort_keys=True).encode("ascii")
@@ -89,7 +89,7 @@ def validar_indice(z):
             or set(dados["files"]) != set(nomes) - {INDICE}
             or dados.get("resources") != sorted({r[1] for r in APROVADOS.values()})
             or any(hashlib.sha256(z.read(n)).hexdigest() != sha for n, sha in dados["files"].items())):
-        raise ValueError("O índice do patch diverge do SETUP.")
+        raise ValueError("The patch index does not match the SETUP.")
 
 
 def catalogo(raiz):
@@ -104,7 +104,8 @@ def catalogo(raiz):
                 or not fonte.startswith("https://") or not credito.strip()
                 or any(t not in (Path(raiz) / "NOTICE").read_text(encoding="utf-8-sig")
                        for t in (credito, licenca, fonte))):
-            raise ValueError("Adicional sem autorização comercial, crédito ou hash válido.")
+            raise ValueError("An additional component has no commercial permission, "
+                             "credit or valid checksum.")
         nomes.add(nome.casefold())
         modelos.add(nome.split("/")[1])
     return modelos
@@ -117,7 +118,8 @@ def plano(raiz):
     base = requisitos.calcular(raiz, sem_adicionais=ids) if ids else atual
     if (base["impressao"] != IMPRESSAO or not ids.issubset(atual["modelos"])
             or selo(raiz).get("BUNDLE_MINIMO") != BASE):
-        raise ValueError("A base, o runtime ou os modelos mudaram sem receita de patch compatível.")
+        raise ValueError("Python, the libraries or the models changed, and this "
+                         "version has no patch for them.")
     if ids:
 
         src = (Path(raiz) / "app/radai_models.py").read_text(encoding="utf-8-sig")
@@ -130,7 +132,7 @@ def plano(raiz):
                         for nome, tam in item.get("arquivos", [])}
             if (not arquivos or any(item.get(k) for k in ("volumes","conteudo","derivados"))
                     or arquivos != {k: v[:2] for k, v in APROVADOS.items() if k.startswith(prefixo)}):
-                raise ValueError("Arquivos ou hashes do modelo divergem do patch. " + ident)
+                raise ValueError("Model files or checksums do not match the patch. " + ident)
     return atual, base
 
 
@@ -149,7 +151,7 @@ def faltantes(destino):
         if not p.exists():
             faltam[nome] = item
         elif not p.is_file() or p.stat().st_size != item[0] or assinatura(p) != item[1]:
-            raise ValueError("Arquivo existente divergente. Nada sobrescrito. " + nome)
+            raise ValueError("An existing file is different. Nothing was overwritten. " + nome)
     return faltam
 
 
@@ -162,26 +164,28 @@ def validar_estacao(raiz, destino, instalado, pacote):
             or not partes(BASE) <= partes(versao) <= partes(selo(raiz).get("VERSAO"))
             or not (Path(destino) / "python/python.exe").is_file()
             or pacote["impressao"] != atual["impressao"]):
-        raise ValueError("Estação incompleta ou incompatível com a base do patch.")
+        raise ValueError("This installation is incomplete or does not match the base "
+                         "of the patch.")
     recibo = Path(destino) / "bundle-origem.json"
     if recibo.is_file() and json.loads(recibo.read_text(encoding="utf-8-sig")).get("source") == "pending":
-        raise ValueError("A instalação do pacote ainda não foi concluída.")
+        raise ValueError("The installation of the package has not finished yet.")
     perfil = Path(destino) / "suite-profile.json"
     if perfil.is_file() and json.loads(perfil.read_text(encoding="utf-8-sig")).get("profile") != "full":
-        raise ValueError("O patch requer a estação completa.")
+        raise ValueError("The patch needs the complete installation.")
     import importlib.util
     spec = importlib.util.spec_from_file_location("recibo_patch", Path(raiz) / "app/radai_pacote.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     versao_base = modulo.ler(destino).get("version")
     if not partes(BASE) <= partes(versao_base) <= partes(versao):
-        raise ValueError("O recibo do bundle não corresponde à base informada.")
+        raise ValueError("The package record does not match the base version.")
 
     antigos = instalado.get("modelos", {})
     if (not base["modelos"].items() <= antigos.items() <= atual["modelos"].items()
             or instalado.get("impressao") != requisitos.calcular(
                 raiz, sem_adicionais=set(atual["modelos"]) - set(antigos))["impressao"]):
-        raise ValueError("A impressão dos requisitos da estação difere da base 9.0.")
+        raise ValueError("The components of this installation are different from base "
+                         "9.0.")
 
 
 def conferir_adicionais(raiz, destino, instalado, pacote):
@@ -192,7 +196,7 @@ def conferir_adicionais(raiz, destino, instalado, pacote):
         pendentes = faltantes(destino)
         if pendentes:
             return False, ["PATCH_BYTES=%d" % sum(item[0] for item in pendentes.values()),
-                           "O instalador precisa completar os adicionais deste patch."]
+                           "The installer needs to add the components of this patch."]
         return True, []
     except (ValueError, OSError, KeyError, TypeError, AttributeError) as erro:
         return False, [str(erro)]
@@ -200,7 +204,7 @@ def conferir_adicionais(raiz, destino, instalado, pacote):
 
 class SemRedirecionamento(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
-        raise ValueError("O espelho não pode redirecionar o patch.")
+        raise ValueError("The mirror cannot redirect the patch.")
 
 
 def copiar(origem, saida, n, sha):
@@ -209,24 +213,25 @@ def copiar(origem, saida, n, sha):
         while n:
             bloco = origem.read(min(n, 1024 * 1024))
             if not bloco:
-                raise ValueError("Adicional incompleto.")
+                raise ValueError("An additional component is incomplete.")
             arq.write(bloco)
             h.update(bloco)
             n -= len(bloco)
         if origem.read(1) or h.hexdigest() != sha:
-            raise ValueError("Tamanho ou SHA-256 do adicional incorreto.")
+            raise ValueError("The size or the SHA-256 of an additional component is not "
+                             "correct.")
 
 
 def materializar(raiz, destino, itens, *, cache=None, rede=False, objetos=False):
     """Objetos de transporte por hash ou arquivos novos na estação. Nunca substitui."""
     catalogo(raiz)
     if any(APROVADOS.get(k) != v for k, v in itens.items()):
-        raise ValueError("Arquivo sem aprovação.")
+        raise ValueError("File not approved.")
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     total = sum(v[0] for v in itens.values())
     if shutil.disk_usage(destino).free < total * 2:
-        raise OSError("Espaço insuficiente para preparar os adicionais.")
+        raise OSError("Not enough space to prepare the additional components.")
     with tempfile.TemporaryDirectory(dir=destino, prefix=".patch-") as temp:
         preparados, digests, novos = {}, {}, []
         for nome, (n, sha, *_) in itens.items():
@@ -244,7 +249,7 @@ def materializar(raiz, destino, itens, *, cache=None, rede=False, objetos=False)
                 url = "%s/v%s/patch/%s.bin" % (ESPELHO, versao, sha)
                 entrada = urllib.request.build_opener(SemRedirecionamento).open(url, timeout=60)
             else:
-                raise ValueError("Falta um adicional da pasta patch. " + nome)
+                raise ValueError("A component of the patch folder is missing. " + nome)
             with entrada:
                 copiar(entrada, arquivo, n, sha)
             preparados[alvo] = arquivo
@@ -260,7 +265,7 @@ def materializar(raiz, destino, itens, *, cache=None, rede=False, objetos=False)
                     os.link(arq, alvo)
                 novos.append(alvo)
                 if assinatura(alvo) != digests[alvo]:
-                    raise ValueError("Falha de leitura após a cópia.")
+                    raise ValueError("Read error after the copy.")
         except BaseException:
             for p in reversed(novos):
                 p.unlink(missing_ok=True)
@@ -271,38 +276,39 @@ def montar(raiz, saida, programa, bundle, *, cache=None, rede=False):
     raiz, saida = Path(raiz), Path(saida)
     versao = selo(raiz)["VERSAO"]
     if not partes(BASE) <= partes(bundle) <= partes(programa) < partes(versao):
-        raise ValueError("Confira as versões do programa e do bundle da estação de destino.")
+        raise ValueError("Check the program and package versions of the target "
+                         "computer.")
     atual, _ = plano(raiz)
     if json.loads((raiz / "_requisitos.json").read_text(encoding="utf-8-sig"))["impressao"] != atual["impressao"]:
-        raise ValueError("O SETUP não corresponde aos requisitos.")
+        raise ValueError("The SETUP does not match the requirements.")
     origem = raiz.parent
     indice = caminho(origem, INDICE).read_bytes()
     dados = json.loads(indice)
     lista = dados["files"]
     if (dados.get("schema") != 1 or not MINIMOS.issubset(lista) or INDICE in lista
             or len(set(n.casefold() for n in lista)) != len(lista) or not all(map(publico, lista))):
-        raise ValueError("Índice do SETUP inválido.")
+        raise ValueError("The SETUP index is not valid.")
     nome = "LOCAL_SUITE_PATCH_base9.0_v" + versao
     saida.mkdir(parents=True, exist_ok=True)
     final = saida / nome
     if final.exists():
-        raise FileExistsError("Escolha outra pasta. Este patch já existe.")
+        raise FileExistsError("Choose another folder. This patch already exists.")
     with tempfile.TemporaryDirectory(dir=saida, prefix=".preparo-") as tmp:
         pasta = Path(tmp) / nome
         pasta.mkdir()
         zipado = pasta / (nome + ".zip")
-        print("SETUP v%s sobre base 9.0. %d arquivos públicos." % (versao, len(lista)), flush=True)
+        print("SETUP v%s for base 9.0. %d public files." % (versao, len(lista)), flush=True)
         with ZipFile(zipado, "x", ZIP_DEFLATED) as z:
             for rel, sha in lista.items():
                 conteudo = caminho(origem, rel).read_bytes()
                 if hashlib.sha256(conteudo).hexdigest() != sha:
-                    raise ValueError("SETUP alterado desde a publicação. " + rel)
+                    raise ValueError("The SETUP was changed after it was published. " + rel)
                 z.writestr(rel, conteudo)
             z.writestr(INDICE, indice)
         with ZipFile(zipado) as z:
             validar_indice(z)
             if z.testzip() or zipado.stat().st_size > 256 * 1024**2:
-                raise ValueError("O ZIP não passou na conferência.")
+                raise ValueError("The ZIP did not pass the check.")
         if APROVADOS:
             materializar(raiz, pasta / "patch", APROVADOS, cache=cache, rede=rede, objetos=True)
         (pasta / "SHA256.txt").write_text(assinatura(zipado) + "  " + zipado.name + "\n", encoding="ascii")
@@ -337,7 +343,7 @@ def main():
             return 5
         materializar(raiz, args.estacao, faltam, cache=args.cache, rede=args.rede)
         if faltantes(args.estacao):
-            raise ValueError("Adicionais pendentes.")
+            raise ValueError("Additional components are still pending.")
     else:
         print(montar(raiz, args.saida, args.programa, args.bundle, cache=args.cache, rede=args.rede))
     return 0

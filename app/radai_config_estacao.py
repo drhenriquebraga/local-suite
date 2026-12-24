@@ -129,6 +129,7 @@ SECAO = u"""
      <tbody id="prot_selecionadas"></tbody>
     </table>
    </div>
+   <p class="est-frase" data-radai-frase>PRV_DA_ai entra junto com Heart_ai. Desmarque PRV_DA_ai se não quiser recebê-lo neste protocolo.</p>
    <div class="est-rot" data-radai-frase>Estruturas disponíveis</div>
    <div class="prot-ferramentas">
     <input type="search" id="prot_filtro" class="est-filtro" spellcheck="false" autocomplete="off" placeholder="filtrar por nome ou task" aria-label="filtrar por nome ou task">
@@ -941,9 +942,14 @@ JS = r"""
  }
  function protMudar(n, ligado){
   var a = PROT.ed.estruturas, i = a.indexOf(n);
-  if(n === 'PRV_DA_ai') PROT.ed.da_com_coracao = ligado;
+  if(n === 'PRV_DA_ai'){ PROT.ed.da_com_coracao = ligado; PROT.daJunto = false }
   if(ligado && i < 0) a.push(n);
   if(!ligado && i >= 0) a.splice(i, 1);
+  if(n !== 'Heart_ai') return;
+  // GUARDA: o PRV_DA_ai entra com o Heart_ai em todo protocolo; só fica fora quando a pessoa o desmarca aqui.
+  var da = a.indexOf('PRV_DA_ai');
+  if(ligado && da < 0 && PROT.ed.modalidade === 'CT' && PROT.ed.da_com_coracao !== false){ a.push('PRV_DA_ai'); PROT.daJunto = true }
+  if(!ligado && da >= 0 && PROT.daJunto){ a.splice(da, 1); PROT.daJunto = false }
  }
  function protPintar(){
   if(!PROT.ed) return;
@@ -996,8 +1002,8 @@ JS = r"""
  function protAbrir(p){
   PROT.ed = p ? JSON.parse(JSON.stringify(p))
               : {id: '', nome: '', modalidade: EST.mod || 'CT', estruturas: [], merges: []};
-  if(!p) PROT.ed.da_com_coracao=false;
-  else if(PROT.ed.modalidade === 'CT' && PROT.ed.da_com_coracao !== false && PROT.ed.estruturas.includes('Heart_ai') && !PROT.ed.estruturas.includes('PRV_DA_ai')) PROT.ed.estruturas.push('PRV_DA_ai');
+  PROT.daJunto = false;
+  if(PROT.ed.modalidade === 'CT' && PROT.ed.da_com_coracao !== false && PROT.ed.estruturas.includes('Heart_ai') && !PROT.ed.estruturas.includes('PRV_DA_ai')) PROT.ed.estruturas.push('PRV_DA_ai');
   PROT.ed.derivadas = PROT.ed.derivadas || [];
   PROT.ed.vazias = PROT.ed.vazias || [];
   PROT.unindo = false; PROT.marcadas = {};

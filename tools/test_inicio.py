@@ -1162,8 +1162,8 @@ def teste_o_atualizador_decide_espera_e_reabre():
                                 "-Reabrir"], amb)
         dt = time.time() - t0
         checar(u"espera o app que pediu a atualizacao fechar sozinho antes de "
-               u"tocar no codigo", rc == 0 and u"esperando o app fechar" in t
-               and u"o app fechou" in t and dt >= 2.5, u"%.1f s | %s" % (dt, t[-300:]))
+               u"tocar no codigo", rc == 0 and u"Waiting for the app to close" in t
+               and u"The app is closed." in t and dt >= 2.5, u"%.1f s | %s" % (dt, t[-300:]))
         checar(u"  e atualiza", u"versao 8.8" in io.open(
             os.path.join(inst, "engine.py")).read())
         for sub in (u"_atalhos_desktop", u"_atalhos_menu"):
@@ -1188,7 +1188,7 @@ def teste_o_atualizador_decide_espera_e_reabre():
                                 "-SemPerguntar", "-Reabrir"], amb)
         checar(u"precisa de pacote: nao toca no codigo nem anuncia uma reabertura",
                rc == 3 and u"ANTIGO" in io.open(os.path.join(inst2, "engine.py")).read()
-               and u"reabrindo o app" not in t, t[-300:])
+               and u"Opening the new version" not in t, t[-300:])
         a = _funcoes_ps1(io.open(os.path.join(RAIZ, "installer", "INSTALL.ps1"),
                                  encoding="utf-8-sig").read())
         b = _funcoes_ps1(io.open(ATUALIZAR, encoding="utf-8-sig").read())

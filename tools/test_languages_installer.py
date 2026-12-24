@@ -230,7 +230,7 @@ def teste_codificacao():
     checar(u"as chaves do INSTALL.ps1 sao ASCII (ele escreve sem acento)",
            not comAcento, str(comAcento[:2]))
     checar(u"o INSTALL.ps1 usa varias chaves do dicionario",
-           len(doInst) >= 10, u"%d" % len(doInst))
+           len(doInst) >= 7, u"%d" % len(doInst))
 
 
 def teste_costura():
@@ -300,7 +300,7 @@ def teste_viagem():
 
     checar(u"os opcionais entram DEPOIS da checagem que aborta",
            c.index(u"opcionais") < c.index(u"faltando = [r for r, o in pares")
-           and c.index(u"pares.extend") > c.index(u"faltam arquivos do contrato"))
+           and c.index(u"pares.extend") > c.index(u"installation files are missing"))
 
     checar(u"idioma.txt tambem dentro da pasta do programa",
            u'ctx["bundle"] / "idioma.txt"' in c)

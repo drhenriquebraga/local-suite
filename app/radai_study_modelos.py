@@ -17,9 +17,9 @@ def entregar_da(protocolo, tem_coracao, no_protocolo, marcada_na_serie):
     return (protocolo or {}).get("da_com_coracao") is not False and (tem_coracao or no_protocolo)
 
 
-def preparar_prv_da(saida, dispositivo, python_exe, enriquecimento, meta):
+def preparar_prv_da(saida, dispositivo, python_exe, enriquecimento, meta, entregar=True):
     import radai_prv_da
-    return radai_prv_da.preparar(saida, dispositivo, python_exe, enriquecimento, meta)
+    return radai_prv_da.preparar(saida, dispositivo, python_exe, enriquecimento, meta, entregar)
 
 
 

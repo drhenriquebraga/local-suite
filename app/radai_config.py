@@ -901,21 +901,21 @@ def protocolos_padrao_como_proprios():
                 if p["cod"] == "mama":
 
                     for lado, nome, excluir in (
-                        ("direita", "Mama Direita", {"spleen", "heart_ventricle_left", "heart_ventricle_right", "prv_da"}),
+                        ("direita", "Mama Direita", {"spleen", "heart_ventricle_left", "heart_ventricle_right"}),
                         ("esquerda", "Mama Esquerda", {"liver"}),
                     ):
                         alvos = chaves - excluir
                         saida.append({"cod": "exemplo_mama_" + lado, "nome": nome, "modalidade": mod,
-                                      "exemplo": True, "da_com_coracao": lado == "esquerda",
+                                      "exemplo": True, "da_com_coracao": True,
                                       "estruturas": list(dict.fromkeys(l["nome_padrao"] for l in validas
                                                                        if l["chave_anatomica"] in alvos)),
                                       "merges": []})
                     saida.append({"cod": "exemplo_neuro_eixo", "nome": "Neuro-Eixo",
-                                  "modalidade": "CT", "exemplo": True, "da_com_coracao": False,
+                                  "modalidade": "CT", "exemplo": True, "da_com_coracao": True,
                                   "estruturas": """
                                     Bag_Bowel_OAR_ai Bladder_ai Bone_Pelvic_ai Brain_ai Brainstem_ai
                                     CaudaEquina_ai Esophagus_ai Eye_L_ai Femur_OAR_L_ai Eye_R_ai Femur_OAR_R_ai
-                                    Heart_ai Kidney_L_ai Kidney_R_ai Larynx_ai Lens_L_ai Lens_R_ai Liver_ai
+                                    Heart_ai PRV_DA_ai Kidney_L_ai Kidney_R_ai Larynx_ai Lens_L_ai Lens_R_ai Liver_ai
                                     Lung_L_ai Lung_R_ai Lungs_ai OpticNrv_L_ai OpticNrv_R_ai Rectum_ai
                                     SpinalCord_ai Spleen_ai Stomach_ai Trachea_ai Femur_L_ai Femur_R_ai
                                     Ribs_L_ai Ribs_R_ai Vertebrae_C_ai Vertebrae_L_ai Vertebrae_T_ai

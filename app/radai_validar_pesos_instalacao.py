@@ -20,7 +20,7 @@ def validar(raiz):
         m = radai_models.MODELOS[ident]
         estado = radai_models.estado_do_modelo(ident)
         if not estado["instalado"]:
-            raise ValueError(f"{ident}: faltam {', '.join(estado['faltando'])}")
+            raise ValueError(f"{ident}: missing {', '.join(estado['faltando'])}")
         pasta = Path(estado["pasta"])
         for nome, _ in m.get("conteudo") or m["arquivos"]:
             sha = hashlib.sha256()
@@ -28,7 +28,7 @@ def validar(raiz):
                 for bloco in iter(lambda: f.read(4 << 20), b""):
                     sha.update(bloco)
             if sha.hexdigest() != m["sha256"][nome]:
-                raise ValueError(f"{ident}: falha de integridade em {nome}")
+                raise ValueError(f"{ident}: integrity failure in {nome}")
 
 
 if __name__ == "__main__":

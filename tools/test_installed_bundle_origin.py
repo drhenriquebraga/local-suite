@@ -67,7 +67,7 @@ EstadoBundlePrincipal $p
             self.assertEqual(run_install_helpers(station, "ConcluirOrigemDoBundle $p $true '8.30.16'; EstadoBundlePrincipal $p"), ["online"])
             receipt = json.loads((station/"bundle-origem.json").read_bytes())
             self.assertNotIn("version",receipt)
-            # A portable package assembled for another station supplies no installation target.
+
             cfg.marcar_preparo_de_dependencias(None,None)
             self.assertEqual(json.loads((station/"bundle-origem.json").read_bytes()),receipt)
 
@@ -84,7 +84,7 @@ EstadoBundlePrincipal $p
         self.assertIn('$rel -in @("bundle-origem.json"',update)
         self.assertLess(installer.index('GravarOrigemDoBundle $DESTINO \'pending\''),
                         installer.index('Start-Process -FilePath "robocopy.exe"'))
-        self.assertLess(installer.index('Passo "Registrando em _instalados.json"'),
+        self.assertLess(installer.index('Passo "Updating the installation list"'),
                         installer.index("ConcluirOrigemDoBundle $DESTINO"))
 
 

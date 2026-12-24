@@ -159,6 +159,9 @@ def montar(app):
             if name=='center': return session.center(d.get('roi'))
             if name=='smooth': return session.smooth(d.get('roi'),d.get('mm'))
             if name=='scene': return session.scene(d.get('known'),d.get('rois'),d.get('studio_count'))
+            if name=='cardiac-study':
+
+                return Response(json.dumps(session.cardiac_study(),separators=(',',':')),media_type='application/json')
             if name=='prepare-roi': return session.prepare_roi(d.get('roi'))
             if name=='interpolate':
                 if type(d.get('apply',False)) is not bool:core.fail('INVALID_INPUT','Solicitação inválida.')
@@ -176,12 +179,12 @@ def montar(app):
         finally:
             core.preview_cancel.reset(token)
 
-    for operation in ('nv-catalog','nv-release','nv-apply','import','new-roi','rename','stroke','smooth','undo','redo','interpolate','center','scene','prepare-roi','save','close'):
+    for operation in ('nv-catalog','nv-release','nv-apply','import','new-roi','rename','stroke','smooth','undo','redo','interpolate','center','scene','cardiac-study','prepare-roi','save','close'):
         def handler(name):
             async def endpoint(request:Request):
                 try:
                     d=await body(request)
-                    if name in ('scene','prepare-roi'):
+                    if name in ('scene','cardiac-study','prepare-roi'):
                         return await executar(request,preview,name,d)
                     return await run_in_threadpool(mutate,name,d)
                 except Exception as exc: return error(exc)

@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.11"
-DATA_DOCS = "2026-12-23"
+VERSAO_DOCS = "3.12"
+DATA_DOCS = "2026-12-24"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.12": "b9c8a2f3c038b6ef2cbeee1824ac557c5f108c7e8102cb93e40ae906b6eaf704",
     "3.11": "9a4dc2fb79b11c6c3681605e81e34da5c195a358e466824fc1d78fa819fe3374",
     "3.10": "328b45c77342dba75115d0a78f88500d5f02c6aebdcd734f5ced41d723bd6642",
     "3.9": "2f2abe769f974e612dd2edbb915eca6d13471c40653ae916a898c89cbc609d24",
@@ -51,7 +52,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -531,7 +532,8 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  rodou. O AUTO entrega o STUDY. No PERSONALIZADO o STUDY é sempre gravado, e o FULL, quando marcado, sai como um segundo RTSTRUCT ao lado dele.
  As entradas usadas para margens, recortes e uniões são processadas enquanto forem necessárias.
  Junto fica a subpasta <code>_RadAI</code>, com os marcadores de coordenação entre máquinas,
- o log da série e, quando você pede um, o mapa de
+ o log da série, o estudo cardíaco de uma TC em que o coração foi segmentado e,
+ quando você pede um, o mapa de
  rótulos de um estudo das Reconstruções 3D. O UID inteiro da série está no
  nome de cada marcador, e o que vai dentro depende de qual: o da série em
  curso (a trava, o arquivo &lt;UID&gt;.lock.json em <code>_RadAI</code>) guarda o nome
@@ -593,7 +595,15 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  (<code>rotulos_</code> e os oito últimos dígitos do UID) guarda o contorno
  cru de cada tarefa que rodou na série — as de achado inclusive —, a geometria da
  série e os protocolos pedidos, com o UID inteiro dentro, e é gravado de novo
- quando a série é estudada de novo. Numa estação que usou uma versão
+ quando a série é estudada de novo. O estudo cardíaco
+ (<code>_RadAI\\cardiaco\\&lt;UID&gt;.nii.gz</code>) guarda, num arquivo NIfTI,
+ o volume rotulado e suavizado do miocárdio, das câmaras do coração, da aorta,
+ da artéria pulmonar e do apêndice atrial esquerdo e, no cabeçalho, a linha
+ central da artéria descendente anterior com as medidas do traçado, as fontes, a versão do
+ programa, a hora e o UID inteiro da série. Ele não guarda a imagem nem o nome
+ do paciente, não faz parte do RTSTRUCT e é gravado de novo quando a série é
+ segmentada de novo. É ele que o botão Estudo cardíaco do Click AI Studio
+ abre. Numa estação que usou uma versão
  anterior, a <code>_RadAI</code> pode guardar ainda as miniaturas que o
  DicomBridge desenhava ali (<code>miniaturas\\</code>), que são imagem da
  série: esta versão não grava mais nelas e não as apaga — apagar é escrever
@@ -946,7 +956,7 @@ Nada da estação e nenhum dado de paciente sobe.</p>
  etapas: conferir o pacote e o destino; testar a escrita e encerrar as janelas
  do perfil próprio do programa e seu motor; copiar o código e limpar seus
  caches; refazer os atalhos; reabrir o painel. O atualizador só anuncia
- «ATUALIZADO» depois de confirmar a versão esperada num processo novo e numa
+ «UPDATED» depois de confirmar a versão esperada num processo novo e numa
  janela própria visível, e então a console fecha após 5 segundos. A sua
  configuração é preservada. Uma falha mantém o diagnóstico na console; se a
  cópia ficou incompleta, não reabre o código parcial e orienta executar o
@@ -1224,8 +1234,8 @@ todos declarados:</p>
  «interrompido».</li>
 </ul>
 <p>Os marcadores de conclusão, os contornos gravados ao lado das séries, os
-logs das séries, os mapas de rótulos dos estudos, o acervo, o registro e o log
-que não passou pelo rodízio permanecem até que o
+logs das séries, os mapas de rótulos dos estudos, os estudos cardíacos, o
+acervo, o registro e o log que não passou pelo rodízio permanecem até que o
 serviço os remova. A política de
 retenção é do serviço. O registro de validação
 (<code>VALIDACAO\\</code>) existe para a retenção de dez anos que a RDC
@@ -1467,7 +1477,8 @@ quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
  Em bordas pequenas, côncavas ou compartilhadas, mais vértices podem ser necessários.
  O esôfago final mantém prioridade sobre a aorta e as grandes artérias. Arquivos <code>RadAI_STUDY_Fast</code> de versões anteriores permanecem disponíveis para leitura.</li>
  <li><b>Fontes dos protocolos de TC.</b> Nos protocolos de cabeça e pescoço, o Cubero fornece parótidas, submandibulares, constritores, lábios, cavidade oral, nervos ópticos e tronco encefálico. Olhos e cristalinos vêm do TotalSegmentator. Na junção entre olho e nervo pode haver sobreposição de poucos voxels. No protocolo Crânio, o TotalSegmentator também fornece os nervos ópticos. A CADS 558 fornece as cócleas e a mandíbula usada também nas ATMs. Os dois protocolos incluem cócleas. O Avançado acrescenta os ouvidos internos. O STUDY do Avançado inclui dez contornos musculares do TotalSegmentator. Em cada lado, são o esternocleidomastoideo, o platisma e os escalenos anterior, médio e posterior. A porção cervical do esôfago (<code>Esophagus_C_ai</code>) se separa apenas quando a série traz o pescoço identificado pela anatomia ou quando o protocolo é de pescoço, e fica acima do primeiro plano superior do esterno. O próprio plano e os voxels caudais pertencem a <code>Esophagus_ai</code>. Sem referência esternal válida, o esôfago permanece inteiro. Nos protocolos de tórax, mama e SBRT de tórax, o esôfago sai inteiro em <code>Esophagus_ai</code>. No SBRT de tórax, o STUDY inclui também o fígado.</li>
- <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita os dois ventrículos, o PRV_DA, o fígado e o baço. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
+ <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita os dois ventrículos, o fígado e o baço. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
+ <li><b>PRV_DA e estudo cardíaco.</b> Em TC, todo protocolo que entrega o <code>Heart_ai</code> entrega também a <code>PRV_DA_ai</code>. Só o protocolo próprio em que você desmarca a PRV_DA sai sem ela. Ela cobre a artéria descendente anterior e o tronco da coronária esquerda. Quando a raiz da aorta não aparece na série, sai sem o tronco, e a descrição da estrutura e o log dizem isso. Se o traçado falhar, a estrutura não sai e o log informa o motivo. A mesma série recebe o estudo cardíaco, um arquivo à parte que o Click AI Studio mostra em contornos ou em volumes. Ele não vai ao RTSTRUCT, e a <a href="/politica-privacidade">Política de Privacidade</a> diz o que ele guarda.</li>
  <li><b>Próstata e vesículas seminais.</b> Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. No AUTO de pelve, a glândula mantém a fonte <code>total_v3</code>. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
  <li><b>Tarefas avulsas.</b> Ao selecionar Cubero ou CADS 558 no PERSONALIZADO, o usuário escolhe os rótulos que entram no STUDY com os sufixos <code>_cub</code> ou <code>_558</code>. As fontes dos protocolos usam os nomes clínicos da estação.</li>
  <li><b>Comparações e tarefas opcionais.</b> Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT e recebem prefixos de procedência (<code>TS_</code>, <code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). O Vigia roda as fontes previstas no AUTO. Para obter as saídas de comparação, abra Comparar modelos no PERSONALIZADO. O FULL reúne a anatomia após o processamento. Os modelos de apoio podem rodar sem gerar contornos separados. O TS cru preserva as máscaras do modelo, com a fusão sacral descrita abaixo. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
@@ -1993,7 +2004,7 @@ estação de radioterapia.</p>
  diz que ele é para pesquisa e não para uso clínico, e essa frase é do autor
  do modelo, não da licença.</li>
  <li><b>PRV_DA (PRV LAD Coronary)</b> — código do Dr. Henrique Braga, Apache-2.0, sem
- pesos treinados. Traça o PRV da descendente anterior por regras anatômicas
+ pesos treinados. Traça o PRV do tronco da coronária esquerda e da descendente anterior por regras anatômicas
  sobre as câmaras do MOOSE (pesos CC BY 4.0, uso comercial permitido) e o
  pericárdio da task aberta <code>trunk_cavities</code> do TotalSegmentator. O
  PRV_DA é rascunho sujeito a revisão médica, como qualquer contorno da suíte.</li>
@@ -2354,7 +2365,7 @@ Windows.</p>
  baixa o instalador da release, confere a soma SHA-256 que a release publica
  e, se só o código muda, abre uma console com cinco etapas: pacote e destino,
  teste de escrita e encerramento das janelas próprias e do motor, cópia e
- limpeza dos caches do código, atalhos e reabertura. Só anuncia «ATUALIZADO»
+ limpeza dos caches do código, atalhos e reabertura. Só anuncia «UPDATED»
  depois de confirmar o painel da versão esperada em um processo novo e numa
  janela própria visível, com a sua configuração preservada; a console fecha
  após 5 segundos. Se falhar, o diagnóstico fica na console. Uma cópia
@@ -2645,7 +2656,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.11 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.12 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2657,7 +2668,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.11</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.12</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data

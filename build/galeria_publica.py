@@ -23,7 +23,7 @@ def catalogo(dados):
             or type(recurso["bytes"]) is not int or not 0 < recurso["bytes"] < 128 * 1024**2
             or "tc-study.json" not in arquivos or "study-ct-stack-001.webp" not in arquivos
             or not all(MEMBRO.fullmatch(n) and HEX.fullmatch(h) for n,h in arquivos.items())):
-        raise ValueError("O catálogo do recorte da TC pública é inválido.")
+        raise ValueError("The catalog of the public CT images is not valid.")
     return recurso, arquivos
 
 
@@ -46,8 +46,10 @@ def arquivo_local(recurso, pastas):
 
 
 def sem_rede(url, destino):
-    raise GaleriaAusente("O pacote anterior não contém o recorte atual do visor de esforços. "
-                         "Leve galeria-esforcos-s0102-v1.zip junto ao bundle ou atualize a estação com internet.")
+    raise GaleriaAusente("The older package does not contain the current public "
+                         "images of the strain viewer. Place "
+                         "galeria-esforcos-s0102-v1.zip next to the package, or "
+                         "update this computer with internet.")
 
 
 def obter_pacote(recurso, cache, baixar, log):
@@ -59,13 +61,15 @@ def obter_pacote(recurso, cache, baixar, log):
             return fonte
     if baixar is sem_rede:
         sem_rede(recurso["url"], pacote)
-    log("  Galeria de esforços: obtendo o recorte público s0102 (%.1f MB)." % (recurso["bytes"]/1e6))
+    log("  Demo gallery: downloading the public CT s0102 (%.1f MB). "
+        "It may take a minute." % (recurso["bytes"]/1e6))
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="s0102-", dir=cache) as temporario:
         obtido = Path(temporario) / nome
         baixar(recurso["url"], obtido)
         if obtido.stat().st_size != recurso["bytes"] or not confere(obtido, recurso["sha256"]):
-            raise ValueError("O tamanho ou o SHA-256 do pacote da galeria pública diverge.")
+            raise ValueError("The size or the SHA-256 of the public gallery package does "
+                             "not match.")
         os.replace(obtido, pacote)
     return pacote
 
@@ -91,11 +95,11 @@ def instalar(dados, destino, candidatas, cache, baixar, log, *, diretorios_de_pa
                 pacote = obter_pacote(recurso, cache or preparo, baixar, log)
             with ZipFile(pacote) as zip_:
                 if sorted(zip_.namelist()) != sorted(arquivos):
-                    raise ValueError("O pacote da galeria tem entradas divergentes do catálogo.")
+                    raise ValueError("The gallery package has entries that are not in the catalog.")
                 for n,h in faltam.items():
                     data = zip_.read(n)
                     if sha256(data).hexdigest() != h:
-                        raise ValueError(f"SHA-256 divergente para a imagem pública {n}.")
+                        raise ValueError(f"The SHA-256 does not match for the public image {n}.")
                     (preparo/n).write_bytes(data)
         anteriores = preparo / "anteriores"
         anteriores.mkdir()
@@ -116,7 +120,7 @@ def instalar(dados, destino, candidatas, cache, baixar, log, *, diretorios_de_pa
                 else:
                     (destino/n).unlink(missing_ok=True)
             raise
-        log("  Galeria de esforços pronta: recorte público s0102 verificado.")
+        log("  Demo gallery ready: public CT s0102 verified.")
 
 
 if __name__ == "__main__":
