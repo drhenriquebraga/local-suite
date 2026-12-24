@@ -380,9 +380,9 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
         inst=self._estacao_para_reabrir(t,base,pac)
         rc,saida=t._rodar_ps(str(Path(pac)/"packager"/"UPDATE.ps1"),["-Destino",inst,"-Python",sys.executable,"-SemPerguntar","-Reabrir","-TetoReabrirS","8"],{"RADAI_ATALHOS_NA_RAIZ":"1","LOCALAPPDATA":str(Path(base)/"ad")})
         self.assertEqual(rc,0,saida[-1500:])
-        self.assertIn("Painel da v8.9 confirmado",saida)
-        self.assertIn("ATUALIZADO. versao 8.8 -> 8.9",saida)
-        for etapa in ("1/5","2/5","3/5","4/5","5/5"): self.assertIn(etapa,saida)
+        self.assertIn("v8.9 is open and answering.",saida)
+        self.assertIn("UPDATED. Version 8.8 -> 8.9",saida)
+        for n in range(1,6): self.assertIn("Step %d of 5."%n,saida)
 
     def test_update_sem_painel_nao_anuncia_sucesso(self):
         t=inicio();base=str(self.pasta("sem_painel"));pac=t._pacote_leve(base,"8.9")
@@ -390,8 +390,8 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
         inst=self._estacao_para_reabrir(t,base,pac)
         rc,saida=t._rodar_ps(str(Path(pac)/"packager"/"UPDATE.ps1"),["-Destino",inst,"-Python",sys.executable,"-SemPerguntar","-Reabrir","-TetoReabrirS","1"],{"RADAI_ATALHOS_NA_RAIZ":"1","LOCALAPPDATA":str(Path(base)/"ad")})
         self.assertNotEqual(rc,0,saida[-1000:])
-        self.assertIn("reabertura nao foi confirmada",saida)
-        self.assertNotIn("ATUALIZADO. versao",saida)
+        self.assertIn("the new app did not answer",saida)
+        self.assertNotIn("UPDATED. Version",saida)
 
     def test_falha_do_sinal_aborta_antes_de_encerrar_ou_copiar(self):
         t=inicio();base=str(self.pasta("sinal_sem_pasta"));pac=t._pacote_leve(base,"8.9")
@@ -400,8 +400,8 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
         rc,saida=t._rodar_ps(str(Path(pac)/"packager"/"UPDATE.ps1"),["-Destino",inst,"-Python",sys.executable,"-SemPerguntar","-Reabrir","-SinalPronto",str(pronto),"-ChavePronto","prova"],{"RADAI_ATALHOS_NA_RAIZ":"1","LOCALAPPDATA":str(Path(base)/"ad")})
         self.assertNotEqual(rc,0,saida[-1000:])
         self.assertIn("ANTIGO",(Path(inst)/"engine.py").read_text())
-        self.assertNotIn("Encerrando o motor antigo",saida)
-        self.assertNotIn("3/5  Copiando",saida)
+        self.assertNotIn("Check passed. Closing the app",saida)
+        self.assertNotIn("Step 3 of 5.",saida)
         self.assertFalse((Path(inst)/"reaberto.txt").exists())
 
     def test_preflight_reprova_antes_de_copiar(self):
@@ -415,7 +415,7 @@ global.fetch=function(){return Promise.resolve({ok:true,json:function(){return P
             self.assertNotEqual(rc,0,saida[-1000:]);self.assertTrue(pronto.exists())
             self.assertIs(json.loads(pronto.read_text(encoding="utf-8-sig"))["pronto"],False)
             self.assertIn("ANTIGO",alvo.read_text())
-            self.assertNotIn("ATUALIZADO. versao",saida)
+            self.assertNotIn("UPDATED. Version",saida)
         finally: alvo.chmod(stat.S_IWRITE|stat.S_IREAD)
 
 

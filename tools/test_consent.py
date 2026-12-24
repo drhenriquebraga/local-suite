@@ -9663,7 +9663,7 @@ _MARCAS_DA_22 = {
               u"como CaudaEquina_ai , no conjunto solicitado",
               u"Sem L2 válida na mesma grade, a medula permanece inteira"),
     "atualizador_confirmado": (u"abre uma console com cinco etapas",
-                              u"Só anuncia «ATUALIZADO» depois de confirmar o painel da versão esperada em um processo novo e numa janela própria visível",
+                              u"Só anuncia «UPDATED» depois de confirmar o painel da versão esperada em um processo novo e numa janela própria visível",
                               u"Uma cópia incompleta não é reaberta automaticamente"),
     "great_residuo": (u"o composto atual recebe a união com Heart_Model_ai menos o Heart_ai final",
                       u"somente com as duas máscaras válidas na mesma grade, sem mudar o coração",
@@ -9675,7 +9675,7 @@ _MARCAS_DA_22 = {
 
 _MARCAS_POLITICA_DA_22 = {
     "atualizador_confirmado": (u"uma janela de console mostra cinco etapas",
-                              u"O atualizador só anuncia «ATUALIZADO» depois de confirmar a versão esperada num processo novo e numa janela própria visível",
+                              u"O atualizador só anuncia «UPDATED» depois de confirmar a versão esperada num processo novo e numa janela própria visível",
                               u"se a cópia ficou incompleta, não reabre o código parcial",
                               u"oferece «R» para reabrir o programa"),
 }
@@ -9703,9 +9703,9 @@ def _fatos_da_22(src=None):
     pronto = _fonte_da_funcao(jan, "pronta_para_atualizacao")
     return {
         "atualizador_confirmado": (
-            all("%d/5" % n in upd for n in range(1, 6))
+            all("Etapa %d " % n in upd for n in range(1, 6)) and '" of 5. "' in upd
             and 'if (-not (AguardarPainelNovo ' in upd
-            and upd.index('if (-not (AguardarPainelNovo ') < upd.index('Diga ("  ATUALIZADO.')
+            and upd.index('if (-not (AguardarPainelNovo ') < upd.index('Diga ("  UPDATED.')
             and '[int]$d.pid -eq [int]$antigo' in upd
             and '$d.aqui' in upd and '$d.janela_pronta -eq $true' in upd
             and 'pf.visivel(h) and not pf.minimizada(h)' in pronto

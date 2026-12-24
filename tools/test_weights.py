@@ -312,10 +312,10 @@ def teste_a_escolha_da_tela_chega_ao_download():
     checar(u"e o laço PULA o dispensado (`in` + `continue`, sem `and`)",
            len(achou) == 1, u"%d ocorrência(s)" % len(achou))
     checar(u"o log diz DISPENSADO, e não «não baixado»",
-           u"DISPENSADO por escolha" in corpo)
+           u"LEFT OUT by your choice" in corpo)
     checar(u"e o resumo separa os três desfechos",
-           u"o que este pacote leva" in corpo
-           and u"NAO BAIXADO" in corpo)
+           u"What this package contains" in corpo
+           and u"NOT DOWNLOADED" in corpo)
 
 
 def main():

@@ -727,7 +727,7 @@ from Neuro RT, Copyright 2026 Henrique Braga, under Apache-2.0. Versions of
 Lung RT up to 1.1.18 and of Neuro RT up to 1.3.22 were published under the MIT
 License, which stays valid for those versions.
 
-PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary), Dr. Henrique Braga, Apache-2.0 (app/prv_lad_coronary, licença em app/prv_lad_coronary/LICENSE). Traça o PRV_DA por regras anatômicas sobre as câmaras do MOOSE clin_ct_cardiac e o pericárdio do TotalSegmentator, sem pesos treinados. Não inclui código nem pesos de terceiros.
+PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary), Dr. Henrique Braga, Apache-2.0 (app/prv_lad_coronary, licença em app/prv_lad_coronary/LICENSE). Traça o PRV_DA, do tronco da coronária esquerda ao fim da descendente anterior, por regras anatômicas sobre as câmaras do MOOSE clin_ct_cardiac e o pericárdio do TotalSegmentator, sem pesos treinados. Não inclui código nem pesos de terceiros.
 
 BodyParts3D / Anatomography — ilustrações anatômicas da ajuda das tarefas
 

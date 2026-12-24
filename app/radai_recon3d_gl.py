@@ -119,7 +119,7 @@ function r3gAjustar(c){
 function r3gSubirEm(V, m, cor){
  var gl = V.gl; if(!gl) return null;
  var o = {n: 0, tipo: null, cor: cor || [170, 170, 170], centro: m.centro,
-          linhas: !!m.linhas};
+          linhas: !!m.linhas, lo: m.lo, hi: m.hi};
  var pos = m.pos, nrm = m.nrm, n = m.linhas ? m.idx.length : m.T * 3;
  if(m.nv > 65535 && !V.u32){
   pos = new Float32Array(n * 3); nrm = new Float32Array(n * 3);
@@ -233,4 +233,169 @@ function r3gPersp(fov, asp, perto, longe){
          0, 0, 2 * longe * perto / (perto - longe), 0];
 }
 function r3gNrmV(A){ return [A[0], A[1], A[2], A[4], A[5], A[6], A[8], A[9], A[10]] }
+
+// Contorno: a borda da projeção de cada estrutura, na cor dela. Cada uma é pintada sozinha
+// numa textura e só a borda vai à tela, então uma estrutura não esconde a outra.
+var R3G_BORDA_VS = ['attribute vec2 aPos;', 'varying vec2 vT;',
+ 'void main(){ vT = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }'].join(' ');
+var R3G_BORDA_FS = ['precision highp float;', 'uniform sampler2D uTex;', 'uniform vec2 uRaio;',
+ 'uniform vec3 uCor;', 'uniform float uAlfa;', 'varying vec2 vT;', 'void main(){',
+ ' float s = texture2D(uTex, vT).r;',
+ ' for(int i = 0; i < 12; i++){', '  float t = float(i) * 0.5235988;',
+ '  vec2 d = vec2(cos(t), sin(t)) * uRaio;',
+ '  s += texture2D(uTex, vT + d).r + texture2D(uTex, vT + d * 0.55).r;', ' }',
+ ' float b = uAlfa * smoothstep(0.1, 0.65, 1.0 - abs(2.0 * s / 25.0 - 1.0));',
+ ' if(b < 0.004) discard;',
+ ' gl_FragColor = vec4(uCor * b, b);', '}'].join(' ');
+// Fenda mais estreita que uns poucos pixels da tela conta como parte da estrutura; sem isso sairia como
+// um risco solto dentro do contorno. Primeiro alarga, depois estreita o mesmo tanto (uFora = 0 e 1).
+var R3G_FENDA_FS = ['precision highp float;', 'uniform sampler2D uTex;', 'uniform vec2 uRaio;', 'uniform float uFora;',
+ 'varying vec2 vT;', 'float v(vec2 d){ return abs(uFora - texture2D(uTex, vT + d).r); }', 'void main(){',
+ ' float s = v(vec2(0.0));',
+ ' for(int i = 0; i < 16; i++){', '  float t = float(i) * 0.3926991;',
+ '  vec2 d = vec2(cos(t), sin(t)) * uRaio;', '  s = max(s, max(v(d), v(d * 0.5)));', ' }',
+ ' gl_FragColor = vec4(abs(uFora - s));', '}'].join(' ');
+var R3G_N3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+function r3gProgramaDeTela(V, fonte, nomes){
+ var gl = V.gl, vs = r3gCompilar(gl, gl.VERTEX_SHADER, R3G_BORDA_VS), fs = r3gCompilar(gl, gl.FRAGMENT_SHADER, fonte);
+ if(!vs || !fs) return null;
+ var p = gl.createProgram(), loc = {};
+ gl.attachShader(p, vs); gl.attachShader(p, fs);
+ // GUARDA: a posição fica no mesmo índice do outro programa; o vetor dela já está ligado.
+ gl.bindAttribLocation(p, V.loc.aPos, 'aPos'); gl.linkProgram(p);
+ if(!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+ nomes.forEach(function(n){ loc[n] = gl.getUniformLocation(p, n) });
+ return {prog: p, loc: loc};
+}
+function r3gBorda(V, w, h){
+ var gl = V.gl, B = V.borda;
+ if(B === undefined){
+  V.borda = null;
+  var borda = r3gProgramaDeTela(V, R3G_BORDA_FS, ['uTex', 'uRaio', 'uCor', 'uAlfa']),
+      fenda = r3gProgramaDeTela(V, R3G_FENDA_FS, ['uTex', 'uRaio', 'uFora']);
+  if(!borda || !fenda) return null;
+  B = V.borda = {borda: borda, fenda: fenda, w: 0, h: 0, vbo: gl.createBuffer(),
+   telas: [0, 1].map(function(){ return {tex: gl.createTexture(), fb: gl.createFramebuffer()} })};
+  gl.bindBuffer(gl.ARRAY_BUFFER, B.vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+ }
+ if(!B || (B.w === w && B.h === h)) return B;
+ var ok = B.telas.every(function(tela){
+  gl.bindTexture(gl.TEXTURE_2D, tela.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+   [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(function(q){
+   gl.texParameteri(gl.TEXTURE_2D, q[0], q[1]) });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, tela.fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tela.tex, 0);
+  return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+ });
+ gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+ if(!ok) return null;
+ B.w = w; B.h = h;
+ return B;
+}
+function r3gSoltarBorda(V){
+ var gl = V.gl, B = V.borda; if(!gl) return;
+ if(B){
+  B.telas.forEach(function(tela){ gl.deleteTexture(tela.tex); gl.deleteFramebuffer(tela.fb) });
+  gl.deleteBuffer(B.vbo); gl.deleteProgram(B.borda.prog); gl.deleteProgram(B.fenda.prog);
+ }
+ if(V.fita) gl.deleteBuffer(V.fita);
+ V.borda = undefined; V.fita = null;
+}
+// Retângulo da tela, em pixels, que cobre a caixa lo-hi da estrutura.
+function r3gRetangulo(mvp, lo, hi, w, h, folga){
+ if(!lo || !hi) return [0, 0, w, h];
+ var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+ for(var k = 0; k < 8; k++){
+  var a = k & 1 ? hi[0] : lo[0], b = k & 2 ? hi[1] : lo[1], c = k & 4 ? hi[2] : lo[2];
+  var q = mvp[3]*a + mvp[7]*b + mvp[11]*c + mvp[15];
+  if(!(q > 1e-6)) return [0, 0, w, h];
+  var x = ((mvp[0]*a + mvp[4]*b + mvp[8]*c + mvp[12]) / q * 0.5 + 0.5) * w,
+      y = ((mvp[1]*a + mvp[5]*b + mvp[9]*c + mvp[13]) / q * 0.5 + 0.5) * h;
+  if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+ }
+ x0 = Math.max(0, Math.floor(x0 - folga)); y0 = Math.max(0, Math.floor(y0 - folga));
+ x1 = Math.min(w, Math.ceil(x1 + folga)); y1 = Math.min(h, Math.ceil(y1 + folga));
+ return (x1 > x0 && y1 > y0) ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+// `raio` é a espessura do traço em pixels da tela. Devolve false quando o navegador não aceita a textura.
+function r3gContorno(V, o, mvp, alfa, raio, lo, hi){
+ var gl = V.gl, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, B = r3gBorda(V, w, h);
+ if(!B) return false;
+ if(alfa <= 0.005 || !o || !o.n) return true;
+ // GUARDA: cada passada lê além do que pinta; a limpeza cobre essa sobra, senão acharia a estrutura anterior.
+ var fenda = 3 * raio, F = B.fenda, P = B.borda, cor = o.cor;
+ var area = [2 * raio + 2 * fenda + 7, 2 * raio + fenda + 5, 2 * raio + 3, raio + 1].map(function(folga){
+  return r3gRetangulo(mvp, lo, hi, w, h, folga) });
+ if(area.indexOf(null) >= 0) return true;
+ function recortar(i){ gl.scissor(area[i][0], area[i][1], area[i][2], area[i][3]) }
+ gl.enable(gl.SCISSOR_TEST); recortar(0);
+ gl.bindFramebuffer(gl.FRAMEBUFFER, B.telas[0].fb);
+ gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+ gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.useProgram(V.prog); r3gCamera(V, mvp, R3G_N3); r3gLiso(V, true);
+ o.cor = [255, 255, 255]; r3gUmEm(V, o, 1); o.cor = cor;
+ gl.activeTexture(gl.TEXTURE0); gl.bindBuffer(gl.ARRAY_BUFFER, B.vbo);
+ gl.vertexAttribPointer(V.loc.aPos, 2, gl.FLOAT, false, 0, 0);
+ gl.useProgram(F.prog); gl.uniform1i(F.loc.uTex, 0); gl.uniform2f(F.loc.uRaio, fenda / w, fenda / h);
+ [1, 0].forEach(function(destino, fora){
+  gl.bindFramebuffer(gl.FRAMEBUFFER, B.telas[destino].fb); recortar(fora + 1);
+  gl.bindTexture(gl.TEXTURE_2D, B.telas[1 - destino].tex); gl.uniform1f(F.loc.uFora, fora);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+ });
+ gl.bindFramebuffer(gl.FRAMEBUFFER, null); recortar(3);
+ gl.useProgram(P.prog); gl.bindTexture(gl.TEXTURE_2D, B.telas[0].tex);
+ gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+ gl.uniform1i(P.loc.uTex, 0); gl.uniform2f(P.loc.uRaio, raio / w, raio / h);
+ gl.uniform3f(P.loc.uCor, cor[0] / 255, cor[1] / 255, cor[2] / 255); gl.uniform1f(P.loc.uAlfa, alfa);
+ gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+ gl.bindTexture(gl.TEXTURE_2D, null);
+ gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+ gl.useProgram(V.prog); r3gLiso(V, false);
+ return true;
+}
+// Linha de espessura fixa na tela. O WebGL só garante 1 pixel, então a fita é montada a cada
+// quadro: um retângulo por trecho e um disco por ponto, sem falha nas curvas fechadas.
+// `traco` desenha uma sim, uma não, a cada tantos pontos.
+function r3gFita(mvp, pts, w, h, meia, traco){
+ var n = pts.length / 3, p = new Float32Array(n * 3), L = 10, k = 0;
+ for(var i = 0; i < n; i++){
+  var a = pts[3*i], b = pts[3*i+1], c = pts[3*i+2], q = mvp[3]*a + mvp[7]*b + mvp[11]*c + mvp[15] || 1;
+  p[3*i] = (mvp[0]*a + mvp[4]*b + mvp[8]*c + mvp[12]) / q;
+  p[3*i+1] = (mvp[1]*a + mvp[5]*b + mvp[9]*c + mvp[13]) / q;
+  p[3*i+2] = (mvp[2]*a + mvp[6]*b + mvp[10]*c + mvp[14]) / q;
+ }
+ var d = new Float32Array((n - 1) * 18 + n * L * 9), sx = 2 * meia / w, sy = 2 * meia / h;
+ function ponto(j, u, v){ d[k++] = p[3*j] + u * sx; d[k++] = p[3*j+1] + v * sy; d[k++] = p[3*j+2] }
+ function pula(j){ return traco && Math.floor(j / traco) % 2 === 1 }
+ for(var s = 0; s < n - 1; s++){
+  if(pula(s) || pula(s + 1)) continue;
+  var ex = (p[3*s+3] - p[3*s]) * w, ey = (p[3*s+4] - p[3*s+1]) * h, l = Math.sqrt(ex*ex + ey*ey);
+  if(l < 1e-6) continue;
+  var u = -ey / l, v = ex / l;
+  ponto(s, u, v); ponto(s, -u, -v); ponto(s+1, u, v);
+  ponto(s+1, u, v); ponto(s, -u, -v); ponto(s+1, -u, -v);
+ }
+ for(var j = 0; j < n; j++) for(var g = 0; g < L && !pula(j); g++){
+  var t0 = g * 2 * Math.PI / L, t1 = (g + 1) * 2 * Math.PI / L;
+  ponto(j, 0, 0); ponto(j, Math.cos(t0), Math.sin(t0)); ponto(j, Math.cos(t1), Math.sin(t1));
+ }
+ return d.subarray(0, k);
+}
+function r3gLinha(V, pts, mvp, px, cor, traco){
+ var gl = V.gl, d = r3gFita(mvp, pts, gl.drawingBufferWidth, gl.drawingBufferHeight, px / 2, traco);
+ if(!V.fita) V.fita = gl.createBuffer();
+ gl.bindBuffer(gl.ARRAY_BUFFER, V.fita);
+ gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW);
+ r3gCamera(V, R3G_IDENTIDADE, R3G_N3); r3gLiso(V, true);
+ gl.vertexAttribPointer(V.loc.aPos, 3, gl.FLOAT, false, 0, 0);
+ gl.vertexAttribPointer(V.loc.aNrm, 3, gl.FLOAT, false, 0, 0);
+ gl.uniform3f(V.loc.uCor, cor[0] / 255, cor[1] / 255, cor[2] / 255);
+ gl.uniform1f(V.loc.uAlfa, 1);
+ gl.drawArrays(gl.TRIANGLES, 0, d.length / 3);
+ r3gLiso(V, false);
+}
 """

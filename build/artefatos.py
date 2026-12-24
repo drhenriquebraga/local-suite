@@ -306,54 +306,54 @@ def conferir_peso_ts(caminho, nome, pasta=None, anunciado=None):
     import zipfile
     esperado = PESOS_TS.get(nome) or {}
     if not os.path.isfile(caminho):
-        return False, u"nao baixou: %s" % nome, u""
+        return False, u"not downloaded: %s" % nome, u""
     tam = os.path.getsize(caminho)
     ref = esperado.get("bytes") or anunciado
     if ref and tam != int(ref):
-        return False, (u"%s tem %d bytes, esperado %d (%s).\n"
-                       u"     Download truncado, pagina de erro com nome de "
-                       u"zip, ou o autor republicou o arquivo na origem."
+        return False, (u"%s has %d bytes, expected %d (%s).\n"
+                       u"     The download was truncated, or it is an error page "
+                       u"named as a zip, or the author republished the file."
                        % (nome, tam, int(ref),
-                          u"tabela do projeto" if esperado.get("bytes")
-                          else u"anunciado pelo servidor")), u""
+                          u"table of this project" if esperado.get("bytes")
+                          else u"announced by the server")), u""
     h = hashlib.sha256()
     try:
         with open(caminho, "rb") as f:
             for b in iter(lambda: f.read(1 << 22), b""):
                 h.update(b)
     except OSError as e:
-        return False, u"nao consegui ler %s: %s" % (nome, e), u""
+        return False, u"could not read %s: %s" % (nome, e), u""
     medido = h.hexdigest()
-    procedencia_soma = (u"publicada pela origem" if esperado.get('origem_publica_o_hash', True)
-                        else u"registrada pela Suite no ZIP oficial")
+    procedencia_soma = (u"published by the source" if esperado.get('origem_publica_o_hash', True)
+                        else u"recorded by the Suite from the original ZIP")
     if esperado.get("sha256") and medido != esperado["sha256"]:
-        return False, (u"%s NAO CONFERE com a soma %s.\n"
-                       u"     esperado %s\n     achado   %s\n"
-                       u"     Tamanho certo e conteudo errado: espelho, proxy "
-                       u"que reescreve, ou o autor republicou o arquivo."
+        return False, (u"%s DOES NOT MATCH the checksum %s.\n"
+                       u"     expected %s\n     found    %s\n"
+                       u"     The size is right and the content is not: a mirror, "
+                       u"a proxy that rewrites files, or the author republished it."
                        % (nome, procedencia_soma, esperado["sha256"], medido)), medido
     try:
         with zipfile.ZipFile(caminho) as z:
             ruim = z.testzip()
             nomes = z.namelist()
     except Exception as e:
-        return False, (u"%s nao e um zip legivel (%s: %s)"
+        return False, (u"%s is not a readable zip (%s: %s)"
                        % (nome, type(e).__name__, e)), medido
     if ruim is not None:
-        return False, (u"%s: o CRC de %s nao bate -- o arquivo chegou "
-                       u"corrompido." % (nome, ruim)), medido
+        return False, (u"%s: the CRC of %s does not match. The file "
+                       u"arrived damaged." % (nome, ruim)), medido
     if not nomes:
-        return False, u"%s esta vazio" % nome, medido
+        return False, u"%s is empty" % nome, medido
     for m in nomes:
         norm = m.replace(u"\\", u"/")
         partes = [p for p in norm.split(u"/") if p]
         if (norm.startswith(u"/") or (len(norm) > 1 and norm[1] == u":")
                 or u".." in partes):
-            return False, (u"%s tem um caminho que escreveria fora da pasta "
-                           u"de pesos: %s" % (nome, m)), medido
+            return False, (u"%s has a path that would write outside the "
+                           u"models folder: %s" % (nome, m)), medido
         if pasta and partes and partes[0] not in (pasta, u"__MACOSX"):
-            return False, (u"%s nao tem a forma que a biblioteca espera: o "
-                           u"membro %s nao esta em %s/" % (nome, m, pasta)), medido
+            return False, (u"%s does not have the layout the library expects: "
+                           u"%s is not inside %s/" % (nome, m, pasta)), medido
     if esperado.get("sha256"):
         veredito = (u"tamanho, SHA-256 (publicado pela origem) e CRC conferem" if esperado.get('origem_publica_o_hash', True)
                     else u"tamanho, SHA-256 registrado pela Suite no ZIP oficial e CRC conferem")
@@ -388,16 +388,16 @@ def por_componente(nome):
 def conferir(caminho, chave):
     esperado = ARTEFATOS.get(chave)
     if esperado is None:
-        return False, (u"artefato fora da tabela: %s\n"
-                       u"     Some o arquivo e acrescente em "
-                       u"build/artefatos.py ANTES de empacotar." % chave)
+        return False, (u"file not in the table: %s\n"
+                       u"     Add its checksum to build/artefatos.py "
+                       u"BEFORE packaging." % chave)
     if not os.path.isfile(caminho):
-        return False, u"nao baixou: %s" % caminho
+        return False, u"not downloaded: %s" % caminho
     tam = os.path.getsize(caminho)
     if tam != esperado["bytes"]:
-        return False, (u"%s tem %d bytes, esperado %d.\n"
-                       u"     Download truncado, ou o espelho devolveu outra "
-                       u"coisa (pagina de erro com nome de arquivo)."
+        return False, (u"%s has %d bytes, expected %d.\n"
+                       u"     The download was truncated, or the server sent "
+                       u"something else (an error page named as the file)."
                        % (chave, tam, esperado["bytes"]))
     h = hashlib.sha256()
     try:
@@ -408,15 +408,15 @@ def conferir(caminho, chave):
                     break
                 h.update(b)
     except OSError as e:
-        return False, u"nao consegui ler %s: %s" % (caminho, e)
+        return False, u"could not read %s: %s" % (caminho, e)
     achado = h.hexdigest()
     if achado != esperado["sha256"]:
-        return False, (u"%s NAO CONFERE.\n"
-                       u"     esperado %s\n"
-                       u"     achado   %s\n"
-                       u"     Tamanho certo e conteudo errado: espelho trocado "
-                       u"ou corrupcao." % (chave, esperado["sha256"], achado))
-    return True, u"%s confere" % chave
+        return False, (u"%s DOES NOT MATCH.\n"
+                       u"     expected %s\n"
+                       u"     found    %s\n"
+                       u"     The size is right and the content is not: wrong "
+                       u"mirror or damaged file." % (chave, esperado["sha256"], achado))
+    return True, u"%s matches" % chave
 
 
 def linha_manifesto(chave, caminho=None):

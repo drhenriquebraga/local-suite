@@ -216,20 +216,20 @@ function SemPastaDoOperador {
 }
 function DescreverUnidade {
     param([string]$Caminho)
-    if (-not $Caminho) { return 'unidade desconhecida' }
-    if ($Caminho -match '^[\\/]{2}') { return 'caminho de rede (UNC)' }
+    if (-not $Caminho) { return 'unknown drive' }
+    if ($Caminho -match '^[\\/]{2}') { return 'network path (UNC)' }
     try {
         $q = (Split-Path -Qualifier $Caminho).ToUpper()
         $di = New-Object System.IO.DriveInfo($q)
         $tipo = switch ($di.DriveType.ToString()) {
-            'Fixed'     { 'disco local' }
-            'Network'   { 'unidade de rede' }
-            'Removable' { 'unidade removivel' }
-            'CDRom'     { 'unidade de CD/DVD' }
-            default     { 'tipo desconhecido' }
+            'Fixed'     { 'local disk' }
+            'Network'   { 'network drive' }
+            'Removable' { 'removable drive' }
+            'CDRom'     { 'CD/DVD drive' }
+            default     { 'unknown type' }
         }
-        return ('unidade ' + $q + ', ' + $tipo)
-    } catch { return 'unidade desconhecida' }
+        return ('drive ' + $q + ', ' + $tipo)
+    } catch { return 'unknown drive' }
 }
 function Sessao {
     param([string]$Texto)
@@ -424,7 +424,7 @@ function Fonte {
 function Registrar {
     param([string]$Texto, [string]$Nivel = 'info')
     $Texto = SemUsuario (SemPastaDoOperador $Texto)
-    $linha = '[' + (Get-Date -Format 'HH:mm:ss') + '] ' + $Texto
+    $linha = $(if ($Texto.Trim()) { '[' + (Get-Date -Format 'HH:mm:ss') + '] ' + $Texto } else { '' })
     if ($script:ArquivoLog) {
         try { Add-Content -LiteralPath $script:ArquivoLog -Value $linha -Encoding UTF8 } catch { }
     }
@@ -899,7 +899,7 @@ function CompletarMarcaParaRemover {
         [System.IO.File]::WriteAllText($ent,
             ('PROJETO=' + (Split-Path -Leaf $p) + "`r`nVERSAO=" + $v + "`r`n"),
             (New-Object System.Text.UTF8Encoding($false)))
-        Registrar ('  entrega.txt gravado em ' + $p + ', para o desinstalador reconhecer a pasta') 'alerta'
+        Registrar ('  entrega.txt written in ' + $p + ', so the uninstaller can recognize the folder') 'alerta'
         return $true
     } catch { return $false }
 }
@@ -1421,7 +1421,7 @@ function VersaoPublicada {
     $conf = @{ ok = $false; versao = ''; url = ''; erro = ''; respondeu = $false
                instalador = @{ nome = ''; url = ''; tamanho = [int64]0; sha256 = '' } }
     if (-not $script:URL_RELEASES) {
-        $conf.erro = 'a consulta de versao esta desligada (RADAI_URL_VERSOES)'
+        $conf.erro = 'the version check is turned off (RADAI_URL_VERSOES)'
         $script:VersaoLa = $conf
         return $conf
     }
@@ -1447,7 +1447,7 @@ function VersaoPublicada {
             $conf.url = LinkDoInstalador
             $conf.instalador = InstaladorDaRelease $d
         } else {
-            $conf.erro = 'a resposta nao trouxe tag_name'
+            $conf.erro = 'the answer has no tag_name'
         }
     } catch {
         $conf.erro = $_.Exception.Message
@@ -1462,7 +1462,7 @@ function VersaoPublicada {
     if (-not $conf.ok) {
         $espelho = VersaoDoEspelho
         if ($espelho) {
-            Registrar '  GitHub indisponivel. Consultei a copia do instalador no site do autor.'
+            Registrar '  GitHub is not available. Checked the copy of the installer on the author''s website.'
             $conf = $espelho
         }
     }
@@ -1526,13 +1526,13 @@ function RodarAtualizador {
     param([string]$Pasta, [string[]]$Extra)
     $ps = Join-Path $script:AQUI 'UPDATE.ps1'
     if (-not (Test-Path -LiteralPath $ps)) {
-        Registrar '  nao achei o UPDATE.ps1 ao lado do preparador' 'erro'
+        Registrar '  UPDATE.ps1 was not found next to this installer.' 'erro'
         return -1
     }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'powershell.exe'
     $psi.Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "' + $ps +
-                      '" -Destino "' + ([string]$Pasta).TrimEnd('\') + '" ' + ($Extra -join ' '))
+                      '" -Destino "' + ([string]$Pasta).TrimEnd('\') + '" -PeloPreparo ' + ($Extra -join ' '))
     if ($Extra -notcontains '-SoDecidir' -and $Extra -notcontains '-SoEncerrar') {
         if (-not $script:ReciboIndividual) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
         $psi.Arguments += ' -ReciboDoPreparo "' + $script:ReciboIndividual + '"'
@@ -1597,7 +1597,7 @@ function CampoDoApp {
 
 function EstadoDoAppAberto {
     param([string]$Pasta)
-    $r = @{ aberto = $false; processando = $false; oque = '' }
+    $r = @{ aberto = $false; processando = $false; oque = ''; registro = '' }
     if (-not $Pasta) { return $r }
     $porta = PortaDoApp $Pasta
     $p = PerguntarAoApp $porta '/api/pulso'
@@ -1605,10 +1605,10 @@ function EstadoDoAppAberto {
     $r.aberto = $true
     $s = PerguntarAoApp $porta '/api/status'
     # GUARDA: os mesmos campos que o lancador le para perguntar antes de reabrir; sem resposta, conta como processando.
-    if (-not $s) { $r.processando = $true; $r.oque = 'não respondeu se está processando' }
-    elseif (CampoDoApp $s 'overnight') { $r.processando = $true; $r.oque = 'o turno da noite está aberto' }
-    elseif ((CampoDoApp $s 'ocupado') -or (CampoDoApp $s 'current')) { $r.processando = $true; $r.oque = 'há uma série em processamento' }
-    elseif (CampoDoApp $s 'turno_agendado') { $r.processando = $true; $r.oque = 'o turno da noite está na fila' }
+    if (-not $s) { $r.processando = $true; $r.oque = 'não respondeu se está processando'; $r.registro = 'it did not say whether it is processing' }
+    elseif (CampoDoApp $s 'overnight') { $r.processando = $true; $r.oque = 'o turno da noite está aberto'; $r.registro = 'the overnight run is open' }
+    elseif ((CampoDoApp $s 'ocupado') -or (CampoDoApp $s 'current')) { $r.processando = $true; $r.oque = 'há uma série em processamento'; $r.registro = 'a series is being processed' }
+    elseif (CampoDoApp $s 'turno_agendado') { $r.processando = $true; $r.oque = 'o turno da noite está na fila'; $r.registro = 'the overnight run is in the queue' }
     return $r
 }
 
@@ -1616,7 +1616,7 @@ function PerguntarSeProcessando {
     param([string]$Pasta)
     $e = EstadoDoAppAberto $Pasta
     if (-not $e.processando) { return $true }
-    Registrar ('  o app aberto em ' + $Pasta + ': ' + $e.oque)
+    Registrar ('  The app open in ' + $Pasta + ': ' + $e.registro)
     $r = [System.Windows.Forms.MessageBox]::Show(
         ((T 'O app está aberto nesta máquina e {0}. Encerrar agora interrompe o que está rodando: a série volta para a fila, sem contar como falha.') -f (T $e.oque)) +
         "`r`n`r`n" + (T 'Encerrar o app e seguir?'),
@@ -1624,8 +1624,8 @@ function PerguntarSeProcessando {
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning)
     $sim = ([string]$r -eq 'Yes')
-    if ($sim) { Registrar '  a pessoa confirmou encerrar o app' }
-    else { Registrar '  a pessoa escolheu deixar o app aberto' 'alerta' }
+    if ($sim) { Registrar '  You chose to close the app.' }
+    else { Registrar '  You chose to keep the app open.' 'alerta' }
     return $sim
 }
 
@@ -1651,7 +1651,7 @@ function EncerrarAppNoArranque {
     $pasta = ([string]$script:Instalado.pasta).TrimEnd('\')
     if (-not (MarcaDeInstalacaoAntiga $pasta)) { return }
     if (-not (PerguntarSeProcessando $pasta)) {
-        Registrar '  o app continua aberto; o instalador pergunta de novo antes de trocar o codigo' 'alerta'
+        Registrar '  The app stays open. The installer asks again before replacing files.' 'alerta'
         return
     }
     [void](GarantirAppFechado $pasta -JaPerguntou)
@@ -1671,17 +1671,17 @@ function GarantirAppFechado {
     # instalacao; quem encerra e o atualizador, que so mexe no Python da pasta.
     if (-not $Pasta -or -not (MarcaDeInstalacaoAntiga $Pasta)) { return $true }
     if (-not $JaPerguntou -and -not (PerguntarSeProcessando $Pasta)) {
-        Registrar '  cancelado: o app esta processando e continua aberto; nada foi trocado' 'alerta'
+        Registrar '  Cancelled: the app is processing and stays open. Nothing was changed.' 'alerta'
         return $false
     }
     $nJ = FecharJanelasDoApp
-    if ($nJ -gt 0) { Registrar ('  a janela do app foi fechada (' + $nJ + ')') }
+    if ($nJ -gt 0) { Registrar ('  The app window was closed (' + $nJ + ')') }
     while ($true) {
-        Registrar ('  conferindo se o app esta aberto em ' + $Pasta)
+        Registrar ('  Checking whether the app is open in ' + $Pasta)
         $rc = RodarAtualizador $Pasta @('-SoEncerrar')
         if ($rc -eq 0) { return $true }
         if (-not (PerguntarSeTentaDeNovo $Pasta)) {
-            Registrar '  cancelado: o app continua aberto, e nada foi trocado' 'alerta'
+            Registrar '  Cancelled: the app is still open. Nothing was changed.' 'alerta'
             return $false
         }
     }
@@ -1795,7 +1795,7 @@ function ExtrairInstaladorNovo {
             $alvo = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($base, $e.FullName))
             # GUARDA: entrada com .. ou caminho absoluto gravaria fora da pasta da extracao.
             if (-not $alvo.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
-                throw ('o arquivo baixado grava fora da pasta da extracao: ' + $e.FullName)
+                throw ('the downloaded file would write outside its folder: ' + $e.FullName)
             }
             if (-not $e.Name) {
                 New-Item -ItemType Directory -Path $alvo -Force | Out-Null
@@ -1850,12 +1850,12 @@ function BaixarInstaladorNovo {
     $r = @{ ok = $false; preparador = ''; motivo = ''; conferido = '' }
     $ins = $La.instalador
     if (-not $ins -or -not $ins.url) {
-        $r.motivo = 'a release nao diz de onde baixar o instalador'
+        $r.motivo = 'the release does not say where to download the installer'
         return $r
     }
     if ([string]$ins.url -notmatch '^https://' -or [string]$ins.sha256 -notmatch '^[0-9a-f]{64}$' -or
         [int64]$ins.tamanho -le 0 -or [int64]$ins.tamanho -gt 268435456) {
-        $r.motivo = 'a origem nao publicou URL HTTPS, tamanho e SHA-256 validos; nada foi executado'
+        $r.motivo = 'the source did not publish a valid HTTPS address, size and SHA-256, so nothing was run'
         return $r
     }
     $nome = 'RadioterapiaAI_instalador_v' + (([string]$La.versao) -replace '[^0-9A-Za-z.]', '_')
@@ -1867,7 +1867,7 @@ function BaixarInstaladorNovo {
                 Remove-Item -LiteralPath $velho -Recurse -Force -ErrorAction Stop
             }
         }
-        Registrar ('  baixando ' + $ins.url)
+        Registrar ('  Downloading ' + $ins.url)
         try {
             BaixarSemTravar ([string]$ins.url) $zip 900000
         } catch {
@@ -1876,50 +1876,50 @@ function BaixarInstaladorNovo {
             if (-not $espelho -or -not (MesmaVersao $espelho.versao $La.versao) -or
                 $espelho.instalador.sha256 -ne $ins.sha256 -or
                 $espelho.instalador.tamanho -ne $ins.tamanho) { throw }
-            Registrar '  Download do GitHub falhou; tentando a copia identica no site.'
+            Registrar '  The GitHub download failed. Trying the identical copy on the website.'
             BaixarSemTravar ([string]$espelho.instalador.url) $zip 900000
         }
         $tam = (Get-Item -LiteralPath $zip).Length
         $conf = @()
         if ([int64]$ins.tamanho -gt 0) {
             if ($tam -ne [int64]$ins.tamanho) {
-                $r.motivo = ('o arquivo baixado tem ' + $tam + ' bytes, e a release diz ' +
+                $r.motivo = ('the downloaded file has ' + $tam + ' bytes, and the release says ' +
                              $ins.tamanho + ' bytes')
                 return $r
             }
-            $conf += ('tamanho de ' + $tam + ' bytes')
+            $conf += ('size of ' + $tam + ' bytes')
         }
         if ($ins.sha256) {
             $h = (HashSha256DoArquivo $zip).ToUpperInvariant()
             if ($h -ne ([string]$ins.sha256).ToUpper()) {
-                $r.motivo = ('a soma SHA-256 do arquivo baixado (' + $h.Substring(0, 12) +
-                             '...) nao bate com a da release (' +
+                $r.motivo = ('the SHA-256 of the downloaded file (' + $h.Substring(0, 12) +
+                             '...) does not match the release (' +
                              ([string]$ins.sha256).Substring(0, 12) + '...)')
                 return $r
             }
-            $conf += 'soma SHA-256'
+            $conf += 'SHA-256'
         }
-        if ($conf.Count -eq 0) { $conf += 'so pelo conteudo: a release nao publica tamanho nem soma' }
+        if ($conf.Count -eq 0) { $conf += 'contents only: the release publishes no size or checksum' }
         ExtrairInstaladorNovo $zip $dir
         $prep = AcharPreparadorEm $dir
         if (-not $prep) {
-            $r.motivo = 'o arquivo baixado nao traz o packager\prepare.ps1'
+            $r.motivo = 'the downloaded file does not contain packager\prepare.ps1'
             return $r
         }
         $raizNova = Split-Path -Parent (Split-Path -Parent $prep)
         $vNova = CampoDaEntregaEm $raizNova 'VERSAO'
         if (-not (MesmaVersao $vNova ([string]$La.versao))) {
-            $r.motivo = ('o instalador baixado diz ser a v' + $vNova + ', e a release e a v' + $La.versao)
+            $r.motivo = ('the downloaded installer says it is v' + $vNova + ', and the release is v' + $La.versao)
             return $r
         }
         $pNovo = CampoDaEntregaEm $raizNova 'PROJETO'
         if ($pNovo -and $script:PROJETO_RT -and ($pNovo -ne $script:PROJETO_RT)) {
-            $r.motivo = ('o instalador baixado e de outro projeto (' + $pNovo + ')')
+            $r.motivo = ('the downloaded installer belongs to another project (' + $pNovo + ')')
             return $r
         }
         $r.ok = $true
         $r.preparador = $prep
-        $r.conferido = ($conf -join ' e ')
+        $r.conferido = ($conf -join ' and ')
     } catch {
         $r.motivo = $_.Exception.Message
     } finally {
@@ -1978,59 +1978,60 @@ function AtualizarApp {
     $pasta = ([string]$Inst.pasta).TrimEnd('\')
     $vInst = VersaoDaPasta $pasta
     Registrar ''
-    Registrar 'ATUALIZAR APP' 'titulo'
-    Registrar ('  pasta: ' + $pasta + ' (' + (DescreverUnidade $pasta) + ')')
-    Registrar ('  instalado: v' + $(if ($vInst) { $vInst } else { '?' }) +
-               '; este instalador: v' + $script:VERSAO_INSTALADOR)
+    Registrar 'UPDATE THE APP' 'titulo'
+    Registrar ('  Folder: ' + $pasta + ' (' + (DescreverUnidade $pasta) + ')')
+    Registrar ('  Installed: v' + $(if ($vInst) { $vInst } else { '?' }) +
+               '. This installer: v' + $script:VERSAO_INSTALADOR)
     if (-not $script:TesteLocal) {
-        Registrar ('  A cascata decide sozinha, nesta ordem: o instalador mais novo da release; ' +
-               'so o codigo, sem internet, se a impressao de requisitos bate; tudo, com ' +
-               'internet, se nao bate; e, sem internet, o pacote que voce trouxe. Nada do ' +
-               'que voce configurou e tocado, e o app aberto nesta pasta e encerrado antes ' +
-               'de qualquer troca de codigo.')
+        Registrar '  What happens now:'
+        Registrar '    - The installer compares the installed version with this one.'
+        Registrar '    - It closes the app only when it is ready to replace files.'
+        Registrar '    - It copies the new program files and prepares the first start.'
+        Registrar '    - If only program files changed, it takes about one minute and needs no internet.'
+        Registrar '    - Your settings, case records and logs are kept.'
     }
     $rede = $false
     $setupLocal = $script:SetupSemRede -or ($vInst -and (MaisNovaQue $script:VERSAO_INSTALADOR $vInst))
     if ($setupLocal) {
-        Registrar ('  Verificando os requisitos deste SETUP local v' + $script:VERSAO_INSTALADOR + ' antes de consultar a rede.')
+        Registrar ('  Checking what this installer (v' + $script:VERSAO_INSTALADOR + ') needs before using the network.')
     } elseif ($script:TesteLocal) {
-        Registrar ('  Teste local: aplicando o codigo deste ZIP v' + $script:VERSAO_INSTALADOR + '.')
+        Registrar ('  Local test: applying the program files of this .zip, v' + $script:VERSAO_INSTALADOR + '.')
     } elseif ($script:CascataVeioDe) {
-        Registrar ('  cascata 1/4: o instalador v' + $script:CascataVeioDe +
-                   ' acabou de baixar este pela rede; nao consulto a release de novo')
+        Registrar ('  Newer version: installer v' + $script:CascataVeioDe +
+                   ' has just downloaded this one, so there is no need to check again.')
         $rede = $true
     } elseif (-not (PacoteComCodigoOriginal)) {
-        Registrar '  cascata 1/4: o codigo deste pacote e diferente do publicado; o codigo novo fica no GitHub e nao e baixado daqui' 'alerta'
+        Registrar '  Newer version: the program files in this package are not the published ones. New code is on GitHub and is not downloaded from here.' 'alerta'
         $rede = HaRede
     } else {
         $la = VersaoPublicada
         $rede = [bool]$la.respondeu
         if (-not $la.ok) {
-            Registrar ('  cascata 1/4: nao consegui conferir a release mais nova (' + $la.erro +
-                       '); sigo com este instalador') 'alerta'
+            Registrar ('  Newer version: could not check (' + $la.erro +
+                       '). Continuing with this installer.') 'alerta'
         } elseif (MaisNovaQue $la.versao $script:VERSAO_INSTALADOR) {
-            Registrar ('  cascata 1/4: a release tem o instalador v' + $la.versao +
-                       ', mais novo que este; baixo e sigo por ele')
+            Registrar ('  Newer version: installer v' + $la.versao +
+                       ' is available. Downloading it to continue with it.')
             $novo = BaixarInstaladorNovo $la
             if ($novo.ok) {
-                Registrar ('  o instalador v' + $la.versao + ' foi conferido (' + $novo.conferido +
-                           '); a atualizacao continua por ele') 'ok'
+                Registrar ('  Installer v' + $la.versao + ' was verified (' + $novo.conferido +
+                           '). The update continues with it.') 'ok'
                 $rcNovo = ContinuarPeloInstaladorNovo ([string]$novo.preparador) $pasta
-                Registrar ('  o instalador v' + $la.versao + ' terminou (codigo ' + $rcNovo + ')')
+                Registrar ('  Installer v' + $la.versao + ' finished (code ' + $rcNovo + ')')
                 return 'novo'
             }
-            Registrar ('  nao deu para seguir pelo instalador v' + $la.versao + ': ' + $novo.motivo +
-                       '. Sigo com este, v' + $script:VERSAO_INSTALADOR) 'alerta'
+            Registrar ('  Could not continue with installer v' + $la.versao + ': ' + $novo.motivo +
+                       '. Continuing with this one, v' + $script:VERSAO_INSTALADOR) 'alerta'
         } else {
-            Registrar ('  cascata 1/4: a release mais nova e a v' + $la.versao +
-                       ', e este instalador esta em dia')
+            Registrar ('  Newer version: none. The latest published version is v' + $la.versao +
+                       '.')
         }
     }
     if (-not (ConfirmarSeRetrocede $pasta)) {
-        Registrar '  cancelado: a versao instalada e mais nova que este instalador, e nada foi trocado' 'alerta'
+        Registrar '  Cancelled: the installed version is newer than this installer. Nothing was changed.' 'alerta'
         return 'retrocesso'
     }
-    Registrar '  cascata 2/4: comparo a impressao de requisitos da instalacao (_requisitos.json) com a deste instalador'
+    Registrar '  Comparing the installed components with the ones this version needs (a few seconds)...'
     $script:VersaoAntesDoCodigo = $vInst
     if ((Test-Path -LiteralPath (Join-Path $pasta '_instalacao\_motor_comecou.txt') -PathType Leaf) -and
         (-not (Test-Path -LiteralPath (Join-Path $pasta 'python\python.exe') -PathType Leaf) -or
@@ -2057,7 +2058,7 @@ function AtualizarApp {
         if ($rcPatch -eq 0) {
             $rc=RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar')
         } elseif ($rcPatch -ne 3) {
-            Registrar 'Patch incompleto. Confira os requisitos e a pasta patch. A versao do programa foi preservada.' 'erro'
+            Registrar 'The additional components are incomplete. Check the requirements and the patch folder. The installed version was kept.' 'erro'
             return 'erro'
         }
     }
@@ -2074,37 +2075,37 @@ function AtualizarApp {
     if ($rc -eq 0) {
         if ($script:SetupSemRede -and $script:PastaDaCascata) { return 'novo' }
         $nJ = FecharJanelasDoApp
-        if ($nJ -gt 0) { Registrar ('  a janela do app antigo foi fechada (' + $nJ + ')') }
-        Registrar 'ATUALIZADO: a impressao bateu, e so o codigo foi trocado, sem internet.' 'ok'
+        if ($nJ -gt 0) { Registrar ('  The old app window was closed (' + $nJ + ')') }
+        Registrar 'DONE. Only the program files were replaced, without internet. Your settings were kept.' 'ok'
         $script:Instalado = AcharInstalacao
         try { PintarEstado } catch { }
         return 'codigo'
     }
     if ($rc -eq 4) {
-        Registrar 'A atualizacao nao aconteceu: o app continua aberto nesta pasta.' 'alerta'
+        Registrar 'The update did not happen: the app is still open from this folder.' 'alerta'
         return 'aberto'
     }
     if ($rc -ne 3) {
-        Registrar ('A atualizacao nao aconteceu (codigo ' + $rc + '). Veja o log acima.') 'erro'
+        Registrar ('The update did not happen (code ' + $rc + '). The reason is in the lines above.') 'erro'
         return 'erro'
     }
     if ($script:TesteLocal) {
-        Registrar 'Esta instalacao precisa de outras dependencias. Confira o motivo indicado acima. O teste requer uma instalacao compativel.' 'erro'
+        Registrar 'This installation needs other components. The reason is shown above. This test needs a compatible installation.' 'erro'
         return 'erro'
     }
     if (-not $rede -and -not $script:SetupSemRede) { $rede = HaRede }
     if ($rede -and -not (AlcancaOrigemDoPacote)) {
-        Registrar ('  cascata 3/4: a impressao mudou e ha internet, mas o GitHub nao respondeu: ' +
-                   'os dados do pacote nao podem ser baixados desta rede') 'alerta'
+        Registrar ('  New components are needed. There is internet, but GitHub did not answer: ' +
+                   'they cannot be downloaded from this network.') 'alerta'
         return 'sem_origem'
     }
     if ($rede) {
-        Registrar ('  cascata 3/4: a impressao mudou e ha internet: sigo para atualizar tudo ' +
-                   '(runtime, bibliotecas e pesos) na pasta instalada') 'alerta'
+        Registrar ('  New components are needed and there is internet: updating everything ' +
+                   '(Python, libraries and models) in the installed folder.') 'alerta'
         return 'tudo'
     }
-    Registrar ('  cascata 4/4: a impressao mudou e nao ha internet: peco o .zip de um pacote ' +
-               'completo trazido de outra maquina') 'alerta'
+    Registrar ('  New components are needed and there is no internet: the installer will ask for the .zip ' +
+               'of a complete package built on another computer.') 'alerta'
     return 'pacote'
 }
 
@@ -2117,7 +2118,7 @@ function IniciarAtualizarApp {
     try {
         $fim = [string](UltimoDaSaida (AtualizarApp $Inst))
     } catch {
-        Falhar ('Erro ao atualizar: ' + $_.Exception.Message)
+        Falhar ('Update error: ' + $_.Exception.Message)
         $fim = 'erro'
     } finally {
         $script:Ocupado = $false
@@ -2148,18 +2149,18 @@ function IniciarAtualizarApp {
             if (-not (GarantirAppFechado ([string]$Inst.pasta))) { MostrarRetentativa; return 'aberto' }
         }
         $r = [string](UltimoDaSaida (AtualizarDePacote $Inst (T 'Sem internet: escolha o .zip de um pacote completo que você trouxe')))
-        Registrar ('  pacote trazido: ' + $(if ($r) { $r } else { 'sem resposta' }))
+        Registrar ('  Package you brought: ' + $(switch ($r) { 'feito' { 'installed' } 'selecionado' { 'selected' } 'aberto' { 'the app is still open' } 'falhou' { 'not installed' } default { 'none was chosen' } }))
         if ($r -eq 'selecionado') { return $r }
         if ($r -eq 'aberto') {
-            Registrar 'A atualizacao nao aconteceu: o app continua aberto nesta pasta.' 'alerta'
+            Registrar 'The update did not happen: the app is still open from this folder.' 'alerta'
             return 'aberto'
         }
         if ($r -eq 'falhou') { return 'erro' }
         if ($r -ne 'feito') {
             MostrarRetentativa
-            Registrar ('CANCELADO: o pacote instalado e incompativel com a v' + $script:VERSAO_INSTALADOR +
-                       ', esta maquina esta sem internet e nenhum pacote completo valido foi escolhido. ' +
-                       'Nada foi trocado.') 'erro'
+            Registrar ('CANCELLED: the installed package does not work with v' + $script:VERSAO_INSTALADOR +
+                       ', this computer has no internet and no valid complete package was chosen. ' +
+                       'Nothing was changed.') 'erro'
             AvisarAtualizarApp ((T 'Atualização cancelada. O pacote instalado nesta máquina (o bundle) é incompatível com a v{0} e impede o uso dela, e aqui não há internet para atualizá-lo. Traga um pacote atualizado, preparado numa máquina com internet por «Montar pacotes do app e dos plugins para levar», e clique de novo em «Instalar / Atualizar app nesta máquina». A instalação atual continua como estava.') -f $script:VERSAO_INSTALADOR) 'Warning'
             return 'cancelado'
         }
@@ -2332,11 +2333,11 @@ function LevarDoPreparoAntigo {
             try {
                 Copy-Item -LiteralPath $o -Destination $a -Recurse -Force
                 $levados += $n
-            } catch { Registrar ('  nao consegui trazer ' + $n + ' de ' + $de + ': ' + $_.Exception.Message) 'alerta' }
+            } catch { Registrar ('  Could not bring ' + $n + ' from ' + $de + ': ' + $_.Exception.Message) 'alerta' }
         }
     }
     if ($levados.Count -gt 0) {
-        Registrar ('  da instalacao antiga em ' + $de + ' vieram: ' + ($levados -join ', ')) 'ok'
+        Registrar ('  From the old installation in ' + $de + ', these were kept: ' + ($levados -join ', ')) 'ok'
     }
     $script:LevadosDoPreparo = $levados
 }
@@ -2678,14 +2679,14 @@ function VersaoDeixaPreparar {
     if ($script:TesteLocal) { return $true }
     if ($script:Modo -eq '2') { return $true }
     if ($script:Modo -eq '3') {
-        Registrar 'modo 3: sem consulta de versao na internet (instala a versao do arquivo trazido)'
+        Registrar 'Installing from a package: the internet is not checked for newer versions.'
         return $true
     }
     if ($env:RADAI_PREPARADOR_AUTOTESTE) {
         return $true
     }
     if ($script:Modo -eq '7' -and $script:CascataConferiuAVersao) {
-        Registrar 'modo 7: o Atualizar app ja conferiu a release antes de chegar aqui'
+        Registrar 'Updating everything: the latest version was already checked.'
         return $true
     }
     $script:BtRodar.Enabled = $false
@@ -2713,13 +2714,15 @@ $script:BtParar = $btParar
 $btParar.Add_Click({
     $script:Cancelar = $true
     $script:BtParar.Enabled = $false
-    Registrar 'cancelando... (termino o arquivo atual e paro)' 'alerta'
+    Registrar 'Cancelling... (the current file will finish first)' 'alerta'
 })
 $aba3.Controls.Add($btParar)
 $aba3.Controls.Add((NovoRotulo 'Leva de 20 min a 2 h, conforme a internet. Não feche esta janela.' 20 160 900 20 9 'Regular' $script:Cor.Fraco))
 
 $script:LogY = 188
 $script:CaixaLog = New-Object System.Windows.Forms.RichTextBox
+# GUARDA: na falha a caixa encolhe para caber o botao; sem rolar, o motivo do erro some da vista.
+$script:CaixaLog.Add_Resize({ $this.SelectionStart = $this.TextLength; $this.ScrollToCaret() })
 $script:CaixaLog.Location = New-Object System.Drawing.Point(20, $script:LogY)
 $script:CaixaLog.Size = New-Object System.Drawing.Size(($aba3.ClientSize.Width - 40), ($btParar.Top - 10 - $script:LogY))
 $script:CaixaLog.Anchor = 'Top,Left,Right,Bottom'
@@ -2781,10 +2784,13 @@ function CaminhoDoPrograma {
     return ''
 }
 
+$script:AberturaAutomatica = $false
 $btAbrirPrograma = NovoBotao 'Rodar Suíte Local' 20 440 250 38 $script:Cor.Ok
 $btAbrirPrograma.Anchor = 'Bottom,Left'
 $btAbrirPrograma.Visible = $false
 $btAbrirPrograma.Add_Click({
+    $automatica = $script:AberturaAutomatica
+    $script:AberturaAutomatica = $false
     $exe = CaminhoDoPrograma
     if (-not $exe) {
         [System.Windows.Forms.MessageBox]::Show(
@@ -2794,7 +2800,8 @@ $btAbrirPrograma.Add_Click({
     }
     try {
         Start-Process $exe -WorkingDirectory $script:PastaInstalada -WindowStyle Hidden -ErrorAction Stop
-        $form.Close()
+        # GUARDA: quando o app abre sozinho o instalador continua aberto, para dar tempo de ler o registro.
+        if (-not $automatica) { $form.Close() }
     } catch {
         Registrar $_.Exception.Message 'erro'
         [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, (T 'Rodar Suíte Local'), 'OK', 'Warning')
@@ -2861,6 +2868,9 @@ function AtualizarConclusao {
     if ($script:ArquivoLog) { $linhas += @('', (NomeDoArquivo $script:ArquivoLog)) }
     if ($script:ResultadoModo3) { $linhas += @('', $script:ResultadoModo3) }
     if ($script:ResumoPlugins) { $linhas += @('', $script:ResumoPlugins) }
+    if ($script:CaixaLog -and $script:CaixaLog.TextLength -gt 0) {
+        $linhas += @('', ('-' * 60), '', ($script:CaixaLog.Text -replace "\r?\n", [Environment]::NewLine))
+    }
     $txt4.Text = $linhas -join [Environment]::NewLine
     $exeAqui = CaminhoDoPrograma
     $instalouAqui = [bool]$exeAqui
@@ -2877,6 +2887,7 @@ function AtualizarConclusao {
                      else { 20 }
     if ($AbrirAoFinal -and $instalouAqui -and -not $env:RADAI_PREPARADOR_AUTOTESTE) {
         # GUARDA: o clique depende de a aba de conclusão estar visível depois que a instalação devolve o controle à janela.
+        $script:AberturaAutomatica = $true
         [void]$form.BeginInvoke([Action]{ $btAbrirPrograma.PerformClick() })
     }
 }
@@ -2975,29 +2986,29 @@ function AcharOuBaixarPython {
             $c = Get-Command $nome -ErrorAction Stop
             $v = & $c.Source -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null
             if ($v -and [version]$v -ge [version]'3.9' -and (-not $Exato310 -or $v -eq '3.10')) {
-                Registrar ('  achei Python ' + $v + ' no sistema')
+                Registrar ('  Python ' + $v + ' was found on this computer.')
                 return $c.Source
             }
         } catch { }
     }
-    Registrar '  nao achei Python no sistema - baixando o portatil'
+    Registrar '  Python was not found on this computer. Downloading the portable one.'
     $zip = Join-Path $Pasta 'python-embed.zip'
     $dest = Join-Path $Pasta 'python-preparo'
     $url = 'https://www.python.org/ftp/python/3.10.11/python-3.10.11-embed-amd64.zip'
     try {
-        Registrar ('  baixando ' + $url)
+        Registrar ('  Downloading ' + $url)
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
         BaixarSemTravar $url $zip
     } catch {
-        Falhar ("Nao consegui baixar o Python:`n" + $_.Exception.Message + "`n`n" +
+        Falhar ("Could not download Python:`n" + $_.Exception.Message + "`n`n" +
                 (T 'Esta maquina precisa de internet para PREPARAR o pacote.') + "`n" +
                 (T 'Se nao ha rede aqui (ou o proxy pede senha), volte ao passo 0 e escolha "Máquina offline · Instalar o pacote do app" - esse caminho nao baixa nada.'))
         return $null
     }
     $tam = (Get-Item -LiteralPath $zip).Length
     if ($tam -lt 5MB) {
-        Falhar ('O download do Python veio com ' + $tam + ' bytes, o que nao e um ' +
-                'runtime. Provavelmente o proxy devolveu uma pagina de erro.')
+        Falhar ('The Python download has only ' + $tam + ' bytes, which is not a ' +
+                'complete file. The proxy probably returned an error page.')
         return $null
     }
 
@@ -3005,17 +3016,17 @@ function AcharOuBaixarPython {
     $soma = HashSha256DoArquivo $zip
     if ($soma -ne $somaEsperada) {
         Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-        Falhar ('A soma do Python nao confere.' + "`n" +
-                '  esperada: ' + $somaEsperada + "`n" +
-                '  recebida: ' + $soma + "`n`n" +
-                'O arquivo foi apagado. Isso costuma ser proxy ou espelho ' +
-                'devolvendo outra coisa -- nao continue por cima.')
+        Falhar ('The Python checksum does not match.' + "`n" +
+                '  expected: ' + $somaEsperada + "`n" +
+                '  received: ' + $soma + "`n`n" +
+                'The file was deleted. A proxy or a mirror is probably ' +
+                'returning something else. Do not continue until this is fixed.')
         return $null
     }
 
     Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
     $exe = Join-Path $dest 'python.exe'
-    if (-not (Test-Path -LiteralPath $exe)) { Falhar 'O zip do Python nao trouxe python.exe.'; return $null }
+    if (-not (Test-Path -LiteralPath $exe)) { Falhar 'The Python .zip does not contain python.exe.'; return $null }
     Get-ChildItem -LiteralPath $dest -Filter '*._pth' | ForEach-Object {
         $c = Get-Content -LiteralPath $_.FullName
         $c = $c -replace '^#\s*import site', 'import site'
@@ -3030,6 +3041,16 @@ function AcompanharProcesso {
           $Coletar = $null, [scriptblock]$FormatarLinha = $null, [switch]$Cancelavel)
     $saida = $Proc.StandardOutput
     $erro  = $Proc.StandardError
+    $nivelDaLinha = {
+        param($linha)
+        switch -Regex ([string]$linha) {
+            '^\s*(Step|Part) \d+ of \d+\.' { 'titulo'; break }
+            '^\s*(UPDATED\.|DONE\.)' { 'ok'; break }
+            '^\s*(WARNING:|ATTENTION:)' { 'alerta'; break }
+            '^\s*(ERROR:|THE UPDATE DID NOT HAPPEN|THE INSTALLATION STOPPED|STOPPED)' { 'erro'; break }
+            default { 'info' }
+        }
+    }
     $tSaida = $saida.ReadLineAsync()
     $tErro  = $erro.ReadLineAsync()
     $fimSaida = $false
@@ -3046,7 +3067,7 @@ function AcompanharProcesso {
             else {
                 $legivel = $l
                 if ($FormatarLinha) { $legivel = & $FormatarLinha $l }
-                Registrar ('  ' + $legivel)
+                Registrar ('  ' + $legivel) (& $nivelDaLinha $legivel)
                 if ($null -ne $Coletar) { [void]$Coletar.Add($l) }
                 $tSaida = $saida.ReadLineAsync()
                 $andou = $true
@@ -3128,19 +3149,19 @@ function Preparar {
         $trab = $cxPasta.Text.Trim()
         $direto = ModoDireto
         if ($direto) { $trab = $trab.TrimEnd('\') }
-        if (-not $trab) { Falhar 'Diga a pasta de trabalho.'; return }
+        if (-not $trab) { Falhar 'Enter the working folder.'; return }
         AnotarPastaDoOperador $trab '<pasta de trabalho>'
 
         $espelho = DestinoSincroniza $trab
         if ($espelho) {
-            Falhar ('Esta pasta SINCRONIZA COM A NUVEM.' + [char]10 + [char]10 +
-                    '   destino: ' + $trab + [char]10 +
-                    '   espelho: ' + $espelho + [char]10 + [char]10 +
-                    ('Sao cerca de ' + (GBInteiro $script:DownloadGB) + ' GB baixados e ' +
-                     (GBInteiro $script:PacoteGB) + ' GB de pacote. Caindo aqui,') + [char]10 +
-                    'tudo sobe para a nuvem com historico de versao.' + [char]10 + [char]10 +
-                    'Peso de modelo e gratuito e se baixa de novo: nao se versiona.' + [char]10 +
-                    'Escolha uma pasta FORA do espelho.')
+            Falhar ('This folder SYNCS WITH THE CLOUD.' + [char]10 + [char]10 +
+                    '   chosen folder: ' + $trab + [char]10 +
+                    '   synced folder: ' + $espelho + [char]10 + [char]10 +
+                    ('About ' + (GBInteiro $script:DownloadGB) + ' GB would be downloaded, plus a ' +
+                     (GBInteiro $script:PacoteGB) + ' GB package. In this folder,') + [char]10 +
+                    'everything would be uploaded with version history.' + [char]10 + [char]10 +
+                    'Model files are free and can be downloaded again. They need no backup.' + [char]10 +
+                    'Choose a folder that is NOT synced.')
             return
         }
         $pyDir = $trab
@@ -3163,56 +3184,56 @@ function Preparar {
         $script:ArquivoLog = Join-Path $trab 'preparar_log.txt'
 
         Registrar '=== Local Suite ===' 'titulo'
-        Registrar ('pasta de trabalho: ' + (SemPastaDoOperador $trab) + ' (' +
+        Registrar ('Working folder: ' + (SemPastaDoOperador $trab) + ' (' +
                    (DescreverUnidade $trab) + ')')
-        Registrar ('maquina: ' + $env:COMPUTERNAME)
-        Registrar ('estacao de uso: ' + $(if ($script:EstacaoFinal) { 'SIM' } else { 'nao (maquina de passagem)' }))
+        Registrar ('Computer: ' + $env:COMPUTERNAME)
+        Registrar ('Will the app be used on this computer? ' + $(if ($script:EstacaoFinal) { 'YES' } else { 'no (this computer only builds the package)' }))
         if ($direto) {
-            Registrar ('modo: ' + $(if ($script:Modo -eq '7') { 'atualizar tudo, na pasta instalada' }
-                                  else { 'instalacao DIRETA na pasta final (sem pacote e sem descompactar)' }))
+            Registrar ('Mode: ' + $(if ($script:Modo -eq '7') { 'update everything in the installed folder' }
+                                  else { 'install DIRECTLY in the final folder (no package, nothing to extract)' }))
         }
 
         $unidade = (Get-Item -LiteralPath $trab).PSDrive.Name
         $livre = (Get-PSDrive $unidade).Free
-        Registrar ('espaco livre em ' + $unidade + ': ' + [math]::Round($livre / 1GB, 1) + ' GB')
+        Registrar ('Free space on ' + $unidade + ': ' + [math]::Round($livre / 1GB, 1) + ' GB')
         $precisoGB = 0
         if ($direto) { $precisoGB = GBnecessariosDireto $trab }
         $metade = GBInteiro $script:PacoteGB
         if ($direto) {
-            Registrar ('espaco necessario: ' + $precisoGB + ' GB')
+            Registrar ('Space needed: ' + $precisoGB + ' GB')
         } else {
-            Registrar 'O preparador verificará o espaço no destino e nos temporários após conferir os componentes locais.'
+            Registrar 'Free space in the destination and in the temporary folder will be checked after the local components are verified.'
         }
-        Registrar ('  tamanho do pacote de: ' + $script:TamanhoDeOnde)
+        Registrar ('  Package size taken from: ' + $script:TamanhoDeOnde)
         if ($direto -and $livre -lt ($precisoGB * 1GB)) {
-            Falhar ('Espaco insuficiente em ' + $unidade + ': ha ' +
-                    [math]::Round($livre / 1GB, 1) + ' GB e sao necessarios cerca de ' +
-                    $precisoGB + ' GB.')
+            Falhar ('Not enough space on ' + $unidade + ': ' +
+                    [math]::Round($livre / 1GB, 1) + ' GB free, and about ' +
+                    $precisoGB + ' GB needed.')
             return
         }
 
         Registrar ''
-        Registrar '1/4  Gravando o aceite das licencas' 'titulo'
+        Registrar 'Part 1 of 4. Saving your acceptance of the licenses' 'titulo'
         try { $arqAceite = GravarAceites $trab }
         catch { Falhar $_.Exception.Message; return }
-        Registrar ('  gravado: ' + (Split-Path -Leaf $arqAceite)) 'ok'
+        Registrar ('  Saved: ' + (Split-Path -Leaf $arqAceite)) 'ok'
 
         Registrar ''
-        Registrar '2/4  Procurando o motor de preparo' 'titulo'
+        Registrar 'Part 2 of 4. Finding the setup program' 'titulo'
         $motor = Join-Path $script:AQUI 'configurar_ambiente.py'
         if (-not (Test-Path -LiteralPath $motor)) {
             $motor = Join-Path (Split-Path -Parent $script:AQUI) 'build\configurar_ambiente.py'
         }
         if (-not (Test-Path -LiteralPath $motor)) {
-            Falhar ("Nao achei o configurar_ambiente.py.`n`n" +
-                    'Ele deve estar em programa\build\. Se voce copiou so o .ps1, ' +
-                    'copie a pasta inteira.')
+            Falhar ("configurar_ambiente.py was not found.`n`n" +
+                    'It should be in programa\build\. If you copied only the .ps1, ' +
+                    'copy the whole folder.')
             return
         }
-        Registrar ('  motor: ' + $motor) 'ok'
+        Registrar ('  Setup program: ' + $motor) 'ok'
 
         Registrar ''
-        Registrar '3/4  Python para rodar o preparo' 'titulo'
+        Registrar 'Part 3 of 4. Finding a Python to run the setup' 'titulo'
         $py = $null
         if (-not $direto -and $script:Instalado -and $script:Instalado.pasta) {
             $candidato = Join-Path $script:Instalado.pasta 'python/python.exe'
@@ -3224,24 +3245,24 @@ function Preparar {
 
         Registrar ''
         if ($direto) {
-            Registrar '4/4  Baixando e conferindo, direto na pasta final (sem pacote)' 'titulo'
+            Registrar 'Part 4 of 4. Downloading and checking, directly in the final folder' 'titulo'
         } else {
-            Registrar '4/4  Baixando, conferindo e empacotando' 'titulo'
+            Registrar 'Part 4 of 4. Downloading, checking and packaging' 'titulo'
         }
-        Registrar '  Os pesos e o Python baixados sao conferidos: SHA-256 onde ha'
-        Registrar '  soma conhecida, tamanho e CRC nos demais. Peso do'
-        Registrar '  TotalSegmentator ou Python que nao confere PARA o preparo e'
-        Registrar '  diz qual foi; modelo de comparacao que nao confere fica fora'
-        Registrar '  do pacote, e o log diz qual. O MANIFESTO.txt do pacote'
-        Registrar '  registra o que foi conferido em cada zip do TotalSegmentator.'
+        Registrar '  Every downloaded file is checked: SHA-256 when the checksum is known,'
+        Registrar '  size and CRC otherwise. If Python or a TotalSegmentator model does not'
+        Registrar '  match, the setup STOPS and says which one.'
+        Registrar '  A comparison model that does not match is left out of the package,'
+        Registrar '  and this log says which one. MANIFESTO.txt in the package lists what'
+        Registrar '  was checked in each TotalSegmentator .zip.'
 
         if ($direto -and $script:PerfilPreparo -ne 'full' -and
                 (PerfilDaInstalacao $trab) -eq 'lung-rt') {
-            Registrar '  Perfil Rastreio Pulmonar preservado: preparo apenas dos recursos desse perfil.'
+            Registrar '  Lung screening profile kept: only the resources of this profile are prepared.'
         } else {
-            Registrar ('  Pacote COMPLETO: runtime, ' + $script:NTarefas +
-                       ' tarefas do TotalSegmentator e ' + $script:NModelos +
-                       ' modelos de comparacao (~' + (GBInteiro $script:PacoteGB) + ' GB).')
+            Registrar ('  COMPLETE package: Python and libraries, ' + $script:NTarefas +
+                       ' TotalSegmentator tasks and ' + $script:NModelos +
+                       ' comparison models (~' + (GBInteiro $script:PacoteGB) + ' GB).')
         }
         Registrar ''
 
@@ -3278,15 +3299,15 @@ function Preparar {
                 $classe = (T 'O servidor de origem respondeu com erro (fora do ar ou sobrecarregado), mesmo depois de novas tentativas. Nao ha defeito no pacote nem na rede desta maquina. O que ja foi baixado fica: mande preparar de novo daqui a alguns minutos.') + [char]10 + [char]10
             }
             if ($rcMotor -in @(2, 3, 6) -and $script:Modo -ne '2') {
-                SemOrigemDoPacote ($classe + 'O preparo terminou com erro ' + $rcMotor + '. ' +
-                                   'O log completo e o arquivo ' + (NomeDoArquivo $script:ArquivoLog) +
-                                   ', na pasta de trabalho escolhida.')
+                SemOrigemDoPacote ($classe + 'The setup stopped with error ' + $rcMotor + '. ' +
+                                   'The complete log is the file ' + (NomeDoArquivo $script:ArquivoLog) +
+                                   ', in the chosen working folder.')
                 return
             }
-            Falhar ($classe + 'O preparo terminou com erro ' + $rcMotor + '.' + [char]10 + [char]10 +
-                    'O log completo e o arquivo ' + (NomeDoArquivo $script:ArquivoLog) +
-                    ', na pasta de trabalho escolhida.' + [char]10 + [char]10 +
-                    'Mande esse arquivo junto com o relato.')
+            Falhar ($classe + 'The setup stopped with error ' + $rcMotor + '.' + [char]10 + [char]10 +
+                    'The complete log is the file ' + (NomeDoArquivo $script:ArquivoLog) +
+                    ', in the chosen working folder.' + [char]10 + [char]10 +
+                    'Send this file with your report.')
             return
         }
 
@@ -3302,10 +3323,10 @@ function Preparar {
             if (-not $script:InstalouNoLugar) {
                 $script:Instalado = AcharInstalacao
                 try { PintarEstado } catch { }
-                Falhar ('A instalacao nao completou: ' + $script:MotivoDaInstalacao + '.' + [char]10 + [char]10 +
-                        'O programa esta em ' + $trab + ', sem a garantia dos atalhos e do registro.' + [char]10 +
-                        'O log completo e o arquivo ' + (NomeDoArquivo $script:ArquivoLog) +
-                        ', na pasta de trabalho escolhida.')
+                Falhar ('The installation was not completed: ' + $script:MotivoDaInstalacao + '.' + [char]10 + [char]10 +
+                        'The program is in ' + $trab + ', but its shortcuts and its entry in the installation list may be missing.' + [char]10 +
+                        'The complete log is the file ' + (NomeDoArquivo $script:ArquivoLog) +
+                        ', in the chosen working folder.')
                 return
             }
             $script:Instalado = AcharInstalacao
@@ -3317,17 +3338,17 @@ function Preparar {
                 $velhas = @(Get-ChildItem -LiteralPath $sobra -Directory -ErrorAction SilentlyContinue |
                             Where-Object { MarcaDeInstalacao $_.FullName } | ForEach-Object { $_.FullName })
                 if ($velhas.Count -gt 0 -and $script:Modo -eq '1') {
-                    Registrar ('  a instalacao antiga em ' + ($velhas -join ', ') + ' continua la: ' +
-                               'o programa novo e o desta pasta, e a configuracao dela veio junto (' +
+                    Registrar ('  The old installation in ' + ($velhas -join ', ') + ' is still there. ' +
+                               'The new program is the one in this folder, and these settings came with it (' +
                                ((@($script:LevadosDoPreparo) + @()) -join ', ') + '). ' +
-                               'Confira e apague a pasta "preparo" para liberar o disco.') 'alerta'
+                               'Check it and delete the folder "preparo" to free disk space.') 'alerta'
                 } else {
-                    Registrar ('  a pasta "preparo" ao lado sobrou de uma instalacao feita pela montagem antiga: ' +
-                               'ela nao e usada pelo programa, e voce pode apaga-la para liberar o disco.') 'alerta'
+                    Registrar ('  The folder "preparo" next to it was left by an old type of installation. ' +
+                               'The program does not use it, and you can delete it to free disk space.') 'alerta'
                 }
             }
             Registrar ''
-            Registrar 'PRONTO.' 'ok'
+            Registrar 'DONE.' 'ok'
             OferecerPluginsOpcionais
             AtualizarConclusao $trab '' -AbrirAoFinal:(-not $script:FalhaNosPlugins)
             $abas.SelectedTab = $aba4
@@ -3349,22 +3370,22 @@ function Preparar {
             }
         }
         else {
-            Registrar ('NAO achei o .zip do pacote na pasta de trabalho' +
-                       ' escolhida -- o preparo terminou bem, mas nao sei' +
-                       ' dizer onde o arquivo ficou. Procure por *.zip' +
-                       ' nessa pasta.') 'erro'
+            Registrar ('The package .zip was NOT found in the chosen' +
+                       ' working folder. The setup finished without errors, but' +
+                       ' the file is not where it was expected. Look for *.zip' +
+                       ' in that folder.') 'erro'
         }
 
         Registrar ''
-        Registrar 'PRONTO.' 'ok'
+        Registrar 'DONE.' 'ok'
         if ($script:PacoteFinal) {
-            Registrar ('pacote: ' + (NomeDoArquivo $script:PacoteFinal) +
-                       '  (na pasta de trabalho escolhida)') 'ok'
+            Registrar ('Package: ' + (NomeDoArquivo $script:PacoteFinal) +
+                       '  (in the chosen working folder)') 'ok'
         }
 
         if ($script:EstacaoFinal -eq $true -and $script:PacoteFinal) {
             Registrar ''
-            Registrar 'Instalando nesta maquina (voce disse que ela e a estacao de uso)' 'titulo'
+            Registrar 'Installing on this computer (you said the app will be used here)' 'titulo'
             InstalarAqui $script:PacoteFinal
             OferecerPluginsOpcionais
         }
@@ -3373,7 +3394,7 @@ function Preparar {
         $abas.SelectedTab = $aba4
     }
     catch {
-        Falhar ('Erro inesperado: ' + $_.Exception.Message)
+        Falhar ('Unexpected error: ' + $_.Exception.Message)
     }
     finally {
         $script:Ocupado = $false
@@ -3523,7 +3544,7 @@ function InstalarDeArquivo {
     $vz = VersaoDoZip $zip
     $dec = DecisaoDoPacote $vz.versao $script:BUNDLE_MINIMO $script:VERSAO_INSTALADOR $vz.erro
     if ($dec.acao -eq 'recusa') {
-        Registrar ('  o modo 3 recusou ' + (NomeDoArquivo $zip) + ': ' + $dec.frase) 'alerta'
+        Registrar ('  This package was not accepted: ' + (NomeDoArquivo $zip) + ': ' + $dec.frase) 'alerta'
         [System.Windows.Forms.MessageBox]::Show($dec.frase,
             (T 'Este pacote nao serve a este instalador'), 'OK', 'Warning') | Out-Null
         $abas.SelectedTab = $aba0
@@ -3562,13 +3583,13 @@ function InstalarArquivoSelecionado {
     try {
         $abas.SelectedTab = $aba3
         Registrar ''
-        Registrar 'INSTALANDO A PARTIR DO ARQUIVO TRAZIDO' 'titulo'
-        Registrar ('  arquivo: ' + (NomeDoArquivo $zip))
-        Registrar ('  {0} item(ns) dentro' -f $n)
-        Registrar ('  pacote v' + $vz.versao + ' (' + $vz.onde + '); este instalador v' +
-                   $script:VERSAO_INSTALADOR + ', que aceita a partir da v' + $script:BUNDLE_MINIMO)
+        Registrar 'INSTALLING FROM THE PACKAGE YOU BROUGHT' 'titulo'
+        Registrar ('  File: ' + (NomeDoArquivo $zip))
+        Registrar ('  {0} item(s) inside' -f $n)
+        Registrar ('  Package v' + $vz.versao + ' (' + $vz.onde + '). This installer: v' +
+                   $script:VERSAO_INSTALADOR + ', which accepts packages from v' + $script:BUNDLE_MINIMO)
         if ($dec.acao -eq 'instala_e_atualiza') {
-            Registrar ('  o código v' + $script:VERSAO_INSTALADOR + ' será aplicado à extração antes da instalação.')
+            Registrar ('  The program files of v' + $script:VERSAO_INSTALADOR + ' will be applied before the installation.')
         }
         try { AnotarPastaDoOperador $raizEscolhida '<pasta de destino>' } catch { }
         InstalarAqui $zip $raizEscolhida
@@ -3665,11 +3686,11 @@ function AtualizarPacoteSelecionado {
     $res = 'falhou'
     try {
         Registrar ''
-        Registrar 'ATUALIZANDO A PARTIR DO PACOTE TRAZIDO' 'titulo'
-        Registrar ('  pasta: ' + $pasta + ' (' + (DescreverUnidade $pasta) + ')')
-        Registrar ('  arquivo: ' + (NomeDoArquivo $zip) + ', pacote v' + $vz.versao +
-                   '; este instalador v' + $script:VERSAO_INSTALADOR)
-        Registrar '  Nada e baixado. A sua configuracao, o registro de casos e os logs ficam.'
+        Registrar 'UPDATING FROM THE PACKAGE YOU BROUGHT' 'titulo'
+        Registrar ('  Folder: ' + $pasta + ' (' + (DescreverUnidade $pasta) + ')')
+        Registrar ('  File: ' + (NomeDoArquivo $zip) + ', package v' + $vz.versao +
+                   '. This installer: v' + $script:VERSAO_INSTALADOR)
+        Registrar '  Nothing is downloaded. Your settings, case records and logs are kept.'
         if (-not (GarantirAppFechado $pasta)) {
             $res = 'aberto'
         } else {
@@ -3677,17 +3698,17 @@ function AtualizarPacoteSelecionado {
             if ($dec.acao -eq 'instala_e_atualiza') { ConfirmarCodigoDoPacote }
             Registrar ''
             if ($script:PastaInstalada) {
-                Registrar ('ATUALIZADO A PARTIR DO PACOTE v' + $vz.versao + '.') 'ok'
+                Registrar ('UPDATED FROM PACKAGE v' + $vz.versao + '.') 'ok'
                 $res = 'feito'
             } else {
-                Registrar 'A atualizacao a partir do pacote nao completou. Veja o log acima.' 'erro'
+                Registrar 'The update from the package was not completed. The reason is in the lines above.' 'erro'
             }
             if ($script:ResultadoModo3) { Registrar ('  ' + $script:ResultadoModo3) 'alerta' }
             $script:Instalado = AcharInstalacao
             try { PintarEstado } catch { }
         }
     } catch {
-        Falhar ('Erro ao atualizar: ' + $_.Exception.Message)
+        Falhar ('Update error: ' + $_.Exception.Message)
     } finally {
         $script:Ocupado = $false
         $script:BtRodar.Enabled = $true
@@ -3791,11 +3812,11 @@ function InstalarAqui {
         $livre = LivreEm $tmp
         $noZip = 0
         try { $noZip = (Get-Item -LiteralPath $Zip).Length } catch { }
-        Registrar ('  o pacote ocupa ' + (GB $precisa) + ' extraido' +
-                   $(if ($noZip -gt 0) { ' (o .zip tem ' + (GB $noZip) +
-                                         ' - ele nao e comprimido)' } else { '' }) +
-                   '; ' + (Split-Path -Qualifier $tmp) + ' tem ' +
-                   (GB $livre) + ' livre')
+        Registrar ('  The package needs ' + (GB $precisa) + ' when extracted' +
+                   $(if ($noZip -gt 0) { ' (the .zip has ' + (GB $noZip) +
+                                         ', because it is not compressed)' } else { '' }) +
+                   '. ' + (Split-Path -Qualifier $tmp) + ' has ' +
+                   (GB $livre) + ' free')
         if ($livre -ge 0 -and $livre -lt ($precisa * $fator)) {
             throw ((T 'Falta espaco em disco.') + ' ' +
                    (Split-Path -Qualifier $tmp) + ': ' + (GB $livre) + ' livre, ' +
@@ -3810,7 +3831,7 @@ function InstalarAqui {
             }
         }
         New-Item -ItemType Directory -Path $tmp -Force | Out-Null
-        Registrar ('  extraindo o pacote em ' + $tmp + ' ...')
+        Registrar ('  Extracting the package to ' + $tmp + ' ...')
         $za = [System.IO.Compression.ZipFile]::OpenRead($Zip)
         try {
             $total = $za.Entries.Count
@@ -3824,7 +3845,7 @@ function InstalarAqui {
                 if ($nomeNoZip -match '^LOCAL_SUITE/(registro|Plugins|modelos/rocards)(/|$)') { continue }
                 if ($nomeNoZip -match '^LOCAL_SUITE/modelos/([^/]+)/' -and $Matches[1] -in $omitir) { continue }
                 $destino = [IO.Path]::GetFullPath((Join-Path $tmp $ent.FullName))
-                if (-not $destino.StartsWith(([IO.Path]::GetFullPath($tmp).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw 'Entrada fora da pasta do pacote.' }
+                if (-not $destino.StartsWith(([IO.Path]::GetFullPath($tmp).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw 'The package has a file outside its folder.' }
                 $pai = Split-Path -Parent $destino
                 if ($pai -and -not (Test-Path -LiteralPath $pai)) {
                     New-Item -ItemType Directory -Force -Path $pai | Out-Null
@@ -3836,7 +3857,7 @@ function InstalarAqui {
                 PumpSeHouveTempo
                 if (($feitos - $ultimo) -ge 2000) {
                     $ultimo = $feitos
-                    Registrar ('    ' + $feitos + ' de ' + $total + ' arquivos')
+                    Registrar ('    ' + $feitos + ' of ' + $total + ' files')
                 }
             }
         } finally {
@@ -3859,7 +3880,7 @@ function InstalarAqui {
         if (-not (Test-Path -LiteralPath $ps1)) {
             throw (T 'Não encontrei o instalador que acompanha este SETUP.')
         }
-        Registrar '  rodando o instalador...'
+        Registrar '  Starting the installation...'
         $env:RADAI_PASTA_PACOTE = $tmp
         $projPac = ''
         try {
@@ -3875,11 +3896,11 @@ function InstalarAqui {
         $destino = $Raiz
         if (-not $destino) {
             $destino = $script:DESTINO_PADRAO
-            Registrar ('  sem pasta escolhida: vale a padrao ' + $destino) 'alerta'
+            Registrar ('  No folder was chosen. Using the default: ' + $destino) 'alerta'
         }
         $destino = RaizParaOInstalador $destino $projPac
         $env:RADAI_RAIZ_INSTALACAO = $destino
-        Registrar ('  instalando em ' + (PastaQueOPacoteOcupa $destino $projPac))
+        Registrar ('  Installing in ' + (PastaQueOPacoteOcupa $destino $projPac))
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = 'powershell.exe'
         $psi.Arguments = LinhaDeArgumentos @('-NoProfile','-ExecutionPolicy','Bypass','-File',$ps1)
@@ -3906,7 +3927,7 @@ function InstalarAqui {
             if ($script:PastaInstalada) { break }
         }
         if ($script:PastaInstalada) {
-            Registrar ('  INSTALADO em ' + $script:PastaInstalada) 'ok'
+            Registrar ('  INSTALLED in ' + $script:PastaInstalada) 'ok'
         } else {
             throw (T 'A instalação não foi confirmada. Consulte o log acima.')
         }
@@ -3920,17 +3941,17 @@ function InstalarAqui {
             }
         } catch { }
     } catch {
-        Registrar ('  nao consegui instalar automaticamente: ' + $_.Exception.Message) 'alerta'
-        Registrar '  CAMINHO A MAO:' 'alerta'
-        Registrar ('    1. extraia o proprio ' + (Split-Path -Leaf $Zip))
-        Registrar '       num disco com espaco (nao e o instalador leve: e este .zip)'
-        Registrar '    2. rode o INSTALL.cmd de DENTRO da pasta extraida'
+        Registrar ('  Could not install automatically: ' + $_.Exception.Message) 'alerta'
+        Registrar '  TO INSTALL BY HAND:' 'alerta'
+        Registrar ('    1. Extract ' + (Split-Path -Leaf $Zip))
+        Registrar '       on a disk with enough space (this .zip, not the small installer)'
+        Registrar '    2. Run INSTALL.cmd from INSIDE the extracted folder'
         throw
     } finally {
         $env:RADAI_RAIZ_INSTALACAO = $null
         $env:RADAI_PASTA_PACOTE = $null
         if ($tmp -and (Test-Path -LiteralPath $tmp)) {
-            Registrar '  removendo a extracao...'
+            Registrar '  Removing the temporary files...'
             RemoverSemTravar $tmp
         }
     }
@@ -3982,15 +4003,15 @@ function InstalarNoLugar {
     param([string]$Pasta)
     $script:PastaInstalada = ''
     $script:InstalouNoLugar = $false
-    $script:MotivoDaInstalacao = 'o INSTALL.ps1 nao rodou'
+    $script:MotivoDaInstalacao = 'INSTALL.ps1 did not run'
     $rcIns = $null
     $ps1 = Join-Path (Split-Path -Parent $script:AQUI) 'installer\INSTALL.ps1'
     if (-not (Test-Path -LiteralPath $ps1)) { $ps1 = Join-Path $script:AQUI 'INSTALL.ps1' }
     Registrar ''
-    Registrar '8/8  Atalhos e registro (a pasta ja e a final: nada a copiar)' 'titulo'
+    Registrar 'Last part. Shortcuts and installation list (the files are already in the final folder)' 'titulo'
     if (-not (Test-Path -LiteralPath $ps1)) {
-        Registrar '  nao achei o INSTALL.ps1 junto deste instalador: sem atalhos nem registro' 'alerta'
-        $script:MotivoDaInstalacao = 'nao achei o INSTALL.ps1 junto deste instalador'
+        Registrar '  INSTALL.ps1 was not found next to this installer, so no shortcut or list entry was created.' 'alerta'
+        $script:MotivoDaInstalacao = 'INSTALL.ps1 was not found next to this installer'
         return
     }
     $arqSaida = Join-Path (Join-Path $Pasta '_instalacao') '_instalador_saida.txt'
@@ -4020,7 +4041,7 @@ function InstalarNoLugar {
             while ($lidas -lt $tudo.Count) { Registrar ('    ' + $tudo[$lidas]); $lidas++ }
         } catch { }
     } catch {
-        Registrar ('  nao consegui rodar o INSTALL.ps1: ' + $_.Exception.Message) 'alerta'
+        Registrar ('  Could not run INSTALL.ps1: ' + $_.Exception.Message) 'alerta'
     } finally {
         $env:RADAI_INSTALAR_NO_LUGAR = $null
         $env:RADAI_PASTA_PACOTE = $null
@@ -4030,19 +4051,19 @@ function InstalarNoLugar {
     # GUARDA: o entrega.txt ja esta na pasta antes do INSTALL.ps1 rodar; a
     # marca sozinha nao prova nada. Vale o codigo de saida e o registro.
     if ($rcIns -ne 0) {
-        $script:MotivoDaInstalacao = ('o INSTALL.ps1 terminou com o codigo ' + $rcIns)
+        $script:MotivoDaInstalacao = ('INSTALL.ps1 ended with code ' + $rcIns)
     } elseif (-not (MarcaDeInstalacao $Pasta)) {
-        $script:MotivoDaInstalacao = 'faltam as marcas do programa na pasta final'
+        $script:MotivoDaInstalacao = 'program files are missing in the final folder'
     } elseif (-not (RegistroDaInstalacaoConfere $Pasta)) {
-        $script:MotivoDaInstalacao = 'esta pasta nao entrou no _instalados.json com a versao do entrega.txt'
+        $script:MotivoDaInstalacao = 'this folder is not in _instalados.json with the version of entrega.txt'
     } else {
         $script:InstalouNoLugar = $true
     }
     if ($script:InstalouNoLugar) {
         $script:PastaInstalada = $Pasta
-        Registrar ('  INSTALADO em ' + $Pasta) 'ok'
+        Registrar ('  INSTALLED in ' + $Pasta) 'ok'
     } else {
-        Registrar ('  a instalacao NAO completou: ' + $script:MotivoDaInstalacao + ' - veja o log acima') 'alerta'
+        Registrar ('  The installation was NOT completed: ' + $script:MotivoDaInstalacao + '. The reason is in the lines above.') 'alerta'
     }
 }
 
@@ -4191,14 +4212,14 @@ if ($env:RADAI_PREPARADOR_AUTOTESTE) {
                 $script:Instalado = @{pasta='C:\RADIOTERAPIA_AI\LOCAL_SUITE'; versao='8.25.1'}
                 AtualizarSugestaoPasta
                 $abas.SelectedTab = $aba3
-                Registrar 'Simulação · atualização dos componentes da estação.' 'titulo'
-                Registrar 'Versão instalada: 8.25.1'
-                Registrar 'Termos de uso já aceitos.' 'ok'
-                Registrar 'Verificando as bibliotecas e os modelos da instalação.'
+                Registrar 'Simulation: updating the components of this computer.' 'titulo'
+                Registrar 'Installed version: 8.25.1'
+                Registrar 'Terms of use already accepted.' 'ok'
+                Registrar 'Checking the libraries and the models of the installation.'
                 $btParar.Enabled = $true
                 CapturarTelaPreparador $form '03-progresso'
                 $btParar.Enabled = $false
-                Registrar 'Simulação · conexão interrompida. Os downloads concluídos serão reutilizados.' 'erro'
+                Registrar 'Simulation: connection interrupted. Finished downloads will be reused.' 'erro'
                 MostrarRetentativa
                 CapturarTelaPreparador $form '04-retomar'
                 $script:PastaInstalada = $script:Instalado.pasta

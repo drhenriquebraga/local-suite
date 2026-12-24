@@ -41,8 +41,8 @@ def ler_entrega(raiz_projeto):
     arq = raiz_projeto / "entrega.txt"
     if not arq.exists():
         raise SystemExit(
-            "ERRO: nao achei %s.\n"
-            "      Ele declara PROJETO e VERSAO." % arq)
+            "ERROR: %s was not found.\n"
+            "      It declares PROJETO and VERSAO." % arq)
     campos = {}
     with open(str(arq), "r", encoding="utf-8-sig", errors="replace") as f:
         for linha in f:
@@ -54,7 +54,7 @@ def ler_entrega(raiz_projeto):
     for obrigatorio in ("PROJETO", "VERSAO"):
         if not campos.get(obrigatorio):
             raise SystemExit(
-                "ERRO: %s sem a linha %s=." % (arq, obrigatorio))
+                "ERROR: %s has no %s= line." % (arq, obrigatorio))
     return (campos["PROJETO"], campos["VERSAO"],
             campos.get("PRODUTO") or campos["PROJETO"])
 
@@ -62,15 +62,16 @@ def ler_entrega(raiz_projeto):
 def pasta_de_entrega(destino, projeto, versao):
     if str(destino).strip().lower() == "pendrive":
         raise SystemExit(
-            "ERRO: `--destino pendrive` nao existe mais.\n"
-            "      A pasta do pendrive foi apagada, e a raiz de entrega\n"
-            "      (destino_de_entrega.raiz_de_entrega) e a unica entrega.\n"
-            "      O bundle nao e entrega: ele nasce em _montagem\\ aqui,\n"
-            "      ou na pasta de trabalho do preparador na maquina do\n"
-            "      servico.")
+            "ERROR: `--destino pendrive` no longer exists.\n"
+            "      The delivery root "
+            "(destino_de_entrega.raiz_de_entrega) is the\n"
+            "      only one. The bundle is built in _montagem here, or "
+            "in the\n"
+            "      working folder of the installer on the target "
+            "computer.")
     if str(destino).strip().lower() not in RAIZES_DE_ENTREGA:
         raise SystemExit(
-            "ERRO: destino %r nao existe. Use 'deploy'." % destino)
+            "ERROR: destination %r does not exist. Use 'deploy'." % destino)
     return raiz_de_entrega() / projeto / ("v" + versao)
 
 
@@ -202,7 +203,7 @@ def perfil_do_destino(requested, destination):
         stamp = Path(destination) / 'suite-profile.json'
         data = json.loads(stamp.read_text(encoding='utf-8-sig'))
         if data.get('schema') != 'local-suite/profile/1' or data.get('profile') not in ('full','lung-rt'):
-            raise ValueError('Carimbo do perfil inválido. Repare a instalação.')
+            raise ValueError("Invalid profile file. Repair the installation.")
         return data['profile']
     except FileNotFoundError:
         return 'full'
@@ -285,7 +286,7 @@ SINAIS_DE_REDE = (
 
 
 class SemRede(RuntimeError):
-    cabecalho = "SEM CONEXAO nesta etapa"
+    cabecalho = "NO CONNECTION in this step"
     codigo = 2
 
 
@@ -343,12 +344,12 @@ def corte_no_aperto_de_mao(exc):
 
 
 class InspecaoHTTPS(SemRede):
-    cabecalho = "A REDE DESTA MAQUINA INSPECIONA HTTPS"
+    cabecalho = "THIS NETWORK INSPECTS HTTPS TRAFFIC"
     codigo = 3
 
 
 class RelogioErrado(SemRede):
-    cabecalho = "CERTIFICADO FORA DA VALIDADE: CONFIRA A DATA E A HORA"
+    cabecalho = "CERTIFICATE OUT OF DATE: CHECK THE DATE AND TIME OF THIS COMPUTER"
     codigo = 4
 
 
@@ -370,12 +371,12 @@ def erro_do_servidor(exc):
 
 
 class ServidorFora(SemRede):
-    cabecalho = "O SERVIDOR DE ORIGEM RESPONDEU ERRO"
+    cabecalho = "THE SOURCE SERVER ANSWERED WITH AN ERROR"
     codigo = 5
 
 
 class OrigemBloqueada(SemRede):
-    cabecalho = "A REDE DESTA MAQUINA RECUSOU O SERVIDOR DE ORIGEM"
+    cabecalho = "THIS NETWORK BLOCKED THE SOURCE SERVER"
     codigo = 6
 
 
@@ -406,60 +407,79 @@ def _host(url):
 
 
 _O_QUE_FAZER_REDE = (
-    "     O que fazer:\n"
-    "       1. confira se o navegador DESTA maquina abre https://github.com;\n"
-    "       2. se abre, peca ao TI que instale no Windows o certificado raiz do\n"
-    "          proxy (Autoridades de Certificacao Raiz Confiaveis), ou que\n"
-    "          libere github.com e release-assets.githubusercontent.com sem\n"
-    "          inspecao para programas;\n"
-    "       3. ou monte o pacote em outra rede (em casa, por exemplo) e traga-o\n"
-    "          no pendrive: modo 3, \"Instalar de um arquivo que eu trouxe\".\n"
-    "     Isto NAO e defeito do pacote nem do arquivo. O que ja foi baixado\n"
-    "     fica, e nao sera refeito.")
+    "     What to do:\n"
+    "       1. check whether the browser on THIS computer opens "
+    "https://github.com;\n"
+    "       2. if it does, ask your IT team to install the root "
+    "certificate of the\n"
+    "          proxy in Windows (Trusted Root Certification "
+    "Authorities), or to\n"
+    "          allow github.com and "
+    "release-assets.githubusercontent.com without\n"
+    "          inspection for programs;\n"
+    "       3. or build the package on another network (at home, "
+    "for example) and\n"
+    "          bring it on a USB drive to install from it.\n"
+    "     This is NOT a problem with the package or the file. "
+    "Finished downloads\n"
+    "     are kept and will not be repeated.")
 
 
 def texto_da_inspecao(url, tipo, detalhe, recuo=u""):
     host = _host(url)
     if tipo == "relogio":
-        cabeca = ("o certificado de %s parece VENCIDO ou AINDA NAO VALIDO.\n"
-                  "     Antes de tudo, confira a DATA e a HORA do Windows desta\n"
-                  "     maquina: com o relogio errado, todo certificado do mundo\n"
-                  "     e recusado. Se o relogio estiver certo, a rede desta\n"
-                  "     maquina inspeciona HTTPS com um certificado vencido.\n"
+        cabeca = ("the certificate of %s seems EXPIRED or NOT VALID YET.\n"
+                  "     First, check the DATE and TIME of Windows on this "
+                  "computer:\n"
+                  "     with the wrong clock, every certificate is refused. If "
+                  "the\n"
+                  "     clock is right, this network inspects HTTPS with an "
+                  "expired\n"
+                  "     certificate.\n"
                   % host)
     else:
-        cabeca = ("a rede desta maquina inspeciona HTTPS: ao abrir %s, o\n"
-                  "     certificado apresentado nao foi reconhecido por este\n"
-                  "     programa (CERTIFICATE_VERIFY_FAILED). E o que acontece\n"
-                  "     quando um proxy ou firewall da instituicao abre a conexao\n"
-                  "     e a assina com um certificado proprio -- o navegador\n"
-                  "     confia nele, e o programa nao.\n" % host)
+        cabeca = ("this network inspects HTTPS: when opening %s, the\n"
+                  "     certificate was not recognized by this program\n"
+                  "     (CERTIFICATE_VERIFY_FAILED). This happens when a proxy "
+                  "or\n"
+                  "     firewall opens the connection and signs it with its "
+                  "own\n"
+                  "     certificate. The browser trusts it, and this program "
+                  "does not.\n" % host)
     return (cabeca + ("     %s\n" % recuo if recuo else "") + _O_QUE_FAZER_REDE
-            + "\n     (detalhe tecnico: %s)" % str(detalhe)[:200])
+            + "\n"
+              "     (technical detail: %s)" % str(detalhe)[:200])
 
 
 def texto_do_servidor(url, tentativas, codigo, detalhe):
-    return ("o servidor de %s respondeu HTTP %d %d vezes, com pausa entre\n"
-            "     elas. E o servidor de origem que esta fora do ar ou\n"
-            "     sobrecarregado: a rede desta maquina funciona (ela falou com\n"
-            "     ele), e nao ha defeito no pacote nem no arquivo.\n"
-            "     O que fazer: espere alguns minutos e mande preparar de novo.\n"
-            "     O que ja foi baixado fica, e nao sera refeito. Se persistir\n"
-            "     por horas, o problema continua sendo da origem, e nao desta\n"
-            "     maquina.\n"
-            "     (detalhe tecnico: %s)"
+    return ("the server %s answered HTTP %d, %d times, with pauses. The\n"
+            "     source server is down or overloaded. The network of "
+            "this computer\n"
+            "     works, and there is nothing wrong with the package or "
+            "the file.\n"
+            "     What to do: wait a few minutes and start again.\n"
+            "     Finished downloads are kept and will not be repeated. "
+            "If it\n"
+            "     continues for hours, the problem is still on the "
+            "server, not on\n"
+            "     this computer.\n"
+            "     (technical detail: %s)"
             % (_host(url), codigo, tentativas, str(detalhe)[:160]))
 
 
 def texto_do_corte(url, tentativas, detalhe):
-    return ("nao consegui alcancar %s: a conexao foi cortada no meio do\n"
-            "     aperto de mao TLS (UNEXPECTED_EOF), %d vezes, com pausa entre\n"
-            "     elas. Isso acontece de dois jeitos: SEM INTERNET, ou quando a\n"
-            "     rede desta maquina inspeciona HTTPS e derruba a conexao de\n"
-            "     programas (o navegador passa e o programa nao).\n"
+    return ("could not reach %s: the secure connection was cut while it\n"
+            "     was being opened (UNEXPECTED_EOF), %d times, with "
+            "pauses. There are\n"
+            "     two usual causes: NO INTERNET, or a network that "
+            "inspects HTTPS and\n"
+            "     drops the connections of programs (the browser works "
+            "and the\n"
+            "     program does not).\n"
             % (_host(url), tentativas)
             + _O_QUE_FAZER_REDE
-            + "\n     (detalhe tecnico: %s)" % str(detalhe)[:160])
+            + "\n"
+              "     (technical detail: %s)" % str(detalhe)[:160])
 
 
 PRAZO_SEM_DADO_S = 120
@@ -485,8 +505,8 @@ _SCRIPT_TRUSTSTORE = (
 
 def baixar_pelo_truststore(py, url, destino, timeout=7200):
     if not py or not os.path.isfile(str(py)):
-        return False, (u"o recuo pelo truststore precisa do Python do pacote, "
-                       u"que ainda nao existe nesta etapa")
+        return False, ("the second download method (truststore) needs the Python of "
+                       "the package, which does not exist yet in this step")
     try:
         proc = subprocess.Popen(
             [str(py), "-c", _SCRIPT_TRUSTSTORE, str(url), str(destino)],
@@ -495,7 +515,7 @@ def baixar_pelo_truststore(py, url, destino, timeout=7200):
             env=dict(os.environ, PYTHONIOENCODING="utf-8:replace",
                      PYTHONUNBUFFERED="1"))
     except Exception as e:
-        return False, u"nao consegui abrir o recuo (%s: %s)" % (
+        return False, "could not start the second download method (%s: %s)" % (
             type(e).__name__, e)
     ultimas = []
 
@@ -529,12 +549,11 @@ def baixar_pelo_truststore(py, url, destino, timeout=7200):
         _progresso = [l.strip() for l in list(ultimas)
                       if l.strip().endswith("%")]
         if _progresso:
-            return False, (u"o recuo pelo truststore baixou so ate %s e passou "
-                           u"do prazo total (%d s) — a rede esta lenta demais "
-                           u"para este arquivo"
+            return False, ("the second download method got only %s and passed the time "
+                           "limit (%d s). The network is too slow for this file"
                            % (_progresso[-1], int(timeout)))
-        return False, (u"o recuo pelo truststore passou do tempo (%d s) — "
-                       u"a conexao ficou aberta sem trazer nada"
+        return False, ("the second download method passed the time limit (%d s). "
+                       "The connection stayed open without sending anything"
                        % int(timeout))
     leitor.join(10)
     texto = u" | ".join(ultimas)
@@ -564,23 +583,24 @@ def baixar(url, destino, minimo_bytes=0, chave=None, py_recuo=None):
                 destino.unlink()
             except OSError:
                 pass
-            raise RuntimeError("CONFERENCIA FALHOU (%s)\n     %s"
+            raise RuntimeError("CHECK FAILED (%s)\n"
+                               "     %s"
                                % (rotulo, msg))
-        log("  conferido: SHA-256 bate")
+        log("  Verified: SHA-256 matches")
 
     if destino.exists() and destino.stat().st_size > minimo_bytes:
-        log("  ja baixado: %s (%s)" % (destino.name, mb(destino.stat().st_size)))
+        log("  Already downloaded: %s (%s)" % (destino.name, mb(destino.stat().st_size)))
         _conferir("cache")
         return destino
-    log("  baixando %s" % url)
+    log("  Downloading %s" % url)
     parcial = destino.with_suffix(destino.suffix + ".parcial")
     t0 = time.time()
     _transferir(url, parcial, _relogio_de_progresso(), py_recuo)
     os.replace(str(parcial), str(destino))
     tam = destino.stat().st_size
-    log("  ok: %s em %ds" % (mb(tam), int(time.time() - t0)))
+    log("  Done: %s in %ds" % (mb(tam), int(time.time() - t0)))
     if tam < minimo_bytes:
-        raise RuntimeError("download incompleto: %s tem %s, esperado > %s"
+        raise RuntimeError("incomplete download: %s has %s, expected > %s"
                            % (destino.name, mb(tam), mb(minimo_bytes)))
     _conferir("download")
     return destino
@@ -593,7 +613,7 @@ def _relogio_de_progresso():
         baixado = blocos * tam_bloco
         if total > 0 and time.time() - ultimo[0] > 3:
             ultimo[0] = time.time()
-            log("    %5.1f%%  %s de %s" % (100.0 * min(baixado, total) / total,
+            log("    %5.1f%%  %s of %s" % (100.0 * min(baixado, total) / total,
                                         mb(min(baixado, total)), mb(total)))
     return progresso
 
@@ -620,11 +640,11 @@ def _transferir(url, parcial, progresso, py_recuo=None):
             if not (falha_de_rede(e) or _cod) or _tent >= len(_ESPERAS):
                 break
             if _cod:
-                log("    o servidor respondeu HTTP %d; tento de novo em %ds "
-                    "(%d de %d)" % (_cod, _ESPERAS[_tent], _tent + 1,
+                log("    The server answered HTTP %d. Trying again in %ds (%d of "
+                    "%d)" % (_cod, _ESPERAS[_tent], _tent + 1,
                                     len(_ESPERAS)))
             else:
-                log("    a conexao falhou; tento de novo em %ds (%d de %d)"
+                log("    The connection failed. Trying again in %ds (%d of %d)"
                     % (_ESPERAS[_tent], _tent + 1, len(_ESPERAS)))
             time.sleep(_ESPERAS[_tent])
     if _ultimo is None:
@@ -632,21 +652,19 @@ def _transferir(url, parcial, progresso, py_recuo=None):
     e = _ultimo
     tipo = falha_de_certificado(e)
     if tipo:
-        log("    o certificado de %s foi RECUSADO pelo repositorio do "
-            "Windows (%s)" % (_host(url), str(e)[:120]))
+        log("    Windows REFUSED the certificate of %s (%s)" % (_host(url), str(e)[:120]))
         if py_recuo and tipo == "inspecao":
-            log("    tento de novo pelo truststore (o caminho de certificados "
-                "do navegador), so neste download")
+            log("    Trying again the way browsers do (truststore), only for "
+                "this download")
             ok, texto = baixar_pelo_truststore(py_recuo, url, parcial)
             if ok:
-                log("    ok pelo truststore: a cadeia foi completada pelo "
-                    "Windows")
+                log("    Done: Windows completed the certificate chain")
                 return
-            recuo = (u"Tentei tambem pelo truststore (o caminho do navegador), "
-                     u"e ele nao resolveu: %s" % texto[-160:])
+            recuo = ("The method used by browsers (truststore) was also tried and "
+                     "did not work: %s" % texto[-160:])
         elif tipo == "inspecao":
-            recuo = (u"O recuo pelo truststore so existe depois da etapa 2 "
-                     u"(ele vem dentro do pip do pacote).")
+            recuo = ("The method used by browsers (truststore) is only available "
+                     "after step 2 (it comes with pip).")
         else:
             recuo = u""
         if tipo == "relogio":
@@ -658,23 +676,23 @@ def _transferir(url, parcial, progresso, py_recuo=None):
     _bloq = codigo_de_bloqueio(e)
     if _bloq:
         raise OrigemBloqueada(
-            "%s respondeu HTTP %d: a rede desta maquina (proxy ou firewall) "
-            "recusa esse endereco.\n"
-            "     Sem ele o pacote de dados nao pode ser montado aqui.\n"
-            "     Monte o pacote numa rede que alcance o GitHub e instale "
-            "pelo pacote trazido." % (_host(url), _bloq))
+            "%s answered HTTP %d: this network (proxy or firewall) "
+            "blocks that address.\n"
+            "     Without it the package cannot be built here.\n"
+            "     Build it on a network that can reach GitHub, bring the "
+            "package and install from it." % (_host(url), _bloq))
     if falha_de_rede(e):
         if corte_no_aperto_de_mao(e):
             raise SemRede(texto_do_corte(url, len(_ESPERAS) + 1, e))
         raise SemRede(
-            "nao consegui alcancar %s.\n"
-            "     Tentei %d vezes, com pausa entre elas.\n"
-            "     Isto NAO e defeito do pacote nem do arquivo: e a "
-            "conexao.\n"
-            "     Ligue a internet (ou libere o proxy) e mande preparar "
-            "de novo.\n"
-            "     O que ja foi baixado fica, e nao sera refeito.\n"
-            "     (detalhe tecnico: %s)"
+            "could not reach %s.\n"
+            "     Tried %d times, with pauses.\n"
+            "     This is NOT a problem with the package or the file: it "
+            "is the connection.\n"
+            "     Connect to the internet (or allow it in the proxy) and "
+            "start again.\n"
+            "     Finished downloads are kept and will not be repeated.\n"
+            "     (technical detail: %s)"
             % (url, len(_ESPERAS) + 1, str(e)[:160]))
     raise e
 
@@ -727,18 +745,18 @@ def rodar(cmd, titulo_curto, cwd=None, env=None, timeout=None):
         _para_o_arquivo(barra_pendente[0])
     proc.wait(timeout=timeout)
     if proc.returncode:
-        log("  FALHOU (%s) — ultimas linhas:" % proc.returncode)
+        log("  FAILED (%s). Last lines:" % proc.returncode)
         for l in ultimas[-15:]:
             log("      " + l[:150])
         if fonte[0]:
-            log("  DIAGNOSTICO: `%s` -- o pip nao achou RODA para o Python "
-                "%s e caiu para o codigo-fonte." % (fonte[0], PY_VERSAO))
-            log("  O runtime embeddable nao tem compilador nem backend de "
-                "build: compilar nao e' uma opcao aqui.")
-            log("  Pine no build/requirements-demo.txt uma versao desse "
-                "pacote que publique roda cp310-win_amd64.")
-        raise RuntimeError("%s falhou com codigo %s" % (titulo_curto, proc.returncode))
-    log("  ok em %ds" % int(time.time() - t0))
+            log("  DIAGNOSIS: `%s`. pip found no ready-made package (wheel) "
+                "for Python %s and tried to build it from source." % (fonte[0], PY_VERSAO))
+            log("  The portable Python has no compiler, so it cannot be "
+                "built here.")
+            log("  In build/requirements-demo.txt, set a version of it that "
+                "publishes a cp310-win_amd64 wheel.")
+        raise RuntimeError("%s failed with code %s" % (titulo_curto, proc.returncode))
+    log("  Done in %ds" % int(time.time() - t0))
 
 
 def tamanho_pasta(p):
@@ -753,30 +771,30 @@ def tamanho_pasta(p):
 
 
 def etapa_runtime(ctx):
-    titulo("1/%d · Runtime Python %s embeddable (portatil, sem admin)" % (7 if ctx.get("instalar") else 8, PY_VERSAO))
+    titulo("1/%d · Python %s (portable, no administrator rights needed)" % (7 if ctx.get("instalar") else 8, PY_VERSAO))
     py_dir = ctx["bundle"] / "python"
     if (py_dir / "python.exe").exists():
-        log("  runtime ja existe em %s" % py_dir)
+        log("  Python is already in %s" % py_dir)
         return
     zip_path = baixar(URL_EMBED, ctx["cache"] / "python-embed.zip", 5 * 1048576,
                       chave="cache/python-embed.zip")
     py_dir.mkdir(parents=True, exist_ok=True)
-    log("  extraindo...")
+    log("  Extracting...")
     with zipfile.ZipFile(str(zip_path)) as z:
         z.extractall(str(py_dir))
 
     pth = list(py_dir.glob("python*._pth"))
     if not pth:
-        raise RuntimeError("nao achei o arquivo ._pth do embeddable")
+        raise RuntimeError("the ._pth file of the portable Python was not found")
     texto = pth[0].read_text(encoding="utf-8")
     if "#import site" in texto:
         pth[0].write_text(texto.replace("#import site", "import site"), encoding="utf-8")
-        log("  'import site' religado em %s" % pth[0].name)
+        log("  'import site' enabled in %s" % pth[0].name)
     (py_dir / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
     if "Lib\\site-packages" not in texto:
         with open(str(pth[0]), "a", encoding="utf-8") as f:
             f.write("\nLib\\site-packages\n")
-    log("  runtime pronto: %s" % py_dir)
+    log("  Python is ready: %s" % py_dir)
 
 
 def pip_responde(py):
@@ -789,18 +807,18 @@ def pip_responde(py):
     saida = (r.stdout or u"").strip() or (r.stderr or u"").strip()
     if r.returncode == 0 and saida.lower().startswith(u"pip "):
         return True, saida.split(u" from ")[0]
-    return False, (saida.splitlines() or [u"codigo %s" % r.returncode])[-1]
+    return False, (saida.splitlines() or ["code %s" % r.returncode])[-1]
 
 
 def etapa_pip(ctx):
-    titulo("2/%d · pip dentro do runtime portatil" % (7 if ctx.get("instalar") else 8))
+    titulo("2/%d · pip, the tool that installs the libraries" % (7 if ctx.get("instalar") else 8))
     py = ctx["py"]
     ok, qual = pip_responde(py)
     if ok:
-        log("  pip ja instalado (%s)" % qual)
+        log("  pip is already installed (%s)" % qual)
         return
-    log("  o pip ainda nao esta no runtime (normal na primeira vez); "
-        "baixando a roda")
+    log("  pip is not installed yet (normal the first time). "
+        "Downloading it.")
     roda = baixar(URL_PIP, ctx["cache"] / PIP_RODA, 500000,
                   chave="cache/" + PIP_RODA)
 
@@ -811,11 +829,11 @@ def etapa_pip(ctx):
                    if m.startswith("pip/") or m.startswith("pip-")]
         if not membros:
             raise SystemExit(
-                "PAREI: %s nao tem o pacote `pip` dentro.\n"
-                "Isso nao e uma roda do pip." % PIP_RODA)
+                "STOPPED: %s does not contain the `pip` package.\n"
+                "It is not a pip wheel." % PIP_RODA)
         for m in membros:
             z.extract(m, str(sp))
-    log("  pip extraido: %d arquivos em Lib/site-packages" % len(membros))
+    log("  pip extracted: %d files in Lib/site-packages" % len(membros))
 
     rodar([py, "-m", "pip", "--version"], "pip --version")
     rodar([py, "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple", "--no-warn-script-location", "setuptools<81"],
@@ -872,41 +890,40 @@ def conferir_pinos_contra_runtime(linhas, alvo=PY_VERSAO):
                 dados = json.loads(r.read().decode("utf-8"))
             info, arquivos = dados.get("info") or {}, dados.get("urls") or []
         except Exception as exc:
-            log("  (nao consegui conferir %s==%s no PyPI: %s -- o pip decide)"
+            log("  (could not check %s==%s on PyPI: %s. pip will decide)"
                 % (nome, versao, str(exc)[:60]))
             continue
         conferidos += 1
         clausula = clausula_que_exclui(info.get("requires_python"), alvo)
         if clausula:
             problemas.append((nome, versao, "versao",
-                              "exige Python %s, e a clausula `%s` exclui o %s"
+                              "needs Python %s, and the rule `%s` excludes %s"
                               % (info.get("requires_python") or "?", clausula,
                                  alvo)))
         elif not roda_que_serve(arquivos):
             problemas.append((nome, versao, "roda",
-                              "aceita o Python %s (%s) mas nao publica roda "
-                              "cp310-win_amd64: o pip cairia no codigo-fonte, "
-                              "e este runtime nao compila"
-                              % (alvo, info.get("requires_python") or "sem "
-                                 "Requires-Python")))
+                              "accepts Python %s (%s) but publishes no cp310-win_amd64 "
+                              "wheel: pip would need to build it, and this Python cannot"
+                              % (alvo, info.get("requires_python") or "no Requires-Python")))
     if problemas:
         for nome, versao, _cod, motivo in problemas:
-            log("  PINO INCOMPATIVEL: %s==%s %s" % (nome, versao, motivo))
+            log("  INCOMPATIBLE VERSION: %s==%s %s" % (nome, versao, motivo))
         raise RuntimeError(
-            "%d pino(s) de build/requirements-demo.txt nao instalam no Python "
-            "%s deste pacote: %s. Corrija o pino no arquivo -- a versao mais "
-            "nova do PyPI nem sempre suporta o runtime alvo."
+            "%d version(s) in build/requirements-demo.txt cannot be "
+            "installed on the Python %s of this package: %s. Change the "
+            "version in that file. The newest one on PyPI does not "
+            "always support this Python."
             % (len(problemas), alvo,
                ", ".join("%s==%s" % (p[0], p[1]) for p in problemas)))
-    log("  pinos conferidos contra o Python %s: %d ok" % (alvo, conferidos))
+    log("  Library versions checked for Python %s: %d ok" % (alvo, conferidos))
 
 
 def etapa_libs(ctx):
-    titulo("3/%d · Bibliotecas (torch %s, TotalSegmentator, DICOM...)" % (7 if ctx.get("instalar") else 8, ctx["cuda"]))
+    titulo("3/%d · Libraries (torch %s, TotalSegmentator, DICOM...)" % (7 if ctx.get("instalar") else 8, ctx["cuda"]))
     py = ctx["py"]
     req = RAIZ / "build" / "requirements-demo.txt"
     if not req.exists():
-        raise RuntimeError("nao achei %s" % req)
+        raise RuntimeError("%s was not found" % req)
 
     linhas = []
     for linha in req.read_text(encoding="utf-8").splitlines():
@@ -923,12 +940,13 @@ def etapa_libs(ctx):
     req_efetivo = (Path(str(ctx.get("destino") or ctx["bundle"].parent))
                    / "requirements-efetivo.txt")
     req_efetivo.write_text("\n".join(linhas) + "\n", encoding="utf-8")
-    log("  requirements efetivo: %s" % req_efetivo)
+    log("  Library list in use: %s" % req_efetivo)
     for l in linhas:
         log("     %s" % l)
 
     if ctx.get("instalar") and bibliotecas_instaladas(py, req_efetivo):
-        log("  As versões instaladas e suas dependências conferem. Bibliotecas reutilizadas.")
+        log("  The installed versions and their dependencies are "
+            "correct. The libraries were reused.")
         return
     conferir_pinos_contra_runtime(linhas)
 
@@ -938,7 +956,7 @@ def etapa_libs(ctx):
     rodar(cmd, "pip install -r requirements", timeout=7200)
     if not ctx.get("instalar"):
         tirar_lib_do_torch(ctx["bundle"])
-    log("  tamanho do runtime: %s" % gb(tamanho_pasta(ctx["bundle"] / "python")))
+    log("  Size of Python with the libraries: %s" % gb(tamanho_pasta(ctx["bundle"] / "python")))
 
 
 def bibliotecas_instaladas(py, requisitos):
@@ -969,14 +987,14 @@ def tirar_lib_do_torch(bundle):
             tam = p.stat().st_size
             p.unlink()
         except OSError as e:
-            log("  nao consegui tirar %s (%s)" % (p.name, e))
+            log("  Could not remove %s (%s)" % (p.name, e))
             continue
         n += 1
         total += tam
     if n:
-        log("  torch\\lib: %d biblioteca(s) de ligacao (.lib, %s) fora do "
-            "pacote: so servem para compilar extensao do torch, e o programa "
-            "carrega as .dll" % (n, mb(total)))
+        log("  torch\\lib: %d linking file(s) (.lib, %s) left out of the "
+            "package. They are only used to compile extensions; the "
+            "program uses the .dll files" % (n, mb(total)))
     return total
 
 
@@ -1034,32 +1052,29 @@ def tabela_da_biblioteca(py, tasks, extra=(), env=None, timeout=600):
                            env=dict(env or os.environ,
                                     PYTHONIOENCODING="utf-8:replace"))
     except Exception as e:
-        raise RuntimeError("nao consegui ler a tabela de pesos da biblioteca "
-                           "(%s: %s)" % (type(e).__name__, e))
+        raise RuntimeError("could not read the model table of the library (%s: %s)" % (type(e).__name__, e))
     linha = next((l for l in (r.stdout or "").splitlines()
                   if l.startswith("TABELA_JSON ")), None)
     if r.returncode != 0 or linha is None:
         cauda = " | ".join(((r.stdout or "") + (r.stderr or "")).strip()
                            .splitlines()[-6:])
-        raise RuntimeError("nao consegui ler a tabela de pesos da biblioteca "
-                           "(codigo %s): %s" % (r.returncode, cauda[-400:]))
+        raise RuntimeError("could not read the model table of the library (code %s): %s" % (r.returncode, cauda[-400:]))
     t = json.loads(linha[len("TABELA_JSON "):])
     problemas = list(t.get("erro") or [])
     base = str(t.get("base") or "").rstrip("/")
     if not base.lower().startswith("https://"):
-        problemas.append("a biblioteca nao declara a URL base dos pesos (lida "
-                         "de `download_pretrained_weights`): %r" % base)
+        problemas.append("the library does not declare the base address of the models "
+                         "(read from `download_pretrained_weights`): %r" % base)
     itens = []
     for it in t.get("itens") or []:
         info = it.get("info")
         if not info:
-            problemas.append("Dataset%s: a biblioteca nao tem caminho de "
-                             "download" % it.get("id"))
+            problemas.append("Dataset%s: the library has no download address" % it.get("id"))
             continue
         versao = info.get("version")
         if info.get("commercial") or not versao or versao == "TODO":
-            problemas.append("Dataset%s: a biblioteca nao publica este peso "
-                             "no GitHub (versao=%r, comercial=%r)"
+            problemas.append("Dataset%s: the library does not publish this model on "
+                             "GitHub (version=%r, commercial=%r)"
                              % (it.get("id"), versao, info.get("commercial")))
             continue
         pasta = str(info["foldername"])
@@ -1069,8 +1084,8 @@ def tabela_da_biblioteca(py, tasks, extra=(), env=None, timeout=600):
                       "zip": pasta + ".zip",
                       "de_onde": it.get("de_onde") or ""})
     if problemas:
-        raise RuntimeError("a tabela de pesos da biblioteca nao serve para "
-                           "montar o pacote: %s" % "; ".join(problemas))
+        raise RuntimeError("the model table of the library cannot be used to build the "
+                           "package: %s" % "; ".join(problemas))
     return {"base": base, "velhos": list(t.get("velhos") or []),
             "versao_ts": t.get("versao_ts") or "", "itens": itens}
 
@@ -1137,13 +1152,13 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
     rot = "Dataset%s" % item["id"]
     if cache_local is not None and not _peso_completo(alvo):
         if cache_local.restaurar_ts(item):
-            log("  %s: conferido no bundle local" % rot)
+            log("  %s: verified in the local package" % rot)
     if _peso_completo(alvo):
-        log("  %s: ja no disco (%s)" % (rot, item["pasta"]))
+        log("  %s: already on disk (%s)" % (rot, item["pasta"]))
         return "ja"
     if alvo.exists():
-        log("  %s: a pasta existe SEM checkpoint (extracao interrompida?). "
-            "Refaco." % rot)
+        log("  %s: the folder has NO model file (interrupted "
+            "extraction?). Doing it again." % rot)
         if item["id"] not in (299, 836, 837):
             shutil.rmtree(str(alvo), ignore_errors=True)
     zdir = Path(str(cache)) / "pesos_ts"
@@ -1154,13 +1169,14 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
         ok, msg, medido = artefatos.conferir_peso_ts(str(zip_), item["zip"],
                                                      item["pasta"])
         if ok:
-            log("  %s: zip ja estava no cache, e confere" % rot)
+            log("  %s: the .zip was already downloaded and is correct" % rot)
         else:
-            log("  %s: o zip do cache NAO confere, e sai (%s)"
+            log("  %s: the downloaded .zip is NOT correct and will be "
+                "replaced (%s)"
                 % (rot, msg.splitlines()[0]))
             zip_.unlink()
     if not zip_.exists():
-        log("  %s: baixando %s" % (rot, item["url"]))
+        log("  %s: downloading %s" % (rot, item["url"]))
         parcial = zip_.with_suffix(".zip.parcial")
         t0 = time.time()
         local = None
@@ -1177,7 +1193,7 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
         else:
             shutil.copyfile(local, parcial)
         os.replace(str(parcial), str(zip_))
-        log("  %s: %s em %ds" % (rot, mb(zip_.stat().st_size),
+        log("  %s: %s in %ds" % (rot, mb(zip_.stat().st_size),
                                  int(time.time() - t0)))
         ok, msg, medido = artefatos.conferir_peso_ts(str(zip_), item["zip"],
                                                      item["pasta"])
@@ -1192,21 +1208,23 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
                 _rel = (artefatos.PESOS_TS.get(item["zip"]) or {}).get("release")
                 _pino = u""
                 if _rel and (u"/%s/" % _rel) not in item["url"]:
-                    _pino = (u"\n     E a tabela do projeto registra a release "
-                             u"%s, enquanto a biblioteca pede %s: o pino do "
-                             u"TotalSegmentator subiu e build/artefatos.PESOS_TS "
-                             u"ficou para tras." % (_rel, item["url"]))
+                    _pino = ("\n     The table of this project lists release "
+                             "%s, and the library asks for %s: TotalSegmentator "
+                             "was updated and build/artefatos.PESOS_TS "
+                             "was not." % (_rel, item["url"]))
                 raise DivergeDaOrigem(
-                    u"CONFERENCIA FALHOU (%s): o arquivo chegou, e NAO e o que "
-                    u"a origem publicou.\n     %s%s\n"
-                    u"     Isto PARA o preparo, e nao troca a base pela "
-                    u"reserva: a reserva e' para o peso que nao veio, e este "
-                    u"veio diferente. Baixar de novo traria o mesmo arquivo; "
-                    u"alguem precisa conferir a origem (ou o proxy desta rede) "
-                    u"antes de montar o pacote." % (rot, msg, _pino))
-            raise RuntimeError("CONFERENCIA FALHOU (%s)\n     %s" % (rot, msg))
-    log("  conferido: %s" % msg)
-    log("  sha256 medido: %s" % medido)
+                    "CHECK FAILED (%s): the file arrived, but it is NOT what the "
+                    "source published.\n"
+                    "     %s%s\n"
+                    "     This STOPS the setup. The reserve model is used only "
+                    "when a file cannot be downloaded, and this one came "
+                    "different. Downloading again would bring the same file: "
+                    "check the source (or the proxy of this network) before "
+                    "building the package." % (rot, msg, _pino))
+            raise RuntimeError("CHECK FAILED (%s)\n"
+                               "     %s" % (rot, msg))
+    log("  Verified: %s" % msg)
+    log("  SHA-256: %s" % medido)
     if registro is not None:
         registro[item["zip"]] = {
             "bytes": zip_.stat().st_size, "sha256": medido,
@@ -1215,9 +1233,8 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
                 timespec="seconds")}
     _extrair_como_a_biblioteca(zip_, pai, item["pasta"])
     if not _peso_completo(alvo):
-        raise RuntimeError("%s: extraido, e a pasta %s continua sem "
-                           "checkpoint -- o zip nao tem a forma que a "
-                           "biblioteca espera" % (rot, item["pasta"]))
+        raise RuntimeError("%s: extracted, but the folder %s still has no model file. "
+                           "The .zip does not have the expected contents" % (rot, item["pasta"]))
     try:
         zip_.unlink()
     except OSError:
@@ -1404,22 +1421,22 @@ def _enxugar_e_relatar(py, ck, rel, enxutos=None, esperado=None):
     r = enxugar_checkpoint(py, ck, esperado=esperado)
     estado = r.get("estado")
     if estado == "enxugado":
-        log("  estado do otimizador removido: %s (%s -> %s); pesos da "
-            "rede identicos byte a byte (%d tensores)"
+        log("  Training data removed from %s (%s -> %s). The network "
+            "weights are identical, byte by byte (%d tensors)"
             % (rel, mb(r["bytes_antes"]), mb(r["bytes_depois"]),
                int(r.get("tensores") or 0)))
-        log("    sha256 antes  %s" % r["sha256_antes"])
-        log("    sha256 depois %s" % r["sha256_depois"])
+        log("    SHA-256 before %s" % r["sha256_antes"])
+        log("    SHA-256 after  %s" % r["sha256_depois"])
         if enxutos is not None:
             enxutos[rel] = dict(r, quando=datetime.now().isoformat(
                 timespec="seconds"))
     elif estado == "sem_estado_do_otimizador":
-        log("  %s: ja estava sem o estado do otimizador" % rel)
+        log("  %s: had no training data to remove" % rel)
     elif estado == "nao_e_nnunet":
-        log("  %s: nao e checkpoint do nnU-Net; fica como veio" % rel)
+        log("  %s: not an nnU-Net model file; kept as it came" % rel)
     else:
-        log("  !! %s: o estado do otimizador FICA (%s). O arquivo segue "
-            "o original, conferido no download."
+        log("  !! %s: the training data was KEPT (%s). The file is the "
+            "original one, verified after the download."
             % (rel, "; ".join(r.get("problemas") or [])
                or r.get("detalhe") or estado))
     return rel, r
@@ -1427,8 +1444,8 @@ def _enxugar_e_relatar(py, ck, rel, enxutos=None, esperado=None):
 
 def enxugar_pasta_de_peso(py, pasta, pesos, enxutos=None):
     if not py or not os.path.isfile(str(py)):
-        log("  estado do otimizador: fica nos checkpoints de %s (sem o Python "
-            "do pacote para conferir a rede)" % Path(str(pasta)).name)
+        log("  Training data kept in the files of %s (there is no "
+            "package Python to check the network)" % Path(str(pasta)).name)
         return []
     return [_enxugar_e_relatar(py, ck, ck.relative_to(Path(str(pesos)))
                                .as_posix(), enxutos)
@@ -1451,8 +1468,8 @@ def enxugar_modelo_do_registro(py, ident, m, pasta, antes, enxutos=None):
     if not chegaram:
         return []
     if not py or not os.path.isfile(str(py)):
-        log("  estado do otimizador: fica nos pesos de %s (sem o Python do "
-            "pacote para conferir a rede)" % ident)
+        log("  Training data kept in the models of %s (there is no "
+            "package Python to check the network)" % ident)
         return []
     return [_enxugar_e_relatar(py, Path(str(pasta)) / rel,
                                "modelos/%s/%s" % (ident, rel), enxutos,
@@ -1473,7 +1490,7 @@ def _gravar_recibo_do_enxugar(oficina, recibo):
         (Path(str(oficina)) / RECIBO_DO_ENXUGAR).write_text(
             json.dumps(recibo, indent=1, sort_keys=True), encoding="utf-8")
     except Exception as e:
-        log("  AVISO: nao consegui gravar %s (%s)" % (RECIBO_DO_ENXUGAR, e))
+        log("  WARNING: could not write %s (%s)" % (RECIBO_DO_ENXUGAR, e))
 
 
 def _ler_registro_dos_pesos(oficina):
@@ -1489,20 +1506,21 @@ def _gravar_registro_dos_pesos(oficina, registro):
         (Path(str(oficina)) / REGISTRO_DOS_PESOS).write_text(
             json.dumps(registro, indent=1, sort_keys=True), encoding="utf-8")
     except Exception as e:
-        log("  AVISO: nao consegui gravar %s (%s)" % (REGISTRO_DOS_PESOS, e))
+        log("  WARNING: could not write %s (%s)" % (REGISTRO_DOS_PESOS, e))
 
 
 def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
                     oficina=None, cache_local=None):
     tab = tabela_da_biblioteca(py, tasks, extra, env)
-    log("  tabela da biblioteca (TotalSegmentator %s): %d arquivo(s), de %s"
+    log("  Model table of the library (TotalSegmentator %s): %d "
+        "file(s), from %s"
         % (tab["versao_ts"] or "?", len(tab["itens"]), tab["base"]))
     pesos = Path(str(pesos))
     for velho in tab["velhos"]:
         p = pesos / velho
         if p.exists():
-            log("  removendo peso de geracao antiga (a biblioteca faz o "
-                "mesmo): %s" % velho)
+            log("  Removing an older generation of the model (the library "
+                "does the same): %s" % velho)
             shutil.rmtree(str(p), ignore_errors=True)
     registro = _ler_registro_dos_pesos(oficina) if oficina else {}
     enxutos = _ler_recibo_do_enxugar(oficina) if oficina else {}
@@ -1519,10 +1537,11 @@ def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
                 raise
             except Exception as e:
                 falhas[item["id"]] = u"%s" % e
-                log("  !! Dataset%s NAO veio: %s" % (item["id"], e))
+                log("  !! Dataset%s was NOT downloaded: %s" % (item["id"], e))
         segunda = [it for it in tab["itens"] if it["id"] in falhas]
         if segunda:
-            log("  segunda tentativa para %d dataset(s) que nao vieram: %s"
+            log("  Second attempt for %d dataset(s) that were not "
+                "downloaded: %s"
                 % (len(segunda), ", ".join("Dataset%s" % it["id"]
                                           for it in segunda)))
         for item in segunda:
@@ -1531,12 +1550,12 @@ def baixar_pesos_ts(py, tasks, pesos, cache, extra=(), env=None,
                                  registro=registro, py_do_pacote=py,
                                  enxutos=enxutos, cache_local=cache_local)
                 del falhas[item["id"]]
-                log("  -- Dataset%s veio na segunda tentativa" % item["id"])
+                log("  -- Dataset%s was downloaded in the second attempt" % item["id"])
             except (SemRede, DivergeDaOrigem, FaltaModeloExigido):
                 raise
             except Exception as e:
                 falhas[item["id"]] = u"%s" % e
-                log("  !! Dataset%s NAO veio de novo: %s" % (item["id"], e))
+                log("  !! Dataset%s was NOT downloaded again: %s" % (item["id"], e))
     finally:
         if oficina:
             _gravar_registro_dos_pesos(oficina, registro)
@@ -1556,7 +1575,8 @@ def garantir_base(alvo, pesos, py, env=None, cache=None, oficina=None, cache_loc
             continue
         if _da_base(base) <= set(radai_tasks.baixados(str(pesos))):
             continue
-        log("  !! a base %s NAO baixou. Indo para a reserva %s."
+        log("  !! The base model %s was NOT downloaded. Using the "
+            "reserve %s."
             % (base, reserva))
         opcoes_cache = {"cache_local": cache_local} if cache_local is not None else {}
         baixar_pesos_ts(py, [radai_tasks.nome_na_biblioteca(reserva)],
@@ -1564,12 +1584,12 @@ def garantir_base(alvo, pesos, py, env=None, cache=None, oficina=None, cache_loc
                         env=env, oficina=oficina, **opcoes_cache)
         if _da_base(reserva) <= set(radai_tasks.baixados(str(pesos))):
             alvo[alvo.index(base)] = reserva
-            log("  -- a estacao vai rodar com a %s" % reserva)
+            log("  -- This computer will use %s" % reserva)
         else:
             raise RuntimeError(
-                "nem a base %s nem a reserva %s baixaram. Sem base anatomica "
-                "o pacote sai sem pulmao, sem coracao e sem osso. Confira a "
-                "rede e rode de novo." % (base, reserva))
+                "neither the base model %s nor the reserve %s could be "
+                "downloaded. Without a base model there are no lungs, heart "
+                "or bones. Check the network and run again." % (base, reserva))
     return tuple(alvo)
 
 
@@ -1577,13 +1597,14 @@ def conferir_recorte_no_corpo(pesos):
     import radai_tasks
     presente, frase = radai_tasks.pesos_do_recorte_no_corpo(str(pesos))
     if presente:
-        log("  recorte no corpo: %s" % radai_tasks.DATASET_DO_BODY_PASTA)
+        log("  Body crop model: %s" % radai_tasks.DATASET_DO_BODY_PASTA)
         return
     raise RuntimeError(
-        "o recorte no corpo (--body_seg) nao esta no pacote: %s. Sem o "
-        "Dataset%d a estacao roda cada TC sem o recorte, com o dobro do "
-        "tempo em CPU, ou tenta baixa-lo numa internet que nao tem. Nao "
-        "empacote: rode a etapa 4 de novo (--etapas 4) com internet."
+        "the body crop model (--body_seg) is not in the package: %s. "
+        "Without Dataset%d, each CT runs without the crop and takes "
+        "twice as long on the CPU, or the app tries to download it "
+        "on a computer without internet. Do not package it: run step "
+        "4 again (--etapas 4) with internet."
         % (frase, radai_tasks.DATASET_BODY))
 
 
@@ -1608,8 +1629,8 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
         for ident in (modelos_exigidos() if exigidos is None else exigidos):
             e = radai_models.estado_do_modelo(ident)
             if not e.get("instalado"):
-                problemas.append(u"%s: faltam %s" % (
-                    ident, u", ".join(e.get("faltando") or []) or u"os pesos"))
+                problemas.append("%s: missing %s" % (
+                    ident, u", ".join(e.get("faltando") or []) or "the model files"))
                 continue
             d = radai_models.pasta_do_modelo(ident)
             antes = len(problemas)
@@ -1618,7 +1639,7 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
             if arquivos_extraidos and not m.get("conteudo"):
                 import pesos_do_preparo
                 for rel in pesos_do_preparo.validar_extraidos(d, ident, m):
-                    problemas.append(u"%s: %s nao confere com o inventario" % (ident, rel))
+                    problemas.append("%s: %s does not match the inventory" % (ident, rel))
             for rel, sha in sorted((m.get("sha256") or {}).items()):
                 if rel in arquivos_extraidos:
                     continue
@@ -1627,10 +1648,10 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
                 if enxuto:
                     aceitas.add(enxuto[1])
                 if not (d / rel).is_file() or sha256_de(d / rel) not in aceitas:
-                    problemas.append(u"%s: %s nao confere com o registro"
+                    problemas.append("%s: %s does not match the record"
                                      % (ident, rel))
             if len(problemas) == antes:
-                log("  %-16s pesos conferidos (alimenta o entregue)" % ident)
+                log("  %-16s models verified (used in the exported structures)" % ident)
     finally:
         if velho is None:
             os.environ.pop("RADAI_MODELOS_DIR", None)
@@ -1638,7 +1659,9 @@ def conferir_modelos_exigidos(bundle, exigidos=None):
             os.environ["RADAI_MODELOS_DIR"] = velho
     if problemas:
         raise FaltaModeloExigido(
-            u"o pacote nao sai sem os modelos que alimentam o entregue:\n     "
+            "the package cannot be built without the models used in the "
+            "exported structures:\n"
+            "     "
             + u"\n     ".join(problemas))
 
 
@@ -1670,22 +1693,22 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                     m.get("repo") or m.get("url_direta")
                     or m.get("url_por_arquivo"))):
                 raise FaltaModeloExigido(
-                    u"%s alimenta o RTSTRUCT entregue e nao pode ficar fora "
-                    u"do pacote" % ident)
+                    "%s is used in the exported RTSTRUCT and cannot be left out "
+                    "of the package" % ident)
             if ident in fora_por_escolha:
-                log("  -- %s: DISPENSADO por escolha na tela. Nao foi "
-                    "baixado, e o conjunto de comparacao dele nao sai. "
-                    "A entrega (RadAI_OAR e RadAI_Full) nao muda." % ident)
+                log("  -- %s: LEFT OUT by your choice. It was not downloaded, "
+                    "and its comparison set will not be created. The exported "
+                    "sets (RadAI_OAR and RadAI_Full) do not change." % ident)
                 continue
             if not (m.get("repo") or m.get("url_direta") or m.get("url_por_arquivo")):
-                log("  -- %s: sem rota de download automatico, pulado" % ident)
+                log("  -- %s: no automatic download available, skipped" % ident)
                 continue
             try:
                 if cache_local is not None:
                     copiados = cache_local.restaurar(ident, m)
                     pesos_do_preparo.conferir_marcas(radai_models.pasta_do_modelo(ident), ident, m)
                     if copiados:
-                        log("  -- %s: %d arquivo(s) do cache local, SHA-256 conferido." % (ident, copiados))
+                        log("  -- %s: %d file(s) from this computer, SHA-256 verified." % (ident, copiados))
                 e = radai_models.estado_do_modelo(ident)
                 log("  -- %s (%s, %.0f MB)"
                     % (ident, m["licenca"].split("·")[-1].strip()[:46],
@@ -1705,30 +1728,29 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                             os.environ["RADAI_PY_CONVERSAO"] = conversor_anterior
                 else:
                     r = radai_models.baixar(ident)
-                log("     baixados: %s | ja tinha: %s"
+                log("     Downloaded: %s | already here: %s"
                     % (", ".join(r.get("baixados") or []) or "nada",
                        len(r.get("pulados") or [])))
                 if m.get("uso_permitido") == "nao_comercial":
-                    log("     LICENCA DOS PESOS: USO NAO COMERCIAL (%s). "
-                        "O aceite ja foi dado na tela de licencas."
+                    log("     MODEL LICENSE: NON-COMMERCIAL USE (%s). You already "
+                        "accepted it on the license screen."
                         % m["licenca"])
             except Exception as e2:
                 faltaram.append(ident)
                 if ident in exigidos:
-                    msg = (u"%s NAO BAIXADO (%s: %s). Ele alimenta o RTSTRUCT "
-                           u"entregue: o pacote nao sai sem ele."
+                    msg = ("%s NOT DOWNLOADED (%s: %s). It is used in the "
+                           "exported RTSTRUCT, so the package cannot be built without it."
                            % (ident, type(e2).__name__, e2))
                     if falha_de_rede(e2):
                         raise SemRede(msg) from e2
                     raise FaltaModeloExigido(msg) from e2
                 if falha_de_rede(e2):
-                    log("     SEM CONEXAO para este modelo. O pacote sai sem "
-                        "ele e o aplicativo funciona normalmente -- o que "
-                        "falta e o conjunto de comparacao dele.")
+                    log("     NO CONNECTION for this model. The app works normally "
+                        "without it; only its comparison set is missing.")
                 else:
-                    log("     %s NAO BAIXADO (%s: %s)"
+                    log("     %s NOT DOWNLOADED (%s: %s)"
                         % (ident, type(e2).__name__, e2))
-                    log("     O pacote sai sem ele; o aplicativo funciona.")
+                    log("     The app works without it.")
             else:
                 if not ctx.get("instalar"):
                     enxugar_modelo_do_registro(ctx.get("py"), ident, m, pasta,
@@ -1738,26 +1760,26 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                     and (permitidos is None or i in permitidos)
                     and (m.get("repo") or m.get("url_direta"))
                     and i not in faltaram and i not in fora_por_escolha]
-        log("  ── o que este pacote leva ──")
-        log("     TotalSegmentator: embutido, e o motor do lote")
+        log("  -- What this package contains --")
+        log("     TotalSegmentator: included, does the main segmentation")
         for i in sorted(entraram):
-            log("     %-16s pesos NO PACOTE" % i)
+            log("     %-16s models INCLUDED" % i)
         for i in sorted(fora_por_escolha):
-            log("     %-16s DISPENSADO por escolha (nao e falha)" % i)
+            log("     %-16s LEFT OUT by your choice (not a failure)" % i)
         for i in sorted(faltaram):
-            log("     %-16s NAO BAIXADO -- veja o motivo acima" % i)
+            log("     %-16s NOT DOWNLOADED (the reason is above)" % i)
         if faltaram:
-            log("  ATENCAO: %d modelo(s) sem os pesos neste pacote: %s. O "
-                "TotalSegmentator faz o fluxo principal e esta completo."
+            log("  ATTENTION: %d model(s) without files in this package: %s. "
+                "TotalSegmentator does the main work and is complete."
                 % (len(faltaram), ", ".join(faltaram)))
-        log("  modelos: %s" % gb(tamanho_pasta(ctx["bundle"] / "modelos")))
+        log("  Models: %s" % gb(tamanho_pasta(ctx["bundle"] / "modelos")))
     except (SemRede, FaltaModeloExigido):
         raise
     except Exception as e:
         if exigidos:
-            raise FaltaModeloExigido("Falha ao preparar os pesos exigidos: %s" % e) from e
-        log("     nenhum modelo extra baixado (%s: %s). O bundle segue "
-            "valido: o TotalSegmentator e o motor padrao."
+            raise FaltaModeloExigido("Could not prepare the required models: %s" % e) from e
+        log("     No extra model was downloaded (%s: %s). The package "
+            "still works: TotalSegmentator does the main segmentation."
             % (type(e).__name__, e))
     finally:
         fontes.close()
@@ -1775,7 +1797,7 @@ def etapa_pesos(ctx):
         custo = radai_tasks.custo_mb(list(alvo), base="__vazio__")
     except Exception:
         custo = 0
-    titulo("4/%d · Pesos do TotalSegmentator (%d task(s), ~%.1f GB)"
+    titulo("4/%d · TotalSegmentator models (%d task(s), ~%.1f GB)"
            % (7 if ctx.get("instalar") else 8, len(alvo), custo / 1024.0))
     pesos = ctx["bundle"] / "ts_weights"
     pesos.mkdir(parents=True, exist_ok=True)
@@ -1783,16 +1805,16 @@ def etapa_pesos(ctx):
     cache = ctx.get("cache") or Path(str(ctx["bundle"])).parent / "cache"
     oficina = ctx.get("destino")
     tasks_lib = [radai_tasks.nome_na_biblioteca(t) for t in alvo]
-    log("  tasks: %s" % ", ".join(alvo))
+    log("  Tasks: %s" % ", ".join(alvo))
 
 
     try:
         extra = list(radai_tasks.datasets_do_pacote(list(alvo)))
     except Exception as e:
         raise RuntimeError(
-            "nao consegui conferir os localizadores de recorte (%s). O pacote "
-            "sairia possivelmente sem o Dataset297/300/852, e a estacao "
-            "travaria offline na primeira execucao dessas tasks." % e)
+            "could not check the crop models (%s). The package could be "
+            "missing Dataset297/300/852, and an offline computer would "
+            "stop the first time these tasks run." % e)
     opcoes_cache = {}
     if ctx.get("instalar"):
         import pesos_do_preparo
@@ -1810,12 +1832,13 @@ def etapa_pesos(ctx):
                                                       .splitlines()[0][:160])
                           for n in ainda if n in falhas)
         raise RuntimeError(
-            "faltam pesos depois do download: %s. Nao empacote: a estacao e "
-            "offline, e o que faltar aqui falta la para sempre.%s"
+            "models are missing after the download: %s. Do not package "
+            "it: the target computer is offline and cannot download what "
+            "is missing here.%s"
             % (", ".join("Dataset%d" % n for n in ainda), motivos))
     conferir_recorte_no_corpo(pesos)
 
-    log("  %d tasks baixadas; pesos: %s" % (len(alvo), gb(tamanho_pasta(pesos))))
+    log("  %d tasks downloaded. Models: %s" % (len(alvo), gb(tamanho_pasta(pesos))))
 
     _ligar_caminho()
     import radai_models
@@ -1861,14 +1884,17 @@ def _exigir_aceite_completo(arquivo):
     try:
         texto = arquivo.read_text(encoding="utf-8-sig", errors="replace")
     except OSError as e:
-        raise SystemExit("Nao consegui ler o %s: %s" % (arquivo, e))
+        raise SystemExit("Could not read %s: %s" % (arquivo, e))
     recusadas = [l.strip() for l in texto.split("\n") if "[RECUSADA]" in l]
     if recusadas:
         raise SystemExit(
-            "PAREI: ha licenca RECUSADA no %s.\n\n"
-            "%s\n\n"
-            "Estes componentes sao OBRIGATORIOS: sem eles nao ha programa\n"
-            "nenhum a montar, e nada e instalado."
+            "STOPPED: a license was DECLINED in %s.\n"
+            "\n"
+            "%s\n"
+            "\n"
+            "These components are REQUIRED: without them there is no "
+            "program\n"
+            "to build, and nothing is installed."
             % (arquivo, "\n".join("  " + r for r in recusadas[:8])))
 
 
@@ -1900,15 +1926,14 @@ def gravar_impressao(b, versao):
             sys.path.insert(0, str(Path(__file__).resolve().parent))
             import requisitos as _req
         _caminho, _d = _req.gravar(str(RAIZ), str(b), versao)
-        log("  %s  (impressao %s)" % (_req.ARQUIVO, _d["impressao"][:12]))
+        log("  %s  (component fingerprint %s)" % (_req.ARQUIVO, _d["impressao"][:12]))
     except Exception as _e:
-        raise RuntimeError("nao consegui gravar a impressao de "
-                           "requisitos: %s" % _e)
+        raise RuntimeError("could not write the component list: %s" % _e)
 
 
 def etapa_app(ctx):
     direto = bool(ctx.get("instalar"))
-    titulo(("6/7" if direto else "5/8") + " · Aplicacao (worker, motor, libs e ferramentas)")
+    titulo(("6/7" if direto else "5/8") + " · Application (program, libraries and tools)")
     if not direto:
         _montar_codigo(ctx)
         return
@@ -1972,26 +1997,28 @@ def _previas_publicadas(pasta):
     pasta = Path(pasta)
     estudo = ler_study_fast(pasta)
     if estudo.get("version") not in (3, 4) or estudo.get("case_id") != "s0102":
-        raise ValueError("A galeria pública exige os seis STUDYs completos do caso s0102.")
+        raise ValueError("The public gallery needs the six complete STUDYs of case "
+                         "s0102.")
     fontes = json.loads((pasta.parent / "fast_preview_sources.json").read_text(encoding="utf-8-sig"))
     recibo = fontes.get("study_public", {})
     if not isinstance(recibo, dict):
-        raise ValueError('A procedência das imagens públicas do STUDY está ausente.')
+        raise ValueError("The origin of the public STUDY images is missing.")
     for nome, esperado in dict(ORIGEM_STUDY_PUBLICO, version=estudo["version"]).items():
         if estudo.get(nome) != esperado or recibo.get(nome) != esperado:
-            raise ValueError(f'A procedência das imagens públicas diverge no campo {nome}.')
+            raise ValueError(f'The origin of the public images is different in the field {nome}.')
     if not estudo_de_referencia(pasta, fontes):
-        raise ValueError('A demonstração não tem os créditos necessários para o visor da suíte.')
+        raise ValueError("The demonstration does not have the credits needed by the "
+                         "viewer.")
     arquivos = {"tc-study.json", *estudo.get("basePages", [])}
     for perfil in estudo["profiles"].values():
         arquivos.update(perfil["pages"])
     hashes = recibo.get("sha256")
     if not isinstance(hashes, dict) or arquivos != hashes.keys():
-        raise ValueError("A relação de páginas do STUDY no registro público não confere.")
+        raise ValueError("The STUDY page list in the public record does not match.")
     for nome in arquivos:
         arquivo = pasta / nome
         if arquivo.is_symlink() or sha256_de(arquivo) != hashes[nome]:
-            raise ValueError(f"A prévia pública {nome} diverge do SHA-256 registrado.")
+            raise ValueError(f"The public preview {nome} does not match the registered SHA-256.")
     return arquivos
 
 
@@ -2022,7 +2049,7 @@ def _montar_codigo(ctx):
         for padrao in ("radai_*.py", "*.cmd", "radai_task_classes.json"):
             for p in Path(pasta_app).glob(padrao):
                 if p.name in origens:
-                    raise RuntimeError("app/%s existe em dois projetos: %s e %s"
+                    raise RuntimeError("app/%s exists in two projects: %s and %s"
                                        % (p.name, origens[p.name], p))
                 origens[p.name] = p
     for nome in obrigatorios:
@@ -2032,7 +2059,7 @@ def _montar_codigo(ctx):
                     origens[nome] = Path(pasta_app) / nome
                     break
         if nome not in origens:
-            raise RuntimeError("falta app/%s" % nome)
+            raise RuntimeError("app/%s is missing" % nome)
     for nome in sorted(origens):
         shutil.copy2(str(origens[nome]), str(b / nome))
         log("  %s" % nome)
@@ -2044,7 +2071,7 @@ def _montar_codigo(ctx):
         referencias = sorted(dados.glob("*.json"))
         ajuda = dados / "ajuda-tasks"
         if not (ajuda / "fontes.json").is_file():
-            raise RuntimeError("A ajuda das tarefas precisa do catálogo de figuras e atribuições.")
+            raise RuntimeError("The task help needs the figure and attribution catalog.")
         recursos = referencias + sorted(p for p in ajuda.rglob("*") if p.is_file())
         import galeria_publica
         estacao = ctx.get("reutilizar_instalacao")
@@ -2064,10 +2091,11 @@ def _montar_codigo(ctx):
             alvo = alvo_dados / p.relative_to(dados)
             alvo.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(str(p), str(alvo))
-        log("  data/  %d arquivo(s) de referencia, ajuda e licenca" % len(recursos))
+        log("  data/  %d reference, help and license file(s)" % len(recursos))
         if not referencias:
-            log("  ATENCAO: `app\\data\\` existe e esta sem .json — a tela de "
-                "Procedencia e o desempenho publicado saem vazios")
+            log("  ATTENTION: `app\\data\\` exists but has no .json, so the "
+                "Provenance screen and the published performance will be "
+                "empty")
 
     # GUARDA: a porta mora numa subpasta de app/; sem esta copia a estacao abre a porta sem script, arte e fonte.
     import importlib.util as _ilu
@@ -2080,9 +2108,9 @@ def _montar_codigo(ctx):
     for nome in sorted(_rp.ARQUIVOS):
         origem = RAIZ / "app" / _rp.PASTA / nome
         if not origem.is_file():
-            raise RuntimeError("falta app/%s/%s" % (_rp.PASTA, nome))
+            raise RuntimeError("app/%s/%s is missing" % (_rp.PASTA, nome))
         shutil.copy2(str(origem), str(alvo_porta / nome))
-    log("  %s/  %d arquivo(s) da porta" % (_rp.PASTA, len(_rp.ARQUIVOS)))
+    log("  %s/  %d entry file(s)" % (_rp.PASTA, len(_rp.ARQUIVOS)))
 
     # GUARDA: o PRV_DA executa o PRV LAD Coronary como script de app/prv_lad_coronary; sem esta cópia o traçado não sai na estação.
     alvo_prv = b / "prv_lad_coronary"
@@ -2090,7 +2118,7 @@ def _montar_codigo(ctx):
     for nome in ("da_sulco.py", "canonico.py", "pericardio_ts.py", "LICENSE"):
         origem = RAIZ / "app" / "prv_lad_coronary" / nome
         if not origem.is_file():
-            raise RuntimeError("falta app/prv_lad_coronary/%s" % nome)
+            raise RuntimeError("app/prv_lad_coronary/%s is missing" % nome)
         shutil.copy2(str(origem), str(alvo_prv / nome))
     log("  prv_lad_coronary/  PRV_DA (PRV LAD Coronary, Apache-2.0)")
     import forge_fonte
@@ -2103,20 +2131,21 @@ def _montar_codigo(ctx):
         log("  launchers/%s" % p.name)
     if not list(lancadores.glob("*.cmd")):
         raise RuntimeError(
-            "app/launchers/ nao tem .cmd: o INSTALL.ps1 exige "
-            "launchers/start_watcher.cmd e recusaria a instalacao inteira")
+            "app/launchers/ has no .cmd: INSTALL.ps1 needs "
+            "launchers/start_watcher.cmd and would refuse the whole "
+            "installation")
     ferramentas = b / "maintenance"
     ferramentas.mkdir(parents=True, exist_ok=True)
     for desinst in ("UNINSTALL.cmd", "UNINSTALL.ps1"):
         origem = RAIZ / "installer" / desinst
         if not origem.exists():
-            raise RuntimeError("falta installer/%s" % desinst)
+            raise RuntimeError("installer/%s is missing" % desinst)
         shutil.copy2(str(origem), str(ferramentas / desinst))
         log("  maintenance/%s" % desinst)
 
     origem_plugin = RAIZ / "packager" / "PLUGIN_INSTALL.ps1"
     if not origem_plugin.is_file():
-        raise RuntimeError("falta packager/PLUGIN_INSTALL.ps1")
+        raise RuntimeError("packager/PLUGIN_INSTALL.ps1 is missing")
     shutil.copy2(str(origem_plugin), str(ferramentas / origem_plugin.name))
     shutil.copy2(RAIZ / "packager" / "TERMOS_SUITE.ps1", ferramentas / "TERMOS_SUITE.ps1")
     shutil.copy2(RAIZ / "build" / "consentimento_instalador.py", ferramentas / "consentimento_instalador.py")
@@ -2126,7 +2155,8 @@ def _montar_codigo(ctx):
         gravar_perfil(ctx)
 
     if ctx.get("instalar"):
-        log("  a impressao de requisitos sai no fim, junto com o entrega.txt")
+        log("  The component list is written at the end, together with "
+            "entrega.txt")
     else:
         gravar_impressao(b, ctx["versao"])
 
@@ -2136,7 +2166,8 @@ def _montar_codigo(ctx):
         shutil.copy2(str(origem), str(b / origem.name))
         log("  %s" % origem.name)
     if not any(p.suffix.lower() == ".ico" for p in icones):
-        log("  AVISO: nenhum .ico em app/ — atalhos ficarao com o icone padrao")
+        log("  WARNING: there is no .ico in app/, so the shortcuts will "
+            "use the default icon")
 
     destino_tools = b / "tools"
     destino_tools.mkdir(exist_ok=True)
@@ -2149,11 +2180,11 @@ def _montar_codigo(ctx):
         origem = RAIZ / nome
         if not origem.is_file():
             raise SystemExit(
-                "PAREI: falta o %s na raiz do projeto.\n"
-                "A Apache-2.0 exige preservar o aviso de copyright e o NOTICE.\n"
-                "Sem ele o pacote nao pode ser distribuido." % nome)
+                "STOPPED: %s is missing from the project root.\n"
+                "Apache-2.0 requires the copyright notice and the NOTICE.\n"
+                "Without it the package cannot be distributed." % nome)
         shutil.copy2(str(origem), str(b / nome))
-        log("  %s  (exigido pela Apache-2.0)" % nome)
+        log("  %s  (required by Apache-2.0)" % nome)
 
     if not ctx.get("instalar"):
         _copiar_versao_publicada(ctx, b)
@@ -2190,7 +2221,7 @@ def conferir_resolucoes_ct_no_perfil(ctx):
 
 def etapa_validar(ctx):
     direto = bool(ctx.get("instalar"))
-    titulo("5/7 · Validação do runtime e dos pesos" if direto else "6/8 · Validação do pacote")
+    titulo("5/7 · Checking Python and the models" if direto else "6/8 · Checking the package")
     py = ctx["py"]
     script = "; ".join("__import__('%s')" % m for m in IMPORTS_OBRIGATORIOS)
     script += "; print('IMPORTS OK')"
@@ -2200,9 +2231,10 @@ def etapa_validar(ctx):
 
     pesos = ctx["bundle"] / "ts_weights"
     tam = tamanho_pasta(pesos)
-    log("  pesos: %s" % gb(tam))
+    log("  Models: %s" % gb(tam))
     if tam < 1.5 * 1073741824:
-        raise RuntimeError("pesos com apenas %s — esperado ~2 GB. Rode a etapa 4 de novo." % gb(tam))
+        raise RuntimeError("the models have only %s, about 2 GB expected. Run step 4 "
+                           "again." % gb(tam))
     conferir_recorte_no_corpo(pesos)
     conferir_resolucoes_ct_no_perfil(ctx)
     if direto:
@@ -2215,7 +2247,8 @@ def etapa_validar(ctx):
             tarefas.append(tarefa)
         faltam = sorted(set(radai_tasks.datasets_do_pacote(tarefas)) - radai_tasks.baixados(str(pesos)))
         if faltam:
-            raise RuntimeError("Faltam pesos do perfil: %s. Use Instalar / Atualizar para completar os downloads."
+            raise RuntimeError("Models of this profile are missing: %s. Use Install / "
+                               "Update to finish the downloads."
                                % ", ".join("Dataset%d" % n for n in faltam))
     conferir_modelos_exigidos(ctx["bundle"], exigidos=modelos_do_perfil(ctx))
 
@@ -2236,13 +2269,16 @@ def etapa_validar(ctx):
                    "print('cuda_compilada', torch.version.cuda); "
                    "print('cuda_disponivel', torch.cuda.is_available())")
     rodar([py, "-c", cuda_script], "checagem do torch")
-    log("  ATENCAO: 'cuda_disponivel False' aqui e ESPERADO se esta maquina nao")
-    log("  tem placa NVIDIA. O que importa e 'cuda_compilada' bater com o driver")
-    log("  da estacao de destino (rode nvidia-smi la).")
+    log("  NOTE: 'cuda_disponivel False' is EXPECTED here if this "
+        "computer has no")
+    log("  NVIDIA card. What matters is that 'cuda_compilada' "
+        "matches the driver of")
+    log("  the computer where the app will run (run nvidia-smi "
+        "there).")
     if direto:
         ctx["pesos_validados"] = True
     else:
-        log("  tamanho total do bundle montado: %s" % gb(tamanho_pasta(ctx["bundle"])))
+        log("  Total size: %s" % gb(tamanho_pasta(ctx["bundle"])))
 
 
 _NOMES_SUSPEITOS = ("chave", "key", "token", "secret", "senha", "password",
@@ -2303,8 +2339,8 @@ def _escrever_manifesto(ctx, pasta=None):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import artefatos
     except Exception as e:
-        log("  AVISO: nao consegui importar artefatos.py (%s) — manifesto sai"
-            " sem as somas conhecidas" % e)
+        log("  WARNING: could not load artefatos.py (%s), so the "
+            "manifest will not list the known checksums" % e)
         artefatos = None
 
     linhas = []
@@ -2459,7 +2495,7 @@ def _escrever_manifesto(ctx, pasta=None):
 
     alvo = Path(str(pasta or ctx["destino"])) / "MANIFESTO.txt"
     alvo.write_text("\n".join(linhas) + "\n", encoding="utf-8")
-    log("  MANIFESTO.txt: %d arquivo(s) listado(s)" % achados)
+    log("  MANIFESTO.txt: %d file(s) listed" % achados)
     return alvo
 
 
@@ -2545,7 +2581,7 @@ def _avulsos_do_pacote(ctx):
         _cods = list(_d.get("codigos") or [])
         if _cods and idioma not in _cods:
             raise SystemExit(
-                "idioma %r nao esta no dicionario. Os que existem: %s"
+                "language %r is not in the dictionary. Available: %s"
                 % (idioma, ", ".join(_cods)))
     except SystemExit:
         raise
@@ -2557,10 +2593,10 @@ def _avulsos_do_pacote(ctx):
         alvo_id.write_text(idioma, encoding="utf-8")
         opcionais.append(("idioma.txt", alvo_id))
         (ctx["bundle"] / "idioma.txt").write_text(idioma, encoding="utf-8")
-        log("idioma do pacote: %s (o instalador E o painel abrem nele)" % idioma)
+        log("Package language: %s (used by the installer AND by the app)" % idioma)
     except OSError as e:
-        log("nao consegui gravar o idioma.txt (%s) — o pacote sai sem ele, e "
-            "o instalador cai no portugues" % e)
+        log("could not write idioma.txt (%s), so the installer will open "
+            "in Portuguese" % e)
 
     pares = [("INSTALL.cmd", inst / "INSTALL.cmd"),
              ("INSTALL.ps1", inst / "INSTALL.ps1"),
@@ -2572,8 +2608,8 @@ def _avulsos_do_pacote(ctx):
     faltando = [r for r, o in pares if not o.exists()]
     if faltando:
         raise SystemExit(
-            "PAREI: faltam arquivos do contrato de instalacao: %s\n"
-            "Sem eles o .zip nao e instalavel." % ", ".join(faltando))
+            "STOPPED: installation files are missing: %s\n"
+            "Without them the .zip cannot be installed." % ", ".join(faltando))
     pares.extend([(r, o) for r, o in opcionais if o.exists()])
     return pares
 
@@ -2593,10 +2629,11 @@ def _arquivos_do_bundle(raiz, omitidos=()):
         indice = raiz / "data" / "fast_preview_sources.json"
         if (not indice.is_file() or indice.is_symlink()
                 or sha256_de(indice) != sha256_de(ajuda.parent / indice.name)):
-            raise ValueError("O registro de procedência da galeria pública está ausente ou incorreto na montagem.")
+            raise ValueError("The origin record of the public gallery is missing or "
+                             "incorrect.")
         for nome in previas:
             if not (indice.parent / "fast_previews" / nome).is_file():
-                raise ValueError(f"A galeria pública da montagem está incompleta: {nome}.")
+                raise ValueError(f"The public gallery is incomplete: {nome}.")
     for p in sorted(raiz.rglob("*")):
         partes = p.relative_to(raiz).parts
         normalizadas = tuple(v.casefold() for v in partes)
@@ -2624,7 +2661,7 @@ def etapa_empacotar(ctx):
     ctx["modelos_omitidos"] = consentimento_instalador.exigir(ctx.get("profile") or "full")
     projeto, versao = ctx["projeto"], ctx["versao"]
     produto = ctx.get("produto") or projeto
-    titulo("7/8 · Empacotando %s_BUNDLE_v%s.zip (SEM compressao)"
+    titulo("7/8 · Packaging %s_BUNDLE_v%s.zip (NOT compressed)"
            % (produto, versao))
     finalidade = "_PESQUISA" if ctx.get("finalidade") == "pesquisa" else ""
     alvo = ctx["saida"] / ("%s_BUNDLE%s_v%s.zip" % (produto, finalidade, versao))
@@ -2635,12 +2672,13 @@ def etapa_empacotar(ctx):
     achados = achar_credenciais(ctx["bundle"])
     if achados:
         for c in achados:
-            log("  CREDENCIAL: %s" % c)
+            log("  CREDENTIAL: %s" % c)
         raise SystemExit(
-            "PAREI antes de empacotar: ha credencial na montagem (acima).\n"
-            "Credencial em pendrive nao se recolhe. Tire os arquivos e rode\n"
-            "esta etapa de novo.")
-    log("  varredura de credenciais: limpa")
+            "STOPPED before packaging: a credential was found (above).\n"
+            "A credential on a USB drive cannot be taken back. Remove "
+            "the files and run\n"
+            "this step again.")
+    log("  Search for credentials: none found")
 
     conferir_recorte_no_corpo(ctx["bundle"] / "ts_weights")
     conferir_resolucoes_ct_no_perfil(ctx)
@@ -2648,14 +2686,15 @@ def etapa_empacotar(ctx):
 
     try:
         levadas, achados = escrever_recibo_medido(ctx["bundle"], set(ctx.get("modelos_omitidos", ())))
-        log("  recibo: %d task(s) com peso completo no pacote" % len(levadas))
-        log("  recibo: %d modelo(s) com peso no pacote" % len(achados))
+        log("  Record: %d task(s) with complete models in the package" % len(levadas))
+        log("  Record: %d model(s) with files in the package" % len(achados))
         _faltam = [t for t in tasks_do_perfil(ctx) if t not in set(levadas)]
         if _faltam:
-            log("  ATENCAO: o pacote completo saiu SEM peso completo de: %s"
+            log("  ATTENTION: the complete package was built WITHOUT the "
+                "full models of: %s"
                 % ", ".join(_faltam))
     except Exception as e:
-        log("  nao consegui medir o que o pacote leva (%s)" % e)
+        log("  Could not measure what the package contains (%s)" % e)
 
     avulsos = _avulsos_do_pacote(ctx)
     for rotulo, origem in avulsos:
@@ -2664,12 +2703,12 @@ def etapa_empacotar(ctx):
         motivo = parece_credencial(str(origem))
         if motivo:
             raise SystemExit(
-                "PAREI antes de empacotar: %s parece credencial (%s).\n"
-                "Credencial em pendrive nao se recolhe." % (origem, motivo))
+                "STOPPED before packaging: %s looks like a credential (%s).\n"
+                "A credential on a USB drive cannot be taken back." % (origem, motivo))
 
     ctx["saida"].mkdir(parents=True, exist_ok=True)
     total = sum(1 for _ in ctx["bundle"].rglob("*") if _.is_file())
-    log("  %d arquivos na montagem" % total)
+    log("  %d files to package" % total)
 
     with zipfile.ZipFile(str(parcial), "w", compression=zipfile.ZIP_STORED,
                          allowZip64=True) as z:
@@ -2683,11 +2722,11 @@ def etapa_empacotar(ctx):
             z.write(str(p), "%s/%s" % (projeto, p.relative_to(raiz).as_posix()))
             n[0] += 1
             if n[0] % 2000 == 0:
-                log("    ... %d de %d arquivos" % (n[0], total))
+                log("    ... %d of %d files" % (n[0], total))
 
     os.replace(parcial, alvo)
     tam = alvo.stat().st_size
-    log("  %s  (%s, %d arquivos, %ds)" % (alvo.name, gb(tam), n[0], int(time.time() - t0)))
+    log("  %s  (%s, %d files, %ds)" % (alvo.name, gb(tam), n[0], int(time.time() - t0)))
     ctx["pacote"] = alvo
 
 
@@ -2756,32 +2795,34 @@ def _peso_aposentado(caminho):
 
 
 def etapa_distribuir(ctx):
-    titulo("8/8 · Conferindo o pacote")
+    titulo("8/8 · Checking the package")
     pacote = ctx.get("pacote")
     if pacote is None:
         pacote = ctx["saida"] / ("%s_BUNDLE_v%s.zip"
                                  % (ctx.get("produto") or ctx["projeto"],
                                     ctx["versao"]))
     if not pacote.exists():
-        raise SystemExit("PAREI: nao achei %s.\n"
-                         "       Rode a etapa 7 (empacotar) antes." % pacote)
+        raise SystemExit("STOPPED: %s was not found.\n"
+                         "       Run step 7 (packaging) first." % pacote)
 
     projeto = ctx["projeto"]
     with zipfile.ZipFile(str(pacote)) as z:
         nomes = z.namelist()
         if any(_privativo_da_estacao(nome.replace(chr(92), "/").split("/")[1:]) for nome in nomes):
-            raise SystemExit("Pacote contém arquivos de plugins privados ou registros de outra estação. Refaça a etapa de empacotamento.")
+            raise SystemExit("The package contains private plugin files or records from "
+                             "another computer. Run the packaging step again.")
         if any(_peso_aposentado(nome) for nome in nomes):
-            raise SystemExit("O pacote contém um peso descontinuado. Refaça a etapa de empacotamento.")
+            raise SystemExit("The package contains a discontinued model. Run the "
+                             "packaging step again.")
         ruins = z.testzip()
         if ruins is not None:
-            raise SystemExit("PAREI: o .zip esta corrompido em %s" % ruins)
+            raise SystemExit("STOPPED: the .zip is damaged at %s" % ruins)
 
         faltando = [n for n in ("INSTALL.cmd", "INSTALL.ps1", "entrega.txt",
                                 "LEIA-ME.txt") if n not in nomes]
         if faltando:
-            raise SystemExit("PAREI: faltam no .zip: %s" % ", ".join(faltando))
-        log("  contrato de instalacao: os 4 arquivos estao la")
+            raise SystemExit("STOPPED: missing from the .zip: %s" % ", ".join(faltando))
+        log("  Installation files: all 4 are there")
 
         essenciais = ["python/python.exe", "radai_watcher.py", "engine.py",
                       "radai_geom.py",
@@ -2792,10 +2833,11 @@ def etapa_distribuir(ctx):
         faltando = [e for e in essenciais
                     if ("%s/%s" % (projeto, e)) not in nomes]
         if faltando:
-            raise SystemExit("PAREI: faltam no .zip: %s" % ", ".join(faltando))
+            raise SystemExit("STOPPED: missing from the .zip: %s" % ", ".join(faltando))
         if not any(n.startswith("%s/ts_weights/" % projeto) for n in nomes):
-            raise SystemExit("PAREI: o .zip nao tem ts_weights — sem pesos nao segmenta.")
-        log("  programa: runtime, modulos e pesos presentes")
+            raise SystemExit("STOPPED: the .zip has no ts_weights. Without the models it "
+                             "cannot segment.")
+        log("  Program: Python, modules and models are there")
 
         suspeitos = []
         for nome in nomes:
@@ -2806,19 +2848,21 @@ def etapa_distribuir(ctx):
                 suspeitos.append("%s  (nome suspeito)" % nome)
         if suspeitos:
             for s in suspeitos:
-                log("  CREDENCIAL: %s" % s)
+                log("  CREDENTIAL: %s" % s)
             raise SystemExit(
-                "PAREI: ha arquivo com cara de credencial DENTRO do .zip.\n"
-                "Credencial em pendrive nao se recolhe.")
-        log("  varredura do .zip: nenhuma credencial")
+                "STOPPED: a file that looks like a credential is INSIDE the "
+                ".zip.\n"
+                "A credential on a USB drive cannot be taken back.")
+        log("  Search inside the .zip: no credential found")
 
     tam = pacote.stat().st_size
     log("")
-    log("  PRONTO. Um arquivo so, para levar no pendrive:")
+    log("  READY. One single file to take on a USB drive:")
     log("  %s" % para_o_log(pacote, ctx))
     log("     %s  (%s, %d bytes)" % (pacote.name, gb(tam), tam))
     log("")
-    log("  Na estacao: extrair o .zip e dar dois cliques em INSTALL.cmd.")
+    log("  On the other computer: extract the .zip and double-click "
+        "INSTALL.cmd.")
 
 
 ETAPAS = [("runtime", etapa_runtime), ("pip", etapa_pip), ("libs", etapa_libs),
@@ -2863,24 +2907,24 @@ def conferir_pasta_de_instalacao(destino):
     try:
         alvo = Path(str(destino)).resolve()
     except Exception as e:
-        return u"o caminho nao se resolve (%s)" % e
+        return "the path cannot be resolved (%s)" % e
     if not str(destino).strip():
-        return u"nenhuma pasta foi dada"
+        return "no folder was given"
     if alvo == Path(alvo.anchor):
-        return u"%s e a raiz de um disco: escolha uma pasta dentro dele" % alvo
+        return "%s is the root of a drive: choose a folder inside it" % alvo
     try:
         _ligar_caminho()
         import radai_archive
         sinc, motivo = radai_archive.em_pasta_sincronizada(str(alvo))
         if sinc:
-            return (u"%s sincroniza com a nuvem (%s): o programa e os pesos "
-                    u"nao podem morar ali" % (alvo, motivo))
+            return ("%s is synchronized with the cloud (%s): the program and "
+                    "the models cannot be stored there" % (alvo, motivo))
     except Exception:
         pass
     if not alvo.exists():
         return u""
     if not alvo.is_dir():
-        return u"%s existe e nao e uma pasta" % alvo
+        return "%s exists and is not a folder" % alvo
     # GUARDA: so a oficina que o MOTOR marcou prova tentativa nossa; a vazia o preparador cria antes de chamar o motor.
     if marca_de_instalacao_antiga(alvo) or (alvo / OFICINA_NO_LUGAR / MARCA_DO_MOTOR).is_file():
         return u""
@@ -2889,17 +2933,17 @@ def conferir_pasta_de_instalacao(destino):
                            if n not in NOMES_DO_PREPARO_NA_PASTA
                            and not sobra_do_preparo_antigo(alvo / n))
     except OSError as e:
-        return u"nao consegui listar %s (%s)" % (alvo, e)
+        return "could not list %s (%s)" % (alvo, e)
     if estranhos:
-        return (u"%s ja tem %d item(ns) que nao sao desta instalacao (%s). "
-                u"Escolha uma pasta vazia, nova, ou a pasta de uma "
-                u"instalacao existente." % (alvo, len(estranhos),
+        return ("%s already has %d item(s) that do not belong to this "
+                "installation (%s). Choose an empty folder, a new one, or the "
+                "folder of an existing installation." % (alvo, len(estranhos),
                                             u", ".join(estranhos[:4])))
     return u""
 
 
 def etapa_finalizar_no_lugar(ctx):
-    titulo("7/7 · Finalizando a instalação")
+    titulo("7/7 · Finishing the installation")
     b = ctx["bundle"]
     if not ctx.get("pesos_validados"):
         conferir_recorte_no_corpo(b / "ts_weights")
@@ -2917,7 +2961,7 @@ def etapa_finalizar_no_lugar(ctx):
         novo.mkdir()
         _gravar_selecao_modelos(ctx, novo)
         levadas, achados = escrever_recibo_medido(b, ctx.get("modelos_omitidos", ()), destino_recibo=novo)
-        log("  Recibo: %d tarefas e %d modelos presentes." % (len(levadas), len(achados)))
+        log("  Record: %d tasks and %d models installed." % (len(levadas), len(achados)))
         _escrever_manifesto(ctx, novo)
         gravar_perfil(dict(ctx, bundle=novo))
         gravar_impressao(novo, ctx["versao"])
@@ -2938,7 +2982,7 @@ def _limpar_oficina_no_lugar(ctx):
     cache = ctx.get("cache")
     if cache and Path(str(cache)).is_dir():
         shutil.rmtree(str(cache), ignore_errors=True)
-        log("  cache de download apagado")
+        log("  Temporary downloads deleted")
     req = Path(str(ctx["destino"])) / "requirements-efetivo.txt"
     try:
         req.unlink()
@@ -3059,14 +3103,15 @@ def main(argv=None):
                          "sem montagem, sem .zip e sem extracao")
     a = ap.parse_args(argv)
     if a.instalar and a.preparo:
-        raise SystemExit("PAREI: --instalar e --preparo sao modos diferentes: "
-                         "um instala na pasta final, o outro monta um pacote "
-                         "para levar. Escolha um.")
+        raise SystemExit("STOPPED: --instalar and --preparo are different modes: one "
+                         "installs in the final folder, the other builds a package to "
+                         "take away. Choose one.")
     if a.tasks is not None or a.modelos is not None:
         raise SystemExit(
-            "PAREI: --tasks e --modelos nao sao mais opcoes do preparo.\n"
-            "Selecione o perfil e os componentes opcionais no catalogo "
-            "de termos do instalador.")
+            "STOPPED: --tasks and --modelos are no longer options of the "
+            "setup.\n"
+            "Choose the profile and the optional components on the terms "
+            "screen of the installer.")
 
     projeto, versao, produto = ler_entrega(RAIZ)
     import consentimento_instalador
@@ -3077,7 +3122,7 @@ def main(argv=None):
         no_lugar = Path(a.instalar).resolve()
         motivo = conferir_pasta_de_instalacao(no_lugar)
         if motivo:
-            raise SystemExit("PAREI antes de baixar: %s" % motivo)
+            raise SystemExit("STOPPED before downloading: %s" % motivo)
         oficina = no_lugar / OFICINA_NO_LUGAR
         saida = oficina
         oficina.mkdir(parents=True, exist_ok=True)
@@ -3116,7 +3161,7 @@ def main(argv=None):
             bundle_portatil.montar(sys.modules[__name__], ctx, a.reutilizar_instalacao, a.cache_portatil)
             return 0
         except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
-            log("Falha ao montar o pacote portátil: %s" % exc)
+            log("Could not build the portable package: %s" % exc)
             return getattr(exc, "codigo", 1)
     ctx["bundle"].mkdir(parents=True, exist_ok=True)
     ctx["cache"].mkdir(parents=True, exist_ok=True)
@@ -3133,31 +3178,32 @@ def main(argv=None):
         escolhidas.update((5, 6, 7))
 
     titulo("Local Suite")
-    log("  projeto ....... %s v%s   (entrega.txt)" % (projeto, versao))
+    log("  Program ....... %s v%s   (entrega.txt)" % (projeto, versao))
     if no_lugar:
-        log("  modo ......... instalacao DIRETA na pasta final")
-        log("  pasta final .. <pasta de trabalho>   (nada de .zip nem de "
-            "extracao)")
+        log("  Mode .......... installs DIRECTLY in the final folder")
+        log("  Final folder .. <working folder>   (no .zip, nothing to "
+            "extract)")
     else:
-        log("  o pacote sai em %s" % para_o_log(saida, ctx))
+        log("  The package will be saved in %s" % para_o_log(saida, ctx))
         for _l in linhas_do_cabecalho(bool(a.preparo), para_o_log(oficina, ctx)):
             log(_l)
-    log("  perfil ........ %s" % ctx["profile"])
-    log("  runtime alvo .. Python %s embeddable (o das estacoes)" % PY_VERSAO)
+    log("  Profile ....... %s" % ctx["profile"])
+    log("  Python ........ %s, portable" % PY_VERSAO)
     log("  torch ......... %s" % ("CPU" if a.so_cpu else a.cuda))
-    log("  log ........... %s"
+    log("  Log ........... %s"
         % para_o_log(oficina / "configurar_ambiente_log.txt", ctx))
     livre = shutil.disk_usage(str(oficina)).free
-    log("  espaco livre .. %s" % gb(livre))
+    log("  Free space .... %s" % gb(livre))
     _disco = _disco_para_preparar_gib()
     if no_lugar:
         _disco = float(_bloco_pacote().get("pacote_gib") or 20.0) + 2.0
     if no_lugar and livre < _disco * 1073741824 and not marca_de_instalacao_antiga(no_lugar):
-        log("  AVISO: menos de %.0f GB livres para o programa completo."
+        log("  WARNING: less than %.0f GB free for the complete program."
             % _disco)
     elif not no_lugar and livre < _disco * 1073741824:
-        log("  AVISO: menos de %.0f GB livres. A montagem e o .zip do pacote "
-            "completo (~%s GB cada) convivem nesta pasta."
+        log("  WARNING: less than %.0f GB free. The files and the .zip "
+            "of the complete package (~%s GB each) are in this folder at "
+            "the same time."
             % (_disco, _tamanho_do_pacote_txt()))
 
     marcar_preparo_de_dependencias(no_lugar, escolhidas)
@@ -3179,13 +3225,13 @@ def main(argv=None):
         except Exception as e:
             log("")
             log("!" * 70)
-            log(" ETAPA %d (%s) FALHOU: %s" % (i, nome, e))
-            log(" Corrija e rode de novo com:  --etapas %d" % i)
-            log(" (as etapas anteriores nao serao refeitas)")
+            log(" STEP %d (%s) FAILED: %s" % (i, nome, e))
+            log(" Fix it and run again with:  --etapas %d" % i)
+            log(" (the previous steps will not be repeated)")
             log("!" * 70)
             return 1
     log("")
-    log("TUDO PRONTO em %d min." % int((time.time() - t0) / 60))
+    log("ALL DONE in %d min." % int((time.time() - t0) / 60))
     return 0
 
 

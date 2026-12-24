@@ -211,7 +211,7 @@ print(json.dumps([antes,json.loads(filho),os.getenv("OMP_NUM_THREADS"),os.getenv
             self.stack.enter_context(patch.object(m, "pasta_do_peso", return_value=str(self.root)))
         self.stack.enter_context(patch.object(
             prv, "_camaras_moose",
-            side_effect=lambda recorte, *a: (np.full(tuple(reversed(recorte.GetSize())), 4, np.uint8), False)))
+            side_effect=lambda recorte, *a: (np.resize(np.uint8([1, 4, 5]), tuple(reversed(recorte.GetSize()))), False)))
         self.stack.enter_context(patch.object(nv.radai_models, "pasta_do_modelo", return_value=self.root))
         (self.root / "configs").mkdir()
         (self.root / "configs" / "inference.json").write_text("{}", encoding="utf-8")

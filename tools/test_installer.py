@@ -204,7 +204,7 @@ def teste_credencial_aborta_a_geracao():
         empacotar(of, sa)
     except SystemExit as e:
         erro = str(e)
-    checar("a geracao abortou", "PAREI" in erro, erro[:60])
+    checar("a geracao abortou", "STOPPED" in erro, erro[:60])
     checar("e nenhum .zip foi deixado para tras",
            not any(p.suffix == ".zip" for p in _P(sa).iterdir()),
            str([p.name for p in _P(sa).iterdir()]))
@@ -230,7 +230,7 @@ def teste_pacote_sem_recorte_no_corpo_nao_sai():
         except (RuntimeError, SystemExit) as e:
             erro = str(e)
         checar("%s: a geracao abortou" % rotulo,
-               "recorte no corpo" in erro, erro[:90] or "(nao abortou)")
+               "body crop model" in erro, erro[:90] or "(nao abortou)")
         checar("  e nenhum .zip foi deixado para tras",
                not any(p.suffix == ".zip" for p in _P(sa).iterdir()),
                str([p.name for p in _P(sa).iterdir()]))
@@ -302,7 +302,7 @@ def teste_credencial_renomeada_tambem_aborta():
         empacotar(of, sa)
     except SystemExit as e:
         erro = str(e)
-    checar("renomear nao engana a trava", "PAREI" in erro, erro[:60])
+    checar("renomear nao engana a trava", "STOPPED" in erro, erro[:60])
 
 
 def _extrair(pacote, destino):
@@ -509,7 +509,7 @@ def teste_pacote_incompleto_falha_alto():
     rc, saida = instalar(ex, rz)
     checar("nao terminou com 0", rc != 0, "rc=%s" % rc)
     checar("disse o que faltava", "engine.py" in saida, saida[-200:])
-    checar("e explicou em portugues", "incompleto" in saida.lower(), saida[-200:])
+    checar("e explicou o motivo", "package is incomplete" in saida.lower(), saida[-200:])
     checar("nao deixou instalacao pela metade",
            not os.path.exists(os.path.join(rz, "AUTO_CONTORNO", "python", "python.exe")))
 
@@ -531,8 +531,8 @@ def teste_rodar_de_dentro_do_zip_e_recusado():
     rc, saida = instalar(falsa, rz)
     checar("nao instalou", rc != 0, "rc=%s" % rc)
     checar("disse que o problema e estar dentro do zip",
-           "dentro do arquivo .zip" in saida, saida[-200:])
-    checar("e ensinou a saida (Extrair tudo)", "Extrair tudo" in saida, saida[-200:])
+           "inside the .zip file" in saida, saida[-200:])
+    checar("e ensinou a saida (Extrair tudo)", "Extract all" in saida, saida[-200:])
     checar("nada foi criado no destino",
            not os.path.exists(os.path.join(rz, "AUTO_CONTORNO")))
 
@@ -621,7 +621,7 @@ def teste_registro_mora_no_pai_e_o_de_dentro_e_renomeado():
     checar("  e foi RENOMEADO, nao apagado",
            os.path.isfile(dentro + ".antigo")
            and "1.0" in open(dentro + ".antigo", encoding="utf-8").read())
-    checar("  e o log diz o que aconteceu", "registro antigo" in saida, saida[-300:])
+    checar("  e o log diz o que aconteceu", "old list inside the program folder" in saida, saida[-300:])
 
     of2, sa2, ex2, rz2 = temp("ofR2"), temp("saR2"), temp("exR2"), temp("rzR2")
     montar_fantoma(of2)
@@ -664,7 +664,7 @@ def teste_reinstalar_tira_a_demo_e_a_verificacao_profunda():
     checar("a reinstalacao terminou com codigo 0", rc == 0, saida[-200:])
     checar("a pasta demo\\ saiu inteira",
            not os.path.exists(os.path.join(dst, "demo")))
-    checar("  com uma linha no log", "a pasta demo" in saida, saida[-300:])
+    checar("  com uma linha no log", "Removed the folder demo" in saida, saida[-300:])
     checar("o maintenance\\verify.cmd saiu",
            not os.path.exists(os.path.join(dst, "maintenance", "verify.cmd")))
     checar("  e o que e do operador em maintenance\\ ficou",
@@ -780,9 +780,9 @@ def teste_atualizar_registra_no_pai_e_tira_a_demo():
     checar("  e o projeto vizinho ficou", d.get("FACILITA_RT", {}).get("versao") == "2.8.1")
     checar("o de dentro foi renomeado, sem apagar",
            not os.path.exists(dentro) and os.path.isfile(dentro + ".antigo"))
-    checar("  e o log diz", "registro antigo" in t, t[-300:])
+    checar("  e o log diz", "old list inside the program folder" in t, t[-300:])
     checar("a pasta demo saiu, com uma linha no log",
-           not os.path.exists(os.path.join(inst, "demo")) and "a pasta demo" in t)
+           not os.path.exists(os.path.join(inst, "demo")) and "Removed the folder demo" in t)
     checar("o maintenance\\verify.cmd saiu",
            not os.path.exists(os.path.join(inst, "maintenance", "verify.cmd")))
 
@@ -792,7 +792,7 @@ def teste_atualizar_registra_no_pai_e_tira_a_demo():
                                      "-SemPerguntar"], amb)
     e2 = (json.load(open(pai, encoding="utf-8")).get("LOCAL_SUITE") or {}) if os.path.isfile(pai) else {}
     checar("registro do pai falando de outra pasta: passa a falar desta, e diz",
-           rc2 == 0 and e2.get("caminho") == inst and "agora diz esta pasta" in t2,
+           rc2 == 0 and e2.get("caminho") == inst and "it now points to this folder" in t2,
            (e2, t2[-200:]))
     checar("  e nenhum registro nasce DENTRO da pasta",
            not os.path.exists(dentro), dentro)
@@ -828,17 +828,17 @@ def teste_atualizar_encerra_o_app_da_pasta():
         checar("-SoEncerrar termina com 0", rc == 0, t[-400:])
         checar("o python.exe da pasta foi encerrado (e o filho dele)",
                not _vivo(app) and not _vivo(filho), t[-300:])
-        checar("  com uma linha no log", "encerrado a forca" in t and "app encerrado" in t,
+        checar("  com uma linha no log", "so it was ended: PID" in t and "The app is closed" in t,
                t[-300:])
         checar("(isca) o python.exe de FORA da pasta continua vivo", _vivo(alheio))
         checar("  mesmo com o PID dele no estado do motor, que e recusado",
-               "nao e o Python desta pasta" in t, t[-300:])
+               "is not the Python of this folder" in t, t[-300:])
         checar("(isca) o programa da pasta que nao e Python continua vivo",
                _vivo(nao_python))
 
         rc2, t2 = _rodar_atualizar(pac, ["-Destino", inst, "-SoEncerrar"], amb)
         checar("sem app aberto: -SoEncerrar diz e sai com 0",
-               rc2 == 0 and "nao esta aberto" in t2, t2[-200:])
+               rc2 == 0 and "The app is not open" in t2, t2[-200:])
 
         app2 = _subir(exe)
         procs.append(app2)
@@ -911,7 +911,7 @@ def teste_atualizar_pede_ao_app_que_feche():
                pedidos and pedidos[0][0] == "/api/encerrar"
                and b'"tudo"' in pedidos[0][1], pedidos)
         checar("  e saiu sem precisar de forca", rc == 0 and not _vivo(app)
-               and "a forca" not in t and "pedi ao app" in t, t[-300:])
+               and "so it was ended" not in t and "Asked the app to close" in t, t[-300:])
     finally:
         try:
             app.kill()
@@ -1012,15 +1012,15 @@ def teste_instalar_encerra_o_app_da_pasta():
         checar("a reinstalacao com o app aberto termina com 0", rc == 0, t[-400:])
         checar("  o python.exe da pasta foi encerrado (e o filho dele)",
                not _vivo(app) and not _vivo(filho), t[-300:])
-        checar("  com as linhas no log", "encerrado a forca" in t
-               and "app encerrado" in t, t[-300:])
+        checar("  com as linhas no log", "so it was ended: PID" in t
+               and "The app is closed" in t, t[-300:])
         checar("  e o codigo novo chegou",
                "ANTIGO" not in open(os.path.join(dst, "engine.py"),
                                     encoding="utf-8").read())
         checar("(isca) o python.exe de FORA da pasta continua vivo",
                _vivo(alheio))
         checar("  mesmo com o PID dele no estado do motor, que e recusado",
-               "nao e o Python desta pasta" in t, t[-300:])
+               "is not the Python of this folder" in t, t[-300:])
         checar("(isca) o programa da pasta que nao e Python continua vivo",
                _vivo(nao_python))
         est = json.load(open(os.path.join(ad, "RADIOTERAPIA_AI",
@@ -1030,7 +1030,7 @@ def teste_instalar_encerra_o_app_da_pasta():
                est)
         rc2, t2 = instalar(ex, rz, {"LOCALAPPDATA": ad})
         checar("sem app aberto: diz e instala", rc2 == 0
-               and "o app nao esta aberto nesta pasta" in t2, t2[-300:])
+               and "The app is not open from this folder" in t2, t2[-300:])
     finally:
         for p in procs:
             try:
@@ -1070,7 +1070,7 @@ def teste_instalar_para_quando_nao_consegue_encerrar():
         checar("a primeira instalacao deu certo", rc0 == 0, s0[-200:])
         rc, t = instalar(ex, rz)
         checar("o painel de outro processo na porta desta pasta para a copia",
-               rc != 0 and "nao consegui encerra-lo" in t, "rc=%s | %s"
+               rc != 0 and "could not be closed" in t, "rc=%s | %s"
                % (rc, t[-300:]))
         checar("  e nada foi copiado",
                "ANTIGO" in open(os.path.join(dst, "engine.py"),

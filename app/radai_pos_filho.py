@@ -67,7 +67,7 @@ class Mapas:
         if isinstance(valor,slice):
             return ["slice", valor.start, valor.stop, valor.step]
         if type(valor) in (dict, radai_hnlnl.NiveisDaSerie, radai_motores_full.Extras):
-            # O mapa de níveis mantém seus metadados (ilhas, extensão e grade) junto dos itens.
+
             extra = self.preparar(vars(valor)) if type(valor) is not dict else None
             return [type(valor).__name__, [(self.preparar(k), self.preparar(v)) for k,v in valor.items()], extra]
         if type(valor) in (list,tuple,set,frozenset):
@@ -94,7 +94,7 @@ class Mapas:
             if not desc[1].isdigit():
                 raise ValueError("identificador inválido")
             if desc[1] not in self.matrizes:
-                # Escritas, quando necessárias, existem só no processo de acabamento.
+
                 self.matrizes[desc[1]] = np.load(str(self.pasta / (desc[1]+".npy")), mmap_mode="c", allow_pickle=False)
             return self.matrizes[desc[1]]
         if tipo == "compacta":
@@ -168,7 +168,7 @@ def executar(saida, cruas, uid_execucao=None, _local=None, **kwargs):
     with tempfile.TemporaryDirectory(prefix="suite_pos_") as pasta:
         mapas=Mapas(pasta)
         estado=cache._MOTORES.get()
-        # A referência do cache do motor corresponde à própria série do stage.
+
         dados=dict(stage=saida.stage, destino=saida.destino, nome=saida.rs_name,
                    versao=saida.versao, tasks=list(saida.tasks), suavizar=saida.suavizar_mm,
                    modalidade=saida.modalidade, cache=cache.armado(),
@@ -222,6 +222,16 @@ def executar(saida, cruas, uid_execucao=None, _local=None, **kwargs):
                         saida._gravar_arquivo(origem,alvo)
                         filho.stdin.write("ok\n")
                         filho.stdin.flush()
+                    elif tipo=="estudo_cardiaco":
+                        import radai_estudo_cardiaco
+                        origem,uid=valor
+                        try:
+                            radai_estudo_cardiaco.publicar(Path(origem).read_bytes(),saida.destino,uid,saida.conferir_promocao)
+                            resposta="ok"
+                        except (OSError,RuntimeError,ValueError) as erro:
+                            resposta=type(erro).__name__
+                        filho.stdin.write(resposta+"\n")
+                        filho.stdin.flush()
                     elif tipo=="pronto":
                         resultado=valor
                     elif tipo=="falha":
@@ -274,6 +284,14 @@ def _filho(manifesto):
             modalidade=req["modalidade"], grade=mapas.ler(req["grade"]),
             log=lambda m: enviar("log",m),copiar=copiar)
     saida.ao_progresso = lambda nome, estado: enviar("tarefa", (nome, estado))
+    def levar_estudo(conteudo,uid):
+        origem=manifesto.parent/"estudo_cardiaco.nii.gz"
+        origem.write_bytes(conteudo)
+        enviar("estudo_cardiaco",(str(origem),uid))
+        resposta=sys.stdin.readline().strip()
+        if resposta!="ok":
+            raise RuntimeError(resposta or "o dono da entrega encerrou")
+    saida.levar_estudo_cardiaco = levar_estudo
     if aviso_job:
         saida.log(aviso_job)
     estado=req["motores"]

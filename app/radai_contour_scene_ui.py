@@ -27,6 +27,7 @@ CSS = r'''
 .rce-dialog .rce-camera label.rce-cam-consent{display:flex;gap:6px;align-items:start;line-height:1.4;margin:0;font-size:11px;color:inherit}
 .rce-dialog .rce-camera input[type=checkbox]{width:15px;height:15px;margin:1px 0 0;flex:none;accent-color:#4da3ff}
 .rce-camera details{font-size:11px;color:#e5bf78}.rce-camera summary{cursor:pointer}.rce-camera details div{color:#bdcede;margin-top:4px}
+.rce-camera .rce-cam-style button.rce-button{font-size:12px;padding:5px 3px}
 .rce-camera [role=status]{font-size:11px;color:#9fb8d5}.rce-camera [role=status]:empty{display:none}
 .rce-dialog .rce-camera button.rce-rec[aria-pressed=true]{background:#5a2031;color:#ffd2d5;border-color:#d57c89}
 '''
@@ -46,7 +47,9 @@ function create(canvas){
  gl.useProgram(program);
  gl.enableVertexAttribArray(model.loc.aPos);gl.enableVertexAttribArray(model.loc.aNrm);
  r3gCorte(model,null);
- let separation=0;
+ let separation=0,style='volumes';
+ // 'volumes' desenha as superfícies; 'contornos', só a borda de cada estrutura vista desta câmera.
+ function present(value){style=value==='contornos'?'contornos':'volumes';draw();}
  function explode(amount){separation=clamp(Number(amount)||0,0,1);draw();}
  const buffers=new Map(),alphas=new Map(),link={canvas,panel:null},events=new AbortController();
  let uploads=0,count=0,target=[0,0,0],extent=100,midpoint=target,diameter=extent,session=null;
@@ -56,9 +59,27 @@ function create(canvas){
   r3gLiso(model,item.lines);
   r3gUmEm(model,item.object,alpha);
  }
+ const HALO=[4,6,11];
+ function outline(item,alpha,ratio){
+  if(!item.lines&&r3gContorno(model,item.object,item.mvp,alpha,1.7*ratio,item.low,item.high))return;
+  gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  render(item,alpha);gl.disable(gl.BLEND);
+ }
+ // A linha fica sempre à vista: atrás de uma superfície ela sai tracejada.
+ function stroke(item,ratio){
+  const flat=style==='contornos',color=item.object.cor;
+  gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);
+  if(!flat){
+   r3gLinha(model,item.points,item.mvp,1.6*ratio,color.map(v=>v*.8),5);
+   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  }
+  r3gLinha(model,item.points,item.mvp,(flat?5:6)*ratio,HALO);
+  r3gLinha(model,item.points,item.mvp,(flat?2.6:3.4)*ratio,color);
+  gl.depthFunc(gl.LESS);gl.depthMask(true);
+ }
  function draw(){
   if(disposed)return false;
-  link.panel?.sync({lao,cra,zoom,mode,count});
+  link.panel?.sync({lao,cra,zoom,mode,count,style});
   const rect=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1);
   if(!rect.width||!rect.height)return false;
   const w=Math.max(1,Math.round(rect.width*ratio)),h=Math.max(1,Math.round(rect.height*ratio));
@@ -69,7 +90,7 @@ function create(canvas){
   const axes=radaiIncidencia(lao,cra),M=[...axes.r,...axes.u,...axes.d];
   const size=extent*(1+separation*.85),k=1.7*zoom*Math.min(w,h)/size;
   gl.useProgram(program);
-  const transparent=[];
+  const transparent=[],strokes=[];
   for(const [id,item] of buffers){
    const alpha=alphas.get(id)??1;
    if(!item.count||alpha===0)continue;
@@ -79,6 +100,8 @@ function create(canvas){
    const offset=delta.map((v,j)=>separation*(norm>.01?v/norm:item.direction[j])*(diameter*.27+norm*.55));
    item.mvp=r3gOrto(M,target.map((v,j)=>v-offset[j]),k/w,k/h,2*pan[0]/rect.width,-2*pan[1]/rect.height,.7/size);
    item.normal=r3gNrmDe(M);
+   if(item.points){strokes.push(item);continue;}
+   if(style==='contornos'){outline(item,alpha,ratio);continue;}
    if(alpha===1){render(item,1);continue;}
    const z=axes.d.reduce((s,d,j)=>s+d*(item.object.centro[j]+offset[j]),0);
    transparent.push({item,alpha,z});
@@ -93,6 +116,7 @@ function create(canvas){
    }
    gl.depthMask(true);gl.disable(gl.BLEND);
   }
+  for(const item of strokes)stroke(item,ratio);
   // GUARDA: ler o canvas durante o desenho, antes de o compositor limpar o WebGL.
   link.panel?.frame();
   return true;
@@ -120,6 +144,17 @@ function create(canvas){
   }
   return normals;
  }
+ function bounds(points){
+  const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+  for(const p of points)for(let j=0;j<3;j++){low[j]=Math.min(low[j],p[j]);high[j]=Math.max(high[j],p[j]);}
+  return {low,high};
+ }
+ function curve(m){
+  const {low,high}=bounds(m.points),points=new Float32Array(m.points.length*3);
+  m.points.forEach((p,i)=>points.set(p,3*i));
+  return {points,count:m.points.length,revision:m.geometry_revision,low,high,direction:[0,-1,0],
+   object:{centro:low.map((v,j)=>(v+high[j])/2),cor:m.color}};
+ }
  function upload(m){
   const vertices=m.vertices||[],faces=m.faces||[],rings=m.lines||[];
   const lines=rings.reduce((n,r)=>n+r.length,0);
@@ -137,31 +172,31 @@ function create(canvas){
   const object=r3gSubirEm(model,{pos,idx,nrm:lines?new Float32Array(pos.length):lightingNormals(pos,idx),
     centro,linhas:!!lines,T:faces.length,nv:pos.length/3},m.color);
   uploads++;
-  const phase=Number(m.roi)*2.399963;
+  const phase=(Number(m.roi)||0)*2.399963;
   return {object,lines:!!lines,count:object.n,revision:m.geometry_revision,low,high,direction:[Math.cos(phase),Math.sin(phase),0]};
  }
  function clearBuffers(){buffers.forEach(item=>r3gSoltarObj(model,item.object));buffers.clear();alphas.clear();count=0;}
  function update(next){
   if(disposed)return;
-  const meshes=next.meshes||[];
+  const meshes=next.meshes||[],curves=(next.curves||[]).filter(c=>c.points?.length>1);
   const total=meshes.reduce((sum,m)=>sum+(m.faces||[]).length+(m.lines||[]).reduce((n,r)=>n+r.length,0),0);
   if(total>500000)throw Error('RESOURCE_LIMIT');
   if(session!==null&&session!==next.session){
-   link.panel?.cancel();clearBuffers();[lao,cra]=home;zoom=1;pan=[0,0];mode='orbit';
+   link.panel?.reset();clearBuffers();[lao,cra]=home;zoom=1;pan=[0,0];mode='orbit';
   }
   session=next.session;
-  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],present=new Set();
-  for(const m of meshes){
-   const id=String(m.roi);present.add(id);
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],ids=new Set();
+  for(const m of [...meshes,...curves]){
+   const id=String(m.roi);ids.add(id);
    let item=buffers.get(id);
    if(!item||item.revision!==m.geometry_revision){
     if(item)r3gSoltarObj(model,item.object);
-    item=upload(m);buffers.set(id,item);
+    item=m.points?curve(m):upload(m);buffers.set(id,item);
    }
    item.object.cor=m.color;
    for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],item.low[j]);hi[j]=Math.max(hi[j],item.high[j]);}
   }
-  for(const [id,item] of buffers)if(!present.has(id)){r3gSoltarObj(model,item.object);buffers.delete(id);}
+  for(const [id,item] of buffers)if(!ids.has(id)){r3gSoltarObj(model,item.object);buffers.delete(id);}
   if(total){
    diameter=Math.max(1,Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]));
    midpoint=lo.map((x,j)=>(x+hi[j])/2);
@@ -211,15 +246,15 @@ function create(canvas){
  function dispose(){
   if(disposed)return;
   disposed=true;link.panel?.dispose();events.abort();if(drag)up({pointerId:drag.id});
-  canvas.style.cursor=oldCursor;clearBuffers();gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  canvas.style.cursor=oldCursor;clearBuffers();r3gSoltarBorda(model);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.useProgram(null);gl.deleteProgram(program);scenes.delete(api);
  }
  const oldCursor=canvas.style.cursor;canvas.style.cursor='grab';
  for(const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:up,wheel})){
   canvas.addEventListener(type,fn,{signal:events.signal,passive:false});
  }
- const api={update,draw,explode,center,recenter,fit,view,angles,magnify,interaction,opacity,dispose,
-  get triangles(){return count;},get uploads(){return uploads;}};
+ const api={update,draw,explode,present,center,recenter,fit,view,angles,magnify,interaction,opacity,dispose,
+  get style(){return style;},get session(){return session;},get triangles(){return count;},get uploads(){return uploads;}};
  scenes.set(api,link);
  return api;
 }
@@ -239,6 +274,11 @@ function controls(host,viewer,lang){
  const link=scenes.get(viewer),canvas=link.canvas,tools=window.RadaiDicomToolbar;
  link.panel?.dispose();
  const root=el(host,'div','rce-camera'),events=new AbortController(),signal=events.signal;
+ const styles={},shown=el(root,'div','rce-cam-row rce-cam-style');
+ shown.setAttribute('role','group');shown.setAttribute('aria-label',phrase('Apresentação'));
+ for(const [key,label] of [['volumes','Volumes'],['contornos','Contornos']]){
+  const b=btn(shown,phrase(label),()=>viewer.present(key));b.textContent=phrase(label);b.dataset.style=key;styles[key]=b;
+ }
  const heading=el(root,'div','rce-cam-row');
  el(heading,'b','',phrase('Rotação 3D'));
  const zoom=el(heading,'output');zoom.dir='ltr';
@@ -305,11 +345,12 @@ function controls(host,viewer,lang){
  const video=recording(root,canvas,viewer);
  let last='',menu=null,menuEvents=null;
  function sync(camera){
-  const {mode,zoom:scale,count}=camera,x=Math.round(camera.lao),y=Math.round(camera.cra);
+  const {mode,zoom:scale,count,style}=camera,x=Math.round(camera.lao),y=Math.round(camera.cra);
   video.available(!!count);
-  const key=[x,y,scale,mode].join(',');
+  const key=[x,y,scale,mode,style].join(',');
   if(key===last)return;
   last=key;zoom.textContent=Math.round(scale*100)+'%';
+  for(const [k,button] of Object.entries(styles))button.setAttribute('aria-pressed',String(k===style));
   for(const m of ['pan','orbit'])buttons[m].setAttribute('aria-pressed',String(m===mode));
   for(const [k,button] of Object.entries(viewButtons)){
    const [u,v]=views[k];
@@ -342,6 +383,7 @@ function controls(host,viewer,lang){
   window.addEventListener('resize',()=>closeMenu(),options);
  }
  function cancel(){stop();closeMenu();video.cancel();}
+ function reset(){cancel();position(0);}
  function dispose(){
   if(signal.aborted)return;
   events.abort();stop();closeMenu();video.dispose();root.remove();link.panel=null;
@@ -350,7 +392,7 @@ function controls(host,viewer,lang){
  canvas.addEventListener('wheel',()=>closeMenu(),{signal});
  canvas.addEventListener('webglcontextlost',cancel,{signal});
  window.addEventListener('pagehide',cancel,{signal});
- link.panel={sync,frame:video.frame,cancel,dispose};
+ link.panel={sync,frame:video.frame,cancel,reset,dispose};
  viewer.draw();return {cancel,dispose};
 }
 

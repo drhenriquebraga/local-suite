@@ -949,7 +949,8 @@ _EXPORTA = ("download", "attachment", "content-disposition", "toblob",
 
 
 def _o_que_exporta(p):
-    baixo = (p or u"").lower()
+
+    baixo = (p or u"").replace(u"COLOR_ATTACHMENT0", u"").lower()
     return [x for x in _EXPORTA if x in baixo]
 
 

@@ -108,7 +108,7 @@ def teste_aborta():
 
     ok, msg = A.conferir(bom, "chave/que/nao/existe")
     checar(u"chave fora da tabela REPROVA", not ok)
-    checar(u"e a mensagem manda somar o arquivo", u"acrescente" in msg.lower(),
+    checar(u"e a mensagem manda somar o arquivo", u"add its checksum" in msg.lower(),
            msg[:70])
 
     qualquer = sorted(A.ARTEFATOS)[0]
@@ -122,16 +122,16 @@ def teste_aborta():
     ok, msg = A.conferir(falso, chave)
     checar(u"tamanho certo com conteudo errado REPROVA", not ok)
     checar(u"a mensagem cita espelho trocado ou corrupcao",
-           u"espelho" in msg.lower() or u"corrupcao" in msg.lower(), msg[:70])
+           u"mirror" in msg.lower() or u"damaged" in msg.lower(), msg[:70])
     checar(u"a mensagem mostra o hash esperado E o achado",
-           msg.count(u"esperado") and msg.count(u"achado"), msg[:70])
+           msg.count(u"expected") and msg.count(u"found"), msg[:70])
 
     curto = os.path.join(tmp, "curto.bin")
     io.open(curto, "wb").write(b"<html>404</html>")
     ok, msg = A.conferir(curto, chave)
     checar(u"tamanho errado REPROVA", not ok)
     checar(u"e tem diagnostico proprio (truncado / pagina de erro)",
-           u"truncado" in msg.lower() or u"pagina de erro" in msg.lower(),
+           u"truncated" in msg.lower() or u"error page" in msg.lower(),
            msg[:70])
 
     import configurar_ambiente as _C
@@ -170,7 +170,7 @@ def teste_baixar_confere():
     checar(u"baixar() aceita a chave do artefato",
            u"def baixar(url, destino, minimo_bytes=0, chave=None, py_recuo=None)"
            in fonte)
-    checar(u"ele levanta quando nao confere", u"CONFERENCIA FALHOU" in fonte)
+    checar(u"ele levanta quando nao confere", u"CHECK FAILED" in fonte)
     checar(u"e APAGA o arquivo reprovado", u"destino.unlink()" in fonte,
            u"senao a proxima execucao reusa o que foi recusado")
     checar(u"o que ja estava em cache tambem e conferido",
@@ -1351,9 +1351,9 @@ def teste_icone_e_atalhos():
     checar(u"  e o favicon.ico vem antes do nome velho",
            u'@("favicon.ico", "radioterapia_ai.ico")' in inst)
     checar(u"falha de atalho nao derruba a instalacao",
-           u"nao consegui criar o atalho em" in inst and u"Anote (" in inst)
+           u"could not create the shortcut in" in inst and u"Anote (" in inst)
     checar(u"e o motivo fica anotado no log",
-           u'Anote ("atalho " + $d.rotulo + " falhou: "' in inst)
+           u'Anote ("shortcut " + $d.rotulo + " failed: "' in inst)
 
     emp = ler("build/configurar_ambiente.py")
     emp_cod = u"\n".join(l for l in emp.splitlines()
@@ -1790,8 +1790,8 @@ def teste_dois_layouts():
         rotulo = (sub + u"/") if sub else u"raiz"
         checar(u"layout `%s`: o lancador chega ao prepare.ps1" % rotulo,
                ("MARCA:" + marca) in saida, saida[-500:])
-        checar(u"layout `%s`: sem 'A EXTRACAO NAO COMPLETOU'" % rotulo,
-               "EXTRACAO NAO COMPLETOU" not in saida,
+        checar(u"layout `%s`: sem 'THE EXTRACTION DID NOT FINISH'" % rotulo,
+               "EXTRACTION DID NOT FINISH" not in saida,
                u"a mensagem culpa a extracao por um caminho errado")
 
     import time
@@ -2458,13 +2458,13 @@ def _parentese_nos_instaladores(base):
     d = fantoma_inst(u"inst (1)", inst)
     tela_n, rc_n = _rodar_lote(os.path.join(d, "INSTALL.cmd"))
     checar(u"INSTALL.cmd: pasta com parentese e sem o INSTALL.ps1 -- diz qual",
-           u"nao achei o INSTALL.ps1" in tela_n and (u'"%s\\"' % d) in tela_n
-           and u"O QUE FAZER" in tela_n and rc_n == 1,
+           u"INSTALL.ps1 is not in this folder" in tela_n and (u'"%s\\"' % d) in tela_n
+           and u"WHAT TO DO" in tela_n and rc_n == 1,
            u"rc=%s %s" % (rc_n, tela_n[-300:]))
     d_i = fantoma_inst(u"inst isca (1)", _sem_aspas(inst, (u"AQUI",)))
     tela_ni, rc_ni = _rodar_lote(os.path.join(d_i, "INSTALL.cmd"))
     checar(u"  isca: com a pasta sem aspas, o lote morre no meio (reprova)",
-           u"O QUE FAZER" not in tela_ni,
+           u"WHAT TO DO" not in tela_ni,
            u"rc=%s -- a checagem nao discrimina o defeito" % rc_ni)
 
 
@@ -2689,11 +2689,11 @@ def teste_sem_rede_nao_e_artefato_quebrado():
     checar(u"o laco das etapas trata `SemRede` em separado",
            "except SemRede as e:" in fonte)
     checar(u"e a tela dele nao diz FALHOU nem manda corrigir",
-           "SEM CONEXAO nesta etapa" in fonte)
+           "NO CONNECTION in this step" in fonte)
     checar(u"o `.parcial` e apagado quando a conexao cai",
            "parcial.unlink()" in fonte)
     checar(u"modelo de comparacao sem rede nao para a montagem",
-           "o aplicativo funciona normalmente" in fonte)
+           "The app works normally" in fonte)
 
     import types as _types
     _fonte_mod = M
@@ -3363,7 +3363,7 @@ def teste_a_selecao_nunca_tira_o_nucleo():
                         capture_output=True, timeout=120)
             txt = (r.stdout + r.stderr).decode("utf-8", "replace")
             checar(u"`%s` e' RECUSADO com o motivo" % flag,
-                   r.returncode != 0 and u"nao sao mais opcoes do preparo" in txt,
+                   r.returncode != 0 and u"are no longer options of the" in txt,
                    u"rc=%s: %s" % (r.returncode, txt.strip()[-160:]))
             checar(u"  e nada foi criado no disco",
                    not os.path.exists(alvo),
@@ -3499,7 +3499,7 @@ def teste_o_pacote_e_um_so():
            bool(prep_cod) and u"--tasks" not in prep_cod
            and u"--modelos" not in prep_cod)
     checar(u"  e diz no log que o pacote e' o COMPLETO",
-           u"Pacote COMPLETO" in prep_cod)
+           u"COMPLETE package" in prep_cod)
     sobras = [n for n in (u"AjustarPluginsAoModo", u"RotPlugModo3",
                           u"GBdaEscolha", u"EscolhaDeTasks",
                           u"EscolhaDeModelos", u"AtualizarContaPlugins",
@@ -3575,7 +3575,7 @@ def teste_barra_nao_enche_a_janela_de_diagnostico():
                bool(barras) and u"100" in barras[0],
                (barras[:1] or [u"(nenhuma)"])[0])
 
-        pos = texto.find(u"ultimas linhas:")
+        pos = texto.find(u"Last lines:")
         janela = texto[pos:] if pos >= 0 else u""
         checar(u"a janela de diagnostico foi impressa", bool(janela))
         checar(u"  e ela NAO tem barra de progresso dentro",
@@ -3613,7 +3613,7 @@ def teste_o_recorte_no_corpo_vai_no_pacote():
         checar(u"sem a pasta do Dataset%d: PARA" % K.DATASET_BODY, bool(e1))
         checar(u"  e a mensagem diz o que falta e por que nao empacotar",
                u"--body_seg" in e1 and (u"Dataset%d" % K.DATASET_BODY) in e1
-               and u"Nao empacote" in e1, e1[:160])
+               and u"Do not package" in e1, e1[:160])
         pasta = os.path.join(d, K.DATASET_DO_BODY_PASTA)
         os.makedirs(pasta)
         checar(u"pasta do Dataset%d SEM o checkpoint: PARA" % K.DATASET_BODY,
@@ -3943,12 +3943,12 @@ def teste_a_pasta_escolhida_nao_vai_para_o_log():
            m.get(u"M") == u"D:\\Suporte\\Hospital_X_Maria.bak\\a "
                           u"D:\\Suporte\\Hospital_X_Maria-2\\b", m.get(u"M"))
     checar(u"`DescreverUnidade` diz a unidade e se e' local",
-           m.get(u"G") == u"unidade %s, disco local"
+           m.get(u"G") == u"drive %s, local disk"
            % (os.environ.get("SystemDrive") or u"C:").upper(), m.get(u"G"))
     checar(u"  e o caminho de rede, sem o nome do servidor",
-           m.get(u"H") == u"caminho de rede (UNC)", m.get(u"H"))
+           m.get(u"H") == u"network path (UNC)", m.get(u"H"))
     checar(u"  e nao levanta com caminho vazio",
-           m.get(u"I") == u"unidade desconhecida", m.get(u"I"))
+           m.get(u"I") == u"unknown drive", m.get(u"I"))
     checar(u"a instalacao so' e' anotada depois de achada (a troca nao "
            u"adivinha)", m.get(u"O") == u"E:\\Clinica_Joana\\LOCAL_SUITE",
            m.get(u"O"))
@@ -4056,7 +4056,7 @@ def teste_a_pasta_escolhida_nao_vai_para_o_log():
     corpo = cod[i:cod.find(u"\nfunction ", i + 10)] if i >= 0 else u""
     a = corpo.find(u"AnotarPastaDoOperador $trab")
     g = corpo.find(u"DestinoSincroniza $trab")
-    r = corpo.find(u"Registrar ('pasta de trabalho:")
+    r = corpo.find(u"Registrar ('Working folder:")
     checar(u"`Preparar` anota a pasta de trabalho ANTES da guarda da nuvem e "
            u"da primeira linha do log", 0 <= a < g and a < r,
            u"anota=%d guarda=%d linha=%d" % (a, g, r))
@@ -4754,7 +4754,7 @@ def teste_o_estado_do_otimizador_sai_e_a_rede_fica():
                u"estado do otimizador fica",
                r == [] and io.open(os.path.join(fold, "checkpoint_final.pth"),
                                    "rb").read() == b"x"
-               and any(u"fica" in d for d in ditas), ditas[-1:])
+               and any(u"Training data kept" in d for d in ditas), ditas[-1:])
         fonte = ler("build/configurar_ambiente.py")
         checar(u"o enxugar so roda depois do download conferido e extraido "
                u"(e nunca no peso que ja estava no disco)",
@@ -4887,8 +4887,8 @@ def teste_o_estado_do_otimizador_sai_e_a_rede_fica():
                    == _hl.sha256(open(no_disco, "rb").read()).hexdigest(),
                    (falhas, recibo))
             checar(u"e o log diz o que saiu e que a rede ficou identica",
-                   any(u"estado do otimizador removido" in d
-                       and u"identicos" in d for d in ditas), ditas[-6:])
+                   any(u"Training data removed" in d
+                       and u"identical" in d for d in ditas), ditas[-6:])
             shutil.copy2(os.path.join(base, "ck9102.pth"), no_disco)
             C.baixar_pesos_ts(py, ["fantoma"], pesos2,
                               os.path.join(base, "cache"), oficina=ofi)
@@ -5268,7 +5268,7 @@ def teste_pesos_ts_baixados_por_nos():
         checar(u"(isca) membro fora da pasta do dataset e' RECUSADO",
                9004 in falhas and u"forma" in falhas[9004], falhas.get(9004))
         checar(u"(isca) membro com `..` e' RECUSADO antes de extrair",
-               9005 in falhas and u"fora da pasta" in falhas[9005]
+               9005 in falhas and u"outside the models folder" in falhas[9005]
                and not os.path.exists(os.path.join(base, "fora.txt")),
                falhas.get(9005))
         checar(u"  e o zip recusado nao fica no cache (cache nao e prova)",
@@ -5284,7 +5284,7 @@ def teste_pesos_ts_baixados_por_nos():
                u"FORA DA TABELA" in (reg.get("Dataset9001_bom_a.zip") or {})
                .get("veredito", u""))
         checar(u"  e a soma medida sai no log",
-               any(u"sha256 medido: " + soma_a in d for d in ditas))
+               any(u"SHA-256: " + soma_a in d for d in ditas))
 
         n0 = len(S.pedidos)
         C.tabela_da_biblioteca = lambda py, tasks, extra=(), env=None: {
@@ -5313,7 +5313,7 @@ def teste_pesos_ts_baixados_por_nos():
                 (u"SHA-256 da origem que nao bate", {"bytes": tam_b,
                                                     "sha256": "0" * 64,
                                                     "origem_publica_o_hash": True},
-                 u"NAO CONFERE")):
+                 u"DOES NOT MATCH")):
             shutil.rmtree(os.path.join(pesos, "Dataset9002_bom_b"),
                           ignore_errors=True)
             A.PESOS_TS["Dataset9002_bom_b.zip"] = dict(entrada)
@@ -5325,7 +5325,7 @@ def teste_pesos_ts_baixados_por_nos():
             except C.DivergeDaOrigem as e:
                 checar(u"(isca) %s LEVANTA `DivergeDaOrigem` (e nao vira "
                        u"falha que a reserva cobre)" % rotulo,
-                       deve in u"%s" % e and u"nao troca a base pela reserva"
+                       deve in u"%s" % e and u"The reserve model is used only"
                        in u"%s" % e, (u"%s" % e)[:160])
             checar(u"  e nada dele foi extraido, e o zip nao ficou no cache",
                    not os.path.exists(os.path.join(pesos, "Dataset9002_bom_b"))
@@ -5357,7 +5357,7 @@ def teste_pesos_ts_baixados_por_nos():
             _pino = u"%s" % e
         checar(u"release da tabela diferente da que a biblioteca pede: a "
                u"frase diz que o PINO subiu sem a tabela",
-               u"o pino do TotalSegmentator subiu" in _pino, _pino[-200:])
+               u"TotalSegmentator was updated" in _pino, _pino[-200:])
         shutil.rmtree(os.path.join(pesos, "Dataset9002_bom_b"), ignore_errors=True)
         A.PESOS_TS["Dataset9002_bom_b.zip"] = {"bytes": tam_b, "sha256": soma_b,
                                                "origem_publica_o_hash": True}
@@ -5464,7 +5464,7 @@ def teste_o_servidor_e_a_segunda_passada():
                r == {} and n == 3 and os.path.isfile(ck), u"%r, %d pedido(s)"
                % (r, n))
         checar(u"  e o log diz que foi o SERVIDOR (HTTP 503), e nao a conexao",
-               any(u"o servidor respondeu HTTP 503" in d for d in ditas))
+               any(u"answered HTTP 503" in d for d in ditas))
         _eds = C.erro_do_servidor
         try:
             C.erro_do_servidor = lambda e: None
@@ -5483,9 +5483,9 @@ def teste_o_servidor_e_a_segunda_passada():
                n == 3, n)
         checar(u"  e com o codigo 5 e o cabecalho do servidor",
                getattr(r, "codigo", None) == 5
-               and u"SERVIDOR" in getattr(r, "cabecalho", u""))
+               and u"SERVER" in getattr(r, "cabecalho", u""))
         checar(u"  e a frase diz que a rede desta maquina funciona",
-               u"a rede desta maquina funciona" in u"%s" % r
+               u"The network of this computer\n     works" in u"%s" % r
                and u"HTTP 503" in u"%s" % r, (u"%s" % r)[:160])
         checar(u"  e ela e' uma `SemRede` (o laco das etapas a trata como "
                u"conexao, e nao como FALHOU)", isinstance(r, C.SemRede))
@@ -5502,7 +5502,7 @@ def teste_o_servidor_e_a_segunda_passada():
                r == {} and n == 2 and os.path.isfile(ck),
                u"%r, %d pedido(s)" % (r, n))
         checar(u"  e o log diz «segunda tentativa»",
-               any(u"segunda tentativa" in d for d in ditas))
+               any(u"econd attempt" in d for d in ditas))
         r, n = _rodar([404] * 10)
         checar(u"404 para sempre: volta em `falhas`, com UM pedido por passada",
                isinstance(r, dict) and 9101 in r and n == 2,
@@ -5655,9 +5655,9 @@ def teste_o_passo_4_diz_o_limite_da_conferencia():
                                  for k, v in A.PESOS_TS.items()}))
     checar(u"o log do passo 4/4 nao promete SHA-256 de cada arquivo",
            u"Cada arquivo baixado tem o SHA-256" not in codigo
-           and u"tamanho e CRC nos demais" in codigo)
+           and u"size and CRC otherwise" in codigo)
     checar(u"  e diz o desfecho do modelo de comparacao (fica fora, nao PARA)",
-           u"modelo de comparacao que nao confere fica fora" in codigo)
+           u"A comparison model that does not match is left out" in codigo)
     lj = json.load(io.open(os.path.join(RAIZ, "packager", "languages.json"),
                            encoding="utf-8"))
     bloco = [k for k in lj["frases"] if u"  4. Confere" in k]
@@ -5752,12 +5752,12 @@ def teste_certificado_recusado():
             checar(u"sem recuo, o certificado recusado PARA com `InspecaoHTTPS`",
                    True)
             checar(u"  e com o codigo 3 e o cabecalho da classe",
-                   e.codigo == 3 and u"INSPECIONA HTTPS" in e.cabecalho)
+                   e.codigo == 3 and u"INSPECTS HTTPS" in e.cabecalho)
             checar(u"  e a frase diz «a rede desta maquina inspeciona HTTPS»",
-                   u"a rede desta maquina inspeciona HTTPS" in t, t[:120])
+                   u"this network inspects HTTPS" in t, t[:120])
             checar(u"  e diz o que fazer (TI, certificado raiz, modo 3)",
-                   u"O que fazer" in t and u"certificado raiz" in t
-                   and u"modo 3" in t, t[-300:])
+                   u"What to do" in t and u"root certificate" in t
+                   and u"another network" in t, t[-300:])
             checar(u"  e nomeia o host, e nao a biblioteca",
                    u"exemplo.test" in t)
         checar(u"  e NAO tentou de novo pelo mesmo caminho (1 chamada)",
@@ -5789,7 +5789,7 @@ def teste_certificado_recusado():
         except C.InspecaoHTTPS as e:
             _rec = e
         checar(u"(isca) recuo sem Python: PARA dizendo por que",
-               _rec is not None and u"Python do pacote" in u"%s" % _rec,
+               _rec is not None and u"Python of the package" in u"%s" % _rec,
                (u"%s" % _rec)[:200] if _rec is not None else u"nao levantou")
 
         C.urllib.request.urlretrieve = _com(urllib.error.URLError(
@@ -5810,13 +5810,13 @@ def teste_certificado_recusado():
                and not isinstance(_rel, C.InspecaoHTTPS), repr(_rel)[:120])
         checar(u"  e com o codigo 4 e o cabecalho que manda conferir a DATA",
                getattr(_rel, "codigo", None) == 4
-               and u"DATA E A HORA" in getattr(_rel, "cabecalho", u""),
+               and u"DATE AND TIME" in getattr(_rel, "cabecalho", u""),
                (getattr(_rel, "codigo", None), getattr(_rel, "cabecalho", u"")))
         checar(u"  e a mensagem manda olhar a DATA e a HORA",
-               u"DATA e a HORA" in u"%s" % _rel, (u"%s" % _rel)[:160])
+               u"DATE and TIME" in u"%s" % _rel, (u"%s" % _rel)[:160])
         checar(u"  e nao gasta o recuo pelo truststore (o relogio o derrubaria "
                u"igual): 1 chamada", n["c"] == 1
-               and not any(u"tento de novo pelo truststore" in d
+               and not any(u"Trying again the way browsers do" in d
                            for d in ditas), n["c"])
 
         n["c"] = 0
@@ -5836,8 +5836,8 @@ def teste_certificado_recusado():
                                      else u"nao levantou", n["c"]))
         checar(u"  e diz as DUAS leituras: sem internet, ou rede que "
                u"inspeciona HTTPS",
-               _eof is not None and u"SEM INTERNET" in t
-               and u"inspeciona HTTPS" in t, t[:200] or u"nao levantou")
+               _eof is not None and u"NO INTERNET" in t
+               and u"inspects HTTPS" in t, t[:200] or u"nao levantou")
 
         trab = os.path.join(base, "trab")
         os.makedirs(trab)
@@ -5862,8 +5862,8 @@ def teste_certificado_recusado():
         checar(u"o motor devolve 3 para a inspecao de HTTPS", rc == 3, rc)
         checar(u"  e o bloco diz A REDE DESTA MAQUINA INSPECIONA HTTPS (e nao "
                u"«SEM CONEXAO»)",
-               any(u"A REDE DESTA MAQUINA INSPECIONA HTTPS" in d for d in ditas)
-               and not any(u"SEM CONEXAO" in d for d in ditas))
+               any(u"THIS NETWORK INSPECTS HTTPS" in d for d in ditas)
+               and not any(u"NO CONNECTION" in d for d in ditas))
         cab_inspecao = list(ditas)
 
         def _etapa_relogio(ctx):
@@ -5884,11 +5884,11 @@ def teste_certificado_recusado():
                rc4 == 4, rc4)
         checar(u"  e o bloco manda conferir a DATA E A HORA, e NAO diz "
                u"«INSPECIONA HTTPS»",
-               any(u"CONFIRA A DATA E A HORA" in d for d in ditas)
-               and not any(u"INSPECIONA HTTPS" in d for d in ditas),
+               any(u"CHECK THE DATE AND TIME" in d for d in ditas)
+               and not any(u"INSPECTS HTTPS" in d for d in ditas),
                [d for d in ditas if u"(1 - pesos)" in d][:1])
         checar(u"  (isca) o bloco da inspecao reprova nessa checagem",
-               not any(u"CONFIRA A DATA E A HORA" in d for d in cab_inspecao))
+               not any(u"CHECK THE DATE AND TIME" in d for d in cab_inspecao))
         ditas[:] = cab_inspecao
         cab = u"\n".join(ditas)
         checar(u"no --preparo o cabecalho NAO cita a raiz de entrega nem "
@@ -5942,7 +5942,7 @@ def teste_sonda_do_pip_calada():
             C.pip_responde, C.baixar, C.titulo = _v
         texto = u"\n".join(ditas)
         checar(u"a etapa diz «normal na primeira vez», e nao FALHOU",
-               u"normal na primeira vez" in texto and u"FALHOU" not in texto,
+               u"normal the first time" in texto and u"FAILED" not in texto,
                texto[:200])
     finally:
         C.log = _log
@@ -6120,7 +6120,7 @@ def teste_o_recuo_pelo_truststore_respeita_o_prazo():
         dt = time.time() - t0
         checar(u"com a conexao muda, o recuo VOLTA no prazo (timeout=3), e "
                u"diz que passou do tempo", not ok and dt < 20
-               and u"passou do tempo" in texto, u"%.1f s | %s" % (dt, texto))
+               and u"passed the time limit" in texto, u"%.1f s | %s" % (dt, texto))
         checar(u"  e nao deixa arquivo pela metade",
                not os.path.exists(os.path.join(base, "a.zip")))
         alvo = u"socket.setdefaulttimeout(%d)" % C.PRAZO_SEM_DADO_S
@@ -6235,8 +6235,8 @@ def teste_o_recuo_pelo_truststore_respeita_o_prazo():
                u"logo depois do retorno", queda3 is not None and queda3 < 3.5,
                str(queda3))
         checar(u"  e a frase diz a rede lenta (com o progresso), e nao «sem "
-               u"trazer nada»", u"lenta demais" in tx3
-               and u"sem trazer nada" not in tx3 and u"%" in tx3, tx3[:160])
+               u"trazer nada»", u"too slow" in tx3
+               and u"without sending anything" not in tx3 and u"%" in tx3, tx3[:160])
         checar(u"  (pre-condicao) o log mostrou o progresso do truststore",
                any(u"(truststore)" in d and d.strip().endswith(u"%")
                    for d in ditas), str(ditas[-3:]))
@@ -6251,7 +6251,7 @@ def teste_o_recuo_pelo_truststore_respeita_o_prazo():
                  lambda r: r[3]),
                 (u"        if _progresso:\n", u"        if False:\n",
                  u"com a frase unica, o download lento vira «sem trazer "
-                 u"nada»", lambda r: u"sem trazer nada" in r[1])):
+                 u"nada»", lambda r: u"without sending anything" in r[1])):
             ns3 = dict(vars(C))
             exec(compile(src3.replace(de, para, 1), "<isca-gotejo>", "exec"),
                  ns3)
@@ -6300,7 +6300,7 @@ def teste_o_veredito_fora_da_tabela_nao_promete_tamanho():
                                            anunciado=tam + 7)
         checar(u"ISCA: com `anunciado` errado, recusa (a conferencia de "
                u"tamanho so existe quando o numero chega)",
-               not ok3 and u"anunciado pelo servidor" in msg3, msg3)
+               not ok3 and u"announced by the server" in msg3, msg3)
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
@@ -6829,16 +6829,16 @@ def teste_atualizar_app_e_uma_cascata():
         checar(u"  o instalador novo rodou com a pasta instalada e a versao que o chamou",
                _mt.lower() == (insts[u"A"] + u"|8.5").lower(), _mt or u"(sem marca)")
         checar(u"  conferido por tamanho E soma SHA-256, e o log diz",
-               u"tamanho de" in a[7] and u"soma SHA-256" in a[7], a[7][-300:])
+               u"size of" in a[7] and u"bytes and SHA-256" in a[7], a[7][-300:])
         checar(u"  o .zip baixado nao fica para tras", m.get(u"ZIPFICOU") == u"False",
                m.get(u"ZIPFICOU"))
         checar(u"  e a variavel do contrato nao vaza para depois", a[5] == u"", a[5])
         checar(u"  e este nao trocou o codigo da instalacao (quem troca e o novo)",
                u"ANTIGO" in codigo(insts[u"A"]), codigo(insts[u"A"]))
-        for k, oque, frase in ((u"B", u"o tamanho nao bate", u"bytes, e a release diz"),
-                               (u"C", u"a soma nao bate", u"nao bate com a da release"),
-                               (u"D", u"o instalador diz outra versao", u"diz ser a v98.0"),
-                               (u"E", u"o .zip grava fora da pasta", u"grava fora da pasta")):
+        for k, oque, frase in ((u"B", u"o tamanho nao bate", u"bytes, and the release says"),
+                               (u"C", u"a soma nao bate", u"does not match the release"),
+                               (u"D", u"o instalador diz outra versao", u"says it is v98.0"),
+                               (u"E", u"o .zip grava fora da pasta", u"would write outside its folder")):
             v = c(k)
             checar(u"  (isca) %s: RECUSA o baixado e segue com este instalador" % oque,
                    v[0] == u"codigo" and v[1] == u"1" and v[4] == u"0" and frase in v[7],
@@ -6848,7 +6848,7 @@ def teste_atualizar_app_e_uma_cascata():
         v = c(u"L")
         checar(u"(1) pacote com codigo diferente do publicado: so avisa, nao baixa o instalador novo",
                v[0] == u"codigo" and v[1] == u"1" and v[4] == u"0"
-               and u"diferente do publicado" in v[7] and u"soma SHA-256" not in v[7],
+               and u"are not the published ones" in v[7] and u"Downloading https" not in v[7],
                u"%s | %s" % (v[:5], v[7][-300:]))
         f = c(u"F")
         checar(u"(2) impressao igual: so o codigo, pelo UPDATE.ps1, sem perguntar",
@@ -6858,7 +6858,7 @@ def teste_atualizar_app_e_uma_cascata():
                u"versao 8.5" in codigo(insts[u"F"]) and u"VERSAO=8.5" in entrega(insts[u"F"]),
                codigo(insts[u"F"]))
         checar(u"  e o log diz cada decisao da cascata (1/4 e 2/4)",
-               u"cascata 1/4" in f[7] and u"cascata 2/4" in f[7], f[7][-300:])
+               u"Newer version:" in f[7] and u"Comparing the installed components" in f[7], f[7][-300:])
         checar(u"  e a tela segue sozinha para a etapa 4, com o botao verde de abrir o app",
                f[8] == u"codigo", u"concluiu=%r" % f[8])
         checar(u"  (isca) quem segue para atualizar tudo NAO vai para a etapa 4",
@@ -6869,12 +6869,12 @@ def teste_atualizar_app_e_uma_cascata():
             v = c(k)
             checar(u"(3) impressao diferente e ha rede (%s): segue para ATUALIZAR TUDO" % oque,
                    v[0] == u"tudo" and v[2] == u"7" and v[3] == u"0"
-                   and "cascata 3/4" in v[7] and "atualizar tudo" in v[7],
+                   and "New components are needed" in v[7] and "updating everything" in v[7],
                    u"%s | %s" % (v[:7], v[7][-260:]))
             checar(u"  e nao tocou no codigo antes", u"ANTIGO" in codigo(insts[k]))
         k = c(u"K")
         checar(u"  vindo do instalador anterior, nao consulta a release de novo",
-               u"nao consulto a release de novo" in k[7], k[7][-200:])
+               u"no need to check again" in k[7], k[7][-200:])
         i = c(u"I")
         checar(u"(4) impressao diferente, sem rede e sem pacote: CANCELA",
                i[0] == u"cancelado" and i[2] == u"" and i[3] == u"1", u"%s | %s" % (i[:7], i[7][-300:]))
@@ -6884,8 +6884,8 @@ def teste_atualizar_app_e_uma_cascata():
                and u"v8.5" in i[6], i[6][:300])
         checar(u"  e o seletor do .zip abriu com o titulo da cascata",
                u"Sem internet" in (m.get(u"TITULO") or u""), m.get(u"TITULO"))
-        checar(u"  e o log diz CANCELADO e a decisao 4/4", u"CANCELADO" in i[7]
-               and u"cascata 4/4" in i[7], i[7][-300:])
+        checar(u"  e o log diz CANCELADO e a decisao 4/4", u"CANCELLED" in i[7]
+               and u"New components are needed and there is no internet" in i[7], i[7][-300:])
         checar(u"  e nada foi trocado", u"ANTIGO" in codigo(insts[u"I"])
                and u"VERSAO=8.5" in entrega(insts[u"I"]))
         for nome_i, oque, ok in (
@@ -7003,7 +7003,7 @@ def teste_a_instalacao_em_outro_disco():
                u"rc=%s | %s" % (rc, t[-300:]))
         rc2, t2 = resultados[u"SOC"]
         checar(u"  (isca) so com o primeiro disco, nao acha e diz como apontar",
-               rc2 == 1 and u"Nao achei nenhuma instalacao" in t2, u"rc=%s | %s" % (rc2, t2[-200:]))
+               rc2 == 1 and u"No installation was found" in t2, u"rc=%s | %s" % (rc2, t2[-200:]))
     finally:
         shutil.rmtree(base, ignore_errors=True)
 

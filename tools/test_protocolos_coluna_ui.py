@@ -246,15 +246,15 @@ class ColunaDosProtocolos(unittest.TestCase):
     def test_exemplos_de_fabrica_sem_alterar_os_da_estacao(self):
         self.abrir_serie("CT")
         self.assertEqual(self.page.locator(".p4-prot input[data-exemplo]").count(), 3)
-        for cod, tamanho in (("mama_direita", 14), ("mama_esquerda", 17), ("neuro_eixo", 37)):
+        for cod, tamanho in (("mama_direita", 15), ("mama_esquerda", 17), ("neuro_eixo", 38)):
             self.selecionar(f'input[data-exemplo="@suite:exemplo_{cod}"]')
             self.assertEqual(len(self.chaves()), tamanho, self.chaves())
+            self.assertIn("prv_da", self.chaves(), "o PRV_DA acompanha o coração em todo protocolo")
             self.assertEqual(self.page.locator("input.p4-exemplo-ck:checked").count(), 1)
             self.assertFalse(self.page.locator("input.p4-pp-ck").is_checked())
             if cod.startswith("mama"):
                 self.assertEqual("liver" in self.chaves(), cod == "mama_direita")
                 self.assertEqual("spleen" in self.chaves(), cod == "mama_esquerda")
-                self.assertEqual("prv_da" in self.chaves(), cod == "mama_esquerda")
         self.selecionar("input.p4-pp-ck")
         self.assertEqual(self.page.locator("input.p4-exemplo-ck:checked").count(), 0)
         self.assertEqual(self.proprio.read_bytes(), self.antes)

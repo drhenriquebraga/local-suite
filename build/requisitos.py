@@ -45,18 +45,17 @@ def _tasks_do_catalogo(raiz):
     import ast
     t = _ler(raiz, os.path.join(u"app", u"radai_tasks.py"))
     if not t:
-        raise ValueError(u"nao achei app/radai_tasks.py em %r -- sem ele a "
-                         u"impressao sairia sem tasks, e duas instalacoes com "
-                         u"pesos diferentes compariam IGUAL" % raiz)
+        raise ValueError("app/radai_tasks.py was not found in %r. Without it the "
+                         "component list would have no tasks, and two installations "
+                         "with different models would look the SAME" % raiz)
     for no in ast.parse(t).body:
         if isinstance(no, ast.Assign) and \
                 getattr(no.targets[0], u"id", u"") == u"_LINHAS":
             linhas = ast.literal_eval(no.value)
             return sorted(x[0] for x in linhas if x[5])
-    raise ValueError(u"app/radai_tasks.py nao declara `_LINHAS` -- a extracao "
-                     u"tem de FALHAR aqui, e nao devolver lista vazia: lista "
-                     u"vazia vira impressao que compara igual com qualquer "
-                     u"outra vazia")
+    raise ValueError("app/radai_tasks.py does not declare `_LINHAS`. This must "
+                     "FAIL here: an empty list would look the same as any other "
+                     "empty list")
 
 
 def _versoes(raiz):
@@ -73,7 +72,7 @@ def _modelos_do_registro(raiz):
     import ast
     t = _ler(raiz, os.path.join(u"app", u"radai_models.py"))
     if not t:
-        raise ValueError(u"nao achei app/radai_models.py em %r" % raiz)
+        raise ValueError("app/radai_models.py was not found in %r" % raiz)
     for no in ast.parse(t).body:
         if isinstance(no, ast.Assign) and \
                 getattr(no.targets[0], u"id", u"") == u"MODELOS":
@@ -96,7 +95,7 @@ def _modelos_do_registro(raiz):
                     m.get(u"revisao") or u"",
                     (u"|" + u",".join(cont)) if cont else u""))
             return u"\n".join(linhas)
-    raise ValueError(u"app/radai_models.py nao declara `MODELOS`")
+    raise ValueError("app/radai_models.py does not declare `MODELOS`")
 
 
 def _pesos_de_resolucao_ct(raiz):
@@ -198,7 +197,7 @@ def comparar_estacao(raiz_fonte, pasta):
         def partes(numero):
             return (tuple(map(int, numero.split("."))) + (0, 0, 0))[:4]
         if versao_bundle and partes(versao_bundle) < partes(regra[1]):
-            return False, ["Bundle instalado %s. Mínimo desta entrega %s." % (versao_bundle, regra[1])]
+            return False, ["Installed package: %s. This version needs at least: %s." % (versao_bundle, regra[1])]
     pacote = calcular(raiz_fonte)
     instalado = ler(pasta)
 
@@ -262,10 +261,10 @@ def comparar(instalado, pacote):
             and b == "3f73d83811b252605f060d52435f6381802f8de7353641c34a86a4eb853a945a"):
         return True, []
     if not a:
-        motivos.append(u"a instalacao nao tem _requisitos.json "
-                       u"(e anterior a este mecanismo)")
+        motivos.append("this installation has no component list (_requisitos.json); "
+                       "it was made by an older installer")
     if not b:
-        motivos.append(u"o pacote nao tem _requisitos.json")
+        motivos.append("this package has no component list (_requisitos.json)")
     if a and b and a != b:
         ct_antigo = (instalado or {}).get("resolucoes_total_v3") or {}
         ct_novo = (pacote or {}).get("resolucoes_total_v3") or {}
@@ -276,32 +275,30 @@ def comparar(instalado, pacote):
         ta = set((instalado or {}).get(u"tasks") or [])
         tb = set((pacote or {}).get(u"tasks") or [])
         if ta != tb:
-            motivos.append(u"as tarefas mudaram: %s"
+            motivos.append("tasks changed: %s"
                            % u", ".join(sorted(tb ^ ta)) or u"(?)")
         va = (instalado or {}).get(u"versoes") or {}
         vb = (pacote or {}).get(u"versoes") or {}
         for k in sorted(set(va) | set(vb)):
             if va.get(k) != vb.get(k):
-                motivos.append(u"%s: %s -> %s" % (k, va.get(k, u"(ausente)"),
-                                                  vb.get(k, u"(ausente)")))
+                motivos.append(u"%s: %s -> %s" % (k, va.get(k, "(none)"),
+                                                  vb.get(k, "(none)")))
         la = (instalado or {}).get(u"linhas_requirements")
         lb = (pacote or {}).get(u"linhas_requirements")
         if la != lb:
-            motivos.append(u"requirements: %s -> %s linhas" % (la, lb))
+            motivos.append("libraries list: %s -> %s lines" % (la, lb))
         ma = (instalado or {}).get(u"modelos")
         mb = (pacote or {}).get(u"modelos") or {}
         if ma is None and mb:
-            motivos.append(u"a impressao passou a conferir os pesos dos "
-                           u"modelos; o pacote leva: %s" % u", ".join(sorted(mb)))
+            motivos.append("model files are now checked too; the package contains: %s" % u", ".join(sorted(mb)))
         elif ma is not None:
             for k in sorted(set(ma) | set(mb)):
                 if k not in ma:
-                    motivos.append(u"modelo novo: %s" % k)
+                    motivos.append("new model: %s" % k)
                 elif k not in mb:
-                    motivos.append(u"modelo retirado: %s" % k)
+                    motivos.append("removed model: %s" % k)
                 elif ma[k] != mb[k]:
-                    motivos.append(u"pesos trocados: %s" % k)
+                    motivos.append("changed model files: %s" % k)
         if not motivos:
-            motivos.append(u"as bibliotecas ou os pesos mudaram "
-                           u"(a impressao difere)")
+            motivos.append("libraries or model files changed")
     return (bool(a) and a == b), motivos

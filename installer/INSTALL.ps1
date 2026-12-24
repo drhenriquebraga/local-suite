@@ -50,7 +50,7 @@ function Pare($txt) {
     Diga ""
     Diga ("  Log: " + $script:LOG)
     Diga "============================================================"
-    Anote ("ERRO: " + $txt)
+    Anote ("ERROR: " + $txt)
     exit 1
 }
 
@@ -188,7 +188,7 @@ function ProcessosDoApp($pasta, $porta) {
             if ([string]$j.estado -eq "rodando" -and $idj -gt 0) {
                 if (ProcessoDaPasta $idj $pasta) { $ids += $idj }
                 elseif (Get-Process -Id $idj -ErrorAction SilentlyContinue) {
-                    Diga ("  o PID " + $idj + " do estado do motor nao e o Python desta pasta: nao mexo nele")
+                    Diga ("  PID " + $idj + " recorded by the app is not the Python of this folder, so it was left alone.")
                 }
             }
         } catch { }
@@ -231,10 +231,10 @@ function EncerrarOApp($pasta) {
     $porta = PortaDaInstalacao $pasta
     $ids = @(ProcessosDoApp $pasta $porta)
     if ($ids.Count -eq 0) { return "nada" }
-    Diga ("  o app esta aberto nesta pasta (PID " + ($ids -join ", ") + "): encerrando")
+    Diga ("  The app is open from this folder (PID " + ($ids -join ", ") + "). Closing it now...")
     if ((PortaViva $porta) -and (EONossoPainel $porta)) {
         if (PedirParaEncerrar $porta) {
-            Diga "  pedi ao app que feche, como o Fechar tudo da engrenagem"
+            Diga "  Asked the app to close, the same as Close everything in its menu. Waiting up to 30 s..."
             $vivos = @(EsperarSumir $ids $pasta 30)
         }
     }
@@ -247,9 +247,9 @@ function EncerrarOApp($pasta) {
             try {
                 Stop-Process -Id $i -Force -ErrorAction Stop
                 $aForca += $i
-                Diga ("  encerrado a forca: PID " + $i)
+                Diga ("  It did not close by itself, so it was ended: PID " + $i)
             } catch {
-                Diga ("  nao consegui encerrar o PID " + $i + " (" + $_.Exception.Message + ")")
+                Diga ("  Could not end PID " + $i + " (" + $_.Exception.Message + ")")
             }
         }
         $vivos = @(EsperarSumir $agora $pasta 10)
@@ -258,10 +258,10 @@ function EncerrarOApp($pasta) {
     $resto = @(ProcessosDoApp $pasta $porta)
     if ($resto.Count -gt 0) {
         $script:PidsQueFicaram = $resto
-        Diga ("  continua aberto: PID " + ($resto -join ", "))
+        Diga ("  Still open: PID " + ($resto -join ", "))
         return "resistiu"
     }
-    Diga ("  app encerrado (PID " + ($ids -join ", ") + "); sigo")
+    Diga ("  The app is closed (PID " + ($ids -join ", ") + ").")
     return "encerrado"
 }
 
@@ -276,7 +276,7 @@ function CriarAtalhos($DESTINO, $RAIZ) {
         $alvo = Join-Path $DESTINO "start_watcher.cmd"
     }
     if (-not (Test-Path -LiteralPath $alvo)) {
-        Diga "   AVISO: start_watcher.cmd nao veio no pacote; sem atalhos."
+        Diga "   WARNING: start_watcher.cmd is not in the package, so no shortcut was created."
         return 0
     }
     $icone = ""
@@ -289,14 +289,14 @@ function CriarAtalhos($DESTINO, $RAIZ) {
     if ($env:RADAI_ATALHOS_NA_RAIZ) {
         $menu = Join-Path $RAIZ "_atalhos_menu"
         $destinos = @(
-            @{ pasta = (Join-Path $RAIZ "_atalhos_desktop"); rotulo = "area de trabalho (modo de teste)" },
-            @{ pasta = $menu;                                rotulo = "menu Iniciar (modo de teste)" }
+            @{ pasta = (Join-Path $RAIZ "_atalhos_desktop"); rotulo = "Desktop (test mode)" },
+            @{ pasta = $menu;                                rotulo = "Start menu (test mode)" }
         )
     } else {
         $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Local Suite"
         $destinos = @(
-            @{ pasta = [Environment]::GetFolderPath("Desktop"); rotulo = "area de trabalho" },
-            @{ pasta = $menu;                                   rotulo = "menu Iniciar" }
+            @{ pasta = [Environment]::GetFolderPath("Desktop"); rotulo = "Desktop" },
+            @{ pasta = $menu;                                   rotulo = "Start menu" }
         )
     }
 
@@ -330,22 +330,22 @@ function CriarAtalhos($DESTINO, $RAIZ) {
                                 [string]::Equals([IO.Path]::GetDirectoryName($anterior.TargetPath), $DESTINO.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
                                 Remove-Item -LiteralPath $antigo -Force -ErrorAction Stop
                             }
-                        } catch { Anote ("atalho antigo preservado: " + $_.Exception.Message) }
+                        } catch { Anote ("old shortcut kept: " + $_.Exception.Message) }
                     }
                 }
             }
             Diga ("   " + $d.rotulo + ": " + $lnk)
         } catch {
-            Diga ("   AVISO: nao consegui criar o atalho em " + $d.rotulo + ".")
-            Anote ("atalho " + $d.rotulo + " falhou: " + $_.Exception.Message)
+            Diga ("   WARNING: could not create the shortcut in " + $d.rotulo + ".")
+            Anote ("shortcut " + $d.rotulo + " failed: " + $_.Exception.Message)
         }
     }
     if (-not $temIcone) {
-        Diga "   (nenhum .ico no pacote: atalhos com o icone padrao)"
-        Anote "icone ausente"
+        Diga "   (no icon file in the package: the shortcuts use the default icon)"
+        Anote "no icon"
     }
     if ($feitos -eq 0) {
-        Diga ("   Abra direto: " + $alvo)
+        Diga ("   Open it directly: " + $alvo)
     }
     return $feitos
 }
@@ -381,26 +381,26 @@ try {
 } catch { }
 $script:LOG = Join-Path $AQUI "INSTALL_LOG.txt"
 if ($NO_LUGAR) { $script:LOG = Join-Path $NO_LUGAR "INSTALL_LOG.txt" }
-Set-Content -LiteralPath $script:LOG -Value ("instalar " + (Get-Date -Format "dd/MM/yyyy HH:mm:ss")) -Encoding UTF8
-Anote ("pasta: " + $AQUI)
+Set-Content -LiteralPath $script:LOG -Value ("install " + (Get-Date -Format "dd/MM/yyyy HH:mm:ss")) -Encoding UTF8
+Anote ("folder: " + $AQUI)
 
 $folha = Split-Path -Leaf $AQUI
 if ($folha -match '^Temp\d+_') {
-    Pare ("Voce esta rodando de dentro do arquivo .zip.`n" +
-          "O Windows extraiu so este arquivo para uma pasta temporaria,`n" +
-          "e o resto do pacote nao veio junto.`n`n" +
-          "O QUE FAZER: feche esta janela. Clique com o botao direito no`n" +
-          ".zip, escolha 'Extrair tudo...', e so entao rode o INSTALL.cmd`n" +
-          "de dentro da pasta extraida.")
+    Pare ("You are running this from inside the .zip file.`n" +
+          "Windows extracted only this file to a temporary folder,`n" +
+          "and the rest of the package did not come with it.`n`n" +
+          "WHAT TO DO: close this window. Right-click the .zip,`n" +
+          "choose 'Extract all...', and only then run the INSTALL.cmd`n" +
+          "inside the extracted folder.")
 }
 
-Passo "Lendo o entrega.txt"
+Passo "Reading the package information"
 $arqEntrega = Join-Path $AQUI "entrega.txt"
 if ($NO_LUGAR) { $arqEntrega = Join-Path $NO_LUGAR "entrega.txt" }
 if (-not (Test-Path -LiteralPath $arqEntrega)) {
-    Pare ("Nao achei o entrega.txt nesta pasta:`n  " + $AQUI + "`n`n" +
-          "Ele diz qual projeto e qual versao este pacote instala.`n" +
-          "Provavelmente o .zip foi extraido pela metade.")
+    Pare ("entrega.txt was not found in this folder:`n  " + $AQUI + "`n`n" +
+          "It says which program and version this package installs.`n" +
+          "The .zip was probably not fully extracted.")
 }
 $campos = @{}
 foreach ($linha in [System.IO.File]::ReadAllLines($arqEntrega, [System.Text.Encoding]::UTF8)) {
@@ -411,36 +411,36 @@ foreach ($linha in [System.IO.File]::ReadAllLines($arqEntrega, [System.Text.Enco
 }
 $PROJETO = $campos["PROJETO"]
 $VERSAO  = $campos["VERSAO"]
-if (-not $PROJETO) { Pare "O entrega.txt nao tem a linha PROJETO=." }
-if (-not $VERSAO)  { Pare "O entrega.txt nao tem a linha VERSAO=." }
+if (-not $PROJETO) { Pare "entrega.txt has no PROJETO= line." }
+if (-not $VERSAO)  { Pare "entrega.txt has no VERSAO= line." }
 $versaoBundleOrigem = $VERSAO
 if (-not $NO_LUGAR -and $env:RADAI_PASTA_PACOTE -and $env:RADAI_BUNDLE_ORIGEM) {
     $versaoBundleOrigem = $env:RADAI_BUNDLE_ORIGEM
 }
 if (-not $NO_LUGAR -and $versaoBundleOrigem -notmatch '^[0-9]+(?:\.[0-9]+){1,3}\z') { Pare 'Invalid offline bundle version.' }
-Diga ("   projeto: " + $PROJETO + "   versao: " + $VERSAO)
-Anote ("projeto=" + $PROJETO + " versao=" + $VERSAO)
+Diga ("   Program: " + $PROJETO + "   version: " + $VERSAO)
+Anote ("project=" + $PROJETO + " version=" + $VERSAO)
 
-Passo "Conferindo o conteudo do pacote"
+Passo "Checking the package contents (this may take a minute)"
 $CARGA = Join-Path $AQUI $PROJETO
 if ($NO_LUGAR) { $CARGA = $NO_LUGAR }
 if (-not (Test-Path -LiteralPath $CARGA)) {
-    Pare ("Nao achei a pasta '" + $PROJETO + "' aqui dentro:`n  " + $AQUI + "`n`n" +
-          "Ela carrega o programa. Extraia o .zip INTEIRO antes de instalar.")
+    Pare ("The folder '" + $PROJETO + "' was not found here:`n  " + $AQUI + "`n`n" +
+          "It contains the program. Extract the WHOLE .zip before installing.")
 }
 $faltando = @()
 foreach ($e in $ESSENCIAIS) {
     if (-not (Test-Path -LiteralPath (Join-Path $CARGA $e))) { $faltando += $e }
 }
 if ($faltando.Count -gt 0) {
-    Pare ("O pacote esta incompleto. Nao achei:`n  " + ($faltando -join "`n  ") + "`n`n" +
-          "Isso costuma ser download interrompido ou extracao pela metade.`n" +
-          "Baixe de novo e extraia o .zip inteiro.")
+    Pare ("The package is incomplete. Not found:`n  " + ($faltando -join "`n  ") + "`n`n" +
+          "This usually means an interrupted download or a partial extraction.`n" +
+          "Download it again and extract the whole .zip.")
 }
 $n = (Get-ChildItem -LiteralPath $CARGA -Recurse -File -ErrorAction SilentlyContinue).Count
-Diga ("   " + $n + " arquivos, tudo que e essencial esta presente")
+Diga ("   " + $n + " files. Everything required is here.")
 
-Passo "Termos de uso"
+Passo "Terms of use"
 $catalogoArquivo = Join-Path $CARGA 'data/licencas_suite.json'
 $helperTermos = Join-Path (Split-Path -Parent $PSScriptRoot) 'packager/TERMOS_SUITE.ps1'
 if ((Split-Path -Leaf $PSScriptRoot) -ne 'installer' -or -not (Test-Path -LiteralPath $helperTermos -PathType Leaf)) {
@@ -456,7 +456,7 @@ $perfilArquivo = Join-Path $CARGA 'suite-profile.json'
 if (Test-Path -LiteralPath $perfilArquivo) { $perfilPacote = (Get-Content -LiteralPath $perfilArquivo -Raw -Encoding UTF8 | ConvertFrom-Json).profile }
 $ausentes = @('cads_open','moose','nv_segment_ct' | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Join-Path $CARGA 'modelos') $_)) })
 $reciboEstacao = Solicitar-TermosSuite $catalogoArquivo $perfilPacote -Omitidos $ausentes
-if (-not $reciboEstacao) { Diga 'Instalação cancelada pelo operador.'; exit 2 }
+if (-not $reciboEstacao) { Diga 'Installation cancelled.'; exit 2 }
 $decisao = [IO.File]::ReadAllText($reciboEstacao,[Text.Encoding]::UTF8) | ConvertFrom-Json
 $script:OmitirModelos = @(@($ausentes) + @($decisao.omitidos) | Sort-Object -Unique)
 
@@ -465,7 +465,7 @@ if ((Split-Path -Leaf $PSScriptRoot) -ne 'installer' -or -not (Test-Path -Litera
     $validadorBase = Join-Path $CARGA 'radai_validar_pesos_instalacao.py'
 }
 & (Join-Path $CARGA "python\python.exe") -B $validadorBase $CARGA
-if ($LASTEXITCODE -ne 0) { Pare "Falha na verificacao dos modelos obrigatorios. Confira o erro acima e a integridade do pacote." }
+if ($LASTEXITCODE -ne 0) { Pare "The required models did not pass the check. See the error above and check the package." }
 
 $PADRAO_RAIZ = "C:\RADIOTERAPIA_AI"
 
@@ -490,9 +490,9 @@ if ($NO_LUGAR) {
     $RAIZ = Split-Path -Parent $NO_LUGAR
     Diga "   instalacao direta: o programa ja esta na pasta final"
 } elseif ($RAIZ) {
-    Diga "   (raiz vinda de RADAI_RAIZ_INSTALACAO)"
+    Diga "   (folder defined by RADAI_RAIZ_INSTALACAO)"
 } else {
-    if ($PRECISA -gt 0) { Diga ("   o pacote ocupa " + (_GB $PRECISA) + " instalado") }
+    if ($PRECISA -gt 0) { Diga ("   The package needs " + (_GB $PRECISA) + " installed") }
 
     $unidades = @()
     foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
@@ -520,19 +520,19 @@ if ($NO_LUGAR) {
         $marca = "   "
         if ($u.Raiz -eq $sugestao) { $marca = " > " }
         $cabe = ""
-        if (-not $u.Cabe) { $cabe = "   (nao cabe)" }
-        Diga ($marca + $u.Raiz + "   livre: " + (_GB $u.Livre) + $cabe)
+        if (-not $u.Cabe) { $cabe = "   (not enough space)" }
+        Diga ($marca + $u.Raiz + "   free: " + (_GB $u.Livre) + $cabe)
     }
 
     if ($env:RADAI_DESTINO_AUTO) {
         $RAIZ = $sugestao
-        Diga "   escolhido automaticamente por RADAI_DESTINO_AUTO"
+        Diga "   Chosen automatically by RADAI_DESTINO_AUTO"
     } else {
         try {
-            $r = Read-Host ("   Onde instalar? ENTER para " + $sugestao)
+            $r = Read-Host ("   Where to install? ENTER for " + $sugestao)
         } catch {
             $r = ""
-            Diga "   (sem console: fica o sugerido)"
+            Diga "   (no console: using the suggested folder)"
         }
         if ($r) { $r = $r.Trim().Trim([char]34) }
         if (-not $r) { $RAIZ = $sugestao }
@@ -545,10 +545,10 @@ if ($NO_LUGAR) {
 $livre = _Livre $RAIZ
 if ((-not $NO_LUGAR) -and $PRECISA -gt 0 -and $livre -ge 0 -and $livre -lt $PRECISA) {
     Diga ""
-    Diga ("   AVISO: " + $RAIZ + " tem " + (_GB $livre) + " livres e o pacote")
-    Diga ("   ocupa " + (_GB $PRECISA) + ". A copia pode parar no meio.")
+    Diga ("   WARNING: " + $RAIZ + " has " + (_GB $livre) + " free and the package")
+    Diga ("   needs " + (_GB $PRECISA) + ". The copy may stop before the end.")
     Diga ""
-    Anote ("espaco insuficiente: livre=" + $livre + " precisa=" + $PRECISA)
+    Anote ("not enough space: free=" + $livre + " needed=" + $PRECISA)
 }
 if (-not $NO_LUGAR) {
   try {
@@ -557,10 +557,10 @@ if (-not $NO_LUGAR) {
     [System.IO.File]::WriteAllText($teste, "x")
     Remove-Item -LiteralPath $teste -Force
   } catch {
-    Diga ("   AVISO: sem permissao de escrita em " + $RAIZ + ".")
+    Diga ("   WARNING: no permission to write in " + $RAIZ + ".")
     $RAIZ = Join-Path $env:LOCALAPPDATA "RADIOTERAPIA_AI"
-    Diga ("   Usando a pasta do usuario: " + $RAIZ)
-    Anote "fallback para LOCALAPPDATA"
+    Diga ("   Using the folder of this user: " + $RAIZ)
+    Anote "using LOCALAPPDATA instead"
     if (-not (Test-Path -LiteralPath $RAIZ)) { New-Item -ItemType Directory -Path $RAIZ -Force | Out-Null }
   }
 }
@@ -571,17 +571,17 @@ $instalacaoDetectada = $env:RADAI_RAIZ_INSTALACAO -and
      (Test-Path -LiteralPath (Join-Path $RAIZ 'python\python.exe') -PathType Leaf))
 if ($NO_LUGAR) {
     $DESTINO = $NO_LUGAR
-    Anote ("destino=no lugar")
+    Anote ("destination=in place")
 } elseif ($instalacaoDetectada -or ($folha -and ($folha -eq $PROJETO))) {
     $DESTINO = $RAIZ
-    Anote ('destino=raiz')
+    Anote ('destination=root')
 } else {
     $DESTINO = Join-Path $RAIZ $PROJETO
 }
 Diga ("   " + $DESTINO)
-Anote ("destino=" + $DESTINO)
+Anote ("destination=" + $DESTINO)
 
-Passo "Procurando instalacao anterior"
+Passo "Looking for a previous installation"
 # GUARDA: regra unica do registro: no PAI da pasta do programa, nunca dentro dela.
 $REGISTRO = Join-Path (Split-Path -Parent $DESTINO) "_instalados.json"
 $anterior = $null
@@ -589,34 +589,34 @@ if (Test-Path -LiteralPath $REGISTRO) {
     try {
         $j = [System.IO.File]::ReadAllText($REGISTRO, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         if ($j.PSObject.Properties.Name -contains $PROJETO) { $anterior = $j.$PROJETO.versao }
-    } catch { Anote "registro ilegivel; sera refeito" }
+    } catch { Anote "installation list unreadable; it will be created again" }
 }
 if ((-not $anterior) -and (Test-Path -LiteralPath $DESTINO)) { $anterior = "(desconhecida)" }
 
 if ($anterior) {
-    Diga ("   ja instalado: versao " + $anterior + "  ->  instalando " + $VERSAO)
-    Anote ("anterior=" + $anterior)
+    Diga ("   Already installed: version " + $anterior + ". Now installing " + $VERSAO)
+    Anote ("previous=" + $anterior)
     $cmp = $null
     try { $cmp = ([version]$VERSAO).CompareTo([version]$anterior) } catch { }
     if ((-not $NO_LUGAR) -and $cmp -ne $null -and $cmp -lt 0) {
         Diga ""
-        Diga ("   ATENCAO: a versao instalada (" + $anterior + ") e MAIS NOVA que a")
-        Diga ("   deste pacote (" + $VERSAO + "). Instalar vai retroceder a estacao.")
+        Diga ("   ATTENTION: the installed version (" + $anterior + ") is NEWER than the")
+        Diga ("   one in this package (" + $VERSAO + "). Installing will bring back an older version.")
         Diga ""
         $r = ""
-        try { $r = Read-Host "   Continuar mesmo assim? (digite SIM para continuar)" }
-        catch { Diga "   (sem console para perguntar)" }
-        if ($r -ne "SIM") { Diga ""; Diga "   Cancelado. Nada foi alterado."; Anote "downgrade recusado"; exit 2 }
+        try { $r = Read-Host "   Continue anyway? (type YES to continue)" }
+        catch { Diga "   (no console to ask)" }
+        if ($r -notin @("YES", "SIM")) { Diga ""; Diga "   Cancelado. Nada foi alterado."; Anote "downgrade refused"; exit 2 }
     } elseif ($cmp -ne $null -and $cmp -eq 0) {
-        Diga "   mesma versao: os arquivos do programa serao reescritos."
+        Diga "   Same version: the program files will be written again."
     }
 } else {
-    Diga "   nenhuma — instalacao nova"
+    Diga "   None. This is a new installation."
 }
 
 $guardados = @()
 if (Test-Path -LiteralPath $DESTINO) {
-    Passo "Dado local que sera preservado"
+    Passo "Local data that will be kept"
     foreach ($nome in $PRESERVAR) {
         if (Test-Path -LiteralPath (Join-Path $DESTINO $nome)) { $guardados += $nome }
     }
@@ -626,15 +626,15 @@ if (Test-Path -LiteralPath $DESTINO) {
         }
     }
     if ($guardados.Count -gt 0) {
-        foreach ($g in $guardados) { Diga ("   mantido: " + $g) }
+        foreach ($g in $guardados) { Diga ("   Kept: " + $g) }
     } else {
-        Diga "   nada a preservar (instalacao anterior sem dado local)"
+        Diga "   Nothing to keep (the previous installation has no local data)"
     }
-    Anote ("preservados: " + ($guardados -join ", "))
+    Anote ("kept: " + ($guardados -join ", "))
 }
 
 if ((-not $NO_LUGAR) -and (Test-Path -LiteralPath (Join-Path $DESTINO "radai_watcher.py"))) {
-    Passo "Conferindo se o app esta aberto nesta pasta"
+    Passo "Checking whether the app is open from this folder"
     # GUARDA: copiar por cima do app aberto prende arquivo e deixa codigo velho
     # em memoria; a regra e a do atualizador, que so encerra o Python da pasta.
     while ($true) {
@@ -644,43 +644,43 @@ if ((-not $NO_LUGAR) -and (Test-Path -LiteralPath (Join-Path $DESTINO "radai_wat
             $pE = PortaDaInstalacao $DESTINO
             if (PortaViva $pE) {
                 if (EONossoPainel $pE) {
-                    Diga ("  a porta " + $pE + " ainda responde o painel do Local Suite, de um")
-                    Diga "  processo que nao e desta pasta ou que nao consegui conferir"
+                    Diga ("  Port " + $pE + " is still answered by Local Suite, from a")
+                    Diga "  process that is not from this folder or could not be verified."
                     $preso = $true
                 } else {
-                    Diga ("  a porta " + $pE + " esta com outro programa, que nao e o app: nao mexo nele")
+                    Diga ("  Port " + $pE + " is used by another program, which was left alone.")
                 }
             }
         }
         if (-not $preso) {
-            if ($enc -eq "nada") { Diga "  o app nao esta aberto nesta pasta" }
-            Anote ("app aberto: " + $enc)
+            if ($enc -eq "nada") { Diga "  The app is not open from this folder." }
+            Anote ("app open: " + $enc)
             break
         }
-        Anote "app aberto: nao consegui encerrar"
+        Anote "app open: could not close it"
         Diga ""
-        Diga "  Nao consegui encerrar o app aberto nesta pasta. Feche-o pela"
-        Diga "  engrenagem (Fechar, Fechar tudo) ou pelo Gerenciador de Tarefas."
+        Diga "  Could not close the app that is open from this folder. Close it from"
+        Diga "  its menu (Close, Close everything) or in Task Manager."
         $c = $null
-        try { $c = Read-Host "  Tentar de novo? (S/N)" } catch { $c = $null }
+        try { $c = Read-Host "  Try again? (Y/N)" } catch { $c = $null }
         if ($null -eq $c) {
-            Pare ("O app esta aberto nesta pasta e nao consegui encerra-lo:`n  " + $DESTINO + "`n`n" +
-                  "Nada foi copiado. Feche-o pela engrenagem (Fechar, Fechar tudo)`n" +
-                  "ou pelo Gerenciador de Tarefas e rode o INSTALL.cmd de novo.")
+            Pare ("The app is open from this folder and could not be closed:`n  " + $DESTINO + "`n`n" +
+                  "Nothing was copied. Close it from its menu (Close, Close everything)`n" +
+                  "or in Task Manager, and run INSTALL.cmd again.")
         }
-        if ($c.Trim().ToUpper() -ne "S") {
+        if ($c.Trim().ToUpper() -notin @("Y", "S")) {
             Diga ""
             Diga "   Cancelado. Nada foi alterado."
-            Anote "app aberto: cancelado"
+            Anote "app open: cancelled"
             exit 2
         }
     }
 }
 
-Passo "Copiando o programa"
+Passo "Copying the program"
 if ($NO_LUGAR) {
     Diga "   instalacao direta: o programa ja esta na pasta final, nada a copiar"
-    Anote "copia=nenhuma (no lugar)"
+    Anote "copy=none (in place)"
 } else {
 Diga "   sao varios GB. Pode demorar. NAO feche esta janela."
 if (-not (Test-Path -LiteralPath $DESTINO)) { New-Item -ItemType Directory -Path $DESTINO -Force | Out-Null }
@@ -714,24 +714,24 @@ while (-not $proc.HasExited) {
         if ($soma) { $gb = $soma / 1GB }
     } catch { }
     $seg = [int]((Get-Date) - $t0).TotalSeconds
-    Diga ("   copiando... {0:N1} GB  ({1}m{2:00}s)" -f $gb,
+    Diga ("   Copying... {0:N1} GB  ({1}m{2:00}s)" -f $gb,
           [int][math]::Floor($seg / 60), ($seg % 60))
 }
 $proc.WaitForExit()
 $rc = $null
 try { $rc = $proc.ExitCode } catch { }
 if ($null -eq $rc) {
-    Diga "   AVISO: o robocopy nao devolveu codigo de saida."
-    Diga "   A conferencia dos arquivos, abaixo, e o que vale aqui."
-    Anote "robocopy sem ExitCode"
+    Diga "   WARNING: the copy tool did not return a result code."
+    Diga "   The file check below is what counts."
+    Anote "robocopy without ExitCode"
 } elseif ($rc -ge 8) {
-    Pare ("A copia falhou (robocopy " + $rc + ").`n" +
-          "Detalhe em: " + $rcLog + "`n`n" +
-          "Causas comuns: disco cheio, antivirus segurando arquivo,`n" +
-          "ou o pendrive removido no meio da copia.")
+    Pare ("The copy failed (robocopy " + $rc + ").`n" +
+          "Details in: " + $rcLog + "`n`n" +
+          "Usual causes: full disk, antivirus holding a file,`n" +
+          "or the USB drive removed during the copy.")
 }
-if ($null -eq $rc) { Diga "   copia terminada (sem codigo do robocopy)" }
-else { Diga ("   copia concluida (robocopy " + $rc + ")") }
+if ($null -eq $rc) { Diga "   Copy finished (no result code)" }
+else { Diga ("   Copy finished (robocopy " + $rc + ")") }
 Anote ("robocopy=" + $rc)
 }
 
@@ -744,7 +744,7 @@ foreach ($nomeRetirado in @('costelas-modelos.png','costelas-complemento.png','d
 $raizPluginsPreservados = [IO.Path]::GetFullPath((Join-Path $DESTINO 'Plugins')).TrimEnd('\') + '\'
 foreach ($pc in (Get-ChildItem -LiteralPath $DESTINO -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue)) {
     $cacheBaseAtual = [IO.Path]::GetFullPath($pc.FullName)
-    if (-not $cacheBaseAtual.StartsWith($raizCachesBase, [StringComparison]::OrdinalIgnoreCase)) { throw 'Cache fora da instalacao base.' }
+    if (-not $cacheBaseAtual.StartsWith($raizCachesBase, [StringComparison]::OrdinalIgnoreCase)) { throw 'Cache folder outside the installation.' }
     if ($cacheBaseAtual.StartsWith($raizPluginsPreservados, [StringComparison]::OrdinalIgnoreCase)) { continue }
     try { Remove-Item -LiteralPath $cacheBaseAtual -Recurse -Force } catch { }
 }
@@ -766,7 +766,7 @@ foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
             Copy-Item -LiteralPath $fonteNeuroLegado -Destination $arquivoNeuroBackup -ErrorAction Stop
         }
         if ((HashCodigoNeuroLegado $arquivoNeuroBackup) -ne $hashNeuroLegado) {
-            throw "Backup do modulo legado Nidus nao confere; remocao interrompida."
+            throw "The backup of the old Nidus module does not match, so the file was not removed."
         }
     }
 }
@@ -857,37 +857,37 @@ foreach ($o in $PASTAS_ORFAS) {
     if (Test-Path -LiteralPath $po -PathType Container) {
         try {
             Remove-Item -LiteralPath $po -Recurse -Force
-            Diga ("   a pasta " + $o + "\ saiu: o programa nao a usa mais")
-            Anote ("pasta orfa removida: " + $o)
+            Diga ("   Removed the folder " + $o + "\, which the program no longer uses.")
+            Anote ("unused folder removed: " + $o)
         } catch {
-            Diga ("   AVISO: nao consegui remover a pasta " + $o + "\ (" + $_.Exception.Message + ")")
+            Diga ("   WARNING: could not remove the folder " + $o + "\ (" + $_.Exception.Message + ")")
         }
     }
 }
 
-Passo "Conferindo a instalacao"
+Passo "Checking the installation"
 $faltando = @()
 foreach ($e in $ESSENCIAIS) {
     if (-not (Test-Path -LiteralPath (Join-Path $DESTINO $e))) { $faltando += $e }
 }
 if ($faltando.Count -gt 0) {
-    Pare ("A copia terminou mas faltam arquivos no destino:`n  " + ($faltando -join "`n  ") + "`n`n" +
-          "A instalacao NAO esta utilizavel. Veja " + $rcLog)
+    Pare ("The copy finished but files are missing in the destination:`n  " + ($faltando -join "`n  ") + "`n`n" +
+          "The installation can NOT be used. See " + $rcLog)
 }
 foreach ($g in $guardados) {
     if (-not (Test-Path -LiteralPath (Join-Path $DESTINO $g))) {
-        Pare ("O dado local '" + $g + "' sumiu durante a instalacao.`n" +
-              "Isto e um defeito do instalador — nao continue.`n" +
-              "Avise quem administra esta instalacao e guarde o log.")
+        Pare ("The local data '" + $g + "' disappeared during the installation.`n" +
+              "This is an installer defect. Do not continue.`n" +
+              "Tell whoever manages this installation and keep the log.")
     }
 }
-Diga ("   " + $ESSENCIAIS.Count + " arquivos essenciais no lugar")
-if ($guardados.Count -gt 0) { Diga ("   " + $guardados.Count + " item(ns) de dado local intactos") }
+Diga ("   " + $ESSENCIAIS.Count + " required files in place")
+if ($guardados.Count -gt 0) { Diga ("   " + $guardados.Count + " local data item(s) unchanged") }
 
-Passo "Atalhos: area de trabalho e menu Iniciar"
+Passo "Creating the desktop and Start menu shortcuts"
 [void](CriarAtalhos $DESTINO $RAIZ)
 
-Passo "Registrando em _instalados.json"
+Passo "Updating the installation list"
 $ok = $false
 for ($tentativa = 1; $tentativa -le 5; $tentativa++) {
     try {
@@ -899,8 +899,8 @@ for ($tentativa = 1; $tentativa -le 5; $tentativa++) {
             } catch {
                 $bak = $REGISTRO + ".corrompido"
                 Copy-Item -LiteralPath $REGISTRO -Destination $bak -Force
-                Diga ("   AVISO: o registro estava ilegivel. Copia em " + $bak)
-                Anote "registro corrompido; recomecando"
+                Diga ("   WARNING: the installation list was unreadable. Copy saved in " + $bak)
+                Anote "installation list damaged; starting again"
             }
         }
         $dados[$PROJETO] = [pscustomobject]@{
@@ -917,11 +917,11 @@ for ($tentativa = 1; $tentativa -le 5; $tentativa++) {
     }
 }
 if ($ok) {
-    Diga ("   " + $PROJETO + " " + $VERSAO + " registrado em " + $REGISTRO)
+    Diga ("   " + $PROJETO + " " + $VERSAO + " added to " + $REGISTRO)
 } else {
-    Diga "   AVISO: nao consegui escrever o registro compartilhado."
-    Diga "   O programa funciona; so o diagnostico remoto fica sem esta entrada."
-    Anote "registro nao gravado"
+    Diga "   WARNING: could not write the installation list."
+    Diga "   The program works; only the remote diagnosis will not list it."
+    Anote "installation list not written"
 }
 $regDentro = Join-Path $DESTINO "_instalados.json"
 if ($ok -and (Test-Path -LiteralPath $regDentro -PathType Leaf)) {
@@ -933,13 +933,13 @@ if ($ok -and (Test-Path -LiteralPath $regDentro -PathType Leaf)) {
                 $novoNome = $regDentro + ".antigo_" + (Get-Date -Format "yyyyMMdd-HHmmss")
             }
             Move-Item -LiteralPath $regDentro -Destination $novoNome
-            Diga ("   o registro antigo de dentro da pasta do programa virou " + (Split-Path -Leaf $novoNome))
-            Diga ("   (ele nao e mais lido: o desta instalacao e " + $REGISTRO + ")")
-            Anote ("registro de dentro renomeado: " + $novoNome)
+            Diga ("   The old list inside the program folder was renamed to " + (Split-Path -Leaf $novoNome))
+            Diga ("   (it is no longer read; the one in use is " + $REGISTRO + ")")
+            Anote ("inner list renamed: " + $novoNome)
         }
     } catch {
-        Diga ("   AVISO: nao consegui renomear o registro antigo " + $regDentro)
-        Anote ("registro de dentro: " + $_.Exception.Message)
+        Diga ("   WARNING: could not rename the old list " + $regDentro)
+        Anote ("inner list: " + $_.Exception.Message)
     }
 }
 
@@ -948,14 +948,14 @@ Diga "============================================================"
 $raizPyc = $DESTINO
 $pythonPyc = Join-Path $DESTINO "python\python.exe"
 $tempoPyc = [Diagnostics.Stopwatch]::StartNew()
-Diga "  Preparando o cache do codigo Python para a primeira abertura..."
+Diga "  Preparing the first start, so the app opens faster (about 10 seconds)..."
 try {
     if (-not (Test-Path -LiteralPath $pythonPyc -PathType Leaf)) { throw 'python' }
     & $pythonPyc -I -m compileall -q -r 0 -j 1 $raizPyc
     if ($LASTEXITCODE -ne 0) { throw 'compileall' }
-    Diga ("  Cache do codigo pronto ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+    Diga ("  Ready ({0:F1} s)." -f $tempoPyc.Elapsed.TotalSeconds)
 } catch {
-    Diga ("  A primeira abertura vai preparar o cache ({0:F2} s)." -f $tempoPyc.Elapsed.TotalSeconds)
+    Diga ("  Not completed ({0:F1} s). The first start will do it and may take longer." -f $tempoPyc.Elapsed.TotalSeconds)
 }
 if (-not $NO_LUGAR -and [IO.File]::Exists((Join-Path $CARGA 'pacote.json'))) {
     $origemRecibo = Join-Path $CARGA 'pacote.json'
@@ -970,20 +970,20 @@ if (-not $NO_LUGAR -and [IO.File]::Exists((Join-Path $CARGA 'pacote.json'))) {
     } finally { if ([IO.File]::Exists($temporario)) { [IO.File]::Delete($temporario) } }
 }
 ConcluirOrigemDoBundle $DESTINO ([bool]$NO_LUGAR) $versaoBundleOrigem
-Anote ("cache Python: {0:F2} s" -f $tempoPyc.Elapsed.TotalSeconds)
-Diga ("  PRONTO. " + $PROJETO + " " + $VERSAO + " instalado em:")
+Anote ("Python cache: {0:F2} s" -f $tempoPyc.Elapsed.TotalSeconds)
+Diga ("  DONE. " + $PROJETO + " " + $VERSAO + " installed in:")
 Diga ("  " + $DESTINO)
 Diga ""
 Diga "  PROXIMOS PASSOS:"
-Diga "    1) Abra a suite pelo atalho 'Local Suite' da"
-Diga "       area de trabalho. Na primeira vez ela pede o aceite."
-Diga "    2) Em Configuracoes, Diagnosticos e Registros, clique em"
-Diga "       Diagnosticar: tem de dar 0 faltando."
-Diga "    3) Na primeira abertura, depois do aceite, o programa pede a"
-Diga "       pasta favorita, que e opcional. No ContourLab, abra o cartao"
-Diga "       Overnight Run · Vigia para escolher as pastas que o turno"
-Diga "       vai varrer. Os aneis saem no padrao"
-Diga "       Eclipse / Monaco; para Xio / Focal, Configuracoes, Geral."
+Diga "    1) Open the suite from the 'Local Suite' shortcut on the"
+Diga "       desktop. The first time, it asks you to accept the terms."
+Diga "    2) In Settings, Diagnostics and Records, click Diagnose:"
+Diga "       it must show 0 missing."
+Diga "    3) On the first start, after the terms, the program asks for"
+Diga "       a favorite folder, which is optional. In ContourLab, open the"
+Diga "       Overnight Run card to choose the folders that the overnight"
+Diga "       run will read. The rings use the Eclipse / Monaco"
+Diga "       pattern; for Xio / Focal, go to Settings, General."
 Diga ""
 Diga "  As estruturas entram no TPS como SUGESTAO NAO APROVADA"
 Diga "  (sufixo _ai). Revisar e aprovar continua sendo ato medico."
@@ -998,7 +998,7 @@ if ($AbrirAoFinal -and -not $NO_LUGAR -and -not $env:RADAI_ATALHOS_NA_RAIZ -and
         Start-Process -FilePath $lancador -WorkingDirectory $DESTINO -WindowStyle Hidden -ErrorAction Stop
     } catch {
         Diga ("   " + $_.Exception.Message)
-        Anote ("Falha ao abrir a suite: " + $_.Exception.Message)
+        Anote ("Could not open the suite: " + $_.Exception.Message)
     }
 }
 exit 0

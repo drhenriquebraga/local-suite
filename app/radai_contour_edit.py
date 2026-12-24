@@ -20,6 +20,7 @@ import numpy as np
 import pydicom
 from pydicom.sequence import Sequence
 from pydicom.uid import generate_uid, ImplicitVRLittleEndian
+import radai_estudo_cardiaco
 
 
 MAX_VOXELS = 768 * 512 * 512
@@ -333,6 +334,7 @@ class Session:
                                geometry=self.geometry_key(i)) for i,v in self.rois.items()],
                     rs_files=[dict(id=k,name=v['name'],label=v['label']) for k,v in self.rs_files.items()],
                     source_rtstruct=self.source_path.name if self.source_path else '',
+                    cardiac_study=radai_estudo_cardiaco.existe(self.folder,self.geo['uid']),
                     can_undo=bool(self.undo_stack), can_redo=bool(self.redo_stack))
 
     def check(self, csrf, revision):
@@ -999,6 +1001,15 @@ class Session:
     def scene(self,known=None,rois=None,studio_count=None):
         from radai_contour_scene import scene
         return scene(self,known,rois,studio_count)
+
+    def cardiac_study(self):
+        from radai_leitura_ativa import LeituraCancelada
+        try:
+            return radai_estudo_cardiaco.cena(self.folder,self.geo['uid'],check_preview)
+        except LeituraCancelada:
+            raise
+        except (OSError,EOFError,ValueError,KeyError,ImportError) as exc:
+            raise EditError('CARDIAC_STUDY','Não foi possível abrir o estudo cardíaco desta série.',409) from exc
 
     def _verify_sources(self):
         for path,signature in self.source_signatures.items():

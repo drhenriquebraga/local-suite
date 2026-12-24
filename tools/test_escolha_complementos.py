@@ -241,6 +241,18 @@ console.log(JSON.stringify(resultado));"""
             previa = lote.previa_da_entrega({"modo": "perso", "protocolos": [protocolo["cod"]]})
             chaves = {it["chave"] for it in previa["oar"]["estruturas"]}
             self.assertEqual("heart" in chaves, "prv_da" in chaves, protocolo["cod"])
+        for serie in ({"modo": "auto"}, {"modo": "auto", "regioes": ["torax"]}, {"modo": "auto", "regioes": ["abdome", "torax"]},
+                      {"modo": "auto", "anatomia_geral_full": True}, {"modo": "perso", "anatomia_geral_full": True},
+                      {"modo": "perso", "protocolos": ["cabeca_pescoco", "torax"]}, {"modo": "perso", "protocolos_3d": ["anatomia_toracica"]}):
+            previa = lote.previa_da_entrega(dict(serie, modalidade="CT"))
+            chaves = {it["chave"] for it in previa["oar"]["estruturas"]}
+            self.assertEqual(previa["coracao_na_entrega"], previa["complementos_previstos"]["prv_da"], serie)
+            self.assertEqual("heart" in chaves, "prv_da" in chaves, serie)
+        for modelo in config.protocolos_padrao_como_proprios():
+            if modelo["modalidade"] == "CT":
+                self.assertEqual("Heart_ai" in modelo["estruturas"], "PRV_DA_ai" in modelo["estruturas"], modelo["nome"])
+                if "Heart_ai" in modelo["estruturas"]:
+                    self.assertIsNot(modelo.get("da_com_coracao"), False, modelo["nome"])
         antigo = {"id": "cardio", "nome": "Cardio", "modalidade": "CT", "estruturas": ["Heart_ai"], "merges": []}
         novo = dict(antigo, da_com_coracao=False)
         self.assertNotEqual(config._conteudo_protocolo(antigo), config._conteudo_protocolo(novo))

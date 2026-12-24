@@ -1740,6 +1740,14 @@ _PRIMEIRO_USO_VELHO = (u"No Vigia", u"Configurações, preencha a pasta",
 _CARTAO_OVERNIGHT = u"Overnight Run · Vigia"
 
 
+def _em_ingles(t):
+    """O roteiro do INSTALL.ps1 sai em inglês; a conferência usa os nomes em português."""
+    for en, pt in ((u"open the Overnight Run card", u"abra o cartao " + _CARTAO_OVERNIGHT),
+                   (u"a favorite folder", u"a pasta favorita"), (u"shortcut", u"atalho")):
+        t = t.replace(en, pt)
+    return t
+
+
 def _primeiro_uso_divergente(t, ferramentas, atalho):
     fora = []
     tt = u" ".join((t or u"").split())
@@ -1775,8 +1783,8 @@ def teste_o_primeiro_uso_aponta_o_que_existe():
     checar("li o nome do atalho que o INSTALL.ps1 grava (%s)" % atalho,
            bool(atalho))
     i = inst.find(u"PROXIMOS PASSOS")
-    textos = [(u"INSTALL.ps1", u" ".join(
-        re.findall(r'Diga "([^"]*)"', inst[i:])) if i >= 0 else u"")]
+    textos = [(u"INSTALL.ps1", _em_ingles(u" ".join(u" ".join(
+        re.findall(r'Diga "([^"]*)"', inst[i:])).split())) if i >= 0 else u"")]
     ca = io.open(os.path.join(raiz, "build", "configurar_ambiente.py"),
                  encoding="utf-8").read()
     j = ca.find('LEIA_ME = """')
@@ -1870,9 +1878,9 @@ def teste_a_verificacao_profunda_saiu_da_instalacao():
             i = t.find(extrai + ' = """')
             t = t[i:t.find('"""', i + len(extrai) + 6)] if i >= 0 else u""
         checar("%s: o texto de depois de instalar existe" % rel, bool(t))
-        checar("  e nomeia o Diagnosticar", "Diagnosticar" in t)
+        checar("  e nomeia o Diagnosticar", ("Diagnosticar" if extrai else "click Diagnose") in t)
         checar("  e o bloco pelo nome de agora (Diagnosticos e Registros), "
-               "sem o Otimizar", "Diagnosticos e Registros" in t
+               "sem o Otimizar", ("Diagnosticos e Registros" if extrai else "Diagnostics and Records") in t
                and "otimizar" not in t.lower())
         checar("  e nao manda rodar a Verificacao profunda, que saiu",
                "Verificacao profunda" not in t and u"Verificação profunda" not in t)

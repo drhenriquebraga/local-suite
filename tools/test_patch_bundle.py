@@ -84,7 +84,7 @@ class Patch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.montar(self.raiz, self.out, v, base)
         (self.raiz / "packager/prepare.ps1").write_text("alterado")
-        with self.assertRaisesRegex(ValueError,"alterado"):
+        with self.assertRaisesRegex(ValueError,"was changed after it was published"):
             p.montar(self.raiz, self.out,"9.4","9.0")
         self.assertFalse(list(self.out.glob("*")))
 
@@ -209,7 +209,7 @@ class Patch(unittest.TestCase):
     def test_recusa_base_pendente_ou_runtime_distinto(self):
         self.recursos()
         with patch.dict(p.APROVADOS, {"modelos/exemplo/ausente.txt":next(iter(self.itens.values()))}):
-            with self.assertRaisesRegex(ValueError, "divergem"):
+            with self.assertRaisesRegex(ValueError, "do not match the patch"):
                 p.plano(self.raiz)
         (self.estacao / "bundle-origem.json").write_text('{"source":"pending"}')
         with self.assertRaises(ValueError):

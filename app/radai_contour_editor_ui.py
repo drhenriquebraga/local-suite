@@ -178,7 +178,7 @@ _JS = r'''
    b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">'+l[2]+'</svg>';layoutBox.append(b);
   });
   var windowPresets=node('select','rce-window-presets');
-  var windowLabel=window.radaiFrase?window.radaiFrase('Janela'): 'Janela';
+  var windowLabel=window.radaiFrase?window.radaiFrase('Janela'):'Janela';
   var presets=[['automática',null,null],['mediastino',40,400],['pulmão',-600,1500],['osso',400,1800]];
   presets.forEach(function(p,i){
    var item=node('option','',window.radaiFrase?window.radaiFrase(p[0]):p[0]);
@@ -420,7 +420,7 @@ _JS = r'''
     p.index=Math.max(0,Math.min(p.n-1,p.index+(e.deltaY>0?1:-1)*(plane==='axial'?-1:1)*(e.shiftKey?10:1)));range.value=p.index;E.measure=null;loadPlane(plane);Object.keys(E.planes).forEach(draw);},{passive:false});
   });
   var scenePane=node('section','rce-pane');scenePane.dataset.plane='scene';var sceneHead=node('header'),sceneStage=node('div','rce-scene-stage'),sceneCanvas=node('canvas'),sceneMessage=node('span','rce-scene-message',t('sceneHint'));sceneCanvas.setAttribute('aria-label',t('sceneTitle'));
-  var sceneButton=button('show3d',function(){E.sceneEnabled=true;requestScene();});sceneHead.append(node('span','',t('sceneTitle')),sceneButton);sceneStage.append(sceneCanvas,sceneMessage);scenePane.append(sceneHead,sceneStage);grid.appendChild(scenePane);E.sceneEnabled=!!cfg.externalScene;E.sceneSerial=0;
+  var sceneButton=button('show3d',function(){E.sceneEnabled=true;if(E.study3d)requestStudy();else requestScene();}),sceneName=node('span','',t('sceneTitle')),legend=node('div','rce-legend');legend.hidden=true;legend.setAttribute('role','group');legend.setAttribute('aria-label',t('cardiacStudy'));sceneHead.append(sceneName,sceneButton);sceneStage.append(sceneCanvas,legend,sceneMessage);scenePane.append(sceneHead,sceneStage);grid.appendChild(scenePane);E.sceneEnabled=!!cfg.externalScene;E.sceneSerial=0;
   function mountExternal(){var external=cfg.externalScene;if(!external?.element)return;var element=external.element,placeholder=document.createComment('contour-scene-return');element.parentNode?.insertBefore(placeholder,element);E.externalPlacement={element:element,placeholder:placeholder,style:element.getAttribute('style')};element.style.cssText+=';position:absolute;inset:0;width:100%;height:100%;min-height:0;';sceneStage.insertBefore(element,sceneMessage);sceneCanvas.hidden=true;}
   function restoreExternal(){var placed=E.externalPlacement;if(!placed)return;if(placed.placeholder.parentNode)placed.placeholder.replaceWith(placed.element);if(placed.style==null)placed.element.removeAttribute('style');else placed.element.setAttribute('style',placed.style);E.externalPlacement=null;cfg.externalScene?.resize?.();}
   mountExternal();
@@ -441,22 +441,33 @@ _JS = r'''
   const studio3d=node('button','rce-button rce-recon-toggle',t('recon3d'));
   studio3d.type='button';studio3d.hidden=!!cfg.externalScene;
   studio3d.setAttribute('aria-expanded','false');
-  studio3d.onclick=()=>showScene(!E.sceneEnabled);
-  function showScene(open){
+  studio3d.onclick=()=>showScene(!E.sceneEnabled||E.study3d);
+  const cardiac=node('button','rce-button rce-study-toggle',t('cardiacStudy'));
+  cardiac.type='button';cardiac.hidden=true;cardiac.title=t('cardiacHint');cardiac.setAttribute('aria-expanded','false');
+  cardiac.onclick=()=>showScene(!E.sceneEnabled||!E.study3d,true);
+  // O mesmo painel mostra as estruturas do RTSTRUCT ou o estudo cardíaco, nunca os dois juntos.
+  function showScene(open,study=false){
    if(open&&(!E.initialReady||E.busy||hasDrag()))return;
    if(open&&nv.open)toggleNV(false);
    E.sceneEnabled=open;
-   studio3d.setAttribute('aria-expanded',String(open));
+   if(open&&E.study3d!==study){
+    if(study)E.sceneStyle=E.sceneViewer?.style;
+    E.study3d=study;E.sceneComplete=false;
+    sceneName.textContent=t(study?'cardiacStudy':'sceneTitle');legend.hidden=true;
+   }
+   studio3d.setAttribute('aria-expanded',String(open&&!study));
+   cardiac.setAttribute('aria-expanded',String(open&&study));
    if(open){stopWarming();sceneButton.textContent=t('update3d');}
    if(!open){E.sceneControls?.cancel();E.sceneAbort?.abort();E.sceneSerial++;queueWarm();}
    syncDock();
-   if(open){
+   if(open&&study)requestStudy();
+   else if(open){
     if(E.sceneComplete&&E.sceneKey===sceneKey())E.sceneViewer?.draw();
     else requestScene();
    }
    requestAnimationFrame(()=>{Object.keys(E.planes).forEach(draw);if(open)E.sceneViewer?.draw();});
   }
-  E.toolbar.element.append(windowControl,nvToggle,studio3d);initSidebar();setupSlots();
+  E.toolbar.element.append(windowControl,nvToggle,studio3d,cardiac);initSidebar();setupSlots();
   const search=node('input','rce-filter');search.type='search';search.placeholder=t('rois');search.setAttribute('aria-label',t('rois'));rois.before(search);
   search.addEventListener('input',()=>{for(const row of rois.children)row.hidden=!row.dataset.name.includes(search.value.toLocaleLowerCase())});
   if(!inline){const help=node('details','rce-help');help.append(node('summary','','?'),node('p','',t('scenePartial')));title.after(help);}
@@ -466,7 +477,7 @@ _JS = r'''
   function currentROI(){return (E.session?.rois||[]).find(function(r){return String(r.id)===String(E.roi);});}
   function hasDrag(){return Object.values(E.planes).some(function(p){return !!p.drag;});}
   function activate(plane){E.active=plane;Object.keys(E.planes).forEach(function(k){E.planes[k].pane.dataset.active=String(k===plane);});}
-  function refreshControls(){var locked=E.busy||hasDrag(),only=!!nv.open;save.disabled=!E.session||!E.initialReady||locked||!E.dirty;createBtn.disabled=!E.session||!E.initialReady||locked||only;sources.disabled=!E.session||!E.initialReady||locked||only;closeBtn.disabled=!!E.session&&locked;apply.disabled=locked||!E.preview;
+  function refreshControls(){cardiac.hidden=!!cfg.externalScene||!E.session?.cardiac_study;var locked=E.busy||hasDrag(),only=!!nv.open;save.disabled=!E.session||!E.initialReady||locked||!E.dirty;createBtn.disabled=!E.session||!E.initialReady||locked||only;sources.disabled=!E.session||!E.initialReady||locked||only;closeBtn.disabled=!!E.session&&locked;apply.disabled=locked||!E.preview;
    tabOld.disabled=tabNew.disabled=locked||only;discardBtn.disabled=locked;centerButton.disabled=locked||only||!E.roi||!E.initialReady;sceneButton.disabled=locked||!E.initialReady;windowPresets.disabled=locked||!E.initialReady;rois.querySelectorAll('button').forEach(function(b){b.disabled=locked||(only&&!b.classList.contains('rce-eye'));});
    if(E.toolbar)E.toolbar.refresh();Object.values(E.planes).forEach(function(p){p.range.disabled=locked;});}
   function busy(v,msg){E.busy=v;d.setAttribute('aria-busy',String(v));refreshControls();if(msg)status(msg);}
@@ -818,11 +829,51 @@ _JS = r'''
     if(E.initialReady){clearTimeout(E.sceneTimer);E.sceneTimer=setTimeout(requestScene,120);}
     return;
    }
-   if(!E.sceneEnabled||E.sceneKey===sceneKey())return;
+   if(E.sceneEnabled&&E.study3d&&!E.sceneViewer)requestStudy();
+   if(!E.sceneEnabled||E.study3d||E.sceneKey===sceneKey())return;
    E.sceneSerial++;E.sceneAbort?.abort();E.sceneComplete=false;
    E.sceneControls?.cancel();sceneCanvas.style.visibility='hidden';cameras.inert=true;
    sceneMessage.hidden=false;sceneMessage.textContent=t('sceneChanged');
    sceneButton.hidden=false;sceneButton.textContent=t('update3d');
+  }
+  function mountViewer(){
+   if(!E.sceneEnabled||cfg.externalScene||E.sceneViewer)return;
+   E.sceneViewer=window.RadaiContourScene.create(sceneCanvas);
+   E.sceneControls=window.RadaiContourScene.controls(cameras,E.sceneViewer,document.documentElement.lang||'pt-BR');
+  }
+  // O estudo cardíaco abre sempre igual: contornos, de frente, com tudo visível.
+  async function requestStudy(){
+   if(E.closed||E.suspended||!E.session||!E.initialReady)return;
+   const serial=++E.sceneSerial,session=E.session.session;
+   E.sceneAbort?.abort();E.sceneAbort=new AbortController();
+   const signal=E.sceneAbort.signal,stale=()=>signal.aborted||E.closed||E.suspended||serial!==E.sceneSerial||session!==E.session?.session;
+   E.sceneComplete=false;sceneButton.hidden=true;legend.hidden=true;cameras.inert=true;
+   sceneCanvas.style.visibility='hidden';sceneMessage.hidden=false;sceneMessage.textContent=t('cardiacBuilding');
+   try{
+    mountViewer();
+    if(E.study?.session!==session){
+     const response=await fetch('/api/contour-edit/cardiac-study',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({s:session,csrf:E.session.csrf,revision:E.session.revision}),signal});
+     const data=await response.json();
+     if(stale())return;
+     if(!response.ok||data.error)throw Error(errorText(data.error||'CARDIAC_STUDY'));
+     E.study={session,data};
+    }
+    const viewer=E.sceneViewer,items=[...E.study.data.curves,...E.study.data.meshes];
+    viewer.update(Object.assign({},E.study.data,{session:session+' cardiac'}));
+    items.forEach(m=>viewer.opacity(m.roi,1));
+    viewer.present('contornos');viewer.fit();viewer.magnify(1.4);viewer.view('ant');
+    legend.replaceChildren(...items.map(m=>{
+     const b=node('button','',t('cardiac_'+m.name)),mark=node('i');
+     b.type='button';b.setAttribute('aria-pressed','true');mark.style.background='rgb('+m.color.join(',')+')';b.prepend(mark);
+     b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));viewer.opacity(m.roi,on?1:0);};
+     return b;
+    }));
+    E.sceneComplete=true;legend.hidden=false;cameras.inert=false;sceneMessage.hidden=true;sceneCanvas.style.visibility='';viewer.draw();
+   }catch(err){
+    if(stale())return;
+    sceneButton.hidden=false;sceneMessage.textContent=err.message==='WEBGL_UNAVAILABLE'?t('noWebGL'):err.message;
+   }
   }
   async function requestScene(){
    if(E.closed||E.suspended||!E.session||!E.initialReady)return;
@@ -836,9 +887,9 @@ _JS = r'''
    const previous=new Map((E.scene?.meshes||[]).map(m=>[m.roi,m]));
    const visible=[...E.visible],result={session,revision,meshes:[],skipped:[],reference:reference()};
    try{
-    if(E.sceneEnabled&&!cfg.externalScene&&!E.sceneViewer){
-     E.sceneViewer=window.RadaiContourScene.create(sceneCanvas);
-     E.sceneControls=window.RadaiContourScene.controls(cameras,E.sceneViewer,document.documentElement.lang||'pt-BR');
+    mountViewer();
+    if(E.sceneViewer&&E.sceneViewer.session!==session){
+     E.sceneViewer.update({session});E.sceneViewer.present(E.sceneStyle);
     }
     let cost=0;
     function present(){
@@ -898,7 +949,7 @@ _JS = r'''
    if(cfg.onClose)cfg.onClose((discard?E.lastSavedReceipt:E.savedReceipt)||null,{draft:keep,lastSavedReceipt:E.lastSavedReceipt||null,reference:reference(),session:E.session?.session,revision:E.session?.revision});}
   E.close=close;
   E.requestPreview=requestScene;
-  E.resume=function(next){cfg=Object.assign(cfg,next||{});E.cfg=cfg;E.suspended=false;drafts.delete(draftKey);instance=E;(cfg.inlineRoot||document.body).appendChild(d);mountExternal();if(!inline)d.showModal();resize.observe(grid);status(E.dirty?t('draftKept'):t('ready'));refreshControls();Object.keys(E.planes).forEach(draw);if(E.sceneViewer)E.sceneViewer.draw();if(cfg.tool){E.tool=cfg.tool;E.toolbar.setTool(cfg.tool);}E.ready=Promise.resolve(E);scheduleScene();queueWarm();schedulePoll();};
+  E.resume=function(next){cfg=Object.assign(cfg,next||{});E.cfg=cfg;E.suspended=false;drafts.delete(draftKey);instance=E;(cfg.inlineRoot||document.body).appendChild(d);mountExternal();if(!inline)d.showModal();resize.observe(grid);status(E.dirty?t('draftKept'):t('ready'));refreshControls();Object.keys(E.planes).forEach(draw);if(E.sceneViewer)E.sceneViewer.draw();if(cfg.tool){E.tool=cfg.tool;E.toolbar.setTool(cfg.tool);}E.ready=Promise.resolve(E);if(E.sceneEnabled&&!cfg.externalScene&&!E.sceneComplete)showScene(true,E.study3d);else scheduleScene();queueWarm();schedulePoll();};
   function beforeLeave(event){if(E.dirty&&!E.closed){event.preventDefault();event.returnValue='';}}
   function pageLeft(){if(E.session&&!E.closed)navigator.sendBeacon('/api/contour-edit/close',new Blob([JSON.stringify({s:E.session.session,csrf:E.session.csrf,revision:E.session.revision})],{type:'application/json'}));}
   window.addEventListener('beforeunload',beforeLeave);window.addEventListener('pagehide',pageLeft);
@@ -940,8 +991,8 @@ CSS += NV_UI.CSS + SCENE_CSS + r'''
 .rce-inline .rce-pane input[type=range]{margin:4px 8px}
 .rce-inline .rce-pane[data-plane=scene] header{min-height:28px}
 .rce-inline .rce-tool-slot .rdt-toolbar{gap:2px;padding:4px}
-.rce-inline .rce-tool-slot .rdt-toolbar button:not(.rce-nv-toggle,.rce-recon-toggle){width:29px;height:29px;padding:4px}
-.rce-dialog.rce-inline .rdt-toolbar button:is(.rce-nv-toggle,.rce-recon-toggle){font-size:12px;padding:5px 7px}
+.rce-inline .rce-tool-slot .rdt-toolbar button:not(.rce-nv-toggle,.rce-recon-toggle,.rce-study-toggle){width:29px;height:29px;padding:4px}
+.rce-dialog.rce-inline .rdt-toolbar button:is(.rce-nv-toggle,.rce-recon-toggle,.rce-study-toggle){font-size:12px;padding:5px 7px}
 .rce-inline .rce-dock .rce-nv-actions .rce-primary:disabled{display:none}
 .rce-inline .rce-dock .rce-nv-info:empty{display:none}
 @media(max-width:1100px){
@@ -954,8 +1005,15 @@ CSS += NV_UI.CSS + SCENE_CSS + r'''
  .rce-entry .ui-fn-tag{font-size:clamp(21px,2.2vw,33px);padding:6px 12px}
  .rce-inline .rce-pane input[type=range]{margin:2px 8px}
 }
+.rce-legend{position:absolute;inset-block-start:8px;inset-inline-start:8px;display:grid;gap:1px;max-width:min(46%,240px);z-index:1}
+.rce-dialog .rce-legend button{display:flex;align-items:center;gap:7px;padding:3px 7px;min-height:24px;border:0;border-radius:6px;background:#0b1626b8;color:#dce8fa;font-size:12px;line-height:1.25;text-align:start;cursor:pointer}
+.rce-legend i{flex:none;width:9px;height:9px;border-radius:50%}
+.rce-dialog .rce-legend button:is(:hover,:focus-visible){background:#1b3350}
+.rce-dialog .rce-legend button[aria-pressed=false]{color:#7f93ad;text-decoration:line-through}
+.rce-legend button[aria-pressed=false] i{opacity:.3}
+.rce-legend[hidden]{display:none}
 .rce-dock .rce-nv-bar[data-open=false],.rce-dock [hidden],.rce-planes .rce-dock[hidden]{display:none!important}
-.rce-dialog .rdt-toolbar button:is(.rce-nv-toggle,.rce-recon-toggle){width:auto;height:auto;flex:none;padding:6px 10px;margin:0;color:#cce7ff;font-size:12px;white-space:nowrap}
+.rce-dialog .rdt-toolbar button:is(.rce-nv-toggle,.rce-recon-toggle,.rce-study-toggle){width:auto;height:auto;flex:none;padding:6px 10px;margin:0;color:#cce7ff;font-size:12px;white-space:nowrap}
 .rce-dock .rce-nv-bar[data-review=true] :is(.rce-nv-field,.rce-nv-fast,.rce-nv-skip,.rce-nv-controls>.rce-button){display:none}
 .rce-dock .rce-nv-content{display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px;margin:0;min-width:0}
 .rce-dock .rce-nv-controls,.rce-dock .rce-nv-actions,.rce-dock .rce-nv-queue-head{gap:5px;flex-wrap:wrap;justify-content:flex-start}
@@ -996,7 +1054,7 @@ CSS += NV_UI.CSS + SCENE_CSS + r'''
 .rce-dialog .rce-roi-row .rce-focus{grid-column:3}
 .rce-dialog .rce-roi-row .rce-eye{grid-column:4}
 .rce-dialog .rce-roi-row .rce-dots{grid-column:5}
-.rce-dialog .rdt-toolbar button:is(.rce-nv-toggle,.rce-recon-toggle)[aria-expanded=true]{border-color:#6ed3d8;color:#9ff7ee;background:#163c48}
+.rce-dialog .rdt-toolbar button:is(.rce-nv-toggle,.rce-recon-toggle,.rce-study-toggle)[aria-expanded=true]{border-color:#6ed3d8;color:#9ff7ee;background:#163c48}
 .rce-dialog .rce-planes[data-view=mpr]>.rce-pane[data-plane=scene],
 .rce-dialog .rce-planes[data-view="3d"]>.rce-pane:not([data-plane=scene]),
 .rce-dialog .rce-planes[data-view="3d"] .rce-promote{display:none!important}

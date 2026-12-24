@@ -1,4 +1,4 @@
-# Local Suite 9.9
+# Local Suite 10.0
 
 Local Suite is open-source code for assembling your own radiotherapy AI segmentation workbench, for education and research.
 
@@ -10,15 +10,25 @@ Local Suite runs third-party segmentation models on a Windows workstation, post-
 
 | Module | Purpose |
 |---|---|
-| ContourLab | Runs and compares segmentation models, and edits contours |
+| ContourLab | Runs and compares segmentation models, edits contours and opens the cardiac study |
 | DicomBridge | Diagnoses and converts DICOM series |
-| Recon 3D | Multiplanar and 3D views |
+| Recon 3D | Multiplanar and 3D views, as surfaces or as silhouettes |
 | Elastic RT | Deformable registration between two series |
 | 3D Printed Bolus | Draft bolus and applicator meshes |
 | Lung RT, Neuro RT | Optional lung and brain study tools |
 | The Forge | Prepares CT cohorts for training your own models |
 
 The segmentation models belong to their authors. Local Suite integrates them and claims no authorship over them.
+
+## Heart drafts
+
+![Cardiac study of a public CT, as silhouettes and as surfaces, with the left anterior descending centerline in yellow](docs/img/cardiac-study.webp)
+
+When a protocol drafts the heart, it also drafts `PRV_DA_ai`, a planning risk volume around the left main and left anterior descending arteries. It follows one continuous centerline and stays inside the heart outline. A custom protocol can leave it out. If the tracing fails, the series log says so.
+
+Cardiac study shows the heart chambers, the great vessels and that centerline in one rotating view. Contours draws every silhouette at once, and Volumes draws the surfaces. The study is a separate NIfTI file and never enters the RTSTRUCT.
+
+The picture is an unreviewed draft on a public CT from the [TotalSegmentator dataset](https://doi.org/10.5281/zenodo.10047292), CC BY 4.0. The heart chambers come from MOOSE.
 
 ## Original author
 

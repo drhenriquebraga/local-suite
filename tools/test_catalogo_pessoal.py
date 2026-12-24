@@ -32,8 +32,8 @@ class CatalogoPessoal(unittest.TestCase):
 
     def test_copias_completas(self):
         for cod, n in dict(cabeca_pescoco=61, cabeca_pescoco_simples=49, sbrt_figado=41,
-                           abdome=36, coluna_rm=30, mama=18, exemplo_neuro_eixo=37,
-                           exemplo_mama_esquerda=17, exemplo_mama_direita=14).items():
+                           abdome=36, coluna_rm=30, mama=18, exemplo_neuro_eixo=38,
+                           exemplo_mama_esquerda=17, exemplo_mama_direita=15).items():
             with self.subTest(cod=cod):
                 p = self.copias[cod]
                 q, erros = cfg.conferir_protocolo(p, self.linhas[p["modalidade"]])
@@ -62,8 +62,11 @@ class CatalogoPessoal(unittest.TestCase):
         extras = {"Ventricle_L_ai","Ventricle_R_ai","PRV_DA_ai"}
         self.assertTrue(extras | {"Liver_ai","Spleen_ai","Esophagus_ai","Stomach_ai"} <= mama)
         self.assertEqual(set(self.copias["exemplo_mama_direita"]["estruturas"]),
-                         mama - extras - {"Spleen_ai"})
+                         mama - {"Ventricle_L_ai","Ventricle_R_ai","Spleen_ai"})
         self.assertEqual(set(self.copias["exemplo_mama_esquerda"]["estruturas"]),mama - {"Liver_ai"})
+        for cod, p in self.copias.items():
+            if p["modalidade"] == "CT" and "Heart_ai" in p["estruturas"]:
+                self.assertIn("PRV_DA_ai", p["estruturas"], cod)
 
     def test_copias_reproduzem_previa_da_fabrica(self):
         for cod, p in self.copias.items():

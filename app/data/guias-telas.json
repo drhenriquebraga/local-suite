@@ -179,7 +179,9 @@
     "Adicionar ao caso já grava o arquivo?",
     "A alteração fica na sessão. Revise as estruturas pendentes e use Salvar antes de sair.",
     "Como vejo os contornos em 3D?",
-    "Abra Reconstrução 3D na barra superior. As estruturas aparecem uma por vez. Ao editar um contorno, clique em atualizar para reconstruir a prévia.",
+    "Abra Reconstrução 3D na barra superior. As estruturas aparecem uma por vez. Volumes mostra as superfícies. Contornos mostra a silhueta de todas ao mesmo tempo. Ao editar um contorno, clique em atualizar para reconstruir a prévia.",
+    "O que é o Estudo cardíaco?",
+    "Ele mostra o miocárdio, as câmaras, a aorta, a artéria pulmonar, o apêndice atrial e a linha central da descendente anterior. O botão aparece quando a série tem esse arquivo. Nada do que está nele entra no RTSTRUCT.",
     "A vista explodida modifica os contornos?",
     "Não. O controle separa as estruturas apenas na cena 3D. Volte a zero para vê-las na posição original."
   ],
@@ -299,7 +301,7 @@
     "Comece com poucas estruturas e ligue as demais aos poucos.",
     "Confira o resultado em mais de uma orientação antes de exportar.",
     "Como vejo uma estrutura interna?",
-    "Oculte as estruturas da frente ou diminua sua opacidade.",
+    "Oculte as estruturas da frente ou diminua sua opacidade. Contornos mostra só a silhueta de cada uma, sem esconder as outras.",
     "A reconstrução ficou lenta.",
     "Reduza o número de estruturas visíveis e aguarde o término da geração das superfícies."
   ],
@@ -389,7 +391,7 @@
     "Comece com poucas estruturas e ligue as demais aos poucos.",
     "Confira o resultado em mais de uma orientação antes de exportar.",
     "Como vejo uma estrutura interna?",
-    "Oculte as estruturas da frente ou diminua sua opacidade.",
+    "Oculte as estruturas da frente ou diminua sua opacidade. Contornos mostra só a silhueta de cada uma, sem esconder as outras.",
     "A reconstrução ficou lenta.",
     "Reduza o número de estruturas visíveis e aguarde o término da geração das superfícies."
   ],
@@ -399,7 +401,7 @@
     "Comece com poucas estruturas e ligue as demais aos poucos.",
     "Confira o resultado em mais de uma orientação antes de exportar.",
     "Como vejo uma estrutura interna?",
-    "Oculte as estruturas da frente ou diminua sua opacidade.",
+    "Oculte as estruturas da frente ou diminua sua opacidade. Contornos mostra só a silhueta de cada uma, sem esconder as outras.",
     "A reconstrução ficou lenta.",
     "Reduza o número de estruturas visíveis e aguarde o término da geração das superfícies."
   ],

@@ -1005,6 +1005,7 @@ CSS = u"""
 .r3-fmt button+button{border-left:1px solid var(--line-strong)}
 .r3-fmt button.on{background:var(--mod-recon-fraco);color:var(--text)}
 .r3-fmt button:disabled{opacity:.4;cursor:not-allowed}
+#r3_apres button{flex:1}
 .r3-grav-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .r3-grav-linha .ui-bt{flex:1 1 auto;justify-content:center}
 #r3_gravar.gravando{background:var(--perigo);border-color:var(--perigo);color:var(--bg-0)}
@@ -1743,7 +1744,7 @@ var R3G = {gl: null, canvas: null, prog: null, loc: {}, u32: null, objs: {},
 var R3M = {modo: '', b: '', rs: '', arquivos: [], estr: [], cam: [],
            linhas: [], lig: {}, alfa: {}, st: {}, fila: [], ocupado: false,
            pedido: 0, caixa: null, nuvens: {}, pedidoN: 0, tn: 0, semTC: false,
-           filtro: '', soVasos: false, preset: null, desenho: false,
+           filtro: '', soVasos: false, preset: null, desenho: false, contornos: false,
            semSeg: false, baseN: 0, animN: null};
 var R3_DESENHO = '#desenho';
 var R3_COR_DESENHO = [250, 204, 21];
@@ -1806,13 +1807,16 @@ function r3gDesenhar(){
  gl.useProgram(R3G.prog);
  gl.enableVertexAttribArray(L.aPos); gl.enableVertexAttribArray(L.aNrm);
  var esc = R3G.zoom * 0.46 * Math.min(w, h) / R3G.raio;
- r3gCamera(R3G, r3gOrto(M, R3G.centro, 2 * esc / w, 2 * esc / h,
-                        2 * R3G.ux / w, -2 * R3G.uy / h, 1 / (R3G.raio * 2.5)),
-           r3gNrmDe(M));
+ var mvp = r3gOrto(M, R3G.centro, 2 * esc / w, 2 * esc / h,
+                   2 * R3G.ux / w, -2 * R3G.uy / h, 1 / (R3G.raio * 2.5));
+ r3gCamera(R3G, mvp, r3gNrmDe(M));
  r3gCorte(R3G, null); r3gLiso(R3G, false);
- var opacos = [], trans = [];
+ var opacos = [], trans = [], traco = 1.7 * (window.devicePixelRatio || 1);
  r3mVisiveis().forEach(function(par){
   var o = par[0], a = par[1];
+  if(R3M.contornos && !o.linhas && r3gContorno(R3G, o, mvp, a, traco, o.lo, o.hi)){
+   r3gCamera(R3G, mvp, r3gNrmDe(M)); return;
+  }
   if(a >= 0.995) opacos.push(par);
   else if(a > 0.005){
    var p = o.centro, cc = R3G.centro;
@@ -2038,7 +2042,14 @@ function r3AtravesAlvo(k){
  }
  return null;
 }
+function r3Contornos(sim){
+ R3M.contornos = !!sim; r3AtravesPintar(); r3gPedir();
+}
 function r3AtravesPintar(){
+ ['r3_volumes', 'r3_contornos'].forEach(function(id, i){
+  var q = r3El(id), sim = !!i === R3M.contornos; if(!q) return;
+  q.disabled = R3M.modo !== 'gl'; q.classList.toggle('on', sim); q.setAttribute('aria-checked', String(sim));
+ });
  var b = r3El('r3_atraves'); if(!b) return;
  b.setAttribute('aria-pressed', R3M.atraves ? 'true' : 'false');
  const shells=r3mChaves().filter(k=>R3M.lig[k]&&r3AtravesAlvo(k)!=null);
@@ -2589,6 +2600,11 @@ def _html_incidencias_3d():
                         radai_projection.rotulo_do_angulo(lao, cra))
         for nome, lao, cra in radai_projection.INCIDENCIAS)
     return (u'<div class="r3-inc3d" id="r3_inc3d">'
+            u'<span class="r3-fmt" id="r3_apres" role="radiogroup" aria-label="Apresentação">'
+            u'<button type="button" role="radio" class="on" aria-checked="true" id="r3_volumes" disabled '
+            u'onclick="r3Contornos(false)"><span data-radai-frase>Volumes</span></button>'
+            u'<button type="button" role="radio" aria-checked="false" id="r3_contornos" disabled '
+            u'onclick="r3Contornos(true)"><span data-radai-frase>Contornos</span></button></span>'
             u'<button type="button" class="ui-bt r3-atraves" id="r3_atraves" '
             u'aria-pressed="false" onclick="r3Atraves()" '
             u'title="osso e pele translúcidos de uma vez">%s'

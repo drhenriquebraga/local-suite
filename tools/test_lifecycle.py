@@ -177,7 +177,7 @@ def teste_atualizar():
     inst = montar_instalacao(base, "9.1", pac, pl)
     rc, t = rodar(pac, inst)
     checar(u"so o codigo mudou: atualiza", rc == 0, t[-300:])
-    checar(u"e diz que da para fazer aqui", "so o codigo mudou" in t)
+    checar(u"e diz que da para fazer aqui", "Only the program files changed" in t)
     checar(u"o codigo novo chegou",
            "versao 9.2" in io.open(os.path.join(inst, "engine.py")).read())
     checar(u"e o modulo NOVO tambem",
@@ -197,7 +197,7 @@ def teste_atualizar():
            u"achatar a arvore poria o arquivo na raiz, e o lancador chama "
            u"`launchers\\start_watcher.cmd`")
     checar(u"e a contagem inclui os da subpasta",
-           "arquivo(s) novo(s)" in t, t[-200:])
+           " new files and " in t, t[-200:])
     checar(u"a versao subiu no entrega.txt",
            "VERSAO=9.2" in io.open(os.path.join(inst, "entrega.txt")).read())
 
@@ -266,9 +266,9 @@ def teste_atualizar():
                   ["-Destino", inst, "-Python",
                    os.path.join(inst, "python", "python.exe")], u"S\n")
     checar(u"decisor que nao roda: diz que NAO CONSEGUIU decidir",
-           "Nao consegui decidir" in t4, t4[-300:])
+           "Could not decide whether" in t4, t4[-300:])
     checar(u"e nao diz 'precisa de internet'",
-           "PRECISA DE INTERNET" not in t4,
+           "NEEDS A DOWNLOAD" not in t4,
            u"sem resposta virou diagnostico")
     shutil.rmtree(base, ignore_errors=True)
 
@@ -380,7 +380,7 @@ def teste_a_porta_ocupada_diz_de_quem_e():
             srv.fechar()
         if nosso:
             checar(u"Atualizar com o NOSSO painel na porta: manda usar o FECHAR APP",
-                   rc == 1 and u"FECHAR APP" in t and u"troque o PORT" not in t,
+                   rc == 1 and u"CLOSE APP" in t and u"change PORT" not in t,
                    t[-300:])
             checar(u"  e nao manda fechar uma «janela preta» que nao existe",
                    u"janela preta" not in t)
@@ -389,7 +389,7 @@ def teste_a_porta_ocupada_diz_de_quem_e():
                    td[-300:])
         else:
             checar(u"(isca) outro programa na porta: ai sim, troque o PORT",
-                   rc == 1 and u"troque o PORT" in t and u"FECHAR APP" not in t,
+                   rc == 1 and u"change PORT" in t and u"CLOSE APP" not in t,
                    t[-300:])
             checar(u"  (isca) e o Desinstalar nao manda ao FECHAR APP",
                    rcd == 1 and u"FECHAR APP" not in td and os.path.isdir(inst),
@@ -474,7 +474,7 @@ def teste_atualizar_leva_o_notice():
         checar(u"e o LICENSE tambem",
                u"LICENSE versao 9.2" in ler("LICENSE"), ler("LICENSE")[:60])
         checar(u"e o log diz, antes de perguntar, que eles acompanham o codigo",
-               u"acompanham o codigo:" in t and u"NOTICE, LICENSE" in t,
+               u"Also copied:" in t and u"NOTICE, LICENSE" in t,
                t[-400:])
 
         b2 = os.path.join(base, "isca")
@@ -880,7 +880,7 @@ def teste_acha_a_instalacao_com_nome_de_pasta_livre():
                fp4.count("$script:PrepEscondido") >= 3,
                u"aba que fica vazia depois parece preparador quebrado")
         checar(u"  e diz o que a atualizacao faz, antes de fazer",
-               "A cascata decide sozinha, nesta ordem" in fp4)
+               "What happens now:" in fp4)
 
     io.open(os.path.join(inst, "entrega.txt"), "w").write(
         "PROJETO=AUTO_CONTORNO\nVERSAO=2.2\n")
@@ -1003,8 +1003,8 @@ def teste_atualizar_refaz_o_icone_do_atalho():
            lido2.get(u"ICONE", u"").lower() == (alheio + u",0").lower(),
            lido2.get(u"ICONE"))
     checar(u"e o que foi refeito e' o da pasta de teste, e nao o Desktop real",
-           (u"icone do atalho refeito: " + nosso) in t
-           and t.count(u"icone do atalho refeito") == 1,
+           (u"Shortcut icon updated: " + nosso) in t
+           and t.count(u"Shortcut icon updated") == 1,
            u" | ".join([l for l in t.splitlines() if u"icone" in l][:3]))
     shutil.rmtree(base, ignore_errors=True)
 

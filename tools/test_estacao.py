@@ -601,12 +601,19 @@ _JS_TABELA = u"""async () => {
   document.getElementById('prot_nome').value = 'Torax';
   const marca = (n) => { const x = document.querySelector('#prot_corpo input[data-sel="' + n + '"]');
                          x.checked = true; x.dispatchEvent(new Event('change', {bubbles: true})); };
+  const daMarcada = () => !!document.querySelector('#prot_selecionadas input[data-sel="PRV_DA_ai"]:checked');
+  const clicar = (n) => document.querySelector('#prot_editor input[data-sel="' + n + '"]').click();
+  const semCoracao = daMarcada();
   marca('Heart_ai');
-  const independente = !!document.querySelector('#prot_corpo input[data-sel="PRV_DA_ai"]:not(:checked)');
-  marca('PRV_DA_ai');
-  const daAutomatica = independente && !!document.querySelector('#prot_selecionadas input[data-sel="PRV_DA_ai"]:checked');
-  document.querySelector('input[data-sel="PRV_DA_ai"]').click();
+  const veioJunto = daMarcada();
+  clicar('Heart_ai');
+  const saiuJunto = !daMarcada();
+  clicar('Heart_ai');
+  const daAutomatica = !semCoracao && veioJunto && saiuJunto && daMarcada();
+  clicar('PRV_DA_ai');
   const daDesligada = !!document.querySelector('#prot_corpo input[data-sel="PRV_DA_ai"]:not(:checked)');
+  clicar('Heart_ai'); clicar('Heart_ai');
+  const escolhaMantida = !daMarcada();
   marca('Liver_ai'); marca('LungNodules_nod');
   await espera(200);
   const achado = !document.getElementById('prot_achado').hidden;
@@ -624,7 +631,7 @@ _JS_TABELA = u"""async () => {
   const lista = document.querySelectorAll('#prot_lista .prot-item').length;
   const fav = document.getElementById('fav_procurar');
   const favAoLado = !!fav && fav.previousElementSibling === document.getElementById('f_PASTA_FAVORITA');
-  return {daAutomatica, daDesligada,corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
+  return {daAutomatica, daDesligada, escolhaMantida, corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
           invalido: invalido, msg: msg, achado: achado, unioes: unioes, lista: lista,
           editor_fechou: document.getElementById('prot_editor').hidden,
           erros_js: window.__erros || []};
@@ -793,7 +800,7 @@ def teste_os_protocolos_novos_no_navegador():
            repr([m.get("erros_pagina"), m.get("excecao")]))
     checar(u"a expansão nasce com o foco no nome e oferece a união e as estruturas marcadas",
            m.get("vazioAntes") is True and m.get("focoNoNome") is True
-           and m.get("opcoes") == [u"Pulmoes", u"Heart_ai", u"Lung_L_ai", u"Lung_R_ai"], repr(m.get("opcoes")))
+           and m.get("opcoes") == [u"Pulmoes", u"Heart_ai", u"PRV_DA_ai", u"Lung_L_ai", u"Lung_R_ai"], repr(m.get("opcoes")))
     checar(u"o nome de alvo numa expansão acusa na linha, e o nome bom limpa o aviso",
            m.get("motivoNaLinha") == C.MOTIVO_RESERVADO and m.get("limpou") == u"",
            repr([m.get("motivoNaLinha"), m.get("limpou")]))
@@ -853,8 +860,8 @@ def teste_a_tela_no_navegador():
            (m.get("nomes") or {}).get("cores", {}).get("Liver_ai") == [18,52,86], repr(m))
     checar(u"o editor avisa que o protocolo procura achado ao marcar o achado",
            m.get("achado") is True, repr(m))
-    checar(u"a DA é independente e desligá-la preserva a escolha no protocolo salvo",
-           m.get("daAutomatica") and m.get("daDesligada")
+    checar(u"a DA entra e sai com o coração, e desligá-la preserva a escolha no protocolo salvo",
+           m.get("daAutomatica") and m.get("daDesligada") and m.get("escolhaMantida")
            and (m.get("protocolos") or [{}])[0].get("da_com_coracao") is False, repr(m))
     checar(u"a uniao entra no editor e o protocolo se grava com ela",
            m.get("unioes") == 1 and m.get("lista") == 1 and m.get("editor_fechou") is True

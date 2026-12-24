@@ -1137,6 +1137,22 @@ _EDITOR_92 = {
 for _key,_values in _EDITOR_92.items():
     for _language,_value in zip(LANGUAGES,_values):TEXT[_language][_key]=_value
 
+_ESTUDO_CARDIACO = {
+    'cardiacStudy': ('Estudo cardíaco','Cardiac study','Estudio cardíaco','Herzstudie','Étude cardiaque','Studio cardiaco','Badanie serca','心臓スタディ','心脏研究','دراسة القلب','심장 스터디','হৃদ্‌যন্ত্রের স্টাডি'),
+    'cardiacHint': ('Câmaras e grandes vasos do coração, com a linha central da DA desde o tronco. Rascunho sujeito a revisão médica.','Heart chambers and great vessels, with the LAD centerline from the left main. Draft for medical review.','Cámaras y grandes vasos del corazón, con la línea central de la DA desde el tronco. Borrador sujeto a revisión médica.','Herzkammern und große Gefäße mit der LAD-Mittellinie ab dem Hauptstamm. Entwurf zur ärztlichen Prüfung.','Cavités cardiaques et gros vaisseaux, avec la ligne centrale de l’IVA depuis le tronc commun. Brouillon soumis à une révision médicale.','Camere cardiache e grandi vasi, con la linea centrale della DA dal tronco comune. Bozza soggetta a revisione medica.','Jamy serca i duże naczynia z linią środkową LAD od pnia lewej tętnicy wieńcowej. Szkic do weryfikacji lekarskiej.','心腔と大血管、および左主幹部からの左前下行枝の中心線。医師の確認が必要な下書きです。','心腔与大血管，以及自左主干起的前降支中心线。草稿，须经医师审核。','حجرات القلب والأوعية الكبرى مع الخط المركزي للشريان الأمامي النازل من الجذع الأيسر. مسودة تخضع لمراجعة الطبيب.','심방·심실과 대혈관, 좌주간부에서 시작하는 좌전하행동맥 중심선. 의사의 검토가 필요한 초안입니다.','হৃৎপিণ্ডের প্রকোষ্ঠ ও বৃহৎ রক্তনালি, সঙ্গে বাম মূল ধমনী থেকে এলএডি-র কেন্দ্ররেখা। চিকিৎসকের পর্যালোচনাসাপেক্ষ খসড়া।'),
+    'cardiacBuilding': ('Montando o estudo cardíaco…','Building the cardiac study…','Preparando el estudio cardíaco…','Herzstudie wird aufgebaut…','Préparation de l’étude cardiaque…','Preparazione dello studio cardiaco…','Przygotowywanie badania serca…','心臓スタディを作成中…','正在生成心脏研究…','جارٍ إعداد دراسة القلب…','심장 스터디 준비 중…','হৃদ্‌যন্ত্রের স্টাডি তৈরি হচ্ছে…'),
+    'cardiac_heart_myocardium': ('Miocárdio do VE','LV myocardium','Miocardio del VI','LV-Myokard','Myocarde du VG','Miocardio del VS','Mięsień lewej komory','左室心筋','左心室心肌','عضلة البطين الأيسر','좌심실 심근','বাম নিলয়ের পেশি'),
+    'cardiac_heart_ventricle_left': ('Cavidade do VE','LV cavity','Cavidad del VI','LV-Cavum','Cavité du VG','Cavità del VS','Jama lewej komory','左室内腔','左心室腔','تجويف البطين الأيسر','좌심실강','বাম নিলয়ের গহ্বর'),
+    'cardiac_linha_da': ('Linha central da DA','LAD centerline','Línea central de la DA','LAD-Mittellinie','Ligne centrale de l’IVA','Linea centrale della DA','Linia środkowa LAD','左前下行枝の中心線','前降支中心线','الخط المركزي للشريان الأمامي النازل','좌전하행동맥 중심선','এলএডি-র কেন্দ্ররেখা'),
+}
+for _key,_values in _ESTUDO_CARDIACO.items():
+    for _language,_value in zip(LANGUAGES,_values):TEXT[_language][_key]=_value
+
+from radai_config import nomes_anatomicos as _nomes
+for _key in ('heart_ventricle_right','heart_atrium_left','heart_atrium_right','aorta','pulmonary_artery','atrial_appendage_left'):
+    for _language in LANGUAGES:TEXT[_language]['cardiac_'+_key]=_nomes()[_key][_language]
+ERRORS['CARDIAC_STUDY']=dict(zip(LANGUAGES,('Não foi possível abrir o estudo cardíaco desta série.','The cardiac study of this series could not be opened.','No se pudo abrir el estudio cardíaco de esta serie.','Die Herzstudie dieser Serie konnte nicht geöffnet werden.','Impossible d’ouvrir l’étude cardiaque de cette série.','Impossibile aprire lo studio cardiaco di questa serie.','Nie udało się otworzyć badania serca tej serii.','このシリーズの心臓スタディを開けませんでした。','无法打开该序列的心脏研究。','تعذر فتح دراسة القلب لهذه السلسلة.','이 시리즈의 심장 스터디를 열 수 없습니다.','এই সিরিজের হৃদ্‌যন্ত্রের স্টাডি খোলা যায়নি।')))
+
 from radai_nv_click_ui import extend as _add_nv_labels
 _add_nv_labels(TEXT, ERRORS)
 

@@ -365,22 +365,22 @@ def teste_peso_novo_muda_a_impressao_de_requisitos():
         trocado = R.calcular(d)
         _pode, mot = R.comparar(repo, trocado)
         checar(u"  e a recusa NOMEIA o modelo: «pesos trocados: cranio_buti»",
-               u"pesos trocados: cranio_buti" in mot, mot)
+               u"changed model files: cranio_buti" in mot, mot)
         sem = dict(repo, modelos={k: v for k, v in repo[u"modelos"].items()
                                   if k != u"cranio_buti"}, impressao=u"x")
         _pode, mot = R.comparar(sem, repo)
         checar(u"  e o modelo que entrou: «modelo novo: cranio_buti»",
-               u"modelo novo: cranio_buti" in mot, mot)
+               u"new model: cranio_buti" in mot, mot)
         v83 = {k: v for k, v in repo.items() if k != u"modelos"}
         v83[u"impressao"] = u"y"
         _pode, mot = R.comparar(v83, repo)
         checar(u"  a instalacao sem o bloco por modelo (v8.3) ouve quais o "
                u"pacote leva, e nao «a impressao difere»",
                any(u"cranio_buti" in m for m in mot)
-               and not any(u"(a impressao difere)" in m for m in mot), mot)
+               and not any(u"libraries or model files changed" in m for m in mot), mot)
         _pode, mot = R.comparar(dict(repo, impressao=u"z"), repo)
         checar(u"  (isca) sem diferenca nomeavel, continua o motivo generico",
-               mot == [u"as bibliotecas ou os pesos mudaram (a impressao difere)"],
+               mot == [u"libraries or model files changed"],
                mot)
         os.remove(p)
         try:

@@ -1123,9 +1123,13 @@ class Saida(object):
                 protocolo, "heart" in permitidos, PRV_DA in pedidos_do_protocolo, PRV_DA in marcadas)
             if entregar_da and not (study_pronto and PRV_DA in study_pronto[1]):
                 permitidos.add(PRV_DA)
-            if da_habilitada and (PRV_DA in permitidos or PRV_DA in membros):
+            da_no_rt = da_habilitada and (PRV_DA in permitidos or PRV_DA in membros)
+
+            estudo_cardiaco = (self.modalidade == "CT" and "heart" in set(permitidos) | membros
+                               and not getattr(self, "estudo_cardiaco_gravado", False))
+            if da_no_rt or estudo_cardiaco:
                 extra["prv_da_apos_heart"] = radai_study_modelos.preparar_prv_da(
-                    self, dispositivo_modelos, python_modelos, enriquecimento, meta)
+                    self, dispositivo_modelos, python_modelos, enriquecimento, meta, entregar=da_no_rt)
             if meta_pre.get("derivadas") is not None:
                 meta["derivadas"] = dict(meta_pre["derivadas"])
             if sufixo_por_roi:
@@ -1233,6 +1237,8 @@ class Saida(object):
                     self.rois_do_study = frozenset(gravadas)
                     self._nomes_do_study = dict(gravadas)
                 self.gravados.append(cod)
+                import radai_estudo_cardiaco
+                radai_estudo_cardiaco.entregar(self, rt)
             finally:
                 if not full and rt:
                     _apagar_temp_do_oar(rt, engine)

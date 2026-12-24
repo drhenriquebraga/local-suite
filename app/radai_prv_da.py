@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """PRV da descendente anterior por regras anatômicas, sem pesos treinados.
 
-O traçado é o do PRV LAD Coronary (app/prv_lad_coronary): a linha central segue o sulco
-interventricular anterior sobre as câmaras do MOOSE clin_ct_cardiac, dentro do
-Heart_ai acabado, e o PRV é um tubo com margem de 2 mm no trecho horizontal e 3 mm na
-descida. Aqui só se montam as entradas na grade da TC e se devolve a máscara.
+O traçado é o do PRV LAD Coronary (app/prv_lad_coronary): um caminho contínuo que sai do
+óstio, na raiz da aorta, contorna o tronco pulmonar num arco quase horizontal e desce pelo
+sulco interventricular anterior até o ápice, sobre as câmaras do MOOSE clin_ct_cardiac e
+dentro do Heart_ai acabado. O PRV é um tubo que começa no óstio e inclui o tronco da coronária
+esquerda, com margem de 2 mm no trecho horizontal (tronco e arco) e 3 mm na descida. Aqui só se montam
+as entradas na grade da TC e se devolve a máscara.
 Toda máscara entregue é rascunho sujeito a revisão médica.
 """
 import json
@@ -23,8 +25,10 @@ REFERENCIA = "Braga"
 AUTOR = "Dr. Henrique Braga"
 NOME = "PRV LAD Coronary"
 REPOSITORIO = "https://github.com/drhenriquebraga/prv-lad-coronary"
-DESCRICAO_DICOM = ("PRV_DA, rascunho: regras anatômicas sobre as câmaras do MOOSE (Braga, PRV LAD Coronary), "
-                   "sem pesos treinados. Sujeito a revisão médica.")
+DESCRICAO_DICOM = ("PRV_DA, rascunho: %s por regras anatômicas sobre "
+                   "as câmaras do MOOSE (Braga, PRV LAD Coronary), sem pesos treinados. Sujeito a revisão médica.")
+COM_TRONCO = "tronco da coronária esquerda e descendente anterior"
+SEM_TRONCO = "descendente anterior, sem o tronco da coronária esquerda,"
 PASTA = Path(__file__).resolve().parent / "prv_lad_coronary"
 SCRIPT = PASTA / "da_sulco.py"
 
@@ -125,8 +129,10 @@ def _camaras_moose(recorte, caixa, dispositivo, python_exe, log):
     return camaras, bool(dados.get("do_cache"))
 
 
-def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
-    """Devolve (máscara na grade da TC, ficha). `ref` é a TC SimpleITK; `masks` já tem o coração acabado."""
+def tracar(ref, masks, dispositivo=None, python_exe=None, log=None, estudo=None):
+    """Devolve (máscara na grade da TC, ficha). `ref` é a TC SimpleITK; `masks` já tem o coração acabado.
+
+    `estudo`, quando vem um dicionário, recebe as câmaras e a linha para o estudo cardíaco."""
     import SimpleITK as sitk
     log = log or (lambda *_: None)
     forma = tuple(reversed(ref.GetSize()))
@@ -145,6 +151,10 @@ def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
     camaras, do_cache = _camaras_moose(recorte, caixa, dispositivo, python_exe, log)
     if not all(np.any(camaras == k) for k in (1, 4, 5)):
         raise SemPRV("O MOOSE não encontrou miocárdio e ventrículos neste campo.")
+    apendice = _densa(masks["atrial_appendage_left"]) if "atrial_appendage_left" in masks else None
+    apendice = apendice[caixa] if apendice is not None and apendice.shape == forma else None
+    if estudo is not None:
+        estudo.update(recorte=recorte, camaras=camaras, apendice=apendice)
 
     trab = tempfile.mkdtemp(prefix="radai_prv_da_")
     try:
@@ -157,12 +167,10 @@ def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
                "--camaras", caminhos["camaras"], "--pericardio", caminhos["pericardio"], "--saida", trab,
                "--margem-mm", str(MARGEM_DESCIDA_MM), "--margem-horizontal-mm", str(MARGEM_HORIZONTAL_MM),
                "--borda-camaras-voxels", str(BORDA_CAMARAS_VOXELS), "--autoria", "Local Suite, traçado automático"]
-        if "atrial_appendage_left" in masks:
-            apendice = _densa(masks["atrial_appendage_left"])
-            if apendice.shape == forma and apendice[caixa].any():
-                caminhos["apendice"] = os.path.join(trab, "apendice.nii.gz")
-                sitk.WriteImage(_imagem(apendice[caixa], recorte, np.uint8), caminhos["apendice"])
-                cmd += ["--apendice", caminhos["apendice"]]
+        if apendice is not None and apendice.any():
+            caminhos["apendice"] = os.path.join(trab, "apendice.nii.gz")
+            sitk.WriteImage(_imagem(apendice, recorte, np.uint8), caminhos["apendice"])
+            cmd += ["--apendice", caminhos["apendice"]]
         from radai_devices import opcoes_de_prioridade_da_inferencia
         ambiente = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -176,27 +184,40 @@ def tracar(ref, masks, dispositivo=None, python_exe=None, log=None):
             raise ValueError("O PRV_DA voltou numa grade diferente do recorte.")
         with open(os.path.join(trab, "ficha_prv.json"), encoding="utf-8") as f:
             ficha = json.load(f)
+        if estudo is not None:
+            with open(os.path.join(trab, "linha_central.json"), encoding="utf-8") as f:
+
+                estudo["linha"] = np.array(json.load(f)["linha_mm"], float) * (-1, -1, 1)
+            estudo["dados"] = {k: ficha.get(k) for k in ("comprimento_mm", "tronco_mm")}
     finally:
         shutil.rmtree(trab, ignore_errors=True)
     if not arr.any():
         raise SemPRV("O traçado não produziu PRV_DA neste campo.")
     final = np.zeros(forma, dtype=np.uint8)
     final[caixa] = arr
+    # GUARDA: a bifurcação pode cair junto do óstio, com tronco_mm perto de zero; quem diz se o tronco entrou é o começo da linha
+    trechos = ficha["metodo"]["trechos"]
+    com_tronco = trechos["origem"].startswith("óstio")
     ficha = {k: ficha.get(k) for k in ("estrutura", "status", "referencia", "autor_do_metodo", "comprimento_mm",
-                                        "volume_ml", "lacunas_axiais", "componentes",
+                                        "arco_horizontal_mm", "tronco_mm", "volume_ml", "lacunas_axiais", "componentes",
+                                        "linha_dentro_do_prv",
                                         "fracao_da_linha_sobre_evidencia")}
-    ficha.update(repositorio=REPOSITORIO, camaras_do_cache=do_cache,
-                 recorte_zyx=[[s.start, s.stop] for s in caixa],
+    ficha.update(repositorio=REPOSITORIO, camaras_do_cache=do_cache, com_tronco=com_tronco,
+                 sulco_tapado=bool(trechos.get("sulco_tapado")), recorte_zyx=[[s.start, s.stop] for s in caixa],
                  aviso="Rascunho sujeito a revisão médica.")
     return final, ficha
 
 
-def preparar(saida, dispositivo, python_exe, enriquecimento, meta):
-    """Adia o traçado até o coração e o pericárdio terem passado pelo acabamento da série."""
+def preparar(saida, dispositivo, python_exe, enriquecimento, meta, entregar=True):
+    """Adia o traçado até o coração e o pericárdio terem passado pelo acabamento da série.
+
+    Com `entregar` falso, o protocolo excluiu o PRV_DA: as câmaras e a linha vão só para o estudo cardíaco."""
     def tracar_da(masks):
-        progresso = getattr(saida, "informar_tarefa", lambda *_: None)
+        progresso = getattr(saida, "informar_tarefa", None) if entregar else None
+        progresso = progresso or (lambda *_: None)
         progresso(CHAVE, "running")
         inicio = time.monotonic()
+        estudo = {}
         try:
             import radai_cache_tasks as cache
             ref = getattr(saida, "_img_lida", None)
@@ -205,13 +226,27 @@ def preparar(saida, dispositivo, python_exe, enriquecimento, meta):
                 ref = getattr(saida, "_img_lida", None)
             if ref is None:
                 raise ValueError("TC indisponível na grade original")
-            mascara, ficha = tracar(ref, masks, dispositivo, python_exe, saida.log)
+            mascara, ficha = tracar(ref, masks, dispositivo, python_exe, saida.log, estudo)
+            if not entregar:
+                return None, None
             progresso(CHAVE, "completed")
             meta.setdefault("modelos_study", {})[CHAVE] = ficha
             saida.log("PRV_DA: %.1f mL, %s mm de linha (rascunho)." % (ficha.get("volume_ml") or 0,
                                                                      ficha.get("comprimento_mm")))
-            return mascara, DESCRICAO_DICOM
+            avisos = []
+            if ficha["sulco_tapado"]:
+                avisos.append("PRV_DA: as câmaras encostam na borda do coração e tapam parte do sulco da descendente "
+                              "anterior. Ali a linha corre por essa borda. Confira o trecho.")
+            if not ficha["com_tronco"]:
+                avisos.append("PRV_DA sem o tronco da coronária esquerda: a raiz da aorta não foi encontrada nesta série.")
+            for aviso in avisos:
+                enriquecimento["avisos"].append(aviso)
+                saida.log("Aviso: " + aviso)
+            return mascara, DESCRICAO_DICOM % (COM_TRONCO if ficha["com_tronco"] else SEM_TRONCO)
         except SemPRV as exc:
+            if not entregar:
+                saida.log("Estudo cardíaco: " + str(exc))
+                return None, None
             progresso(CHAVE, "empty")
             enriquecimento["avisos"].append(str(exc))
             saida.log("Aviso: " + str(exc))
@@ -219,6 +254,9 @@ def preparar(saida, dispositivo, python_exe, enriquecimento, meta):
         except (MemoryError, cache.ReprocessamentoSemMapa):
             raise
         except Exception as exc:
+            if not entregar:
+                saida.log("Estudo cardíaco indisponível (%s)." % str(exc)[:180])
+                return None, None
             aviso = "PRV_DA indisponível (%s)." % str(exc)[:180]
             progresso(CHAVE, "failed")
             enriquecimento.setdefault("falhas", []).append(aviso)
@@ -226,5 +264,8 @@ def preparar(saida, dispositivo, python_exe, enriquecimento, meta):
             saida.log("Aviso: " + aviso)
             return None, None
         finally:
-            meta.setdefault("tempos_modelos_finais", []).append(("PRV_DA", time.monotonic() - inicio))
+            if estudo:
+                saida.estudo_cardiaco = estudo
+            meta.setdefault("tempos_modelos_finais", []).append(
+                ("PRV_DA" if entregar else "Estudo cardíaco", time.monotonic() - inicio))
     return tracar_da

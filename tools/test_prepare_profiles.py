@@ -51,6 +51,8 @@ $script:PastaInstalada = 'C:\Pasta de teste\Local Suite'
 $script:AtualizouSoCodigo = $null
 $script:ArquivoLog = $script:ResultadoModo3 = $script:ResumoPlugins = ''
 $script:TemLancador = $true
+$script:AberturaAutomatica = $false
+$script:CaixaLog = [pscustomobject]@{Text="linha 1`nlinha 2"; TextLength=15}
 function CaminhoDoPrograma {
     if ($script:TemLancador) { return (Join-Path $script:PastaInstalada 'suite.cmd') }
     return ''
@@ -98,15 +100,20 @@ AtualizarConclusao 'estacao' '' -AbrirAoFinal
 ExecutarCliquePendente
 AtualizarConclusao 'estacao' ''
 ExecutarCliquePendente
-@{antes=$antes; chamadas=$script:abriu; fechou=$script:fechou} | ConvertTo-Json -Depth 3 -Compress
+$fechouSozinho = $script:fechou
+$btAbrirPrograma.PerformClick()
+@{antes=$antes; chamadas=$script:abriu; fechouSozinho=$fechouSozinho; fechou=$script:fechou; texto=$txt4.Text} | ConvertTo-Json -Depth 3 -Compress
 """
         result = ps_run(body, ['AtualizarConclusao'])
         self.assertEqual(result['antes'], 0)
         self.assertEqual(result['chamadas'], [
             {'arquivo': r'C:\Pasta de teste\Local Suite\suite.cmd',
              'pasta': r'C:\Pasta de teste\Local Suite'},
-        ])
+        ] * 2)
+
+        self.assertEqual(result['fechouSozinho'], 0)
         self.assertEqual(result['fechou'], 1)
+        self.assertIn('linha 1\r\nlinha 2', result['texto'])
 
     def route(self, folder, choice):
         body = r"""
