@@ -1,6 +1,6 @@
 # Local Suite 10.0
 
-Local Suite is open-source code for assembling your own radiotherapy AI segmentation workbench, for education and research.
+Local Suite runs AI segmentation models on CT and MRI scans for contour comparison, 3D review and DICOM RTSTRUCT export in radiotherapy research.
 
 > **Not a medical device.** It has no regulatory clearance and no clinical validation. Every output is a draft that requires physician review. This is not medical software; it is code for teaching and research in machine learning on DICOM images.
 
@@ -10,13 +10,16 @@ Local Suite runs third-party segmentation models on a Windows workstation, post-
 
 | Module | Purpose |
 |---|---|
-| ContourLab | Runs and compares segmentation models, edits contours and opens the cardiac study |
-| DicomBridge | Diagnoses and converts DICOM series |
-| Recon 3D | Multiplanar and 3D views, as surfaces or as silhouettes |
-| Elastic RT | Deformable registration between two series |
-| 3D Printed Bolus | Draft bolus and applicator meshes |
-| Lung RT, Neuro RT | Optional lung and brain study tools |
-| The Forge | Prepares CT cohorts for training your own models |
+| ContourLab | Compares segmentation models, edits draft contours and opens the cardiac study |
+| Click AI Segmentation (Click AI Studio) | Uses NVIDIA’s [NV-Segment-CT](https://huggingface.co/nvidia/NV-Segment-CT) to draft 3D contours from clicks that mark regions to include or exclude on CT |
+| DicomBridge | Diagnoses format issues and converts DICOM series |
+| Nidus RT | Shows where outlines drawn from two viewing angles intersect in 3D |
+| THE FORGE | Prepares CT datasets for training segmentation models |
+| 3D Printed Bolus | Creates draft STL meshes for custom boluses, molds and surface brachytherapy applicators |
+| Recon 3D | Displays anatomy in multiple planes and as 3D surfaces or silhouettes |
+| Elastic RT | Performs deformable registration between two image series |
+| Lung RT (optional) | Drafts lung nodule contours and supports respiratory motion studies on 4D CT |
+| NeuroRT (optional) | Uses brain MRI segmentation to study target delineation for central nervous system tumors, with draft contours for physician review |
 
 The segmentation models belong to their authors. Local Suite integrates them and claims no authorship over them.
 
