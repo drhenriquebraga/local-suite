@@ -1035,6 +1035,52 @@ def teste_device_cpu_tira_a_placa_do_canario():
            fora)
 
 
+def teste_a_volta_sem_a_placa_e_uma_so_na_cpu():
+    secao(u"a rede que cai com o executor ligado repete uma vez, na CPU")
+    visto, log = [], []
+
+    @D.repete_sem_a_placa
+    def rodar(entrada, dispositivo="cpu", log=None, cancelado=None, ambiente=None):
+        visto.append((dispositivo, ambiente))
+        return motivo is None, motivo or u""
+
+    def prova(*a, **k):
+        del visto[:], log[:]
+        return rodar("tc", *a, **k)
+    velho = os.environ.get("RADAI_EXECUTOR")
+    os.environ["RADAI_EXECUTOR"] = "openvino_gpu"
+    try:
+        motivo = u"o motor terminou com codigo 5"
+        prova("cpu", log.append)
+        checar(u"cai duas vezes: duas passadas, as duas em cpu, e a segunda sem o executor",
+               [v[0] for v in visto] == ["cpu", "cpu"] and visto[0][1] is None
+               and "RADAI_EXECUTOR" not in visto[1][1], visto and visto[0])
+        checar(u"  o resto do ambiente do processo continua",
+               visto[1][1] == {k: v for k, v in os.environ.items() if k != "RADAI_EXECUTOR"})
+        checar(u"  e o log posicional diz que repete na CPU",
+               len(log) == 1 and u"so na CPU" in log[0], log)
+        checar(u"  sem tirar o executor do processo de quem chama",
+               os.environ.get("RADAI_EXECUTOR") == "openvino_gpu")
+        prova("cpu", ambiente={"A": "1", "RADAI_EXECUTOR": "xpu"})
+        checar(u"o ambiente de quem chama e preservado",
+               [v[1] for v in visto] == [{"A": "1", "RADAI_EXECUTOR": "xpu"}, {"A": "1"}], visto)
+        prova("cpu", ambiente={"A": "1"})
+        checar(u"  e sem executor nele nao ha o que repetir", len(visto) == 1, visto)
+        for d in ("cuda", "cuda:1", "gpu"):
+            prova(d, log.append)
+            checar(u"em %s o executor nem entra: nao repete, nem diz CPU" % d,
+                   [v[0] for v in visto] == [d] and not log, (visto and visto[-1][0], log))
+        prova("cpu", log.append, lambda: True)
+        checar(u"cancelado nao repete", len(visto) == 1 and not log, log)
+        for motivo in (u"o motor passou do teto de 9 s", u"interrompido a pedido", None):
+            prova("cpu")
+            checar(u"motivo %r nao repete" % motivo, len(visto) == 1, len(visto))
+    finally:
+        os.environ.pop("RADAI_EXECUTOR", None)
+        if velho is not None:
+            os.environ["RADAI_EXECUTOR"] = velho
+
+
 def main():
     print(u"test_devices | o inventario de computacao e o canario dos backends")
     for t in (teste_o_nvidia_smi_e_uma_regra_so,
@@ -1055,6 +1101,7 @@ def main():
               teste_a_nvidia_cruzada_com_o_torch,
               teste_a_integrada_e_pelo_nome,
               teste_device_cpu_tira_a_placa_do_canario,
+              teste_a_volta_sem_a_placa_e_uma_so_na_cpu,
               teste_o_canario_de_verdade):
         try:
             t()

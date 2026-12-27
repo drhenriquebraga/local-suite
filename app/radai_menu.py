@@ -10,7 +10,7 @@ ITENS = [
     ("neuro",       "/neuro",       u"cruzamento", u"NEURO RT", u"ferramentas de estudo do sistema nervoso central"),
     ("nidus",       "/nidus",       u"cruzamento",      u"Nidus RT",      u"projeção vascular: a mesma lesão em duas incidências"),
     ("nidus_projecao", "/nidus/projecao", u"cruzamento", u"NIDUS RT", u"circular na projeção, ver onde as duas se cruzam"),
-    ("lung",        "/lung",        u"pulmoes",    u"Rastreio Pulmonar",       u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D."),
+    ("lung",        "/lung",        u"pulmoes",    u"Pulmão",       u"Contorne nódulos pulmonares, com os vasos em volta, e estude o movimento na TC 4D, com sugestão de ITV."),
     ("elastic_fusao", "/bridge/elastic", u"malha",  u"Fusão elástica", u"registrar duas séries e medir o campo"),
     ("bolus",       "/bolus",       u"bolus",      u"3D Printed Bolus", u"bólus impresso em 3D: a camada sobre a pele, em STL"),
     ("forge",       "/forge",       u"forja",       u"THE FORGE",     u"coortes de TC, desenho de estruturas e treino de modelos"),
@@ -83,7 +83,7 @@ body{margin-left:var(--ui-lado) !important}
  display:grid;place-items:center;width:38px}
 :root[data-trilho="aberto"] .radai-menu a .rot{display:block;
  position:static;top:auto;left:auto;
- font-size:13px;font-weight:600;white-space:nowrap;
+ font-size:13px;font-weight:600;line-height:1.35;white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis;padding-right:6px}
 .radai-menu a{display:grid;place-items:center;width:38px;height:38px;
  border-radius:var(--r-lg,8px);color:var(--text-dim,#72829b);
@@ -423,8 +423,7 @@ def aplicar(pagina, ativo="", com_tarefas=True, com_pendencias=False):
     if ativo in ('ver', 'editor_contornos', 'lote', 'recon_neuro', 'recon_anatomia', 'recon_torax', 'recon_vascular',
                  'nidus_projecao', 'neuro_glioma', 'neuro_metastasis',
                  'neuro_meningioma', 'neuro_anatomia', 'elastic_fusao',
-                 'lung_4d', 'lung_nodulos',
-                 'lung_laudo', 'lung_rastreio'):
+                 'lung_4d', 'lung_nodulos'):
         import radai_dicom_tools
         pagina = radai_dicom_tools.aplicar(pagina)
     pagina = _com_capa(pagina)

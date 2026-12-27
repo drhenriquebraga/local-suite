@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 CONDENADAS = ("oom_gpu", "oom_ram", "filho", "trava", "timeout", "motor")
+PASSAGEIRAS = ("oom_ram", "filho", "motor")
 ESQUEMA = """CREATE TABLE IF NOT EXISTS rota (
  id TEXT PRIMARY KEY, uid TEXT NOT NULL, task TEXT NOT NULL, degrau TEXT NOT NULL,
  hw TEXT NOT NULL, driver TEXT NOT NULL, modo TEXT NOT NULL, versao TEXT NOT NULL,
@@ -18,7 +19,9 @@ ESQUEMA = """CREATE TABLE IF NOT EXISTS rota (
  processo TEXT, ram INTEGER, vram INTEGER, na_placa INTEGER, na_maquina INTEGER);
 CREATE INDEX IF NOT EXISTS rota_caso ON rota(uid,task);
 CREATE INDEX IF NOT EXISTS rota_risco ON rota(task,hw,driver,modo,inicio);
-CREATE INDEX IF NOT EXISTS rota_ativa ON rota(motivo);"""
+CREATE INDEX IF NOT EXISTS rota_ativa ON rota(motivo);
+CREATE TABLE IF NOT EXISTS retomada (uid TEXT PRIMARY KEY, vezes INTEGER NOT NULL, feitas INTEGER NOT NULL);"""
+RETOMADAS_SEM_AVANCO = 3
 
 
 class PressaoDeMemoria:
@@ -53,7 +56,7 @@ pressao = PressaoDeMemoria()
 
 
 def precarga_permitida():
-    # Somente os contadores do kernel. Nenhuma enumeração de discos/pagefiles.
+
     from radai_memory_history import _sample
     try:
         m = _sample()
@@ -123,7 +126,7 @@ def arquivo():
     import radai_queue_state
     pasta = radai_queue_state.pasta_da_fila()
     if radai_archive._e_rede(pasta) or radai_queue_state._sincroniza(pasta):
-        # O livro é próprio da estação inclusive quando a fila é compartilhada.
+
         pasta = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "LocalSuite" / "fila"
         if radai_archive._e_rede(str(pasta)) or radai_queue_state._sincroniza(str(pasta)):
             raise OSError("A estação precisa de uma pasta local para o livro de rotas.")
@@ -137,7 +140,7 @@ def _hardware(plano):
 
 
 def caminhos(planos, piloto=None):
-    """Cada item corresponde a um modo físico distinto. CPU repetida não é um recuo."""
+    """Cada item corresponde a um modo físico distinto. A CPU fecha a lista; quem a repete é `admitir`."""
     saida = []
     if piloto is not None:
         planos = sorted(planos, key=lambda p: p.get("indice") != piloto)
@@ -183,7 +186,8 @@ class Livro:
                 motivo = "motor" if self.boot and row["boot"] == self.boot else "interrompido"
             db.execute("UPDATE rota SET fim=?,motivo=? WHERE id=?", (self.agora(), motivo, row["id"]))
 
-    def admitir(self, uid, task, planos, memoria, ram):
+    def admitir(self, uid, task, planos, memoria, ram, *, desde):
+        """`desde` é o início desta execução. None faz valer na CPU também a falha das anteriores."""
         with self.transacao() as db:
             self.recuperar(db)
             vivas = db.execute("SELECT uid,task,hw,ram,vram FROM rota WHERE fim IS NULL").fetchall()
@@ -207,10 +211,19 @@ class Livro:
                     memoria.get("commit_livre_mb", 0) / memoria["commit_total_mb"] < .08
                 ) or ram + reservada > disponivel:
                     raise Ocupada("RAM física ou commit insuficiente para admitir outra tarefa.")
-            bloqueadas = set()
-            for r in db.execute("SELECT hw,driver,modo,degrau,motivo FROM rota WHERE uid=? AND task=?", (uid, task)):
-                if r["motivo"] in CONDENADAS:
-                    bloqueadas.add((r["hw"], r["driver"], r["modo"], r["degrau"] == "D0"))
+            bloqueadas, na_cpu = set(), 0
+            for r in db.execute("SELECT hw,driver,modo,degrau,motivo,inicio FROM rota WHERE uid=? AND task=? ORDER BY inicio", (uid, task)):
+                if r["motivo"] not in CONDENADAS:
+                    continue
+                if r["modo"] == "cpu":
+                    # GUARDA: a CPU é a última rota e, em estação sem placa, a única. A falha
+                    # nela vale só para esta execução, e a passageira tem uma segunda chance.
+                    if desde is not None and r["inicio"] < desde:
+                        continue
+                    na_cpu += 1
+                    if na_cpu == 1 and r["motivo"] in PASSAGEIRAS:
+                        continue
+                bloqueadas.add((r["hw"], r["driver"], r["modo"], r["degrau"] == "D0"))
             ocupacao = False
             learned_after = _inicio_do_aprendizado(db, self.agora())
             for p in planos:
@@ -227,7 +240,7 @@ class Livro:
                 if p["degrau"] == "D1" and vivas and (hw, driver, modo, True) in bloqueadas:
                     raise AguardarSozinha("Retomada exclusiva após liberar a outra execução.")
                 na_placa = [r for r in vivas if r["hw"] == hw]
-                # No piloto conservador uma placa tem sempre um único dono.
+
                 if na_placa or (modo == "cpu" and vivas):
                     ocupacao = True
                     continue
@@ -257,8 +270,30 @@ class Livro:
             return False
         with self.transacao() as db:
             self.recuperar(db)
-            row = db.execute("SELECT motivo FROM rota WHERE uid=? ORDER BY inicio DESC LIMIT 1", (uid,)).fetchone()
-            return bool(row and row["motivo"] in ("motor", "reinicio", "interrompido", "concluida"))
+            ultima = db.execute("SELECT motivo,task FROM rota WHERE uid=? ORDER BY inicio DESC LIMIT 1", (uid,)).fetchone()
+            if ultima is None or ultima["motivo"] not in ("motor", "reinicio", "interrompido", "concluida"):
+                return False
+            # GUARDA: duas quedas seguidas do motor na CPU, na mesma tarefa, não têm outro caminho, mesmo que outra tarefa
+            # da série tenha terminado no meio. De volta à fila, a série derruba o programa a cada abertura.
+            da_tarefa = [tuple(r) for r in db.execute(
+                "SELECT motivo,modo FROM rota WHERE uid=? AND task=? ORDER BY inicio DESC LIMIT 2", (uid, ultima["task"]))]
+            if da_tarefa == [("motor", "cpu")] * 2:
+                return False
+            # GUARDA: a queda depois da última rede não deixa rastro de tarefa. A série que voltou sozinha várias vezes sem
+            # terminar nenhuma tarefa nova espera pela pessoa.
+            feitas = db.execute("SELECT COUNT(DISTINCT task) FROM rota WHERE uid=? AND motivo='concluida'", (uid,)).fetchone()[0]
+            antes = db.execute("SELECT vezes FROM retomada WHERE uid=? AND feitas>=?", (uid, feitas)).fetchone()
+            vezes = antes["vezes"] if antes else 0
+            if vezes >= RETOMADAS_SEM_AVANCO:
+                db.execute("DELETE FROM retomada WHERE uid=?", (uid,))
+                return False
+            db.execute("INSERT OR REPLACE INTO retomada VALUES (?,?,?)", (uid, vezes + 1, feitas))
+            return True
+
+    def entregue(self, uid):
+        if uid and self.caminho.is_file():
+            with self.transacao() as db:
+                db.execute("DELETE FROM retomada WHERE uid=?", (uid,))
 
 def pasta_de_retomada(uid):
     import hashlib
@@ -296,7 +331,7 @@ def guardar_mapa(caminho, arr, vazio):
     try:
         with tempfile.NamedTemporaryFile(dir=caminho.parent, delete=False, suffix=".tmp") as f:
             temp = f.name
-            # ZIP sem compressão. NumPy escreve a matriz em blocos e o ZIP preserva CRC.
+
             np.savez(f, arr=arr, vazio=np.bool_(vazio))
             f.flush()
             os.fsync(f.fileno())
@@ -319,7 +354,8 @@ def encerrar_mapas(uid):
 def descartar_apos_entrega(uid, log=None):
     try:
         encerrar_mapas(uid)
-    except OSError as exc:
+        Livro(arquivo(), "").entregue(uid)
+    except (OSError, sqlite3.Error) as exc:
         if log:
             log("Mapas locais da execução: limpeza adiada (%s)." % type(exc).__name__)
 
@@ -344,7 +380,7 @@ def diagnostico(esquecer=False):
         return []
     with Livro(p, "").transacao() as db:
         if esquecer:
-            # Esquecer o aprendizado não libera rotas já condenadas para uma série.
+
             db.execute("CREATE TABLE IF NOT EXISTS aprendizado(corte REAL NOT NULL)")
             db.execute("DELETE FROM aprendizado")
             db.execute("INSERT INTO aprendizado VALUES(?)", (time.time(),))

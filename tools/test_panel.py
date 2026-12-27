@@ -328,8 +328,9 @@ def teste_pagina_tem_o_essencial():
            u"unapproved" in pp)
     for rotulo in (u"O que não faz", u"Componentes de terceiros"):
         checar(u"a mini-pagina tem o balao `%s`" % rotulo, rotulo in p)
-    checar(u"o balao distingue nodulos da anatomia toracica e a pesquisa opcional do Vigia",
-           u"anatomia torácica inclui nódulos" in pp and u"no vigia, a pesquisa de nódulos vem em não" in pp,
+    checar(u"o balao diz onde a busca de nodulos roda e como tirar",
+           u"a tc de tórax inclui a busca de nódulos pulmonares no auto, no vigia" in pp
+           and u"para não rodar, tire o nódulo no personalizado" in pp,
            u"o balao tem de responder «esta serie foi varrida procurando "
            u"achado?» sem o operador abrir o config")
     import radai_models as _mdl
@@ -1645,6 +1646,9 @@ def teste_nenhuma_pagina_busca_recurso_na_internet():
         u"/torax": u"410 de proposito (radai_router.py, comentario "
                    u"\"RESPONDE 410, E DIZ PARA ONDE ELE FOI\") -- o modulo "
                    u"SAIU; nao e' rota quebrada.",
+        u"/lung/rastreio": u"410 de proposito: o rastreio saiu da suite",
+        u"/lung/laudo": u"410 de proposito: o laudo da TC saiu da suite",
+        u"/lung/laudo/rx": u"410 de proposito: o laudo do raio X saiu da suite",
     }
     padrao = _PADRAO_RECURSO_EXTERNO
 
@@ -1689,12 +1693,11 @@ def teste_nenhuma_pagina_busca_recurso_na_internet():
                u"da tabela)" % rota, r is not None, motivo)
         if r is None:
             continue
-        esperado = 410 if rota == u"/torax" else 200
         checar(u"a excecao `%s` continua com o status que o motivo descreve"
                % rota,
-               r.status_code == esperado,
-               u"esperava %d, veio %d -- motivo: %s"
-               % (esperado, r.status_code, motivo))
+               r.status_code == 410,
+               u"esperava 410, veio %d -- motivo: %s"
+               % (r.status_code, motivo))
 
     def _tokens(pilha_css):
         return [t.strip().strip(u"'\"") for t in pilha_css.split(u",")]

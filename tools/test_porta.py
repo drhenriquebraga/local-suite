@@ -46,7 +46,7 @@ PORTA_JS_APROVADO = u"73a8cdf5e6f4cad43e7e78416b904c8fa561128e6dbfec2b806a7488cc
 ORDEM = ((u"bridge", u"/bridge", u"DicomBridge"),
          (u"autocontorno", u"/autocontorno", u"ContourLab"),
          (u"neuro", u"/neuro", u"NEURO RT"),
-         (u"lung", u"/lung", u"Rastreio Pulmonar"),
+         (u"lung", u"/lung", u"Pulmão"),
          (u"bolus", u"/bolus", u"3D Printed Bolus"),
          (u"forge", u"/forge", u"THE FORGE"))
 VIDRO = {u"bridge": 0, u"autocontorno": 1, u"neuro": 2, u"lung": 3,
@@ -527,12 +527,12 @@ def teste_a_pagina():
     finally:
         radai_modules.MODULOS[u"lung"] = orig
     checar(u"  (isca) registro que não monta o nome da trilha não parte o nome",
-           u"ls-fim" not in t and u">Rastreio Pulmonar</span>" in t, t[-200:])
+           u"ls-fim" not in t and u">Pulmão</span>" in t, t[-200:])
 
     secao(u"LND-21/22: o ícone do Elastic pronto e a cena decorativa")
     el = [c for _t, a, c in cs if u'data-mod="lung"' in a]
     svg = re.search(r'(?s)<svg class="ls-icone.*?</svg>', el[0]) if el else None
-    checar(u"o ícone do Rastreio Pulmonar aparece no cartão e o SVG do Elastic está íntegro",
+    checar(u"o ícone do Pulmão aparece no cartão e o SVG do Elastic está íntegro",
            bool(svg) and svg.group(0) == P.icone(u"lung") and P.icone(u"elastic").count(u"<path") == 20)
     checar(u"  (isca) o grupo vazio reprova",
            P.icone(u"bridge").count(u"<path") != 20)

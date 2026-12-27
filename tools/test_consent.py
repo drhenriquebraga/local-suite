@@ -1338,10 +1338,8 @@ def teste_o_que_os_documentos_afirmam():
     for nome, txt in _textos_do_ato:
         checar(u"%s: diz que a CHAVE da tarefa no PERSONALIZADO liga" % nome,
                _marca_ato[nome] in txt, _marca_ato[nome])
-        controle_nodulos = ("quando o operador os autoriza naquele turno" if nome == "termos"
-                            else "a autorização do operador para aquele turno")
-        checar(nome + ": nódulos somente em TC torácica autorizada com o LUNG instalado",
-               controle_nodulos in txt and "LUNG RT" in txt and "TC de tórax" in txt)
+        checar(nome + ": a busca de nódulos roda em toda TC de tórax, sem o plugin antigo e sem prometer exclusão",
+               "toda TC de tórax" in txt and "não exclui nódulo na imagem" in txt and "LUNG RT" not in txt)
         checar(nome + ": RM abdominal com fígado identificado pode acionar a pesquisa hepática",
                ("segmentação dos segmentos e lesões hepáticas quando a base identifica fígado" in txt
                 or "a identificação do fígado pode acionar segmentos e lesões hepáticas" in txt))
@@ -1373,8 +1371,12 @@ def teste_o_que_os_documentos_afirmam():
                tuple(esc) == ("total_mr", "liver_lesions_mr"), str(esc))
         pre = dict((p["cod"], tuple(p.get("tasks") or ()))
                    for p in MD.PROTOCOLOS)
-        intrusas = _pre_marcacao_com_achado(pre, _achados)
-        checar(u"  e nenhum protocolo arrasta achado sozinho (%d protocolos)"
+        _declarados = sorted(set(_achados) - MD.ACHADOS_SEM_DECLARAR)
+        intrusas = _pre_marcacao_com_achado(pre, _declarados)
+        checar(u"  e o nódulo só vem com os protocolos de tórax",
+               _pre_marcacao_com_achado(pre, MD.ACHADOS_SEM_DECLARAR)
+               == dict.fromkeys(("torax", "torax_mama", "sbrt", "sbrt_pulmao"), ["lung_nodules"]))
+        checar(u"  e nenhum protocolo arrasta outro achado sozinho (%d protocolos)"
                % len(pre), bool(pre) and not intrusas, str(intrusas))
         levantou = False
         try:
@@ -1386,13 +1388,12 @@ def teste_o_que_os_documentos_afirmam():
         checar(u"  e a tabela da noite (origem ANATOMIA) recusa achado",
                levantou)
         _forjada = dict(pre)
-        _forjada["torax_mama"] = (tuple(pre.get("torax_mama", ()))
-                                  + ("lung_nodules",))
-        checar(u"  isca: o protocolo Torax / Mama forjado arrastando "
-               u"lung_nodules e acusado pela mesma conta",
-               _pre_marcacao_com_achado(_forjada, _achados)
-               == {"torax_mama": ["lung_nodules"]},
-               str(_pre_marcacao_com_achado(_forjada, _achados)))
+        _forjada["abdome"] = tuple(pre.get("abdome", ())) + ("liver_lesions",)
+        checar(u"  isca: o protocolo Abdomen forjado arrastando "
+               u"liver_lesions e acusado pela mesma conta",
+               _pre_marcacao_com_achado(_forjada, _declarados)
+               == {"abdome": ["liver_lesions"]},
+               str(_pre_marcacao_com_achado(_forjada, _declarados)))
         _ato_ok = True
         try:
             MD.conferir_regra_a(MD.MARCADO,
@@ -1904,9 +1905,10 @@ def teste_as_saidas_e_o_descarte():
     for velha in (u"sai de fábrica sem nenhuma tarefa de achado",
                   u"o catálogo de tarefas do programa"):
         checar(u"os Termos nao dizem %r" % velha[:40], velha not in termos)
-    checar(u"os Créditos explicam a autorização de nódulos por turno de TC e a dependência do LUNG RT",
-           u"No Vigia, a pesquisa de nódulos inicia em Não e requer o módulo LUNG RT instalado" in _plano(
-               __import__("radai_credits").pagina()))
+    _cred = _plano(__import__("radai_credits").pagina())
+    checar(u"os Créditos dizem onde a busca de nódulos roda e que ela pode ser tirada",
+           u"a busca de nódulos roda no AUTO, no Vigia e nos protocolos de tórax. No PERSONALIZADO, o operador pode tirá-la" in _cred
+           and u"LUNG RT" not in _cred)
 
 
 
@@ -2075,12 +2077,27 @@ def _escritas_de_marcador(fontes, tipo):
                     and isinstance(arg.func, ast.Attribute)
                     and arg.func.attr == "dumps"):
                 continue
-            dono = pais.get(no)
-            while dono is not None and not isinstance(
-                    dono, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                dono = pais.get(dono)
-            if dono is not None:
-                fora.append((modulo + u"." + dono.name, dono, arg.args[0]))
+
+            def _funcao(quem):
+                while quem is not None and not isinstance(
+                        quem, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    quem = pais.get(quem)
+                return quem
+            dono, valor = _funcao(pais.get(no)), arg.args[0]
+            if dono is None:
+                continue
+            params = [a.arg for a in dono.args.args]
+            if not (isinstance(valor, ast.Name) and valor.id in params):
+                fora.append((modulo + u"." + dono.name, dono, valor))
+                continue
+
+
+            i = params.index(valor.id)
+            for c in ast.walk(arv):
+                if (isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+                        and c.func.id == dono.name and len(c.args) > i):
+                    quem = _funcao(pais.get(c))
+                    fora.append((modulo + u"." + quem.name, quem, c.args[i]))
     return sorted(fora, key=lambda x: x[0])
 
 
@@ -4288,7 +4305,7 @@ def _trecho(texto, ini, fim):
 
 
 _MARCA_VIGIA_AUTO = u"O AUTO e o Vigia entregam o RadAI_STUDY"
-_MARCA_VIGIA_AUTO_PONTO = u"O Vigia só pesquisa nódulos em TC de tórax com o LUNG RT instalado e a autorização do operador para aquele turno"
+_MARCA_VIGIA_AUTO_PONTO = u"A busca de nódulos pulmonares roda em toda TC de tórax no AUTO, no Vigia e nos protocolos de tórax"
 
 
 def _modos_divergentes(v_modes, v_vigia, termos, ponto):
@@ -8491,7 +8508,7 @@ _MARCAS_DA_20 = {
         (u"termos", u"desliga os protocolos RT e a seleção livre"),
         (u"termos", u"Cada protocolo vale para uma modalidade"),
         (u"pontos", u"No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido"),
-        (u"creditos", u"um protocolo próprio da estação que inclua achado")),
+        (u"creditos", u"um protocolo próprio da estação que inclua lesão hepática")),
     "protocolo_proprio_no_personalizado": (
         (u"termos", u"O vigia não usa protocolo próprio"),),
     "exportar_config": (

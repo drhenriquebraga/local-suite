@@ -122,38 +122,3 @@ def resolve_folder(value, cancelled=None):
     finally:
         if owner is not None:
             shutil.rmtree(owner)
-
-
-def resolve_selection(selection):
-    if not isinstance(selection, dict):
-        raise ValueError('Escolha a série novamente.')
-    scan = selection.get('scan_id')
-    ticket = selection.get('bilhete')
-    uid = selection.get('uid')
-    if not all(isinstance(v, str) and v for v in (scan, ticket, uid)):
-        raise ValueError('Escolha a série novamente.')
-    import radai_varrer
-    import radai_thumbnail
-    state = radai_varrer.estado(scan)
-    if state.get('erro') or not state.get('final'):
-        raise ValueError('Aguarde a leitura terminar ou procure a série novamente.')
-    row = next((r for r in state.get('linhas', ()) if r.get('bilhete') == ticket
-                and r.get('uid') == uid and not r.get('carregando') and not r.get('recusa')), None)
-    if row is None:
-        raise ValueError('A série não pertence a esta busca.')
-    folder, real_uid = radai_thumbnail.resolver(ticket)
-    if not folder or uid != real_uid:
-        raise ValueError('Bilhete expirado. Procure a série novamente.')
-    series = radai_thumbnail._serie_do_bilhete(ticket, folder, uid)
-    files = (series or {}).get('arquivos') or []
-    paths = [f.get('caminho') if isinstance(f,dict) else f for f in files]
-    if not series or series.get('uid') != uid or not Path(folder).is_dir() or not paths or any(not isinstance(f,(str,os.PathLike)) or not Path(f).is_file() for f in paths):
-        raise ValueError('A série não está mais disponível.')
-    with radai_varrer._TRAVA:
-        job = radai_varrer._VARREDURAS.get(scan)
-        if not job:
-            raise ValueError('Busca expirada. Escolha a série novamente.')
-        scan_root = job['pasta']
-        original = job.get('source_original',scan_root)
-    return dict(series, pasta=folder, uid=uid, bilhete=ticket, scan_root=scan_root,
-                source_original=original)

@@ -549,7 +549,11 @@ def buti_necessario(escolha, regioes, destinos_salvos=None):
     auto = normalizar_modo(escolha.get("modo")) == MODO_AUTO
     cp = ("cabeca_pescoco" in (regioes or ()) if auto or destinos_salvos is not None else
           bool(set(escolha.get("protocolos", ())) & {"cabeca_pescoco","cabeca_pescoco_simples"}))
-    destinos = {"optic_chiasm"} if cp else {"optic_chiasm","brain_brainstem"}
+    from radai_quiasma import CHAVE, DESTINOS, NERVOS
+    destinos = set(DESTINOS) | (set() if cp else {"brain_brainstem"})
+    if (escolha.get("tasks") or {}).get(CHAVE, 1):
+
+        destinos.update(NERVOS)
     if destinos_salvos is not None and "cranio_ct" not in escolha.get("tasks_marcadas", ()):
         destinos.intersection_update(destinos_salvos)
     return bool(destinos.difference(escolha.get("oar_fora", ())))

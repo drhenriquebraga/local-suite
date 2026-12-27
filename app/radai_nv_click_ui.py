@@ -24,6 +24,7 @@ _ROWS = {
 "nvStateDone":"Inserida na lista|Added to the list|Insertada en la lista|Zur Liste hinzugefügt|Ajoutée à la liste|Aggiunta all’elenco|Dodano do listy|リストに追加済み|已加入列表|أُضيفت إلى القائمة|목록에 추가됨|তালিকায় যোগ হয়েছে",
 "nvStateFailed":"Falhou; clique de novo|Failed; click again|Falló; haga clic de nuevo|Fehlgeschlagen; erneut klicken|Échec ; cliquez à nouveau|Non riuscito; fai di nuovo clic|Nie powiodło się; kliknij ponownie|失敗しました。もう一度クリックしてください|失败；请再次点击|فشل؛ انقر مرة أخرى|실패했습니다. 다시 클릭하세요|ব্যর্থ; আবার ক্লিক করুন",
 "nvFast":"Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click|Fast Click",
+"nvRetry":"Tentar de novo|Try again|Reintentar|Erneut versuchen|Réessayer|Riprova|Spróbuj ponownie|再試行|重试|إعادة المحاولة|다시 시도|আবার চেষ্টা করুন",
 "nvSkip":"Pular (Esc)|Skip (Esc)|Saltar (Esc)|Überspringen (Esc)|Passer (Échap)|Salta (Esc)|Pomiń (Esc)|スキップ (Esc)|跳过 (Esc)|تخطٍّ (Esc)|건너뛰기 (Esc)|বাদ দিন (Esc)",
 "nvClickProtocols":"Protocolos do Click|Click protocols|Protocolos de Click|Click-Protokolle|Protocoles Click|Protocolli Click|Protokoły Click|Click プロトコル|Click 协议|بروتوكولات Click|Click 프로토콜|Click প্রোটোকল",
 "nvFastHint":"Aperte Fast Click para começar pela primeira estrutura.|Press Fast Click to start with the first structure.|Pulse Fast Click para empezar por la primera estructura.|Drücken Sie Fast Click, um mit der ersten Struktur zu beginnen.|Appuyez sur Fast Click pour commencer par la première structure.|Premi Fast Click per iniziare dalla prima struttura.|Naciśnij Fast Click, aby zacząć od pierwszej struktury.|Fast Click を押すと最初の構造から始まります。|按 Fast Click 从第一个结构开始。|اضغط Fast Click للبدء بالبنية الأولى.|Fast Click을 누르면 첫 번째 구조부터 시작합니다.|প্রথম কাঠামো থেকে শুরু করতে Fast Click চাপুন।",
@@ -123,14 +124,14 @@ JS = r"""
   const nvControls=node('div','rce-nv-controls'),nvPickLabel=node('label','rce-nv-field rce-nv-pick',t('nvStructure')),nvPick=node('select'),nvTplLabel=node('label','rce-nv-field rce-nv-tpl',t('nvTemplate')),nvTpl=node('select'),nvInfo=node('small','rce-nv-info');
   const nvSmooth=node('div','rce-nv-smooth'),nvStepper=node('div','rce-nv-stepper'),nvLess=iconButton(t('smoothLess'),'\u2212','rce-nv-step'),nvMore=iconButton(t('smoothMore'),'+','rce-nv-step');
   const nvSmoothOut=node('div','rce-smooth-value rce-nv-smooth-value'),nvDigits=node('span','rce-digits'),nvUnit=node('span','rce-smooth-unit','mm');
-  const nvQueue=node('div','rce-nv-queue'),nvQueueHead=node('div','rce-nv-queue-head'),nvQueueTitle=node('span','rce-nv-queue-title'),nvQueueCount=node('span','rce-nv-queue-count'),nvQueueClear=button('nvClearQueue',()=>chooseTemplate('')),nvCards=node('div','rce-nv-cards');
+  const nvQueue=node('div','rce-nv-queue'),nvQueueHead=node('div','rce-nv-queue-head'),nvQueueTitle=node('span','rce-nv-queue-title'),nvQueueCount=node('span','rce-nv-queue-count'),nvQueueClear=button('nvClearQueue',()=>chooseTemplate('')),nvCards=node('div','rce-nv-cards'),nvRetry=button('nvRetry',retryFailed);
   const nvActions=node('div','rce-nv-actions'),nvClose=button('nvClose',()=>toggleNV(false)),nvApply=button('nvAccept',applyNV,true);
   const nvFast=button('nvFast',()=>beginFast(true)),nvSkip=button('nvSkip',skipCard);nvFast.classList.add('rce-nv-fast');nvSkip.classList.add('rce-nv-skip');nvFast.hidden=true;nvSkip.hidden=true;
   nvToggle.classList.add('rce-nv-toggle');nvToggle.disabled=true;nvToggle.setAttribute('aria-expanded','false');nvApply.disabled=true;
   nvBar.dataset.open='false';nvBar.inert=true;nvBar.setAttribute('aria-label',t('nvTitle'));nvBanner.setAttribute('role','status');nvInfo.setAttribute('aria-live','polite');
   nvSmoothOut.tabIndex=0;nvSmoothOut.setAttribute('role','spinbutton');nvSmoothOut.setAttribute('aria-label',t('smoothBefore'));nvSmoothOut.setAttribute('aria-valuemin','0.5');nvSmoothOut.setAttribute('aria-valuemax','10');
   nvSmoothOut.append(nvDigits,nvUnit);nvStepper.append(nvLess,nvSmoothOut,nvMore);nvSmooth.append(node('span','rce-nv-smooth-name',t('smoothBefore')),nvStepper);
-  nvQueue.hidden=true;nvTplLabel.hidden=true;nvCards.setAttribute('aria-label',t('nvTemplate'));nvQueueHead.append(nvQueueTitle,nvQueueCount,nvQueueClear);nvQueue.append(nvQueueHead,nvCards);
+  nvQueue.hidden=true;nvTplLabel.hidden=true;nvCards.setAttribute('aria-label',t('nvTemplate'));nvQueueHead.append(nvQueueTitle,nvQueueCount,nvRetry,nvQueueClear);nvRetry.hidden=true;nvQueue.append(nvQueueHead,nvCards);
   const nvAdd=button('nvAdd',()=>{const item=nv.labels.find(l=>String(l.id)===nvPick.value);if(item)appendLabels([item.id],t('nvTemplate'));});
   const nvExclude=button('nvExclude',()=>{nvExclude.setAttribute('aria-pressed',String(nvExclude.getAttribute('aria-pressed')!=='true'));});
   const nvCancel=button('cancel',()=>{if(nv.review)clearReview();else chooseNV(nv.choice);});
@@ -240,7 +241,7 @@ JS = r"""
    const on=!!nv.tpl;nvQueue.hidden=!on;
    nvBar.dataset.review=String(!!nv.review);
    if(nvTpl.options.length)nvTpl.options[0].textContent=on?'+ '+t('nvTemplate'):t('nvNoTemplate');
-   nvPickLabel.hidden=false;nvExclude.hidden=on;nvApply.hidden=on&&!nv.review;nvQueueClear.disabled=nv.applying;nvFast.hidden=!on;nvSkip.hidden=!on;nvBar.dataset.queue=String(on);nvHint.textContent=t(on?'nvQueueHint':'nvHint');
+   nvPickLabel.hidden=false;nvExclude.hidden=on;nvApply.hidden=on&&!nv.review;nvQueueClear.disabled=nv.applying;nvRetry.hidden=!canRetry().length;nvRetry.disabled=nv.applying||!!nv.review;nvFast.hidden=!on;nvSkip.hidden=!on;nvBar.dataset.queue=String(on);nvHint.textContent=t(on?'nvQueueHint':'nvHint');
    if(!on){nvBar.dataset.armed='false';return;}
    const cards=nv.tpl.cards,done=cards.filter(c=>c.state==='done').length,ready=cards.filter(c=>c.state==='ready').length,work=cards.filter(c=>['queued','running','applying'].includes(c.state)).length,skipped=cards.filter(c=>c.state==='skipped').length;
    const armed=!nv.fast&&firstOpen()>=0;nvBar.dataset.armed=String(armed);nvFast.disabled=firstOpen()<0||(nv.fast&&nv.cur>=0);nvSkip.disabled=!(nv.fast&&nv.cur>=0);
@@ -273,9 +274,14 @@ JS = r"""
    const card=nv.tpl.cards[nv.cur];if(!card){status(t('nvQueueDone'));return;}
    const p=E.planes[a],f=point(p,e);if(!p.loaded||!f)return;
    p.canvas.focus({preventScroll:true});
-   card.state='queued';card.error='';card.job=null;advanceCard();paintQueue();
-   const batch=nv.batch,revision=E.session.revision;card.sample={plane:a,index:p.index};
-   try{await nv.releasing;if(batch!==nv.batch||E.closed)return;const r=await queueCall('nv-queue',{revision,smooth_mm:nv.smooth,label:card.item.id,lang:document.documentElement.lang||'pt-BR',sample:{plane:a,index:card.sample.index,x:f[0],y:f[1],label:1}});
+   card.sample={plane:a,index:p.index,x:f[0],y:f[1],label:1};sendCard(card);
+  }
+  function canRetry(){return (nv.tpl?.cards||[]).filter(c=>c.state==='failed'&&c.sample)}
+  function retryFailed(){if(!nv.review&&!nv.applying&&!E.busy&&E.session&&!E.closed)canRetry().forEach(sendCard);}
+  async function sendCard(card){
+   card.state='queued';card.error='';card.job=null;if(nv.fast&&nv.tpl.cards[nv.cur]===card)advanceCard();paintQueue();
+   const batch=nv.batch,revision=E.session.revision;
+   try{await nv.releasing;if(batch!==nv.batch||E.closed)return;const r=await queueCall('nv-queue',{revision,smooth_mm:nv.smooth,label:card.item.id,lang:document.documentElement.lang||'pt-BR',sample:card.sample});
     if(E.closed||batch!==nv.batch){if(!E.closed)queueCall('nv-queue-cancel',{jobs:[r.job]}).catch(()=>{});return;}
     card.job=r.job;nv.jobs.set(r.job,card);syncQueue(r,false);
    }catch(err){if(E.closed||batch!==nv.batch)return;card.state='failed';card.error=err.message;status(err.message,true);if(nv.cur<0)nv.cur=nv.tpl?.cards.indexOf(card)??-1;paintQueue();}

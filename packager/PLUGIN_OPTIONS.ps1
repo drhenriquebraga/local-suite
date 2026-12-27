@@ -1,238 +1,42 @@
-﻿function Ler-CatalogoPluginsSuite {
-    param([Parameter(Mandatory = $true)][string]$Caminho)
-    $catalogo = [System.IO.File]::ReadAllText($Caminho, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-    foreach ($id in @('neuro-rt', 'lung-rt')) {
-        $politica = $catalogo.plugins.$id
-        if (-not $politica -or -not $politica.title -or -not $politica.version -or
-            ([string]$politica.digest -notmatch '^[0-9a-f]{64}$') -or
-            @($politica.clauses).Count -eq 0 -or [long]$politica.disk_bytes_max -le 0) {
-            throw (T 'O catálogo dos plugins está incompleto. A instalação da suíte permanece disponível.')
-        }
-    }
-    return $catalogo
-}
-
-function Ler-PacotesSuite {
-    param([Parameter(Mandatory = $true)][string[]]$Caminhos)
+﻿function Itens-DoPatchTrazido([string]$Caminho) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $bases = @(); $plugins = @()
-    foreach ($caminho in $Caminhos) {
-        $zip = [System.IO.Compression.ZipFile]::OpenRead($caminho)
-        try {
-            $marca = $zip.GetEntry('entrega.txt')
-            $base = $false
-            if ($marca -and $marca.Length -le 65536 -and $zip.GetEntry('INSTALL.ps1')) {
-                $leitor = New-Object System.IO.StreamReader($marca.Open())
-                try { $texto = $leitor.ReadToEnd() } finally { $leitor.Dispose() }
-                $base = $texto -match '(?im)^\s*PROJETO\s*=\s*(LOCAL_SUITE|AUTO_CONTORNO)\s*$'
-            }
-            if ($base) { $bases += $caminho } else { $plugins += $caminho }
-        } finally { $zip.Dispose() }
-    }
-    if ($bases.Count -ne 1 -or $plugins.Count -gt 2) {
-        throw (T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e Rastreio Pulmonar.')
-    }
-    return @{ Base = $bases[0]; Plugins = $plugins }
-}
-
-function PlanoDosZipsPlugins($Catalogo,[string[]]$Pacotes) {
-    $escolhas=@(foreach ($pacote in $Pacotes) {
-        $zip=[IO.Compression.ZipFile]::OpenRead($pacote)
-        try {
-            $man=@($zip.Entries | Where-Object {$_.FullName -match '^(?:[^/]+/){0,2}release-manifest\.json$'})
-            if ($man.Count -ne 1 -or $man[0].Length -gt 8MB) { throw (T 'A seleção dos plugins é inválida.') }
-            $leitor=[IO.StreamReader]::new($man[0].Open())
-            try { $id=($leitor.ReadToEnd() | ConvertFrom-Json).plugin_id } finally { $leitor.Dispose() }
-            @{id=$id;source=$pacote;accepted=$true}
-        } finally { $zip.Dispose() }
-    })
-    return (Novo-PlanoPluginsSuite -Catalogo $Catalogo -Escolhas $escolhas -TermosInstalador)
-}
-
-function Novo-PlanoPluginsSuite {
-    param([Parameter(Mandatory = $true)]$Catalogo,
-          [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Escolhas, [switch]$TermosInstalador)
-    $plugins = @()
-    foreach ($escolha in $Escolhas) {
-        $id = [string]$escolha.id
-        if (@('neuro-rt', 'lung-rt') -notcontains $id -or
-            @($plugins | Where-Object { $_.id -eq $id }).Count -gt 0) {
-            throw (T 'A seleção dos plugins é inválida.')
-        }
-        $politica = $Catalogo.plugins.$id
-        if (-not $politica -or $escolha.accepted -ne $true -or
-            ([string]$politica.digest -notmatch '^[0-9a-f]{64}$')) {
-            throw (T 'Leia e aceite os termos de cada plugin selecionado antes de instalar.')
-        }
-        $origem = ([string]$escolha.source).Trim()
-        if ($origem -ne 'online') {
-            if (-not [System.IO.Path]::IsPathRooted($origem) -or
-                -not (Test-Path -LiteralPath $origem)) {
-                throw (T 'Aponte um ZIP ou uma pasta existente para cada plugin offline.')
-            }
-            $origem = [System.IO.Path]::GetFullPath($origem)
-            if ((Test-Path -LiteralPath $origem -PathType Leaf) -and
-                [System.IO.Path]::GetExtension($origem) -ine '.zip') {
-                throw (T 'O pacote offline deve ser um arquivo ZIP ou uma pasta extraída.')
-            }
-        }
-        $row = [ordered]@{ id = $id; source = $origem }
-        if (-not $TermosInstalador) {
-            $row.accepted = $true
-            $row.consent = [ordered]@{ accepted = $true; version = [string]$politica.version; digest = [string]$politica.digest }
-        }
-        $plugins += $row
-    }
-    $plano=@{ plugins = @($plugins) }
-    if ($TermosInstalador) { $plano.terms_mode='installer-v2' }
-    return $plano
-}
-
-function Selecionar-PluginsSuite {
-    param([Parameter(Mandatory = $true)]$Catalogo,
-          $Owner = $null, [switch]$Offline, [string[]]$PacotesOffline = @())
-    Add-Type -AssemblyName System.Windows.Forms
-    Add-Type -AssemblyName System.Drawing
-    $janela = New-Object System.Windows.Forms.Form
-    $janela.Name = 'plugin-options-suite'
-    $janela.Text = (T 'Local Suite · plugins opcionais')
-    $janela.ClientSize = New-Object System.Drawing.Size(900, 465)
-    $janela.MinimumSize = New-Object System.Drawing.Size(916, 504)
-    $janela.StartPosition = 'CenterParent'
-    $janela.BackColor = [System.Drawing.Color]::FromArgb(10, 17, 32)
-    $janela.ForeColor = [System.Drawing.Color]::FromArgb(230, 237, 247)
-    $janela.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-    $janela.MaximizeBox = $false
-    $janela.MinimizeBox = $false
-    $janela.AutoScroll = $true
-    $estado = @{ Plano = $null; Linhas = @() }
-    $titulo = New-Object System.Windows.Forms.Label
-    $titulo.Text = (T 'Instalar também os plugins nesta máquina?')
-    $titulo.Font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold)
-    $titulo.SetBounds(20, 16, 860, 32); $janela.Controls.Add($titulo)
-    $intro = New-Object System.Windows.Forms.Label
-    $intro.Text = (T 'Opcional. O Python e os recursos já instalados são reutilizados. A suíte abre depois desta etapa.')
-    $intro.SetBounds(20, 52, 860, 40); $janela.Controls.Add($intro)
-    $n = 0
-    foreach ($id in @('neuro-rt', 'lung-rt')) {
-        $politica = $Catalogo.plugins.$id
-        $grupo = New-Object System.Windows.Forms.GroupBox
-        $grupo.Name = 'plugin-' + $id
-        $grupo.Text = $(if ($id -eq 'neuro-rt') { 'NEURO RT' } else { 'LUNG RT' })
-        $grupo.ForeColor = $janela.ForeColor
-        $grupo.SetBounds((20 + $n * 440), 98, 420, 258); $janela.Controls.Add($grupo)
-        $selecionado = New-Object System.Windows.Forms.CheckBox
-        $selecionado.Name = 'selecionado'
-        $selecionado.Text = (T 'Incluir este plugin')
-        $selecionado.SetBounds(14, 25, 390, 26); $grupo.Controls.Add($selecionado)
-        $tamanho = New-Object System.Windows.Forms.Label
-        $tamanho.Text = ((T 'Até {0} GB adicionais no disco, incluindo cache; arquivos temporários podem exigir espaço extra.') -f
-            ([math]::Round([long]$politica.disk_bytes_max / 1000000000, 2)))
-        $tamanho.SetBounds(14, 58, 390, 48); $grupo.Controls.Add($tamanho)
-        $modelos = New-Object System.Windows.Forms.TextBox
-        $modelos.Multiline = $true; $modelos.ReadOnly = $true; $modelos.ScrollBars = 'Vertical'
-        $modelos.BackColor = [System.Drawing.Color]::FromArgb(15, 23, 41)
-        $modelos.ForeColor = $janela.ForeColor; $modelos.BorderStyle = 'FixedSingle'
-        $modelos.Text = (T 'Modelos:') + ' ' + (@($politica.models) -join '; ')
-        $modelos.SetBounds(14, 109, 390, 62); $grupo.Controls.Add($modelos)
-        $origem = New-Object System.Windows.Forms.ComboBox
-        $origem.Name = 'origem'
-        $origem.DropDownStyle = 'DropDownList'
-        $origem.FlatStyle = 'Flat'; $origem.BackColor = $modelos.BackColor
-        $origem.ForeColor = $janela.ForeColor
-        $origem.DrawMode = 'OwnerDrawFixed'
-        $origem.Add_DrawItem({ param($controle, $ev)
-            $fundo = New-Object System.Drawing.SolidBrush($controle.BackColor)
-            try { $ev.Graphics.FillRectangle($fundo, $ev.Bounds) } finally { $fundo.Dispose() }
-            if ($ev.Index -ge 0) {
-                [System.Windows.Forms.TextRenderer]::DrawText($ev.Graphics,
-                    [string]$controle.Items[$ev.Index], $controle.Font, $ev.Bounds,
-                    $controle.ForeColor, [System.Windows.Forms.TextFormatFlags]::Left)
-            }
-            $ev.DrawFocusRectangle()
-        })
-        [void]$origem.Items.Add((T 'Internet · baixar apenas recursos ausentes'))
-        [void]$origem.Items.Add((T 'Offline · usar um ZIP ou uma pasta'))
-        $origem.SetBounds(14, 181, 390, 27); $grupo.Controls.Add($origem)
-        $arquivo = New-Object System.Windows.Forms.TextBox
-        $arquivo.Name = 'arquivo'
-        $arquivo.BackColor = $modelos.BackColor; $arquivo.ForeColor = $janela.ForeColor
-        $arquivo.SetBounds(14, 216, 288, 25); $grupo.Controls.Add($arquivo)
-        $procurar = New-Object System.Windows.Forms.Button
-        $procurar.Text = (T 'ZIP…'); $procurar.SetBounds(308, 214, 46, 28)
-        $grupo.Controls.Add($procurar)
-        $pasta = New-Object System.Windows.Forms.Button
-        $pasta.Text = (T 'Pasta…'); $pasta.SetBounds(358, 214, 46, 28)
-        $grupo.Controls.Add($pasta)
-        foreach ($botao in @($procurar, $pasta)) {
-            $botao.FlatStyle = 'Flat'; $botao.BackColor = $modelos.BackColor
-            $botao.ForeColor = $janela.ForeColor
-        }
-        $linha = @{ id = $id; Selecionado = $selecionado; Origem = $origem
-            Arquivo = $arquivo; Procurar = $procurar; Pasta = $pasta }
-        $estado.Linhas += $linha
-        $alterar = { $Arquivo.Enabled = ($Origem.SelectedIndex -eq 1)
-            $Procurar.Enabled = $Arquivo.Enabled; $Pasta.Enabled = $Arquivo.Enabled }.GetNewClosure()
-        $origem.Add_SelectedIndexChanged($alterar)
-        $origem.SelectedIndex = $(if ($Offline) { 1 } else { 0 })
-        $escolherZip = { $d = New-Object System.Windows.Forms.OpenFileDialog
-            $d.Title = (T 'Escolha o pacote offline deste plugin')
-            $d.Filter = 'ZIP (*.zip)|*.zip'; $d.CheckFileExists = $true
-            if ($d.ShowDialog($janela) -eq 'OK') { $arquivo.Text = $d.FileName }
-            $d.Dispose() }.GetNewClosure()
-        $procurar.Add_Click($escolherZip)
-        $escolherPasta = { $d = New-Object System.Windows.Forms.FolderBrowserDialog
-            $d.Description = (T 'Escolha a pasta do pacote offline deste plugin')
-            if ($d.ShowDialog($janela) -eq 'OK') { $arquivo.Text = $d.SelectedPath }
-            $d.Dispose() }.GetNewClosure()
-        $pasta.Add_Click($escolherPasta)
-        foreach ($pacote in $PacotesOffline) {
-            $nome = [System.IO.Path]::GetFileName($pacote)
-            $padrao = $(if ($id -eq 'neuro-rt') { '(?i)NEURO[_ -]?RT' } else { '(?i)LUNG[_ -]?RT' })
-            if ($nome -match $padrao) {
-                $selecionado.Checked = $true; $origem.SelectedIndex = 1; $arquivo.Text = $pacote
-            }
-        }
-        $n++
-    }
-    $nota = New-Object System.Windows.Forms.Label
-    $nota.Text = (T 'Sem internet: selecione o pacote de cada plugin. Nenhum modelo é baixado sem seu aceite.')
-    $nota.SetBounds(20, 368, 860, 40); $janela.Controls.Add($nota)
-    $instalar = New-Object System.Windows.Forms.Button
-    $instalar.Name = 'instalar-plugins'
-    $instalar.Text = (T 'Instalar os selecionados')
-    $instalar.SetBounds(635, 415, 245, 32); $instalar.FlatStyle = 'Flat'
-    $instalar.BackColor = [System.Drawing.Color]::FromArgb(18, 135, 63)
-    $instalar.ForeColor = [System.Drawing.Color]::White; $janela.Controls.Add($instalar)
-
-    $pular = New-Object System.Windows.Forms.Button
-    $pular.Text = (T 'Continuar somente com a suíte')
-    $pular.SetBounds(320, 415, 300, 32); $pular.FlatStyle = 'Flat'
-    $pular.BackColor = [System.Drawing.Color]::FromArgb(15, 23, 41)
-    $pular.ForeColor = $janela.ForeColor; $janela.Controls.Add($pular)
-    $pular.DialogResult = 'Cancel'; $janela.CancelButton = $pular
-    $instalar.Add_Click({
-        try {
-            $escolhas = @($estado.Linhas | Where-Object { $_.Selecionado.Checked } | ForEach-Object {
-                @{ id = $_.id; source = $(if ($_.Origem.SelectedIndex -eq 0) { 'online' } else { $_.Arquivo.Text })
-                   accepted = $true }
-            })
-            if (-not $escolhas.Count) { throw (T 'Selecione um plugin ou continue somente com a suíte.') }
-            $plano = Novo-PlanoPluginsSuite -Catalogo $Catalogo -Escolhas $escolhas -TermosInstalador
-
-            $estado.Plano = $plano
-            $janela.DialogResult = 'OK'; $janela.Close()
-        } catch {
-            [void][System.Windows.Forms.MessageBox]::Show($janela, $_.Exception.Message,
-                (T 'Plugins opcionais'), 'OK', 'Warning')
-        }
-    }.GetNewClosure())
+    $zip=$null; $achados=@()
     try {
-        if ($Owner) { $resultado = $janela.ShowDialog($Owner) }
-        else { $resultado = $janela.ShowDialog() }
-        if ($resultado -eq 'OK') { return $estado.Plano }
-        return $null
-    } finally { $janela.Dispose() }
+        $zip=[IO.Compression.ZipFile]::OpenRead($Caminho)
+        $ler={param($entrada,$limite)
+            if ($entrada.Length -gt $limite) { return $null }
+            $leitor=[IO.StreamReader]::new($entrada.Open())
+            try { return ($leitor.ReadToEnd() | ConvertFrom-Json) } finally { $leitor.Dispose() }
+        }
+        $indice=$zip.GetEntry('patch-adicional.json')
+        $manifestos=@($zip.Entries | Where-Object {$_.FullName -match '^(?:[^/]+/){0,2}release-manifest\.json$'})
+        if ($indice) {
+            $ids=@(@((& $ler $indice 64KB).itens) | ForEach-Object { [string]$_.id })
+            if (@($ids | Select-Object -Unique).Count -eq $ids.Count) { $achados=$ids }
+        }
+        elseif ($manifestos.Count -eq 1) { $achados=@([string](& $ler $manifestos[0] 8MB).plugin_id) }
+        else {
+            $fontes=Join-Path (Split-Path -Parent $PSScriptRoot) 'app/data/pelve-fontes.json'
+            $nomes=@(([IO.File]::ReadAllText($fontes) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $_.Name })
+            if ($zip.Entries.Count -eq $nomes.Count -and -not @($zip.Entries | Where-Object { $nomes -cnotcontains $_.FullName }).Count) { $achados=@('pelve-c19') }
+        }
+    } catch [IO.IOException] { throw } catch [UnauthorizedAccessException] { throw
+    } catch { $achados=@()
+    } finally { if ($zip) { $zip.Dispose() } }
+    # GUARDA: o pacote avulso do LUNG RT ainda é reconhecido para que o instalador o deixe de lado e siga com os outros.
+    if ("$achados" -ceq 'lung-rt' -and -not $indice) { return $achados }
+    if (-not $achados.Count -or @($achados | Where-Object { $_ -notin @('neuro-rt','pelve-c19') }).Count) {
+        throw (T 'Este ZIP não é um patch da Local Suite.')
+    }
+    return $achados
+}
+
+function Nome-DoItemDoPatch([string]$Id) {
+    switch ($Id) {
+        'neuro-rt'  { 'NEURO RT' }
+        'pelve-c19' { T 'Drenagens pélvicas' }
+        default     { 'Local Suite' }
+    }
 }
 
 function Texto-ProgressoPluginsSuite {
@@ -244,7 +48,7 @@ function Texto-ProgressoPluginsSuite {
     foreach ($prop in $evento.PSObject.Properties) { $valores[$prop.Name] = $prop.Value }
     if ($valores.ContainsKey('plugins')) {
         return (@($valores.plugins | ForEach-Object {
-            $nome = $(if ($_.id -eq 'neuro-rt') { 'NEURO RT' } else { 'LUNG RT' })
+            $nome = Nome-DoItemDoPatch $_.id
             if ($_.ok) { $nome + ': ' + (T 'Preparo concluído.') }
             else { $nome + ': ' + (T 'Não foi possível concluir o preparo.') + ' ' + [string]$_.reason }
         }) -join ' | ')
@@ -264,7 +68,7 @@ function Texto-ProgressoPluginsSuite {
         'failed' { T 'Não foi possível concluir o preparo.' }
         default { T 'Preparando o plugin e seus recursos.' }
     }
-    $nome = switch ([string]$valores.plugin_id) { 'neuro-rt' { 'NEURO RT' }; 'lung-rt' { 'LUNG RT' }; default { 'Local Suite' } }
+    $nome = Nome-DoItemDoPatch $valores.plugin_id
     $rotulo = [string]$valores.resource_label
     if (-not $rotulo) { $rotulo = [string]$valores.label }
     if (-not $rotulo) { $rotulo = [string]$valores.component }
@@ -282,37 +86,26 @@ function Texto-ProgressoPluginsSuite {
     return ($nome + ': ' + $texto)
 }
 
-function Instalar-PluginsSuite {
-    param([Parameter(Mandatory = $true)][string]$SuiteRoot,
-          [Parameter(Mandatory = $true)]$Plano)
+function Instalar-PatchAdicional([string]$SuiteRoot,[string]$Pacote) {
     $python = Join-Path $SuiteRoot 'python\python.exe'
-    $motor = Join-Path (Split-Path -Parent $PSScriptRoot) 'app/radai_plugin_bootstrap.py'
-    if (-not (Test-Path -LiteralPath $motor -PathType Leaf)) {
-        $motor = Join-Path $SuiteRoot 'radai_plugin_bootstrap.py'
-    }
-    if (-not (Test-Path -LiteralPath $python -PathType Leaf) -or
-        -not (Test-Path -LiteralPath $motor -PathType Leaf)) {
+    # GUARDA: vale o módulo deste instalador, que mostrou os termos, mesmo sobre um pacote montado por versão anterior.
+    $motor = Join-Path (Split-Path -Parent $PSScriptRoot) 'app/radai_patch_adicional.py'
+    if (-not (Test-Path -LiteralPath $motor -PathType Leaf)) { $motor = Join-Path $SuiteRoot 'radai_patch_adicional.py' }
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf) -or -not (Test-Path -LiteralPath $motor -PathType Leaf)) {
         throw (T 'O preparo dos plugins não está disponível nesta instalação. A suíte pode ser aberta normalmente.')
     }
-    $planoPath = Join-Path ([System.IO.Path]::GetTempPath()) ('radai-plugins-' + [guid]::NewGuid().ToString('N') + '.json')
+    $pi = New-Object System.Diagnostics.ProcessStartInfo
+    $pi.FileName = $python
+    $pi.Arguments = LinhaDeArgumentos @('-I', '-B', '-u', $motor, '--suite-root', $SuiteRoot, '--pacote', $Pacote)
+    $pi.WorkingDirectory = $SuiteRoot; $pi.UseShellExecute = $false; $pi.CreateNoWindow = $true
+    $pi.RedirectStandardOutput = $true; $pi.RedirectStandardError = $true
+    $pi.EnvironmentVariables['PYTHONIOENCODING'] = 'utf-8:replace'
+    $pi.EnvironmentVariables['PYTHONUNBUFFERED'] = '1'
+    $pi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $pi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+    $proc = New-Object System.Diagnostics.Process
     try {
-        [System.IO.File]::WriteAllText($planoPath, ($Plano | ConvertTo-Json -Depth 8),
-            (New-Object System.Text.UTF8Encoding($false)))
-        $pi = New-Object System.Diagnostics.ProcessStartInfo
-        $pi.FileName = $python
-        $pi.Arguments = LinhaDeArgumentos @('-I', '-B', '-u', $motor, '--suite-root', $SuiteRoot, '--selection', $planoPath)
-        $pi.WorkingDirectory = $SuiteRoot; $pi.UseShellExecute = $false; $pi.CreateNoWindow = $true
-        $pi.RedirectStandardOutput = $true; $pi.RedirectStandardError = $true
-        $pi.EnvironmentVariables['PYTHONIOENCODING'] = 'utf-8:replace'
-        $pi.EnvironmentVariables['PYTHONUNBUFFERED'] = '1'
-        $pi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
-        $pi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
-        $proc = New-Object System.Diagnostics.Process
-        try {
-            $proc.StartInfo = $pi; [void]$proc.Start()
-            return (AcompanharProcesso -Proc $proc -FormatarLinha { param($linha) Texto-ProgressoPluginsSuite $linha })
-        } finally { $proc.Dispose() }
-    } finally {
-        Remove-Item -LiteralPath $planoPath -Force -ErrorAction SilentlyContinue
-    }
+        $proc.StartInfo = $pi; [void]$proc.Start()
+        return (AcompanharProcesso -Proc $proc -FormatarLinha { param($linha) Texto-ProgressoPluginsSuite $linha })
+    } finally { $proc.Dispose() }
 }

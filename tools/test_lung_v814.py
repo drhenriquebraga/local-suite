@@ -20,30 +20,35 @@ import radai_lung as L
 
 
 class Lung814(unittest.TestCase):
-    def test_vigia_nodules_default_choice_and_restart_requires_start(self):
+    def test_vigia_busca_nodulos_em_todo_torax_e_o_turno_antigo_abre(self):
         import ast
+        import json
+        import re
         import radai_queue_state as Q
         import radai_topography as T
         import radai_batch as B
         tree = ast.parse((ROOT / 'app' / 'radai_watcher.py').read_text(encoding='utf-8'))
-        names = {'_tasks_pela_anatomia', '_ligar_a_fila_da_estacao'}
-        selected = ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names], type_ignores=[])
-        ns = {'STATE': {'overnight': False}, 'TURNO_TEMPORARIO': {}, 'wlog': lambda *a: None,
-              'tasks_pela_modalidade': lambda tasks, *a, **kw: tasks,
-              'soltar_trava_morta': lambda *a: None, 'serie_da_varredura': lambda *a: (None, None)}
+        names = {'_tasks_pela_anatomia', '_ligar_a_fila_da_estacao', 'conferir_temporarios', 'CHAVES_DO_TURNO'}
+        nome = lambda n: getattr(n, 'name', None) or (n.targets[0].id if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) else None)
+        selected = ast.Module(body=[n for n in tree.body if nome(n) in names], type_ignores=[])
+        ns = {'json': json, 're': re, 'wlog': lambda *a: None, 'tasks_pela_modalidade': lambda tasks, *a, **kw: tasks,
+              'espessura_da_serie': lambda ref: 3.0, 'soltar_trava_morta': lambda *a: None,
+              'serie_da_varredura': lambda *a: (None, None)}
         exec(compile(selected, str(ROOT / 'app' / 'radai_watcher.py'), 'exec'), ns)
         ref = sitk.Image([4, 4, 4], sitk.sitkInt16)
-        anatomy = {'regioes': ['torax'], 'laudo': [], 'coracao_cm3': 0}
-        ns['lung_instalado_para_turno'] = lambda: True
-        with patch.object(T, 'anatomia_da_base', return_value=anatomy), patch.object(T, 'tasks_da_anatomia', return_value=([], [], 'synthetic')):
-            fn = ns['_tasks_pela_anatomia']
-            argumentos = (Mock(TASKS_DE_ACHADO=set()), {}, {}, ref)
-            self.assertNotIn('lung_nodules', fn(*argumentos, {'modalidade':'CT'}, []))
-            ns['STATE']['overnight'] = True
-            self.assertNotIn('lung_nodules', fn(*argumentos, {'modalidade':'CT', 'vigia_nodulos':False}, []))
-            self.assertIn('lung_nodules', fn(*argumentos, {'modalidade':'CT', 'vigia_nodulos':True}, []))
-            ns['lung_instalado_para_turno'] = lambda: False
-            self.assertNotIn('lung_nodules', fn(*argumentos, {'modalidade':'CT', 'vigia_nodulos':True}, []))
+        def tarefas(regiao, modalidade='CT', ja=()):
+            anatomia = {'regioes': [regiao], 'laudo': [], 'coracao_cm3': 0}
+            with patch.object(T, 'anatomia_da_base', return_value=anatomia), \
+                 patch.object(T, 'tasks_da_anatomia', return_value=([], [], 'synthetic')):
+                return ns['_tasks_pela_anatomia'](Mock(TASKS_DE_ACHADO=set()), {}, {}, ref, {'modalidade': modalidade}, list(ja))
+        self.assertEqual(['lung_nodules', 'lung_vessels'], tarefas('torax'))
+        self.assertEqual(['lung_vessels'], tarefas('torax', ja=['lung_nodules']))
+        self.assertEqual([], tarefas('abdome'))
+        self.assertEqual([], tarefas('torax', 'MR'))
+        ns['espessura_da_serie'] = lambda ref: 5.0
+        self.assertEqual(['lung_nodules'], tarefas('torax'))
+        self.assertFalse(ns['conferir_temporarios']({'LUNG_NODULES': '1'})[2])
+        self.assertIn('XPTO', ns['conferir_temporarios']({'LUNG_NODULES': '1', 'XPTO': '1'})[2])
         Q.carregar(conferir_origens=False)
         Q.overnight(True, temporarios={'LUNG_NODULES':'0'})
         Q.autorizar_turno()
@@ -51,10 +56,10 @@ class Lung814(unittest.TestCase):
         with patch.object(Q, '_CARDS', []), patch.object(B, 'armar_relogio_do_complemento'):
             ns['_ligar_a_fila_da_estacao']()
             self.assertFalse(next(c for c in Q.cards() if c['tipo'] == 'overnight')['iniciar_pedido'])
-            self.assertEqual(Q.config_do_turno()['temporarios']['LUNG_NODULES'], '0')
+            self.assertFalse(ns['conferir_temporarios'](Q.config_do_turno()['temporarios'])[2])
         Q.overnight(False)
 
-    def test_vigia_ui_sends_the_explicit_nodule_choice_to_queue(self):
+    def test_a_folha_do_turno_nao_pergunta_pelo_nodulo(self):
         import json
         import shutil
         import subprocess
@@ -65,28 +70,18 @@ class Lung814(unittest.TestCase):
             inicio = 'function ' + nome + '('
             return inicio + B.JS_VIGIA.split(inicio, 1)[1].split('\nfunction ', 1)[0]
         program = """
-let NIGHT_ON=false, chave=null;
-function _ovQ(sel){return sel==='#ov_lung'?chave:null}
+let NIGHT_ON=false;
+function _ovQ(){return null}
 const document={querySelectorAll:()=>[]};
 function filaEstadoPintar(){}
 function fetch(url,o){console.log(o.body);return Promise.resolve({json:()=>Promise.resolve({})})}
-""" + '\n'.join(fonte(n) for n in ('_ovValores','_ovValorLung','filaOvernight')) + """
-for(chave of [null,{disabled:true,checked:true},{disabled:false,checked:false},{disabled:false,checked:true}]){
- filaOvernight(true,_ovValores());
-}
+""" + '\n'.join(fonte(n) for n in ('_ovValores','filaOvernight')) + """
+filaOvernight(true,_ovValores());
 """
         result = subprocess.run([node, '-e', program], text=True, capture_output=True, check=True)
-        escolhas = [json.loads(linha)['temporarios']['LUNG_NODULES'] for linha in result.stdout.splitlines()]
-        self.assertEqual(escolhas, ['0','0','0','1'])
-        from html.parser import HTMLParser
-        class Campo(HTMLParser):
-            def handle_starttag(self, tag, attrs):
-                if tag == 'input' and dict(attrs).get('id') == 'ov_lung':
-                    self.chave = dict(attrs)
-        campo = Campo()
-        campo.feed(B._corpo_da_folha_do_turno())
-        self.assertIn('disabled', campo.chave)
-        self.assertNotIn('checked', campo.chave)
+        self.assertEqual(sorted(json.loads(result.stdout)['temporarios']), ['DAYS_BACK', 'MODALITIES', 'ROOT', 'ROOTS'])
+        self.assertNotIn('ov_lung', B._corpo_da_folha_do_turno())
+        self.assertNotIn('LUNG_NODULES', B.JS_VIGIA)
 
     def test_mr_full_study_actual_rtstruct_and_custom_union(self):
         import engine
@@ -140,7 +135,7 @@ for(chave of [null,{disabled:true,checked:true},{disabled:false,checked:false},{
             make_test_series.escreve_serie(str(folder), 'SYNTHETIC', datetime(2026, 11, 8), 12)
             markers = {k: Mock(return_value=True) for k in ('claim', 'renovar', 'unclaim')}
             markers['lock_e_meu'] = Mock(return_value=(True, 'synthetic'))
-            cfg = {'min_cortes': 5, 'marcadores': markers}
+            cfg = {'min_cortes': 5, 'marcadores': markers, 'vasos': False}
             s = L.varrer(str(folder), cfg)[0]
             mask = np.zeros((12, 128, 128), bool)
             mask[4:7, 40:45, 40:45] = True
@@ -224,7 +219,7 @@ for(chave of [null,{disabled:true,checked:true},{disabled:false,checked:false},{
             make_test_series.escreve_serie(folder, 'SYNTHETIC', datetime(2026, 11, 8), 12)
             markers = {k: Mock(return_value=True) for k in ('claim', 'renovar', 'unclaim')}
             markers['lock_e_meu'] = Mock(return_value=(True, 'synthetic'))
-            cfg = {'min_cortes': 5, 'marcadores': markers, 'device': 'cpu'}
+            cfg = {'min_cortes': 5, 'marcadores': markers, 'device': 'cpu', 'vasos': False}
             s = L.varrer(folder, cfg)[0]
             with patch.object(L, 'inferir', return_value=None) as infer:
                 result = L.processar_serie(s, cfg)

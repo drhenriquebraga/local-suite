@@ -127,6 +127,9 @@ class Backend:
             return route.fulfill(json=self.estado())
         if nome == "smooth":
             return route.fulfill(json=self.estado())
+        if nome == "recolor":
+            next(r for r in self.rois if r["id"] == corpo["roi"])["color"] = corpo["color"]
+            return route.fulfill(json=self.estado())
         return route.fulfill(json={})
 
 
@@ -192,6 +195,91 @@ def teste_menu_do_cursor(pagina, movimento=False):
     pagina.wait_for_function("!document.querySelector('.rce-radial')", timeout=2000)
     checar("e o corte anda com a mesma roda",
            pagina.evaluate("RadaiContourEditor.current().planes.axial.index") != indice)
+
+
+def teste_gestos_do_cursor(pagina):
+    print("-- Ctrl+roda amplia no ponto do mouse; o botão direito arrastado muda o diâmetro do pincel --")
+    x, y = _centro(pagina, "axial", .4, .45)
+    ler = lambda: pagina.evaluate("(()=>{const E=RadaiContourEditor.current(),p=E.planes.axial;return {zoom:p.zoom,d:E.toolbar.diameter,indice:p.index,tool:E.tool,ponto:p.hover}})()")
+    pagina.evaluate("RadaiContourEditor.current().toolbar.setTool('brush');RadaiContourEditor.current().tool='brush'")
+    pagina.mouse.move(x, y)
+    antes = ler()
+    pagina.keyboard.down("Control")
+    for _ in range(4):
+        pagina.mouse.wheel(0, -120)
+    pagina.keyboard.up("Control")
+    pagina.mouse.move(x + 30, y)
+    pagina.mouse.move(x, y)
+    depois = ler()
+    checar("com o pincel na mão, Ctrl+roda amplia e não muda o diâmetro nem o corte", depois["zoom"] > 1.6 * antes["zoom"] and depois["d"] == antes["d"] and depois["indice"] == antes["indice"], (antes, depois))
+    checar("o ponto sob o mouse fica parado", max(abs(a - b) for a, b in zip(antes["ponto"], depois["ponto"])) < .004, (antes["ponto"], depois["ponto"]))
+    pagina.mouse.down(button="right")
+    pagina.mouse.move(x + 24, y, steps=6)
+    maior = ler()
+    pagina.screenshot(path=os.environ["FOTO_DO_PINCEL"]) if os.environ.get("FOTO_DO_PINCEL") else None
+    pagina.mouse.move(x + 8, y, steps=6)
+    menor = ler()
+    pagina.mouse.up(button="right")
+    pagina.wait_for_timeout(120)
+    checar("arrastar para a direita aumenta e voltar diminui, ao vivo", antes["d"] < menor["d"] < maior["d"], (antes["d"], menor["d"], maior["d"]))
+    checar("o arrasto não abre o menu nem pinta", pagina.locator(".rce-radial").count() == 0 and not pagina.evaluate("RadaiContourEditor.current().session.can_undo"))
+    pagina.mouse.click(x, y, button="right")
+    pagina.wait_for_selector(".rce-radial[data-open=true]")
+    checar("clique direito parado continua abrindo o menu", pagina.locator(".rce-radial button").count() == 8)
+    pagina.keyboard.press("Escape")
+    pagina.evaluate("d=>{const E=RadaiContourEditor.current();E.toolbar.setDiameter(d);Object.values(E.planes).forEach(p=>{p.zoom=1;p.pan=[0,0]})}", antes["d"])
+
+
+def teste_aparencia(pagina, back):
+    print("-- cor, opacidade, espessura e preenchimento valem nos cortes --")
+
+    def ajustar(seletor, valor):
+        pagina.evaluate("([s,v])=>{const e=document.querySelector(s);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}",
+                        [seletor, valor])
+
+    def vermelho(fx, fy):
+
+        return pagina.evaluate("""([fx,fy])=>{const c=RadaiContourEditor.current().planes.axial.canvas,
+            d=c.getContext('2d').getImageData(Math.round(c.width*fx),Math.round(c.height*fy),1,1).data;return d[0]-d[1]}""", [fx, fy])
+
+    def borda():
+        return pagina.evaluate("""()=>{const c=RadaiContourEditor.current().planes.axial.canvas,y=Math.round(c.height*.45),
+            d=c.getContext('2d').getImageData(0,y,Math.round(c.width/2),1).data;let n=0;
+            for(let i=0;i<d.length;i+=4)if(d[i]-d[i+1]>90)n++;return n/devicePixelRatio}""")
+
+    linha, fundo, alfa = '.rce-look [data-look=line]', '.rce-look [data-look=fill]', '.rce-roi-row .rce-alpha'
+    pagina.locator(".rce-eye").nth(1).click()
+    pagina.wait_for_function("RadaiContourEditor.current().visible.size===1")
+    pagina.wait_for_function("RadaiContourEditor.current().planes.axial.layers.length===1")
+    dentro = (.47, .46)
+    cheio = vermelho(*dentro)
+    checar("a estrutura aparece preenchida de leve", 15 < cheio < 90, cheio)
+    ajustar(fundo, 0)
+    checar("preenchimento zero deixa só a linha", abs(vermelho(*dentro)) < 6 and borda() > 0, (vermelho(*dentro), borda()))
+    fina = borda()
+    ajustar(linha, 6)
+    checar("a linha engrossa no corte", borda() >= fina + 2, (fina, borda()))
+    ajustar(fundo, 100)
+    forte = vermelho(*dentro)
+    ajustar(alfa, 40)
+    meio = vermelho(*dentro)
+    checar("a opacidade da lista enfraquece o preenchimento", forte > 150 and .25 * forte < meio < .6 * forte, (forte, meio))
+    ajustar(alfa, 0)
+    checar("opacidade zero some do corte", abs(vermelho(*dentro)) < 6 and borda() == 0, (vermelho(*dentro), borda()))
+    ajustar(alfa, 100)
+    ajustar(linha, 2)
+    ajustar(fundo, 25)
+    guardado = pagina.evaluate("JSON.parse(localStorage.getItem('radai.editor.look'))")
+    checar("espessura e preenchimento ficam guardados", guardado == dict(line=2, fill=25), guardado)
+    caixa = pagina.locator(".rce-swatch").first.bounding_box()
+    checar("o seletor de cor é um retângulo pequeno", caixa["width"] <= 24 and caixa["height"] <= 18, caixa)
+    pagina.evaluate("()=>{const e=document.querySelector('.rce-swatch');e.value='#0ac85a';e.dispatchEvent(new Event('change',{bubbles:true}))}")
+    pagina.wait_for_function("RadaiContourEditor.current().session.rois[0].color[1]===200 && !RadaiContourEditor.current().busy")
+    pedido = [c for n, c in back.pedidos if n == "recolor"]
+    checar("trocar a cor vai para a sessão uma vez", len(pedido) == 1 and pedido[0]["roi"] == 1
+           and pedido[0]["color"] == [10, 200, 90], pedido)
+    pagina.locator(".rce-eye").nth(1).click()
+    pagina.wait_for_function("RadaiContourEditor.current().visible.size===2")
 
 
 def teste_seletor_e_zoom(pagina):
@@ -382,7 +470,7 @@ def teste_lista_de_cliques(pagina, back):
     checar("as tres estruturas entram na lista", all(n in lista for n in ("Heart_ai", "Lung_R_ai", "SpinalCord_ai")), lista)
     checar("o contador fecha a lista", "3 / 3" in pagina.locator(".rce-nv-queue-count").inner_text())
     checar("o aviso diz que a lista terminou", "Lista concluída" in pagina.locator(".rce-nv-banner").inner_text())
-    pagina.locator(".rce-nv-queue-head button").click()
+    pagina.get_by_role("button", name="Limpar lista").click()
     checar("limpar a lista volta ao modo de uma estrutura",
            not pagina.locator(".rce-nv-queue").is_visible() and pagina.locator(".rce-nv-pick").is_visible())
     pagina.locator(".rce-nv-tpl select").select_option("padrao:torax_mama")
@@ -403,7 +491,7 @@ def teste_lista_de_cliques(pagina, back):
     pagina.locator(".rce-nv-pick select").select_option("5")
     pagina.get_by_role("button",name="Adicionar à fila").click()
     checar("estrutura avulsa acrescentada sem perder o protocolo", cartoes.count() == 4)
-    pagina.locator(".rce-nv-queue-head button").click()
+    pagina.get_by_role("button", name="Limpar lista").click()
     pagina.keyboard.press("Escape")
 
 
@@ -441,6 +529,75 @@ def teste_seguranca_studio(pagina, back):
     checar("Enter não aceita prévia invisível",not any(n=="nv-apply" for n,_ in back.pedidos[inicio:]))
 
 
+class ListaComprida(Backend):
+    """Treze estruturas e uma fila que falha por memória na primeira passada."""
+    NOMES = ("Fígado", "Baço", "Rim esquerdo", "Rim direito", "Estômago", "Pâncreas", "Vesícula biliar", "Duodeno",
+             "Aorta", "Veia cava inferior", "Medula", "Adrenal direita", "Adrenal esquerda")
+
+    def __init__(self):
+        super().__init__()
+        self.sem_memoria = True
+
+    def atender(self, route):
+        nome = urlparse(route.request.url).path.rsplit("/", 1)[-1]
+        if nome == "nv-catalog":
+            self.pedidos.append((nome, None))
+            return route.fulfill(json=dict(
+                labels=[dict(id=100 + i, name=n, roi="R%d_ai" % i, label="R%d_ai" % i, color=[200, 90, 40], group="abdomen")
+                        for i, n in enumerate(self.NOMES)],
+                templates=[dict(id="padrao:abd", name="Upper abdomen", origin="padrao",
+                                labels=[100 + i for i in range(len(self.NOMES))])]))
+        if nome == "nv-queue-state":
+            for j in self.fila:
+                if self.sem_memoria:
+                    j.update(state="failed", error_code="LOW_MEMORY")
+                elif j["state"] == "queued":
+                    j.update(state="running", blocks=3, max_blocks=8)
+        return super().atender(route)
+
+
+def teste_pular_e_repetir(pw, exe):
+    print("-- Pular fica no lugar, e o que falhou por memoria se repete sem novo clique --")
+    nav, p, back, erros = _abrir(pw, exe, False, ListaComprida())
+    try:
+        p.evaluate("document.getElementById('root').style.height='100vh'")
+        p.set_viewport_size(dict(width=1280, height=720))
+        p.wait_for_timeout(300)
+        p.locator(".rce-nv-toggle").click()
+        p.wait_for_selector(".rce-nv-tpl option[value='padrao:abd']", state="attached")
+        p.locator(".rce-nv-tpl select").select_option("padrao:abd")
+        p.locator(".rce-nv-fast").click()
+        pular = p.locator(".rce-nv-skip")
+        caixa = pular.bounding_box()
+        alvo = (caixa["x"] + caixa["width"] / 2, caixa["y"] + caixa["height"] / 2)
+        for _ in range(11):
+
+            p.mouse.click(*alvo)
+        puladas = p.evaluate("[...document.querySelectorAll('.rce-nv-card')].map(c=>c.dataset.state)")
+        checar("onze cliques seguidos no mesmo ponto pulam onze estruturas", puladas == ["skipped"] * 11 + ["todo"] * 2, puladas)
+        depois = pular.bounding_box()
+        checar("e o botão continua sob o cursor", all(depois[k] + 5 < v < depois[k] + depois[lado] - 5
+               for k, v, lado in (("x", alvo[0], "width"), ("y", alvo[1], "height"))), (alvo, depois))
+        p.mouse.click(*_centro(p, "axial", .45, .45))
+        p.mouse.click(*_centro(p, "axial", .55, .55))
+        p.wait_for_function("document.querySelectorAll('.rce-nv-card[data-state=failed]').length===2", timeout=8000)
+        titulo = p.locator(".rce-nv-card[data-state=failed]").first.get_attribute("title")
+        checar("o cartão diz que falta memória na estação", "memória livre" in titulo, titulo)
+        repetir = p.get_by_role("button", name="Tentar de novo")
+        checar("aparece o botão Tentar de novo", repetir.is_visible())
+        antes = [c["sample"] for n, c in back.pedidos if n == "nv-queue"]
+        back.sem_memoria = False
+        back.fila.clear()
+        repetir.click()
+        p.wait_for_function("document.querySelectorAll('.rce-nv-card[data-state=ready]').length===2", timeout=9000)
+        todos = [c["sample"] for n, c in back.pedidos if n == "nv-queue"]
+        checar("os dois pontos vão de novo, iguais", len(antes) == 2 and todos[2:] == antes, todos)
+        checar("e o botão some", not repetir.is_visible())
+        checar("nenhum erro de JS na lista comprida", not erros, erros)
+    finally:
+        nav.close()
+
+
 def teste_digitos_animados(pagina):
     print("-- os digitos do stepper trocam com a animacao de entrada e saida --")
     pagina.locator(".rce-roi-row").first.locator(".rce-dots").click()
@@ -462,6 +619,40 @@ def teste_digitos_animados(pagina):
     pagina.keyboard.press("Escape")
 
 
+def teste_menu_da_cena(p):
+    print("-- o botao direito no 3D separa as estruturas e abre a edicao --")
+    c = p.locator('.rce-pane[data-plane=scene] canvas').first.bounding_box()
+
+    alvo = p.evaluate("""([x0,y0,w,h])=>{const v=RadaiContourEditor.current().sceneViewer;
+        for(let y=y0+4;y<y0+h;y+=4)for(let x=x0+4;x<x0+w;x+=4){const k=v.pick(x,y);if(k)return {x,y,id:k.id,point:k.point}}
+        return null}""", [c['x'], c['y'], c['width'], c['height']])
+    checar("a cena diz qual estrutura está sob o cursor", bool(alvo) and 1 <= int(alvo['id']) <= 15, alvo)
+    if not alvo:
+        return
+    k = int(alvo['id'])
+    checar("e em que ponto do paciente, mesmo com a vista separada",
+           k - .1 <= alvo['point'][0] <= k + 2.1 and -.1 <= alvo['point'][1] <= 2.1 and -.1 <= alvo['point'][2] <= 3.1, alvo)
+    menu = lambda: p.evaluate("[...document.querySelectorAll('.rce-radial button')].map(b=>b.getAttribute('aria-label'))")
+    antes = p.locator('.rce-explode input').input_value()
+    p.mouse.click(alvo['x'], alvo['y'], button="right")
+    p.wait_for_selector(".rce-radial[data-open=true]")
+    nomes = menu()
+    checar("o menu traz separar e editar primeiro", len(nomes) == 8 and nomes[0] in ("Explodir", "Reunir")
+           and nomes[1] == "Editar contorno", nomes)
+    p.locator(".rce-radial button").first.click()
+    p.wait_for_timeout(700)
+    checar("separar pelo menu muda a vista", p.locator('.rce-explode input').input_value() != antes)
+    p.locator(".rce-explode button").click()
+    p.wait_for_timeout(700)
+    p.mouse.click(alvo['x'], alvo['y'], button="right")
+    p.wait_for_selector(".rce-radial[data-open=true]")
+    p.locator(".rce-radial button[aria-label='Editar contorno']").click()
+    p.wait_for_function("RadaiContourEditor.current().tool==='brush'")
+    checar("editar leva aos cortes com a estrutura clicada e o pincel",
+           p.evaluate("String(RadaiContourEditor.current().roi)") == alvo['id']
+           and p.locator('[data-plane=axial] canvas').first.is_visible())
+
+
 def teste_reconstrucao_sob_demanda(pw, exe):
     class Studio(Backend):
         def __init__(self):
@@ -475,7 +666,7 @@ def teste_reconstrucao_sob_demanda(pw, exe):
             if not route.request.url.endswith('/scene'):
                 return super().atender(route)
             p=route.request.post_data_json
-            assert len(p["rois"]) == 1 and p["studio_count"] == 15
+            assert len(p["rois"]) == 1 and len(p["studio"]) == 15
             k=p["rois"][0]
             self.pedidos.append(("scene",k))
             mesh=dict(roi=k,color=[85,139,220],geometry_revision=self.rev,
@@ -511,13 +702,16 @@ def teste_reconstrucao_sob_demanda(pw, exe):
         p.locator('.rce-recon-toggle').click()
         p.wait_for_timeout(250)
         checar("trocar o corte preserva as superfícies",count()==15)
+        desenhadas="RadaiContourEditor.current().scene.meshes.length"
         p.locator('.rce-eye').first.click()
-        p.wait_for_timeout(350)
-        checar("a mudança pede atualização sem recomputar",count()==15 and
-               p.locator('.rce-scene-message').is_visible())
-        p.locator('.rce-pane[data-plane=scene] header button').first.click()
-        p.wait_for_function("RadaiContourEditor.current().sceneComplete")
-        checar("reutiliza as superfícies restantes sem erros",count()==15 and not errors,errors)
+        p.wait_for_function(desenhadas+"===14")
+        checar("esconder uma estrutura tira só ela da cena, sem nova conta",count()==15 and
+               not p.locator('.rce-scene-message').is_visible())
+        p.locator('.rce-eye').first.click()
+        p.wait_for_function(desenhadas+"===15")
+        checar("mostrar de novo usa a superfície guardada",count()==15 and not errors,errors)
+        teste_menu_da_cena(p)
+        checar("nenhum erro de JS no 3D",not errors,errors)
     finally:
         nav.close()
 
@@ -530,9 +724,12 @@ def main():
         return 0
     with sync_playwright() as pw:
         teste_reconstrucao_sob_demanda(pw, exe)
+        teste_pular_e_repetir(pw, exe)
         nav, pagina, back, erros = _abrir(pw, exe, movimento=False)
         try:
+            teste_aparencia(pagina, back)
             teste_menu_do_cursor(pagina)
+            teste_gestos_do_cursor(pagina)
             teste_seletor_e_zoom(pagina)
             teste_tecla_l_e_pan(pagina)
             teste_suavizar_pela_lista(pagina, back)

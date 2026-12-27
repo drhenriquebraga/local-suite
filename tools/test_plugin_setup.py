@@ -81,6 +81,17 @@ class ExternalInstall(unittest.TestCase):
   result=P.run_worker(self.plan,self.sha,43210,runner=fail,wait_old=lambda *a:True,reopen=lambda *a:events.append('open') or True)
   self.assertEqual(result,1);self.assertEqual(events,['open'])
   text=(self.plan.parent/'result.json').read_text();self.assertNotIn('secret',text);self.assertIn('INSTALL_FAILED',text)
+ def test_zip_enviado_sai_do_disco_quando_a_instalacao_falha_ou_termina(self):
+  for falha in (True,False):
+   pasta=self.root/'Plugins/PATCH ADICIONAL/staging/local-setup/setup-abc';pasta.mkdir(parents=True);(pasta/'setup.zip').write_bytes(b'zip')
+   P.ExternalInstaller(self.root,8777,lambda:None,popen=self.spawn,close_windows=lambda:None,protect=lambda p:None,schedule=lambda c:None,
+    wait_s=.02,plugin_id='patch-adicional').launch({'path':str(pasta/'setup.zip'),'itens':['pelve-c19']})
+   def run(plan,progress):
+    self.assertTrue(Path(plan['path']).is_file())
+    if falha:raise ValueError('synthetic failure')
+    return {'state':'ready','active_version':'1'}
+   code=P.run_worker(self.plan,self.sha,43210,runner=run,wait_old=lambda *a:True,reopen=lambda *a:True)
+   self.assertEqual((code,pasta.exists()),(int(falha),False))
  def test_cancelado_nao_instala(self):
   self.launch();d=json.loads(self.plan.read_text());(self.plan.parent/'cancel.json').write_text(json.dumps({'nonce':d['nonce']}))
   events=[];result=P.run_worker(self.plan,self.sha,43210,runner=lambda *a:events.append('install'),wait_old=lambda *a:True,reopen=lambda *a:True)

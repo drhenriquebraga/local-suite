@@ -350,10 +350,10 @@ def teste_o_personalizado():
     comp = ajuda[ajuda.index(u"if(tipo === 'comp')"):]
     checar(u"o aviso «Cada modelo grava…» mora no «?» de cada modelo",
            frase in comp and frase not in painel and u"p4-nota" not in painel)
-    checar(u"a «Seleção livre» fica na primeira coluna, abaixo dos protocolos 3D",
-           u"p4-livre-ck" in painel and painel.index(u"p4-livre-ck")
+    checar(u"a chave do protocolo próprio fica na primeira coluna, abaixo dos protocolos 3D",
+           u"p4-pp-ck" in painel and painel.index(u"p4-pp-ck")
            > painel.index(u"p4-p3d-ck")
-           and painel.index(u"p4-livre-ck") < painel.index(u"p4-tasks"))
+           and painel.index(u"p4-pp-ck") < painel.index(u"p4-tasks"))
     checar(u"  e nasce desligada", u"livre:false" in _funcao(js, u"escolhaDe"))
     pay = _funcao(js, u"payloadDaSerie")
     checar(u"o payload leva os protocolos 3D", u"protocolos3dLigados(s, e)" in pay)
@@ -777,7 +777,7 @@ async def _navegar(exe, root, prints):
               const hs = [...p.querySelectorAll('.p4-prot h4')].map(h => h.textContent.trim());
               const br = [...p.querySelectorAll('.ui-breve')];
               return {hs, nbr: br.length,
-                      livre: p.querySelectorAll('input.p4-livre-ck').length,
+                      livre: p.querySelectorAll('input.p4-pp-ck').length,
                       trava: p.textContent.includes('não se desmarca'),
                       p3d: p.querySelectorAll('input.p4-p3d-ck').length,
                       nota: !!p.querySelector('.p4-rt3d')};
@@ -785,7 +785,7 @@ async def _navegar(exe, root, prints):
             checar(u"[tela] P1/P2: «PROTOCOLOS RT» e «PROTOCOLOS RECONSTRUÇÕES 3D»",
                    p4["hs"] == [u"PROTOCOLOS RT", u"PROTOCOLOS RECONSTRUÇÕES 3D"]
                    and p4["p3d"] == 2, json.dumps(p4, ensure_ascii=False))
-            checar(u"[tela] os «em breve» não aparecem mais, e a «Seleção livre» sim",
+            checar(u"[tela] os «em breve» não aparecem mais, e a chave do protocolo próprio sim",
                    p4["nbr"] == 0 and p4["livre"] == 1,
                    json.dumps(p4, ensure_ascii=False))
             checar(u"[tela] P6: «não se desmarca» não aparece", not p4["trava"])

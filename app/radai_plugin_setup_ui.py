@@ -5,10 +5,6 @@ import radai_ui
 
 HINT = 'A suíte fecha durante o preparo, mostra o progresso no PowerShell e reabre ao terminar. O Python existente é reutilizado.'
 CODE_MANAGED = 'O código dos plugins é atualizado pelo instalador principal da Local Suite.'
-PLUGINS = {
-    'neuro': ('NEURO RT', 'neuro-rt', 'cruzamento', 'nidus'),
-    'lung': ('Rastreio Pulmonar', 'lung-rt', 'pulmoes', 'lung'),
-}
 
 
 def progress_arc():
@@ -23,7 +19,6 @@ def help_html():
 CSS = '''
 .plugin-install-page{max-width:1060px;width:100%;box-sizing:border-box;margin:0 auto;padding:clamp(18px,4vw,42px)}
 .plugin-install{color:var(--text);font:14px/1.55 var(--font-display);min-width:0;--pi-cor:var(--mod-nidus);--pi-fraco:var(--mod-nidus-fraco)}
-.plugin-install[data-plugin-install="lung-rt"]{--pi-cor:var(--mod-recon);--pi-fraco:var(--mod-recon-fraco)}
 .plugin-install [hidden]{display:none!important}
 .plugin-install p{margin:0;overflow-wrap:anywhere}
 .plugin-install :is(h3,h4){margin:0;font-size:14px;font-weight:650;line-height:1.4}
@@ -132,27 +127,15 @@ def _choices(name, ids):
 <button type="button" class="ui-bt" data-pi-change data-radai-frase hidden>Trocar ZIP</button>''')
 
 
-def controls(settings=False, *, plugin='neuro'):
-    name, slug, _, _ = PLUGINS[plugin]
-    if plugin == 'neuro':
-        panel = f'id="neuro-update" data-neuro-install="1" data-neuro-settings="{int(settings)}"'
-        ids = {'refresh': 'neuro-release-refresh', 'folder_panel': 'neuro-local-source',
-               'folder': 'neuro-local-folder', 'browse': 'neuro-local-browse',
-               'inspect': 'neuro-local-inspect', 'source': 'neuro-local-message'}
-        status = '''<p id="neuro-update-message" role="status" data-radai-frase>Verificando a instalação do NEURO RT.</p>
+def controls(settings=False):
+    panel = f'id="neuro-update" data-neuro-install="1" data-neuro-settings="{int(settings)}"'
+    ids = {'refresh': 'neuro-release-refresh', 'folder_panel': 'neuro-local-source', 'source': 'neuro-local-message'}
+    status = '''<p id="neuro-update-message" role="status" data-radai-frase>Verificando a instalação do NEURO RT.</p>
 <progress id="neuro-update-progress" max="100" aria-label="Progresso da instalação" hidden></progress>'''
-        actions = '<div class="pi-actions" id="neuro-update-actions"></div>'
-    else:
-        panel = 'id="lung-plugin-setup"'
-        ids = {'refresh': 'lp-refresh', 'folder_panel': 'lp-folder-panel', 'folder': 'lp-folder',
-               'browse': 'lp-browse', 'inspect': 'lp-inspect', 'source': 'lp-source'}
-        status = '<p id="lp-status" role="status" data-radai-frase>Verificando a instalação do Rastreio Pulmonar…</p>'
-        actions = '''<div class="pi-actions">
-  <button class="ui-bt pri" type="button" id="lp-install" disabled data-radai-frase>Instalar ou atualizar os pesos</button>
-</div>'''
-    return (f'<section class="plugin-install" {panel} data-plugin-install="{slug}">'
+    actions = '<div class="pi-actions" id="neuro-update-actions"></div>'
+    return (f'<section class="plugin-install" {panel} data-plugin-install="neuro-rt">'
             f'<div class="pi-status">{status}</div>'
-            + _choices(name, ids) + actions
+            + _choices('NEURO RT', ids) + actions
             + '<div class="pi-feedback" data-pi-feedback role="alert" hidden></div></section>')
 
 
@@ -395,7 +378,7 @@ SCRIPT = r'''
     async function checkWeights(read) {
       if (checkingWeights) return;
       checkingWeights = true;
-      const button = find('[id="neuro-release-refresh"], [id="lp-refresh"]');
+      const button = find('[id="neuro-release-refresh"]');
       const output = find('[data-pi-weight-check]');
       const original = button?.textContent;
       if (button) {button.disabled = true; button.textContent = t('Conferindo os pesos…');}
@@ -433,39 +416,10 @@ SCRIPT = r'''
     }
     return {
       sync, versions, checkWeights, failure, clearFailure, result,
-      local: () => mode !== 'auto', operation: () => 'weights'
+      local: () => mode !== 'auto'
     };
   }
-  async function confirmInstallation(data, name) {
-    if (data.accepted) return true;
-    const policy = data.policy;
-    if (!policy || !Array.isArray(policy.clauses)) return false;
-    return new Promise(resolve => {
-      let finished = false;
-      const box = document.createElement('div');
-      box.className = 'plugin-install pi-terms';
-      for (const clause of policy.clauses) {
-        const line = document.createElement('p');
-        line.textContent = t(typeof clause === 'string' ? clause : clause.text);
-        box.append(line);
-      }
-      const label = document.createElement('label');
-      const input = document.createElement('input'); input.type = 'checkbox';
-      const words = document.createElement('span');
-      words.textContent = t('Li e aceito os termos do Rastreio Pulmonar e a participação na fase de testes.');
-      label.append(input, words);box.append(label);
-      const note = document.createElement('p');note.textContent = t('A suíte fecha durante o preparo, mostra o progresso no PowerShell e reabre ao terminar. O Python existente é reutilizado.');box.append(note);
-      const row = document.createElement('div');row.className = 'pi-actions';
-      const cancel = document.createElement('button');cancel.type = 'button';cancel.className = 'ui-bt';cancel.textContent = t('Cancelar');
-      const accept = document.createElement('button');accept.type = 'button';accept.className = 'ui-bt pri';accept.disabled = true;accept.textContent = t('Instalar ou atualizar %s').replace('%s',name);
-      row.append(cancel,accept);box.append(row);
-      const modal = window.uiModal({titulo:policy.title,no:box,largura:720,aoFechar(){if(!finished){finished=true;resolve(false);}}});
-      input.addEventListener('change',() => {accept.disabled = !input.checked;});
-      cancel.addEventListener('click',() => modal.fechar());
-      accept.addEventListener('click',() => {if(!input.checked)return;finished=true;modal.fechar();resolve(true);});
-    });
-  }
-  window.RadaiPluginSetup = {bind, checked, confirmInstallation};
+  window.RadaiPluginSetup = {bind, checked};
 })();
 '''
 
@@ -484,21 +438,18 @@ def scripts():
             sdk.INSTALL_UI_SCRIPT.replace('</script', '<\\/script') + '</script>')
 
 
-def landing(plugin, active=None, title=None, controller=None):
-    import html
+def landing():
     import radai_menu
 
-    name, _, icon, palette = PLUGINS[plugin]
-    title = title or name
     action = 'Instalar ou atualizar os pesos'
-    header = radai_ui.cabeca_de_funcao(icon, title, action, ajuda_html=help_html(), chave_modulo=palette)
+    header = radai_ui.cabeca_de_funcao('cruzamento', 'NEURO RT', action, ajuda_html=help_html(), chave_modulo='nidus')
     page = ('<!doctype html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{html.escape(title)} · Local Suite</title></head><body>'
+            '<title>NEURO RT · Local Suite</title></head><body>'
             '<main class="plugin-install-page">' + header
-            + radai_ui.passo(1, action, controls(plugin=plugin)) + '</main></body></html>')
-    page = assets(page).replace('</body>', (controller or scripts()) + '</body>', 1)
-    return radai_ui.com_portao(radai_menu.aplicar(page, active or plugin))
+            + radai_ui.passo(1, action, controls()) + '</main></body></html>')
+    page = assets(page).replace('</body>', scripts() + '</body>', 1)
+    return radai_ui.com_portao(radai_menu.aplicar(page, 'neuro'))
 
 
 def config_page(page):

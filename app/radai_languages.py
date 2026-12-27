@@ -279,8 +279,10 @@ background:var(--accent-fraco,rgba(77,163,255,.14))}
    if((tr.match(MARCA)||[]).length!==km.length) return;
    var partes=k.split(MARCA);
    if(partes.join('').length<12) return;
-   fora.push([new RegExp('^'+partes.map(escRe).join('(.+?)')+'$'), tr, km]);
+   fora.push([new RegExp('^'+partes.map(escRe).join('(.+?)')+'$'), tr, km, partes.join('').length]);
   });
+  // GUARDA: o molde com mais texto fixo vem primeiro. O curto casaria com a frase longa e deixaria o resto dela em português.
+  fora.sort(function(a,b){ return b[3]-a[3] });
   MOLDES[cod]=fora;
   return fora;
  }

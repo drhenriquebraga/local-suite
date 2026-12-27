@@ -101,8 +101,8 @@ def teste_dicionario():
     checar(u"nenhuma entrada faltando", not faltando, str(faltando[:3]))
 
     capa = ler("packager/prepare.ps1").split("$script:LinhasVersao = @()")[-1].split("$aba0.Controls.Add")[0]
-    nomes = [n for n in re.findall(r"nome='([^']+)'", capa) if n != u"NEURO RT"]
-    checar(u"os componentes da capa tem traducao", len(nomes) == 3 and all(n in d["frases"] for n in nomes),
+    nomes = re.findall(r"nome='([^']+)'", capa)
+    checar(u"os componentes da capa tem traducao", len(nomes) == 2 and all(n in d["frases"] for n in nomes),
            str([n for n in nomes if n not in d["frases"]]))
 
     LEGITIMAS = {(u"3 · Preparar", "es"), (u"MONAI VISTA-3D (código)", "es"),
@@ -110,6 +110,8 @@ def teste_dicionario():
                  (u"Componente", "es"), (u"Componente", "it"), (u"Local Suite (principal)", "es"),
                  (u"Instalador v{0}", "es"), (u"Modelos:", "es"),
                  (u"Código original: Henrique Braga", "es"),
+                 (u"Completo", "es"), (u"Cancelar", "es"), (u"Continuar", "es"),
+                 (u"{0} de {1}", "es"), (u"{0} (opcional)", "es"), (u"{0}: instalado.", "es"),
                  (u"ZIP…", "en"), (u"ZIP…", "es")}
 
     LEGITIMAS.update((k,c) for k in (u"ZIP…", u"{0}/{1} MB")
@@ -157,7 +159,7 @@ def teste_chaves_casam():
 
     for chave in ("Instalar / Atualizar app nesta máquina", "Montar pacotes do app e dos plugins para levar",
                   "Pasta de destino", "Código neste instalador", "Bundle offline mínimo", "Componente",
-                  "Local Suite (principal)", "Não informado",
+                  "Local Suite (principal)", "Patch adicional #1", "Completo", "{0} de {1}", "Não informado",
                   "Bundle nesta máquina", "Sem registro de versão", "Não instalado", "Conferindo…",
                   "Não foi possível verificar", "Via internet"):
         checar("a frase atual é usada e traduzida: " + chave, chave in tudo and chave in d["frases"])

@@ -847,6 +847,9 @@ def _marcadores_falsos(estado):
         def write_text(self, texto, encoding=None):
             self.alvo[self.chave] = texto
 
+        def exists(self):
+            return self.chave in self.alvo
+
     def has_marker(pasta, uid, tipo):
         return (str(pasta), uid, tipo) in estado
 

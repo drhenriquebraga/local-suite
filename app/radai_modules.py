@@ -59,9 +59,10 @@ MODULOS = {
         "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
     },
     "lung": {
-        "icone": u"pulmoes", "titulo": u"Rastreio Pulmonar", "destaque": u"",
-        "frase": u"Nódulos pulmonares, laudos e estudo do movimento na TC 4D.",
-        "linha": u"Processamento local. Os contornos são sugestões para revisão.",
+        "icone": u"pulmoes", "titulo": u"Pulmão", "destaque": u"",
+        "frase": (u"Contorne nódulos pulmonares, com os vasos em volta, e estude o movimento "
+                  u"na TC 4D, com sugestão de ITV."),
+        "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
     },
     "elastic": {
         "icone": u"malha",
@@ -123,12 +124,6 @@ FERRAMENTAS = {
         ("lung_nodulos", u"olho", u"Contorno de Nódulo Pulmonar", "/lung/nodulos",
          u"Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.", u"",
          (u"ACHADO", u"RTSTRUCT")),
-        ("lung_rastreio", u"pulmoes", u"Rastreio populacional de nódulos pulmonares", "/lung/rastreio",
-         u"Monitore uma pasta e revise os nódulos encontrados ao longo do tempo.", u""),
-        ("lung_laudo", u"manual", u"Laudo sintético", "/lung/laudo",
-         u"Gere um pré-laudo torácico local para revisar, a partir de uma série.", u""),
-        ("lung_laudo_rx", u"imagem", u"Laudo sintético de raios X", "/lung/laudo/rx",
-         u"Abra uma radiografia de tórax e gere um rascunho de laudo para revisão.", u""),
         ("lung_4d", u"camadas", u"4D CT & ITV", "/lung/4d",
          u"Segmente as fases selecionadas e exporte sugestões de contorno e de ITV na série escolhida.", u"",
          (u"TC 4D", u"SBRT", u"RTSTRUCT")),
@@ -177,12 +172,11 @@ FERRAMENTAS = {
 AJUDA = {
     "lung": {
         u"O que não faz": (
-            u"Não confirma diagnósticos. Revise as imagens, os contornos e o pré-laudo antes de usar os resultados.",),
+            u"Não confirma diagnósticos. Revise as imagens e os contornos antes de usar os resultados.",),
         u"Componentes de terceiros": (
-            u"Os recursos opcionais incluem NV-Reason-CT para TC e MedGemma para radiografias. Confira a disponibilidade e as licenças nas configurações do plugin.",),
+            u"<b>TotalSegmentator</b> — Apache-2.0.",),
         u"O que sai daqui": (
-            u"Processamento local. Os contornos são sugestões para revisão.",
-            u"Gere um pré-laudo torácico local para revisar, a partir de uma série."),
+            u"Processamento local. Os contornos são sugestões para revisão.",),
     },
     "forge": {
         u"O que não faz": (
@@ -196,9 +190,10 @@ AJUDA = {
         u"O que não faz": (
             u"Nada é aprovado automaticamente: toda estrutura sai <b>_ai</b> "
             u"e <b>UNAPPROVED</b>.",
-            u"Nenhuma biblioteca de achado vem ligada: de fábrica, só "
-            u"anatomia. Detecção existe e roda por <b>ato declarado de quem "
-            u"opera</b> — e nenhuma imagem sai desta estação."),
+            u"Em TC de tórax, a busca de nódulos pulmonares roda junto com a "
+            u"anatomia; para não rodar, tire o nódulo no PERSONALIZADO. As "
+            u"outras detecções só rodam por <b>ato declarado de quem "
+            u"opera</b>. Nenhuma imagem sai desta estação."),
         u"Componentes de terceiros": (
             u"<b>TotalSegmentator</b> — Apache-2.0.",
             u"A lista completa, com a licença de cada um, está em "
@@ -233,8 +228,9 @@ AJUDA = {
             u"<b>UNAPPROVED</b>.",
             u"AUTO acompanha a anatomia da série. "
             u"No PERSONALIZADO, as tarefas e os protocolos escolhidos definem a "
-            u"entrega. Anatomia Torácica inclui nódulos. No Vigia, a pesquisa de nódulos vem em Não. "
-            u"Com o Rastreio Pulmonar instalado, escolha Sim para pesquisar nódulos nas TCs de tórax daquele turno. Contornos permanecem UNAPPROVED.",
+            u"entrega. A TC de tórax inclui a busca de nódulos pulmonares no AUTO, no Vigia e nos "
+            u"protocolos Tórax, SBRT de tórax e Anatomia Torácica. Para não rodar, tire o nódulo no "
+            u"PERSONALIZADO. Contornos permanecem UNAPPROVED.",
             u"Não manda imagem para a nuvem: a segmentação roda nesta "
             u"estação."),
         u"Componentes de terceiros": (
@@ -656,18 +652,11 @@ def _cartao(f, cor, *, instalar_neuro=False):
     if tags:
         pe = (u'<div class="tags">%s</div>'
               % u"".join(u'<span data-radai-frase>%s</span>' % _esc(t) for t in tags))
-    resource = {"lung_laudo": "report_ct", "lung_laudo_rx": "report_rx"}.get(cod)
     if instalar_neuro:
         return (u'<a class="md-fer obra" href="/neuro/instalar" data-neuro-models-missing>'
                 u'%s<div class="md-pe"><span data-radai-frase>%s</span>'
                 u'<span class="md-abrir" aria-hidden="true">%s</span></div></a>'
                 % (corpo, u"Preparar modelos" if cod != "nidus" else u"Reparar instalação", _SETA))
-    if resource:
-        return (u'<div class="md-fer obra" aria-disabled="true" data-lung-capability="%s" '
-                u'data-lung-route="%s">%s<div class="md-pe">%s'
-                u'<a class="lung-resource-settings" href="/config#ps_lung" aria-disabled="false" '
-                u'data-radai-frase>Configurações</a></div></div>'
-                % (resource, _esc(rota), corpo, pe))
     if obra or not rota:
         return (u'<div class="md-fer obra" aria-disabled="true">%s'
                 u'<div class="md-pe">%s</div></div>' % (corpo, pe))
@@ -745,8 +734,7 @@ def disponivel(chave):
     if chave == "recon_torax":
         import importlib.util
         return importlib.util.find_spec("radai_recon3d_screen") is not None
-    return chave in ("inicio", "lung", "lung_nodulos", "lung_rastreio", "lung_laudo",
-                     "lung_laudo_rx", "lung_4d", "config", "diagnostico", "creditos", "termos",
+    return chave in ("inicio", "lung", "lung_nodulos", "lung_4d", "config", "diagnostico", "creditos", "termos",
                      "politica", "bibliografia")
 
 
@@ -791,14 +779,10 @@ JS_VIGIA = u"""
 def pagina_completa(chave, titulo=u"", *, neuro_sem_pesos=False, nidus_pronto=True):
     m = MODULOS.get(chave) or {}
     nome = titulo or (u"%s%s" % (m.get("titulo", u""), m.get("destaque", u"")))
-    scripts = JS_VIGIA
-    if chave == "lung":
-        import radai_lung_plugin
-        scripts += radai_lung_plugin.minipage_script()
     return (u'<!doctype html><html><head><meta charset="utf-8">'
             u'<title>%s &middot; Local Suite</title>'
             u'<meta name="viewport" content="width=device-width,initial-scale=1">'
             u'<style>%s</style></head><body>%s%s</body></html>'
-            % (_esc(nome), CSS, pagina(chave, neuro_sem_pesos=neuro_sem_pesos, nidus_pronto=nidus_pronto), scripts))
+            % (_esc(nome), CSS, pagina(chave, neuro_sem_pesos=neuro_sem_pesos, nidus_pronto=nidus_pronto), JS_VIGIA))
 
 

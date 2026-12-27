@@ -26,9 +26,11 @@ def _mm(valor):
 def limpar(bruto):
     if not isinstance(bruto, dict):
         return None
+    from radai_names import ALIAS_NOME_MUSCULO
     forma = bruto.get("forma") if bruto.get("forma") in FORMAS else u""
+    origem = (u"%s" % (bruto.get("origem") or u"")).strip()
     d = {"nome": u"%s" % (bruto.get("nome") or u""),
-         "origem": (u"%s" % (bruto.get("origem") or u"")).strip(),
+         "origem": ALIAS_NOME_MUSCULO.get(origem, origem),
          "forma": forma}
     if forma == "anel":
         d["de_mm"] = _mm(bruto.get("de_mm"))

@@ -1,6 +1,5 @@
 """Regressões da montagem sem espelho: recursos locais, integridade, espaço e seleção."""
 import hashlib
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,7 +10,6 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'build'), str(ROOT/'app')]
 import bundle_portatil as bundle
-import pacotes_portateis as pp
 import configurar_ambiente as motor
 import artefatos
 
@@ -22,7 +20,6 @@ class Portatil(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.sha = hashlib.sha256(b'valido').hexdigest()
-        self.row = {'size':6, 'sha256':self.sha}
 
     def test_destino_sincronizado_recusado_antes_de_ler_pesos(self):
         espelho = self.root / "sincronizada"
@@ -90,22 +87,6 @@ class Portatil(unittest.TestCase):
         with zipfile.ZipFile(self.root/'teste.zip','w') as z, self.assertRaisesRegex(ValueError,'alterado'):
             bundle.escrever(z,'publico',p,self.sha)
 
-    def test_lung_portatil_inclui_acordo_e_politica_validados_pela_leitora(self):
-        import radai_plugin_bootstrap as bootstrap
-
-
-        with mock.patch.object(pp, 'recursos_lung', return_value=()), mock.patch.object(bundle, 'conferir_espaco'):
-            target = pp.montar('lung-rt', self.root)
-        self.assertTrue(pp.lung.inspect_local_source(target)['offline'])
-        with bootstrap.local_source(target, 'lung-rt') as extracted:
-            self.assertTrue(pp.lung.inspect_local_source(extracted)['offline'])
-            for name, info in pp.lung.HAI_DEF_NOTICES.items():
-                self.assertEqual(hashlib.sha256((extracted/name).read_bytes()).hexdigest(), info['sha256'])
-            self.assertIn('HAI-DEF is provided', (extracted/'code/NOTICE').read_text(encoding='utf8'))
-            (extracted/'notices/HAI-DEF-Terms.html').write_text('tampered')
-            with self.assertRaises(pp.lung.LungInstallError):
-                pp.lung.inspect_local_source(extracted)
-
     def test_corrompido_solicita_um_unico_dataset(self):
         folder='Dataset123_Peso'
         rel='ts_weights/'+folder+'/a'
@@ -129,24 +110,6 @@ class Portatil(unittest.TestCase):
             bundle.conferir_espaco(self.root,self.root,123,1)
             with self.assertRaisesRegex(OSError,'insuficiente'):
                 bundle.conferir_espaco(self.root,self.root,123,2)
-
-    def test_lung_reutiliza_locais_e_baixa_so_ausente(self):
-        path='peso/a'; (self.root/'code/catalog').mkdir(parents=True)
-        xray={'revision':'v', **{k:dict(self.row,filename=k,url=k) for k in ('runtime','model','mmproj')}}
-        (self.root/'code/catalog/xray_resources.json').write_text(json.dumps(xray))
-        rt=self.root/'Plugins/LUNG RT/resources/v'/path
-        rt.parent.mkdir(parents=True);rt.write_bytes(b'valido')
-        x=self.root/'Plugins/LUNG RT/data/xray/v';x.mkdir(parents=True)
-        for k in ('model','mmproj'):(x/k).write_bytes(b'valido')
-        def download(urls,dest,*unused):
-            dest.write_bytes(b'valido');return dest
-        with mock.patch.object(pp.lung,'_download',side_effect=download) as fetch:
-            result=[(name,f.read_bytes()) for name,f,*_ in pp.recursos_lung(
-                self.root,self.root,{'files':[dict(self.row,path=path,url=path)]},self.root)]
-        self.assertEqual(len(result),4)
-        self.assertEqual(fetch.call_count,1)
-        self.assertEqual(fetch.call_args.args[0],['runtime'])
-        self.assertTrue(rt.exists())
 
     def test_catalogo_cobre_perfil_atual_e_exclui_dados_privados(self):
         rows=bundle.inventario(dict(profile='full',modelos_omitidos={'nv_segment_ct'},so_cpu=False,cuda='cu121'),motor)

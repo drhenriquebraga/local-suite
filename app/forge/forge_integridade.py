@@ -3,6 +3,7 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
+import functools
 import hashlib
 import json
 import os
@@ -17,21 +18,35 @@ import numpy as np
 
 
 class Conflito(ValueError):
-    pass
+    """O que está no disco não é mais o que a tela conhece. dados segue na resposta, para a tela decidir."""
+
+    def __init__(self, texto, **dados):
+        super().__init__(texto)
+        self.dados = dados
+
+
+@functools.lru_cache(maxsize=1024)
+def _raiz_real(texto, _janela):
+    return Path(texto).resolve()
+
+
+def raiz_real(p):
+    """A pasta de base resolvida, lembrada por poucos segundos: uma página confere centenas de arquivos contra a mesma base."""
+    return _raiz_real(str(p), int(time.monotonic() // 5))
 
 
 def pasta_local(p):
-    p = Path(p).expanduser().resolve()
+    p = raiz_real(Path(p).expanduser())
     nomes = ("onedrive", "google drive", "googledrive", "dropbox", "icloud", "meu drive", "my drive", "ai_projetos", "ai_bundles")
     if any(parte.lower().startswith(nomes) for parte in p.parts) or any(
-            p.is_relative_to(Path(os.environ[k]).resolve()) for k in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer") if os.environ.get(k)):
+            p.is_relative_to(raiz_real(os.environ[k])) for k in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer") if os.environ.get(k)):
         raise PermissionError("Escolha uma pasta local fora de áreas sincronizadas.")
     return p
 
 
 def dentro(raiz, rel):
     p = (Path(raiz) / rel).resolve()
-    if not p.is_relative_to(Path(raiz).resolve()):
+    if not p.is_relative_to(raiz_real(raiz)):
         raise PermissionError("Caminho fora da pasta autorizada.")
     return p
 

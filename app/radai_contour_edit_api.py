@@ -154,11 +154,12 @@ def montar(app):
                 return session.import_rs(d.get('rs'),d.get('discard',False))
             if name=='new-roi': return session.new_roi(d.get('name'),d.get('color',[255,80,80]))
             if name=='rename': return session.rename(d.get('roi'),d.get('name'))
+            if name=='recolor': return session.recolor(d.get('roi'),d.get('color'))
             if name=='stroke': return session.stroke(d.get('roi'),d.get('plane'),d.get('index'),d.get('points'),d.get('diameter_mm',5),d.get('operation','brush'))
             if name in ('undo','redo'): return session.history(name=='redo')
             if name=='center': return session.center(d.get('roi'))
             if name=='smooth': return session.smooth(d.get('roi'),d.get('mm'))
-            if name=='scene': return session.scene(d.get('known'),d.get('rois'),d.get('studio_count'))
+            if name=='scene': return session.scene(d.get('known'),d.get('rois'),d.get('studio'))
             if name=='cardiac-study':
 
                 return Response(json.dumps(session.cardiac_study(),separators=(',',':')),media_type='application/json')
@@ -179,7 +180,7 @@ def montar(app):
         finally:
             core.preview_cancel.reset(token)
 
-    for operation in ('nv-catalog','nv-release','nv-apply','import','new-roi','rename','stroke','smooth','undo','redo','interpolate','center','scene','cardiac-study','prepare-roi','save','close'):
+    for operation in ('nv-catalog','nv-release','nv-apply','import','new-roi','rename','recolor','stroke','smooth','undo','redo','interpolate','center','scene','cardiac-study','prepare-roi','save','close'):
         def handler(name):
             async def endpoint(request:Request):
                 try:

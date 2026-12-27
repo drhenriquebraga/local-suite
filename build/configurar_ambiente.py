@@ -780,8 +780,11 @@ def etapa_runtime(ctx):
                       chave="cache/python-embed.zip")
     py_dir.mkdir(parents=True, exist_ok=True)
     log("  Extracting...")
+    # GUARDA: python.exe e a prova de que esta etapa terminou, por isso entra por ultimo, depois do ._pth; antes disso
+    # uma queda no meio deixaria um Python pela metade dado como pronto em toda tentativa seguinte.
     with zipfile.ZipFile(str(zip_path)) as z:
-        z.extractall(str(py_dir))
+        z.extractall(str(py_dir), [n for n in z.namelist() if n != "python.exe"])
+        executavel = z.read("python.exe")
 
     pth = list(py_dir.glob("python*._pth"))
     if not pth:
@@ -794,6 +797,9 @@ def etapa_runtime(ctx):
     if "Lib\\site-packages" not in texto:
         with open(str(pth[0]), "a", encoding="utf-8") as f:
             f.write("\nLib\\site-packages\n")
+    parcial = py_dir / "python.exe.parcial"
+    parcial.write_bytes(executavel)
+    os.replace(str(parcial), str(py_dir / "python.exe"))
     log("  Python is ready: %s" % py_dir)
 
 
@@ -2086,7 +2092,6 @@ def _montar_codigo(ctx):
         for obsoleto in _FIGURAS_ANTIGAS:
             (alvo_dados / "ajuda-tasks" / obsoleto).unlink(missing_ok=True)
         recursos += [dados / "LICENCA-JHU-MICA.txt"]
-        recursos += [dados / "licencas_lung" / nome for nome in ("HAI-DEF-Terms.html", "HAI-DEF-Prohibited-Use-Policy.html")]
         for p in recursos:
             alvo = alvo_dados / p.relative_to(dados)
             alvo.parent.mkdir(parents=True, exist_ok=True)
@@ -3093,7 +3098,7 @@ def main(argv=None):
     ap.add_argument("--preparo", default="",
                     help="pasta de trabalho do preparador (modo usuario final)")
     ap.add_argument('--profile', choices=('full','lung-rt'), default=None,
-                    help='Perfil completo ou instalação independente do LUNG RT.')
+                    help='Perfil completo, ou o compacto (lung-rt) de estação já instalada nele.')
     ap.add_argument("--reutilizar-instalacao", type=Path, help="Estação usada somente para leitura ao montar um ZIP.")
     ap.add_argument("--cache-portatil", type=Path, action="append", default=[], help="Cache local adicional, pasta ou ZIP.")
     ap.add_argument("--tasks", default=None, help=argparse.SUPPRESS)

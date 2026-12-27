@@ -1089,6 +1089,7 @@ def roteiro_imagem(pg, estudo, tmp, prints):
     checar(u"sem confirmar a escala e a ordem, não converte",
            pg.evaluate("!DC.conversao") and u"a escala e a ordem" in pg.inner_text("#im_aviso"),
            pg.inner_text("#im_aviso"))
+    pg.wait_for_function("imMprEstado(IM.atual) === 'pronto'", timeout=15000)
     pg.click("#im_conf_escala")
     pg.click("#dc_converter")
     pg.wait_for_function("!document.getElementById('dc_e5').hidden", timeout=60000)
@@ -1376,28 +1377,22 @@ def roteiro_medir_e_ordem(pg, tmp, prints):
            lugar["nota"])
 
     pg.click("#im_conf_escala")
-    pg.fill("#im_esp", u"3,5")
-    pg.fill("#im_entre", u"4")
-    pg.wait_for_timeout(300)
-    checar(u"trocar a espessura e a distância entre cortes não desmarca a confirmação",
-           _confirmada(pg))
-    ligacao = pg.evaluate("document.getElementById('im_esp').getAttribute('oninput')")
-    pg.evaluate("document.getElementById('im_esp').setAttribute('oninput', 'imEscalaMudou()')")
-    pg.fill("#im_esp", u"3")
-    isca = _confirmada(pg)
-    pg.evaluate("(function(v){ document.getElementById('im_esp').setAttribute('oninput', v) })",
-                ligacao)
-    checar(u"  (isca) a ligação antiga da espessura desmarcaria", not isca)
-    pg.fill("#im_entre", u"")
-    pg.fill("#im_esp", u"3")
-    if not _confirmada(pg):
+    checar(u"com o MPR à vista, a confirmação vale", _confirmada(pg))
+    for campo, valor, volta in (("#im_esp", u"3,5", u"3"), ("#im_entre", u"4", u"")):
+        pg.fill(campo, valor)
+        pg.wait_for_timeout(200)
+        checar(u"mudar %s depois de confirmar pede nova conferência" % campo[1:],
+               not _confirmada(pg))
+        pg.fill(campo, volta)
+        _mpr_desenhado(pg, "3", "0.6")
         pg.click("#im_conf_escala")
+        checar(u"  e, conferida de novo, vale outra vez", _confirmada(pg))
     pg.fill("#im_esc", u"0,61")
     pg.wait_for_timeout(200)
     checar(u"  e trocar a escala desmarca", not _confirmada(pg))
     pg.fill("#im_esc", u"0,6")
-    pg.click("#im_conf_escala")
     _mpr_desenhado(pg, "3", "0.6")
+    pg.click("#im_conf_escala")
 
     x0, x1, yr = REGUA
     pg.click("#im_medir")

@@ -380,9 +380,9 @@ def _nome_na_porta(chave):
 
 
 def teste_os_nomes_dos_modulos_tem_o_espaco():
-    secao("NEURO RT e Rastreio Pulmonar, com o espaco, na porta e no h1")
+    secao("NEURO RT com o espaco e Pulmão, na porta e no h1")
     import radai_modules as M
-    for chave, nome in (("neuro", "NEURO RT"), ("lung", "Rastreio Pulmonar")):
+    for chave, nome in (("neuro", "NEURO RT"), ("lung", "Pulmão")):
         h2, h1 = _nome_na_porta(chave)
         checar("[%s] a porta diz «%s»" % (chave, nome), h2 == nome, repr(h2))
         checar("[%s]   e o h1 da mini-pagina tambem" % chave,

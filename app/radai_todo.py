@@ -504,8 +504,8 @@ function atualizarRelogioFila(){
 function radaiFilaEtapas(c){
  var tasks=(c.andamento || {}).tarefas || {}, models=(c.detalhe || {}).modelos || [];
  var finais=['__pos','__gravar'], nomes={__pos:'Pós-processamento',__gravar:'Gravando estruturas',
-  hnlnl:'Níveis cervicais',cranio_ct:'Crânio em TC',moose_ribs:'Arcos costais MOOSE',
-  jhu_rectum:'Reto Johns Hopkins',prv_da:'PRV da descendente anterior'};
+  hnlnl:'Níveis cervicais',cranio_ct:'Crânio em TC',quiasma_hipofise:'Quiasma óptico e hipófise',moose_ribs:'Arcos costais MOOSE',
+  jhu_rectum:'Reto Johns Hopkins',prv_da:'Coronária descendente anterior'};
  var rows=models.length ? models.map(m=>[m.rotulo,m.status]) : Object.entries(tasks).filter(row=>!finais.includes(row[0]));
  if(!models.length) rows.sort((a,b)=>Number(a[0] in nomes)-Number(b[0] in nomes));
  if(!models.length && (c.andamento || {}).entrega) finais.forEach(k=>rows.push([k,tasks[k] || 'queued']));
@@ -581,7 +581,8 @@ function radaiFilaCard(c, i, n){
       + '<span class="cd-motivo" title="' + radaiTfEsc(c.nao_contornavel) + '">'
       + radaiTfEsc(c.nao_contornavel) + '</span>';
  } else if(fim && c.faltou && c.faltou.length){
-  var ftx = radaiFilaFrase('Faltou nesta série: %s').replace('%s', c.faltou.join(', '));
+  var ftx = radaiFilaFrase('Faltou nesta série: %s').replace('%s',
+      c.faltou.join(', ').split('(incompleta)').join(radaiFilaFrase('(incompleta)')));
   sub = '<span class="tag parcial" data-radai-frase title="' + radaiTfEsc(ftx)
       + '">Parcial</span> <span class="cd-motivo" title="' + radaiTfEsc(ftx)
       + '">' + radaiTfEsc(ftx) + '</span>';
@@ -852,7 +853,7 @@ function radaiPipe(acao){
    .then(function(r){ return r.json() })
    .then(function(d){
     radaiRevAbrir((d && d.revisao) || null,
-                  function(){ radaiPipeMandar('iniciar') },true,!!d && d.vigia_nodulos===true);
+                  function(){ radaiPipeMandar('iniciar') },true);
    })
    /* GUARDA: sem a conferencia o dialogo abre so com a tag da regra 1; a
       fila so comeca no botao dele, e a rede fora do ar nao vira portao. */
@@ -1541,7 +1542,7 @@ _NIVEL = (
 
 def _classificar(txt):
     b = (txt or u"").lower()
-    plugin = any(marca in b for marca in ("[neuro rt]", "[lung rt]"))
+    plugin = any(marca in b for marca in ("[neuro rt]", "[pulmão]"))
     if plugin:
         if "falhou" in b:
             return "erro"

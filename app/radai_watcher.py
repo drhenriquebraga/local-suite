@@ -541,7 +541,7 @@ _AVISOS_ATIVOS = None
 RECARREGAR = threading.Event()
 _RECARGA = {"pedida": 0, "aplicada": 0, "resultado": ""}
 _RECARGA_FEITA = threading.Condition()
-CHAVES_DO_TURNO = ("ROOT", "ROOTS", "MODALITIES", "DAYS_BACK", "LUNG_NODULES")
+CHAVES_DO_TURNO = ("ROOT", "ROOTS", "MODALITIES", "DAYS_BACK")
 TURNO_TEMPORARIO = {}
 ROOT_DO_TURNO = {}
 VARREDURA_DO_TURNO = [None]
@@ -1825,7 +1825,25 @@ def has_marker(sdir, uid, kind):
         return False
 
 
+# GUARDA: sem esta memória, a falha que o disco recusa gravar devolve a mesma série à fila para sempre.
+_FALHAS_SEM_DISCO = {}
+
+
+def _gravar_falha(sdir, uid, fl):
+    chave = (str(sdir), str(uid))
+    try:
+        m_path(sdir, uid, "fail", criar=True).write_text(
+            json.dumps(fl, ensure_ascii=False), encoding="utf-8")
+        _FALHAS_SEM_DISCO.pop(chave, None)
+    except Exception as e:
+        _FALHAS_SEM_DISCO[chave] = dict(fl)
+        wlog("serie ...%s: nao consegui gravar o marcador de falha (%s). Ela vale "
+             "nesta estacao enquanto o Vigia estiver aberto" % (str(uid)[-8:], type(e).__name__))
+
+
 def read_marker(sdir, uid, kind):
+    if kind == "fail" and (str(sdir), str(uid)) in _FALHAS_SEM_DISCO:
+        return dict(_FALHAS_SEM_DISCO[(str(sdir), str(uid))])
     try:
         return json.loads(m_path(sdir, uid, kind).read_text(encoding="utf-8"))
     except Exception:
@@ -2457,10 +2475,11 @@ def custo_da_noite_em_bases(modalidade="CT"):
     tasks = [t for t in (TASKS or ("total_v3",)) if t]
     try:
         import radai_tasks as _rt
+        import radai_modes as _md
         import radai_topography as _tp
         fica = list(tasks[:1])
-        regiao = sorted(t for t in _tp.tasks_governadas(modalidade)
-                        if t not in fica)
+        regiao = sorted((set(_tp.tasks_governadas(modalidade))
+                         | set(_md.tasks_do_nodulo(_md.TOPOGRAFIAS, modalidade))) - set(fica))
         piso = sum(_rt.peso_em_bases(t) for t in fica) or 1.0
         teto = piso + sum(_rt.peso_em_bases(t) for t in regiao)
         return {"piso": piso, "teto": teto, "n_teto": len(fica) + len(regiao),
@@ -3039,8 +3058,7 @@ def _por_em_espera(itens, assinatura):
                 continue
             fl["em_espera"] = assinatura
             fl.setdefault("versao_do_app", APPVER)
-            m_path(d, uid, "fail", criar=True).write_text(
-                json.dumps(fl, ensure_ascii=False), encoding="utf-8")
+            _gravar_falha(d, uid, fl)
         except Exception:
             continue
 
@@ -3063,11 +3081,7 @@ def _recusar_serie(s, e, limpo, assinatura, repetida):
                "when": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                "ultimo_tipo": INELEGIVEL})
     fl.setdefault("tries", 0)
-    try:
-        m_path(sdir, uid, "fail", criar=True).write_text(
-            json.dumps(fl, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+    _gravar_falha(sdir, uid, fl)
     with LOCK:
         STATE["fails"] = ([{"uid": curto, "err": u"nao contornavel: %s"
                             % motivo[:120]}] + STATE["fails"])[:20]
@@ -3087,6 +3101,7 @@ def falha_do_import_fora_do_caminho(fl):
 
 
 def liberar_falha_do_import(sdir, uid):
+    _FALHAS_SEM_DISCO.pop((str(sdir), str(uid)), None)
     try:
         m_path(sdir, uid, "fail").unlink()
     except FileNotFoundError:
@@ -3419,7 +3434,6 @@ def process_series(s):
     coletor = None
     parar_hb = threading.Event()
     info = {"ok": False, "erro": "", "ambiente": False,
-            "vigia_nodulos": nodulos_autorizados_neste_turno(),
             "modalidade": str(s.get("modality") or "").upper(),
             "tasks_pedidas": list(TASKS), "tarefas": [], "tasks_ok": [],
             "task_em_curso": "", "etapas": [], "log_motor": [],
@@ -3653,10 +3667,10 @@ def process_series(s):
                     return _novas
 
                 def _ao_falhar(t, e):
-                    if t == "lung_nodules":
+                    if t in ("lung_nodules", "lung_vessels"):
                         _falhas_do_vigia[t] = {"motivo": limpar_erro(e) or type(e).__name__,
                                                "classe": classificar_erro(e), "assinatura": ""}
-                        wlog("ACHADO: nódulos falharam; anatomia segue independente (%s)." % type(e).__name__)
+                        wlog("%s falhou; a anatomia segue sem ela (%s)." % (t, type(e).__name__))
                         return False
                     if t not in _complementos or erro_de_ambiente(e):
                         return True
@@ -3711,6 +3725,7 @@ def process_series(s):
                     destinos_base=_batch.destinos_do_esforco(escolha),
                     esforco=escolha["esforco"],
                     cavidades_necessarias=lambda: _batch.cavidades_na_serie(escolha, info.get("regioes", ()), explicitas=_manuais_da_fila),
+                    vasos_no_nodulo=True,
                     body_ultra=info["modalidade"] == "CT" and escolha["esforco"] == "ultra")
                 base_tc_mm = _res.get("base_tc_mm", base_tc_mm)
                 info["base_tc_mm"] = base_tc_mm
@@ -3943,6 +3958,7 @@ def process_series(s):
         m_path(sdir, uid, "done", criar=True).write_text(
             json.dumps(done, ensure_ascii=False), encoding="utf-8")
         _tirar_o_marcador_sem_rtstruct(sdir, uid)
+        _FALHAS_SEM_DISCO.pop((str(sdir), str(uid)), None)
         try:
             m_path(sdir, uid, "fail").unlink()
         except Exception:
@@ -4071,11 +4087,7 @@ def process_series(s):
                 _por = dict(fl.get(ADIAMENTOS_DO_COMPLEMENTO) or {})
                 _por[_comp] = int(_por.get(_comp, 0) or 0) + 1
                 fl[ADIAMENTOS_DO_COMPLEMENTO] = _por
-        try:
-            m_path(sdir, uid, "fail", criar=True).write_text(
-                json.dumps(fl, ensure_ascii=False), encoding="utf-8")
-        except Exception:
-            pass
+        _gravar_falha(sdir, uid, fl)
         if fl.get("em_espera"):
             info["em_espera"] = True
             _por_em_espera(_reg_ass.get("itens"), assinatura)
@@ -4812,13 +4824,12 @@ def _tasks_pela_anatomia(engine, masks, cruas, ref, info, ja):
                 wlog("   `%s` esta na lista da regiao e NAO roda: %s" % (t, pq))
         import radai_modes as _md
         tasks = list(tasks) + list(_md.complementos_hepaticos_mr(cruas, info.get("modalidade")))
-
-
-        tasks = [t for t in tasks if t != "lung_nodules"]
-        if (info.get("vigia_nodulos") is True and info.get("modalidade") == "CT"
-                and "torax" in regioes and lung_instalado_para_turno()):
-            tasks.append("lung_nodules")
-            wlog("ACHADO: pesquisa de nódulos pulmonares no tórax do Vigia.")
+        do_nodulo = list(_md.tasks_do_nodulo(regioes, info.get("modalidade"),
+                                             espessura_mm=espessura_da_serie(ref)))
+        if do_nodulo:
+            tasks = [t for t in tasks if t not in do_nodulo] + do_nodulo
+            wlog("tórax reconhecido: busca de nódulos pulmonares%s."
+                 % (", com os vasos em volta deles" if len(do_nodulo) > 1 else ""))
         novas = [t for t in tasks if t not in (ja or ())]
         if not novas:
             return []
@@ -4923,7 +4934,7 @@ def _rodar_motores_do_full(cruas, ref, info, progresso=None):
         resultado = radai_motores_full.motores_na_serie(
             ref, cruas, pedidos,
             device=engine._resolve_device(CFG["DEVICE"]), log=wlog,
-            modalidade=info.get("modalidade") or "CT")
+            modalidade=info.get("modalidade") or "CT", progresso=progresso)
         if progresso:
             falhos = {f["motor"] for f in radai_motores_full.falhas_dos_extras(resultado)}
             for nome in pedidos:
@@ -5047,6 +5058,7 @@ def liberar_falhas():
         STATE["alertas_de_assinatura"] = []
     for item in alvos:
         tentadas += 1
+        _FALHAS_SEM_DISCO.pop((str(item["dir"]), str(item["uid"])), None)
         try:
             m_path(item["dir"], item["uid"], "fail").unlink()
             liberadas += 1
@@ -5420,42 +5432,6 @@ def pedir_recarga():
 def recarga_pendente():
     with _RECARGA_FEITA:
         return _RECARGA["pedida"] > _RECARGA["aplicada"]
-
-
-def lung_instalado_para_turno():
-    """Apenas comprovantes locais da instalação explícita do módulo."""
-    try:
-        import radai_install_profile
-        import radai_lung_install
-        return bool(radai_lung_install.modulo_instalado_para_vigia(radai_install_profile.raiz()))
-    except (ImportError, AttributeError, OSError, ValueError, TypeError):
-        return False
-
-
-def nodulos_autorizados_neste_turno():
-    with LOCK:
-        return bool(STATE.get("overnight") and STATE.get("vigia_nodulos") is True)
-
-
-def opcao_lung_do_turno():
-    disponivel = lung_instalado_para_turno()
-    turno_id, solicitados = None, False
-    try:
-        import radai_queue_state as fila
-        for cartao in fila.cards():
-            if (fila.Q.e_turno(cartao)
-                    and cartao.get("estado") in (fila.Q.ESPERANDO, fila.Q.RODANDO)):
-                turno_id = cartao["id"]
-                temporarios = (cartao.get("carga") or {}).get("temporarios") or {}
-                solicitados = str(temporarios.get("LUNG_NODULES", "0")) == "1"
-                break
-    except (ImportError, OSError, TypeError, ValueError):
-        pass
-    with LOCK:
-        if STATE.get("overnight"):
-            solicitados = STATE.get("vigia_nodulos") is True
-    return {"disponivel": disponivel, "turno_id": turno_id,
-            "nodulos_salvos": bool(disponivel and solicitados)}
 
 
 def chaves_so_do_turno():
@@ -6644,8 +6620,8 @@ class PortaoDoHost(object):
             return setup.MAX_ZIP
 
         uploads = {
+            "/api/patch-adicional/upload": ("patch_adicional", "x-patch-token"),
             "/api/plugins/neuro-rt/local/upload": ("neuro_plugin_entry", "x-neuro-plugin-token"),
-            "/api/plugins/lung-rt/local/upload": ("lung_plugin_entry", "x-lung-plugin-token"),
         }
         config = uploads.get(scope.get("path"))
         if not config or scope.get("method") != "POST":
@@ -6672,6 +6648,9 @@ class PortaoDoHost(object):
 
         purpose = parse_qs(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True).get("operation", ["weights"])
         if purpose == ["weights"]:
+            if config[0] == "patch_adicional":
+                from radai_patch_adicional import LIMITE
+                return LIMITE
             return TETO_UPLOAD_PESOS_BYTES
         return self.teto
 
@@ -8089,11 +8068,6 @@ def vigia_desligar():
     return {"ok": True}
 
 
-@app.get("/api/overnight/lung")
-def opcao_nodulos_do_vigia():
-    return opcao_lung_do_turno()
-
-
 @app.post("/api/overnight/iniciar")
 def overnight_iniciar():
     return abrir_turno(origem="tela")
@@ -8115,17 +8089,14 @@ def _laudo_em_frase(laudo):
 
 def conferir_temporarios(tmp):
     tmp = dict(tmp or {})
+    # GUARDA: turno marcado por versão anterior ainda traz esta chave na fila. A busca de nódulos não depende
+    # mais dela, e recusá-la impediria o turno de abrir.
+    tmp.pop("LUNG_NODULES", None)
     estranhas = sorted(k for k in tmp if k not in CHAVES_DO_TURNO)
     if estranhas:
         return None, None, (u"o turno so aceita %s sem gravar, e recusou: %s"
                             % (", ".join(CHAVES_DO_TURNO), ", ".join(estranhas)))
     fora, laudo = {}, None
-    if "LUNG_NODULES" in tmp:
-        valor = str(tmp["LUNG_NODULES"])
-        if valor not in ("0", "1"):
-            return None, None, "LUNG_NODULES deve ser 0 ou 1."
-
-        fora["LUNG_NODULES"] = "1" if valor == "1" and lung_instalado_para_turno() else "0"
     if "ROOTS" in tmp:
         try:
             raizes = json.loads(tmp["ROOTS"])
@@ -8284,7 +8255,6 @@ def _abrir_turno(origem):
             ROOT if _root_aberto is None else _root_aberto)
     with LOCK:
         STATE["overnight"] = True
-        STATE["vigia_nodulos"] = valores.get("LUNG_NODULES") == "1"
         STATE["overnight_desde"] = time.time()
         _STATUS_SALVO[0] = 0.0
     raizes = raizes_do_turno()
@@ -8327,7 +8297,6 @@ def overnight_encerrar():
         ROOT_DO_TURNO.clear()
     with LOCK:
         STATE["overnight"] = False
-        STATE["vigia_nodulos"] = False
         STATE["overnight_desde"] = 0.0
         STATE["ligado"] = False
         STATE["paused"] = False
@@ -8539,7 +8508,6 @@ if radai_panel is not None:
                  "preparar_primeiro_processamento": preparar_primeiro_processamento,
                  "porta_dedicado": PORT, "estado_dedicado": estado_dedicado_da_fila,
                  "dedicado_habilitado": lambda: CFG.get("MODO_DEDICADO", "1"),
-                 "opcao_lung_do_turno": opcao_lung_do_turno,
                  "ocupado": quem_esta_segmentando,
                  "cancelar_vigia": cancelar_serie_do_vigia,
                  "pausar_vigia": _pausar_o_vigia,

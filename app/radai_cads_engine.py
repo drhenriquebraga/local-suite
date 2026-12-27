@@ -9,6 +9,8 @@ import time
 
 import numpy as np
 
+from radai_devices import repete_sem_a_placa
+
 TAREFA = "556"
 PASTA_PESO = "Dataset556_GC256"
 TREINADOR = "nnUNetTrainerNoMirroring__nnUNetResEncUNetLPlans__3d_fullres"
@@ -81,6 +83,10 @@ def _principal():
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     import torch
     pasta_peso, entrada, saida, _tmp, dispositivo = sys.argv[1:6]
+    if os.environ.get("RADAI_EXECUTOR"):
+        sys.path.insert(0, sys.argv[8])
+        from radai_ts_runner import ligar_executor
+        ligar_executor()
     # GUARDA: espelhar na inferencia troca esquerda por direita sem erro no log; o padrao do nnUNetPredictor e use_mirroring=True, entao o False e literal.
     p = nnUNetPredictor(
         tile_step_size=0.5, use_gaussian=True, use_mirroring=False,
@@ -144,8 +150,10 @@ def _tamanho(caminho):
         return -1
 
 
+@repete_sem_a_placa
 def rodar(nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu",
-          timeout_s=None, log=None, base=None, cancelado=None, *, pasta_treinada=None, dobra="all", nome="CADS", medidas=None):
+          timeout_s=None, log=None, base=None, cancelado=None, *, pasta_treinada=None, dobra="all", nome="CADS", medidas=None,
+          ambiente=None):
     if pasta_treinada is None:
         ok, motivo = disponivel(base)
         if not ok:
@@ -161,13 +169,13 @@ def rodar(nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu",
     cmd = [python_exe or sys.executable, "-u", script, peso, nifti_entrada,
            saida_dir, trab, _torch_device(dispositivo), str(dobra)]
     arquivo_medidas = os.path.join(trab,"medidas.json")
-    if medidas is not None:
-        cmd.extend((arquivo_medidas,os.path.dirname(os.path.abspath(__file__))))
+    cmd.extend((arquivo_medidas if medidas is not None else "",
+                os.path.dirname(os.path.abspath(__file__))))
     teto = int(timeout_s or TETO_S)
     try:
         with open(log_path, "wb") as saida:
             from radai_devices import opcoes_de_prioridade_da_inferencia
-            proc = subprocess.Popen(cmd, stdout=saida, stderr=subprocess.STDOUT,
+            proc = subprocess.Popen(cmd, stdout=saida, stderr=subprocess.STDOUT, env=ambiente or os.environ,
                                     **opcoes_de_prioridade_da_inferencia())
             t0 = time.time()
             ultimo = 0

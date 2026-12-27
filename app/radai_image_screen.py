@@ -170,7 +170,7 @@ def _volume(b, parar=None):
             return s, guardado[1], guardado[2]
         if parar and parar():
             raise InterruptedError("Leitura interrompida.")
-        # Os dois planos chegam juntos. Apenas um deles decodifica o volume.
+
         vol, passo = radai_image.volume(s, parar=parar)
         if parar and parar():
             raise InterruptedError("Leitura interrompida.")
@@ -222,6 +222,8 @@ CSS = u"""
 .im-conf .ui-bt[aria-pressed="true"]{border-color:var(--success);color:var(--success)}
 .im-conf>.im-nota{flex-basis:100%;margin-top:0}
 .im-conf #im_inverter[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.im-conf #im_conf_estado[data-estado="conferida"]{color:var(--success)}
+.im-conf #im_conf_estado[data-estado="falhou"]{color:var(--perigo)}
 .im-medir{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin:8px 0 0}
 .im-medir .ui-bt[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 .im-medir>.im-nota{flex:1 1 220px;margin-top:0}
@@ -243,7 +245,7 @@ CSS = u"""
 """
 
 JS = "var imCacheVisor=" + radai_cache_visor.cliente("imagem") + ";\n" + u"""
-var IM = {estado: {}, atual: null, visor: null, mprTimer: null, medida: null};
+var IM = {estado: {}, atual: null, visor: null, mprTimer: null, medida: null, mpr: {}, mprVez: 0};
 var IM_INTERVALO = __INTERVALO__;
 var IM_PLANOS = __PLANOS__;
 var IM_BORDAS = __BORDAS__;
@@ -255,6 +257,8 @@ var IM_COBRANCA = {esp: ['im_esp', 'informe a espessura do corte'],
                    esc: ['im_esc', 'informe a escala'],
                    escala: ['im_conf_escala', __COBRA_A_CONFIRMACAO__],
                    ori: ['im_ori', 'escolha a orientação']};
+var IM_MPR_FALHOU = 'não consegui reconstruir o MPR';
+var IM_MPR_DEMORA = 20000;
 
 function imVal(id){ return String(((bgEl(id) || {}).value || '')).trim() }
 function imNumDe(t){
@@ -269,7 +273,7 @@ function imNovoEstado(s){
          im_esp: g.espessura_mm ? imPor(g.espessura_mm) : '',
          im_esc: g.espacamento_mm ? imPor(g.espacamento_mm) : '',
          im_pos: 'HFS', im_entre: '', im_z0: '0', im_como: 'sc',
-         escala: false, oriManual: false, decidiveis: [],
+         escala: false, conferida: '', oriManual: false, decidiveis: [],
          invertida: false, escalaDe: ''};
 }
 function imEstado(s){
@@ -286,6 +290,7 @@ function imFecharVisor(){
   var q=bgEl('im_mpr_'+corte), img=q && q.querySelector('img');
   if(img){ img.onload=img.onerror=null; img.removeAttribute('src'); img.remove() }
  });
+ IM.mpr = {};
  imMedirFechar();
  if(IM.visor){ try{ IM.visor.fechar() }catch(e){} }
  IM.visor = null;
@@ -473,6 +478,8 @@ function imMudou(mpr){
  var e = imGuardar(); if(!e) return;
  var esp = bgEl('im_esp'); if(esp) esp.classList.toggle('vazio', !imNumDe(e.im_esp));
  bgMsg('im_aviso', '', '');
+ imReverAceite(IM.atual);
+ imPintarConfirmacoes();
  if(typeof dcImagemMudou === 'function') dcImagemMudou(IM.atual);
  if(mpr){
   if(IM.mprTimer) clearTimeout(IM.mprTimer);
@@ -488,6 +495,16 @@ function imGeometriaDe(e){
          orientacao: e.im_ori || '', posicao_paciente: e.im_pos || '',
          ordem_invertida: !!e.invertida};
 }
+function imGeometriaConferida(s, e){
+ var g = imGeometriaDe(e);
+ return JSON.stringify([s.bilhete, s.n, g.espacamento_mm, g.espessura_mm,
+                        g.entre_cortes_mm || g.espessura_mm, g.orientacao, g.ordem_invertida]);
+}
+function imReverAceite(s){
+ var e = imEstado(s);
+ // GUARDA: o aceite só vale para a série e a geometria que a pessoa viu no MPR; a conversão grava a atual.
+ if(e && e.escala && e.conferida !== imGeometriaConferida(s, e)) e.escala = false;
+}
 function imAceitosDe(e){ return e.escala ? (e.decidiveis || []).slice() : [] }
 function imPedido(s){
  var e = imEstado(s); if(!e) return null;
@@ -496,16 +513,18 @@ function imPedido(s){
 }
 function imFalta(s){
  var e = imEstado(s); if(!e) return 'esp';
+ imReverAceite(s);
  if(!imNumDe(e.im_esp)) return 'esp';
  if(!imNumDe(e.im_esc)) return 'esc';
- if(!e.escala) return 'escala';
  if(!e.im_ori) return 'ori';
+ if(!e.escala) return 'escala';
  return '';
 }
 function imCobrar(falta){
  var c = IM_COBRANCA[falta]; if(!c) return;
  if(falta === 'esp'){ var esp = bgEl('im_esp'); if(esp) esp.classList.add('vazio') }
- bgMsg('im_aviso', c[1], 'erro');
+ imPintarConfirmacoes();
+ bgMsg('im_aviso', falta === 'escala' && imMprEstado(IM.atual) === 'falhou' ? IM_MPR_FALHOU : c[1], 'erro');
  bgTremer(bgEl(c[0]));
 }
 function imVisor(s){
@@ -546,44 +565,94 @@ function imBordas(q, plano){
  });
  if(lados.length) bgTrad();
 }
+function imMprUrl(s, e, corte){
+ var g = imGeometriaDe(e), esc = g.espacamento_mm[0], entre = g.entre_cortes_mm || g.espessura_mm;
+ return !esc || !entre || s.n < 2 ? '' : '/api/imagem/mpr?b=' + encodeURIComponent(s.bilhete) + '&corte=' + corte
+   + '&er=' + esc + '&ec=' + esc + '&entre=' + entre + '&ori=' + encodeURIComponent(g.orientacao || 'axial')
+   + '&inv=' + (g.ordem_invertida ? 1 : 0);
+}
+function imMprEstado(s){
+ var e = imEstado(s); if(!e) return '';
+ if(s.n < 2) return 'pronto';
+ var v = ['linha', 'coluna'].map(function(corte){
+  var m = IM.mpr[corte];
+  return m && m.url && m.url === imMprUrl(s, e, corte) ? m.estado : '';
+ });
+ return v.indexOf('falhou') >= 0 ? 'falhou' : (v[0] && v[1] ? 'pronto' : '');
+}
+function imMprGuardar(corte, url, estado){
+ IM.mpr[corte] = {url: url, estado: estado};
+ imPintarConfirmacoes();
+}
 function imMpr(){
  var s = IM.atual, e = imEstado(s); if(!s || !e) return;
- var g = imGeometriaDe(e), ori = g.orientacao || 'axial';
- var planos = IM_PLANOS[ori] || IM_PLANOS.axial;
+ var planos = IM_PLANOS[imGeometriaDe(e).orientacao] || IM_PLANOS.axial;
  ['linha', 'coluna'].forEach(function(corte){
   var q = bgEl('im_mpr_' + corte), rot = bgEl('im_mpr_' + corte + '_rot');
   if(!q) return;
   bgTexto(rot, planos[corte]);
+  var url = imMprUrl(s, e, corte), antigo = q.querySelector('img');
+  // GUARDA: pedir de novo o mesmo corte aborta o primeiro pedido, e o navegador devolve erro no segundo.
+  if(url && antigo && antigo.getAttribute('data-mpr') === url) return;
   imBordas(q, null);
-  var esc = g.espacamento_mm[0], entre = g.entre_cortes_mm || g.espessura_mm;
-  if(!esc || !entre || s.n < 2){
+  imMprGuardar(corte, url, '');
+  if(!url){
+   bgBrilho(q, false);
    q.innerHTML = '<span class="pp-sub">' + bgF(s.n < 2 ? 'uma imagem só: sem MPR'
      : 'informe a escala e a espessura para ver o MPR') + '</span>';
    bgTrad();
    return;
   }
-  var img = document.createElement('img');
+  var img = document.createElement('img'), vez = 0;
   img.alt = '';
+  img.setAttribute('data-mpr', url);
   bgBrilho(q, true, 'reconstruindo');
-  img.onload = function(){
+  function falhou(){
    bgBrilho(q, false);
-   if(img.parentNode === q && IM.atual === s) imBordas(q, planos[corte]);
+   if(!q.querySelector('button')) q.insertAdjacentHTML('beforeend', '<span class="pp-sub">' + bgF(IM_MPR_FALHOU)
+    + '</span> <button type="button" class="ui-bt">Tentar de novo</button>');
+   q.querySelector('button').onclick = function(){
+    bgMsg('im_aviso', '', '');
+    // GUARDA: o mesmo endereço se junta ao pedido que ficou sem resposta; a nova tentativa leva outro número.
+    IM.mprVez++;
+    if(q.querySelector('img')) imAbrir(s); else imMpr();
+   };
+   imMprGuardar(corte, url, 'falhou');
+   bgTrad();
+  }
+  img.onload = function(){
+   if(img.parentNode !== q || IM.atual !== s) return;
+   if(q.querySelector('button')){ q.replaceChildren(img); bgMsg('im_aviso', '', '') }
+   bgBrilho(q, false);
+   imBordas(q, planos[corte]);
+   imMprGuardar(corte, url, 'pronto');
   };
-  img.onerror = function(){ bgBrilho(q, false); q.innerHTML = '<span class="pp-sub">'
-    + bgF('não consegui reconstruir o MPR') + '</span>'; bgTrad() };
-  var antigo = q.querySelector('img');
-  if(antigo){ antigo.onload=antigo.onerror=null; antigo.removeAttribute('src'); q.replaceChild(img, antigo) } else { q.innerHTML = ''; q.appendChild(img) }
-  img.src = '/api/imagem/mpr?b=' + encodeURIComponent(s.bilhete) + '&corte=' + corte
-    + '&er=' + esc + '&ec=' + esc + '&entre=' + entre + '&ori=' + encodeURIComponent(ori)
-    + '&inv=' + (g.ordem_invertida ? 1 : 0);
+  img.onerror = function(){
+   if(img.parentNode !== q || IM.atual !== s) return;
+   if(vez < 2){
+    vez++;
+    setTimeout(function(){ if(img.parentNode === q && IM.atual === s) img.src = url + '&vez=' + vez }, 800 * vez);
+    return;
+   }
+   q.innerHTML = '';
+   falhou();
+  };
+  if(antigo){ antigo.onload=antigo.onerror=null; antigo.removeAttribute('src') }
+  if(antigo && !q.querySelector('button')) q.replaceChild(img, antigo); else { q.innerHTML = ''; q.appendChild(img) }
+  img.src = url + (IM.mprVez ? '&vez=r' + IM.mprVez : '');
+  // GUARDA: pedido sem resposta não chama onerror; sem o limite, a pessoa fica sem conferir e sem tentar de novo.
+  setTimeout(function(){ if(img.parentNode === q && IM.atual === s && IM.mpr[corte].estado !== 'pronto') falhou() }, IM_MPR_DEMORA);
  });
 }
 function imConfirmarEscala(){
- var e = imEstado(IM.atual); if(!e) return;
- if(!imNum('im_esc')){ bgTremer(bgEl('im_esc')); return }
+ var s = IM.atual, e = imGuardar(); if(!e) return;
+ var falta = imFalta(s);
+ if(falta && (falta !== 'escala' || imMprEstado(s) !== 'pronto')){ imCobrar(falta); return }
  e.escala = !e.escala;
+ e.conferida = e.escala ? imGeometriaConferida(s, e) : '';
  bgMsg('im_aviso', '', '');
  imPintarConfirmacoes();
+ if(!e.escala && typeof dcImagemMudou === 'function') dcImagemMudou(s);
  if(typeof dcImagemLaudo === 'function') dcImagemLaudo(IM.atual, null);
  imLaudo();
 }
@@ -592,6 +661,10 @@ function imPintarConfirmacoes(){
  var e = bgEl('im_conf_escala'), iv = bgEl('im_inverter');
  if(e) e.setAttribute('aria-pressed', st.escala ? 'true' : 'false');
  if(iv) iv.setAttribute('aria-pressed', st.invertida ? 'true' : 'false');
+ var n = bgEl('im_conf_estado'); if(!n || !IM.atual) return;
+ var v = st.escala ? 'conferida' : (imMprEstado(IM.atual) === 'falhou' ? 'falhou' : 'falta');
+ n.setAttribute('data-estado', v);
+ bgTexto(n, v === 'conferida' ? 'confirmada' : (v === 'falhou' ? IM_MPR_FALHOU : IM_COBRANCA.escala[1]));
 }
 function imLerLaudo(s, signal){
  var e = imEstado(s); if(!e) return Promise.resolve(null);
@@ -812,6 +885,8 @@ def ajuste():
         u'<button type="button" class="ui-bt" id="im_conf_escala" '
         u'aria-pressed="false" onclick="imConfirmarEscala()"><span '
         u'data-radai-frase>%s</span></button>'
+        u'<span class="im-nota" id="im_conf_estado" role="status" '
+        u'aria-live="polite"></span>'
         u'<span class="im-nota" data-radai-frase>%s</span>'
         u'</div></div>' % (_esc(BOTAO_MEDIR), _esc(ROTULO_DO_TRACO),
                            _esc(BOTAO_USAR_NA_ESCALA), _esc(COMO_DESACHATAR),

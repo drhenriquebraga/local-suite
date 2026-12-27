@@ -308,6 +308,51 @@ def teste_zip_diz_o_motivo_em_portugues():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def teste_zip_maior_que_o_disco_e_recusado_antes_de_extrair():
+    secao("zip: a soma do que abre é conferida contra o espaço livre")
+    import collections
+    base = tempfile.mkdtemp(prefix="radai_t_")
+    disco = shutil.disk_usage
+    Uso = collections.namedtuple("Uso", "total used free")
+    try:
+        z = os.path.join(base, "infla.zip")
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
+            f.writestr("PAC/IM1", bytes(20 << 20))
+        saida = os.path.join(base, "o")
+        shutil.disk_usage = lambda p: Uso(1 << 40, 0, 270 << 20)
+        pasta, erro = L.preparar_zip(z, saida)
+        checar("sem espaço: recusa", not pasta and u"Pouco espaço" in erro, erro)
+        checar("e nada foi extraído", not os.listdir(saida))
+        shutil.disk_usage = lambda p: Uso(1 << 40, 0, 1 << 30)
+        pasta, erro = L.preparar_zip(z, saida)
+        checar("com espaço: extrai", bool(pasta) and not erro, erro)
+
+        velho_tmp, tempfile.tempdir = tempfile.tempdir, os.path.join(base, "temp")
+        extrair = zipfile.ZipFile.extract
+        try:
+            os.makedirs(tempfile.tempdir)
+            with zipfile.ZipFile(z, "a") as f:
+                f.writestr("PAC/IM2", b"x" * 300)
+
+            def enche(self, info, *a, **k):
+                if info.filename.endswith("IM2"):
+                    raise OSError(28, "disco cheio")
+                return extrair(self, info, *a, **k)
+            zipfile.ZipFile.extract = enche
+            checar("disco que enche no meio: recusa", not L.preparar_zip(z)[0])
+            zipfile.ZipFile.extract = extrair
+            pasta, erro = L.preparar_zip(z)
+            checar("  e a próxima abertura traz o exame inteiro",
+                   sorted(os.listdir(os.path.join(pasta, "PAC"))) == ["IM1", "IM2"], erro)
+        finally:
+            zipfile.ZipFile.extract = extrair
+            tempfile.tempdir = velho_tmp
+            L._EXTRAIDOS.clear()
+    finally:
+        shutil.disk_usage = disco
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def teste_zip_extrai_uma_vez_so():
     secao("zip: extrai uma vez por arquivo")
     base = tempfile.mkdtemp(prefix="radai_t_")
@@ -957,6 +1002,28 @@ def teste_o_nome_do_paciente_aparece_na_tela_e_so_nela():
            not re.search(r'@app\.get\([^)]*nome', corpo))
 
 
+def teste_a_serie_que_nao_se_le_nao_e_livre():
+    secao(u"a serie cujo marcador nao se le nao aparece livre")
+
+    class Caminho(object):
+        def __init__(self, erro=None):
+            self.erro = erro
+
+        def exists(self):
+            if self.erro:
+                raise self.erro
+            return False
+    serie = {"pasta": "P", "uid": "1.2.3"}
+    marc = {"has_marker": lambda *a: False, "m_path": lambda *a: Caminho()}
+    checar(u"sem marcador: livre", L._situacao(serie, marc)["situacao"] == "livre")
+    marc["m_path"] = lambda *a: Caminho(PermissionError(13, "negado"))
+    checar(u"disco que nao responde: incerta", L._situacao(serie, marc)["situacao"] == "incerta")
+    marc = {"has_marker": lambda p, u, k: k == "done", "read_marker": lambda *a: [1]}
+    checar(u"marcador ilegivel: incerta", L._situacao(serie, marc)["situacao"] == "incerta")
+    checar(u"a tela mostra e nao poe sozinha no carrinho",
+           u"s.situacao==='incerta'" in L.PAGINA and u"s.situacao !== 'incerta'" in L.PAGINA)
+
+
 def teste_lock_morto_nao_trava_a_serie_para_sempre():
     secao(u"lock morto nao trava a serie para sempre")
     import radai_batch as LT
@@ -1156,8 +1223,11 @@ def teste_o_dropdown_do_rodar_agora_executa_a_trava_das_categorias():
     except Exception:
         achados = set()
     _arr = [(p["cod"], t) for p in opc.get("protocolos") or ()
-            for t in p["tasks"] if t in achados]
-    checar(u"nenhum protocolo arrasta achado (REGRA A)", not _arr, str(_arr))
+            for t in p["tasks"] if t in achados and t not in (p.get("achados") or ())]
+    checar(u"nenhum protocolo arrasta achado sem declarar (REGRA A)", not _arr, str(_arr))
+    checar(u"  e so o torax e a SBRT de torax declaram a busca de nodulos",
+           dict((p["cod"], p["achados"]) for p in opc.get("protocolos") or () if p.get("achados"))
+           == {"torax": ["lung_nodules"], "sbrt_pulmao": ["lung_nodules"]})
     _ach = [t for t in _tk if t["task"] in achados]
     checar(u"  e as de achado continuam OFERECIDAS, com o selo e o aviso "
            u"(a chave da propria task e o ato da regra B)",
@@ -1330,17 +1400,19 @@ def teste_o_modo_da_tela_decide_e_nao_a_lista_do_config():
                    dep("fast", (reg,), 150.0, mod) == dep("auto", (reg,), 150.0, mod))
     checar(u"AUTO na pelve: a `trunk_cavities` (a Bag_Bowel, spec 1.3)",
            tuple(dep("auto", ("pelve",), None, "CT")) == ("trunk_cavities",))
-    checar(u"AUTO no torax: a tabela por topografia (a do vigia)",
+    checar(u"AUTO no torax: a tabela por topografia (a do vigia) e a busca de "
+           u"nodulos com os vasos em volta",
            tuple(dep("auto", ("torax",), None, "CT"))
-           == tuple(_md.tasks_da_topografia(("torax",), "CT")[1:]))
+           == tuple(_md.tasks_da_topografia(("torax",), "CT")[1:])
+           + ("lung_nodules", "lung_vessels"))
     checar(u"PERSONALIZADO e lista: a anatomia nao acrescenta nada",
            tuple(dep("perso", ("torax",), None, "CT")) == ()
            and tuple(dep("lista", ("torax",), None, "CT")) == ())
-    achados = ("lung_nodules",)
+    achados = ("lung_nodules", "liver_lesions")
     _tab = _md.TASKS_POR_TOPOGRAFIA
     _vt = _tab.get("torax")
     try:
-        _tab["torax"] = tuple(_vt) + ("lung_nodules",)
+        _tab["torax"] = tuple(_vt) + ("liver_lesions",)
         lev = ""
         try:
             dep("auto", ("torax",), None, "CT", achados=achados)
@@ -1353,7 +1425,7 @@ def teste_o_modo_da_tela_decide_e_nao_a_lista_do_config():
     _pr = _md.PROT_POR_COD["torax_mama"]
     _tv = _pr["tasks"]
     try:
-        _pr["tasks"] = tuple(_tv) + ("lung_nodules",)
+        _pr["tasks"] = tuple(_tv) + ("liver_lesions",)
         lev = ""
         try:
             L.tasks_do_perso({"modo": "perso", "modalidade": "CT",
@@ -1806,7 +1878,7 @@ def teste_o_modo_e_da_serie_e_chega_ao_motor():
              "modalidade": "CT", "pid": "F", "curto": "s", "date": "20260101"},
             {"uid": uids["fast"], "pasta": os.path.join(estudo, "S3"),
              "modalidade": "CT", "pid": "F", "curto": "f", "date": "20260101",
-             "modo": "fast", "tasks": {"lung_nodules": 1},
+             "modo": "fast", "tasks": {"liver_lesions": 1},
              "comparacao": {"ts": 1, "nv": 1}},
             {"uid": uids["auto"], "pasta": os.path.join(estudo, "S4"),
              "modalidade": "CT", "pid": "F", "curto": "a", "date": "20260101",
@@ -1841,27 +1913,28 @@ def teste_o_modo_e_da_serie_e_chega_ao_motor():
         def _base_primeiro(lst):
             return bool(lst) and _fam(lst[0]) == "total"
         ped = dict((c, pedidas.get(u, [])) for c, u in uids.items())
-        _tor = ["trunk_cavities", "breasts", "pleural_pericard_effusion"]
+        _tor = ["trunk_cavities", "breasts", "pleural_pericard_effusion",
+                "lung_nodules"]
         checar(u"a serie SEM modo e AUTO: a base e o que a anatomia pede",
                _base_primeiro(ped["sem"]) and _sem_base(ped["sem"]) == _tor,
                str(ped["sem"]))
         checar(u"  e o AUTO declarado pede o mesmo",
                _sem_base(ped["auto"]) == _tor, str(ped["auto"]))
-        checar(u"o FAST pede as tres do torax (a cavidade, a glandula e o "
-               u"derrame)", _sem_base(ped["fast"]) == _tor,
+        checar(u"o FAST pede as do torax (a cavidade, a glandula, o derrame e "
+               u"os nodulos)", _sem_base(ped["fast"]) == _tor,
                str(ped["fast"]))
         checar(u"  e a chave de achado mandada numa serie FAST nao liga nada",
-               "lung_nodules" not in ped["fast"], str(ped["fast"]))
+               "liver_lesions" not in ped["fast"], str(ped["fast"]))
         checar(u"o PERSONALIZADO pede o protocolo e as chaves, e a chave "
                u"desligada VENCE o protocolo",
                set(_sem_base(ped["perso"])) == {"trunk_cavities", "breasts",
                                                 "lung_nodules",
-                                                "lung_vessels",
                                                 "pleural_pericard_effusion"},
                str(ped["perso"]))
         ach = set(getattr(E, "TASKS_DE_ACHADO", ()) or ())
-        checar(u"REGRA A: FAST e AUTO nao pedem achado",
-               not (set(ped["sem"] + ped["fast"] + ped["auto"]) & ach))
+        checar(u"REGRA A: FAST e AUTO so pedem a busca de nodulos do torax",
+               set(ped["sem"] + ped["fast"] + ped["auto"]) & ach
+               == {"lung_nodules"})
         checar(u"  e o achado LIGADO pela chave chega ao motor (regra B)",
                "lung_nodules" in ped["perso"])
         an = dict((c, _SaidaEspia.anotado.get(u) or {})
@@ -4674,9 +4747,10 @@ def teste_a_task_marcada_que_falha_nao_derruba_a_serie():
     et = [e for e in (caso.get("etapas") or [])
           if str(e.get("etapa", u"")).startswith(u"TS ")]
     nomes = [e.get("etapa") for e in et]
-    checar(u"o caso tem uma etapa «TS <task>» por task (a base e as tres "
-           u"do protocolo, o derrame e os vasos incluidos)", len(et) == 5
+    checar(u"o caso tem uma etapa «TS <task>» por task (a base e as do "
+           u"protocolo, com o derrame e os nodulos)", len(et) == 5
            and u"TS trunk_cavities" in nomes
+           and u"TS lung_nodules" in nomes
            and u"TS breasts" in nomes, nomes)
     chaves = set(["etapa", "task", "segundos", "maquina", "dispositivo"])
     checar(u"  cada uma com tempo, maquina e dispositivo (spec E3/F3)",
@@ -4763,7 +4837,7 @@ def teste_a_task_marcada_que_falha_nao_derruba_a_serie():
                      u'res["estruturas"] = len(masks)', "<isca-estruturas>")
     res4, caso4 = _uma_serie_com_passos([], run_ts=_run, protocolos=["torax_mama"],
                                          cfg=cfg, fn=f4)
-    checar(u"ISCA: com `len(masks)` de volta, a serie conta as 20 mascaras da "
+    checar(u"ISCA: com `len(masks)` de volta, a serie conta as mascaras da "
            u"inferencia e a checagem de cima reprova",
            achou and res4.get("estruturas") == 20
            and (caso4.get("resultado") or {}).get("estruturas") == 20,
@@ -5574,6 +5648,7 @@ def teste_as_chaves_da_tela_e_o_servidor_concordam():
     import radai_modes as _md
     pag = L.PAGINA
     nomes = (u"chavesDeFabrica", u"_porTask", u"_arrastavel", u"complementoLigado", u"tasksLigadas", u"_soAsDele",
+             u"_acompanhantes",
              u"ligarProtocolo", u"ligarSelecaoLivre", u"ligarProtocolo3d",
              u"chaveDaTask", u"chavesFinais",
              u"_compBloqueada", u"comparacaoDe", u"_ppsDaSerie",
@@ -5587,11 +5662,12 @@ def teste_as_chaves_da_tela_e_o_servidor_concordam():
     opc = L.opcoes_da_tela("CT")
     por = dict((x["task"], x) for x in opc["tasks"])
 
-    def arrastaveis(lista):
-        return set(x for x in lista if x in por and not por[x].get("achado")
+    def arrastaveis(lista, declarados=()):
+        return set(x for x in lista if x in por
+                   and (not por[x].get("achado") or x in declarados)
                    and por[x].get("permitida") is not False)
     protos = dict((p["cod"], p) for p in opc["protocolos"])
-    um, outro = u"torax_mama", u"abdome"
+    um, outro = u"mama", u"abdome"
     do_um = sorted(arrastaveis(list(protos[um].get("tasks") or ())))
     avulsa = [x["task"] for x in opc["tasks"]
               if not x.get("achado") and x.get("permitida") is not False
@@ -5625,7 +5701,12 @@ def teste_as_chaves_da_tela_e_o_servidor_concordam():
                    and x not in L.CHAVES_DOS_MOTORES_DO_FULL and x not in L.COMPLEMENTOS_CT)
     for cod, r in sorted(res["prot"].items()):
         p = protos[cod]
-        quer = arrastaveis(list(p.get("tasks") or ()) + list(p.get("motores") or ()))
+        if p.get("disponivel") is False:
+            checar(u"[%s] sem o pacote instalado, o protocolo nao liga" % cod,
+                   r["protocolos"] == [], str(r["protocolos"]))
+            continue
+        quer = arrastaveis(list(p.get("tasks") or ()) + list(p.get("motores") or ()),
+                           p.get("achados") or ())
         quer.update(t["task"] for t in opc["tasks"] if t.get("complemento")
                     and t.get("instalado") and cod in t["protocolos"])
         checar(u"[%s] o protocolo liga SO as tasks dele" % cod,
@@ -5669,10 +5750,12 @@ def teste_as_chaves_da_tela_e_o_servidor_concordam():
            res["p3d"]["protocolos"] == [] and set(res["p3d"]["ligadas"]) == set(p3d["tasks"]) & set(por)
            and res["p3d"]["p3d"] == [cen["p3d"]] and res["p3d"]["comp"] == {},
            str(res["p3d"]))
-    checar(u"a task de ACHADO so liga pela chave dela (o ato declarado)",
+    checar(u"a task de ACHADO so liga pela chave dela ou pelo protocolo que a "
+           u"declara",
            u"lung_nodules" in res["achado"]["ligadas"]
-           and all(u"lung_nodules" not in r["ligadas"]
-                   for r in res["prot"].values()))
+           and all((u"lung_nodules" in r["ligadas"])
+                   == (u"lung_nodules" in (protos[c].get("achados") or ()))
+                   for c, r in res["prot"].items()))
     if u"cabeca_pescoco" in res["prot"]:
         checar(u"o Cabeca e Pescoco avancado liga os niveis cervicais (motor)",
                L.CHAVE_DOS_NIVEIS in res["prot"][u"cabeca_pescoco"]["ligadas"])
@@ -6023,8 +6106,10 @@ def teste_a_anatomia_da_base_e_uma_so_nas_duas_portas():
                tuple(vig_t) == tuple(tasks), str(vig_t))
         from radai_v9_motores import pedidos
         independentes = pedidos({"modo": "auto", "modalidade": "CT"}, an.get("regioes"))
+        nodulo = MD.tasks_do_nodulo(an.get("regioes") or ())
         checar(u"  e o lote e o vigia incluem as mesmas tasks TS e independentes",
-               set(lote_t) == set(vig_t) | set(independentes), str((lote_t, vig_t, independentes)))
+               set(lote_t) == set(vig_t) | set(independentes) | set(nodulo),
+               str((lote_t, vig_t, independentes, nodulo)))
     an = _medir(fn, {"coracao"})
     checar(u"o coracao do modelo sai em cm3 (180,0), pela conta do motor",
            an.get("coracao_cm3") == 180.0, str(an.get("coracao_cm3")))
@@ -6515,6 +6600,7 @@ def teste_o_pericardio_nasce_ligado_no_personalizado():
 
     pag = L.PAGINA
     nomes = (u"chavesDeFabrica", u"_porTask", u"_arrastavel", u"tasksLigadas", u"chaveDaTask",
+             u"_acompanhantes", u"complementoLigado",
              u"ligarSelecaoLivre", u"chavesFinais", u"_ppsDaSerie",
              u"_ppDaSerie", u"_travadasPeloPp", u"tasksDeFabrica",
              u"reiniciarProtocolo", u"protocolos3dLigados", u"protocolosLigados")
@@ -6878,6 +6964,7 @@ def main():
               teste_espiar_nao_escreve_nada,
               teste_zip_ilegivel_nao_derruba_a_pasta,
               teste_zip_diz_o_motivo_em_portugues,
+              teste_zip_maior_que_o_disco_e_recusado_antes_de_extrair,
               teste_zip_extrai_uma_vez_so,
               teste_extracao_sobrevive_ao_reinicio,
               teste_nao_extrai_exame_para_dentro_do_programa,
@@ -6898,6 +6985,7 @@ def main():
               teste_os_tres_cards_e_o_turno_da_noite,
               teste_o_cads_roda_no_rodar_agora,
               teste_o_nome_do_paciente_aparece_na_tela_e_so_nela,
+              teste_a_serie_que_nao_se_le_nao_e_livre,
               teste_lock_morto_nao_trava_a_serie_para_sempre,
               teste_o_dropdown_do_rodar_agora_executa_a_trava_das_categorias,
               teste_o_nv_nao_liga_por_omissao_em_caminho_nenhum,

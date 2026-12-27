@@ -51,10 +51,9 @@ class Continuos(unittest.TestCase):
         self.assertFalse(inicial["encerrada"](inicial))
         Fila.atual=[]
         self.assertTrue(snap()["encerrada"](inicial))
-        for monitor in [q.novo_card(q.OVERNIGHT),dict(q.novo_card("lung_screening"),id="lung-screening")]:
-            Fila.atual=[monitor]
-            self.assertFalse(snap()["encerrada"](inicial))
-            self.assertTrue(snap()["continuo"])
+        Fila.atual=[q.novo_card(q.OVERNIGHT)]
+        self.assertFalse(snap()["encerrada"](inicial))
+        self.assertTrue(snap()["continuo"])
         Fila.atual=[]
         estado["overnight"]=True
         self.assertFalse(snap()["encerrada"](inicial))

@@ -1,5 +1,5 @@
 """Predição pélvica local. Recebe volumes sem identificação em coordenadas físicas padronizadas."""
-import io, math, json, itertools, hashlib, collections, pickle, zipfile
+import io, math, json, itertools, hashlib, collections, os, pickle, zipfile
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
@@ -73,6 +73,15 @@ def otimizar(model):
     dec.forward = forward
     return model
 
+def na_placa(model, nome, arquivo, depois=None):
+    """A rede no executor pedido no ambiente. Sem pedido, a do PyTorch, com `depois` aplicado."""
+    if os.environ.get('RADAI_EXECUTOR'):
+        from radai_ts_runner import embrulhar
+        return embrulhar(model, 'pelve_' + nome, arquivo, depois=depois)
+    if depois is not None:
+        depois(model)
+    return model
+
 def modelo(nome, root, *, auxiliar=False):
     def ler(arq):
         if auxiliar:
@@ -89,8 +98,9 @@ def modelo(nome, root, *, auxiliar=False):
         assert kw['features_per_stage'] == [32, 64, 128, 256, 320, 320]
         conf.update(UNet_class_name='PlainConvUNet', UNet_base_num_features=32, unet_max_num_features=320, conv_kernel_sizes=kw['kernel_sizes'], pool_op_kernel_sizes=kw['strides'], n_conv_per_stage_encoder=kw['n_conv_per_stage'], n_conv_per_stage_decoder=kw['n_conv_per_stage_decoder'])
     assert conf['UNet_class_name'] == 'PlainConvUNet'
-    pesos = ler('fold_0/checkpoint_final.pth' if auxiliar else
-                'checkpoint_best.pth' if nome == 'DRAW720' else 'checkpoint_final.pth')
+    arquivo = ('fold_0/checkpoint_final.pth' if auxiliar else
+               'checkpoint_best.pth' if nome == 'DRAW720' else 'checkpoint_final.pth')
+    pesos = ler(arquivo)
     safe = [np.core.multiarray.scalar, np.dtype, type(np.dtype('float64')), type(np.dtype('float32')), type(np.dtype('int64')), np.core.multiarray._reconstruct, np.ndarray]
     with torch.serialization.safe_globals(safe):
         obj = torch.load(pesos, weights_only=True, map_location='cpu', mmap=False)
@@ -99,8 +109,8 @@ def modelo(nome, root, *, auxiliar=False):
         model = PlainConvUNet(1, n, [min(conf['UNet_base_num_features'] * 2 ** i, conf['unet_max_num_features']) for i in range(n)], nn.Conv3d, conf['conv_kernel_sizes'], conf['pool_op_kernel_sizes'], conf['n_conv_per_stage_encoder'], len(labs), conf['n_conv_per_stage_decoder'], conv_bias=True, norm_op=nn.InstanceNorm3d, norm_op_kwargs={'eps': 1e-05, 'affine': True}, nonlin=nn.LeakyReLU, nonlin_kwargs={'inplace': True})
     model.load_state_dict(obj['network_weights'], strict=True, assign=True)
     model.eval()
-    if nome.startswith('DRAW') or auxiliar:
-        otimizar(model)
+    model = na_placa(model, nome, Path(root) / (arquivo if auxiliar else nome + '/' + arquivo),
+                     depois=otimizar if nome.startswith('DRAW') or auxiliar else None)
     return (model, conf, pl['foreground_intensity_properties_per_channel']['0'], labs)
 
 @torch.inference_mode()
@@ -176,26 +186,31 @@ def weights(root):
 def predizer_choi(root, arr, shift, shape, centro, bc):
     W = weights(root)
 
-    def block(x, n, s=1):
+    def bloco(x, n, s=1):
         x = F.conv3d(x, W[n + '.conv.weight'], W[n + '.conv.bias'], stride=s, padding=1)
         x = F.instance_norm(x, weight=W[n + '.instnorm.weight'], bias=W[n + '.instnorm.bias'], eps=1e-05)
         return F.leaky_relu(x, 0.01, inplace=True).contiguous(memory_format=torch.channels_last_3d)
 
-    def unet(inp):
-        x = torch.from_numpy(inp.copy())[None, None].contiguous(memory_format=torch.channels_last_3d)
+    def unet(x):
         down = []
         for i in range(6):
             c = f'conv_blocks_context.{i}.'
             for j in range(2):
-                x = block(x, c + (f'{j}.blocks.0' if i == 5 else 'blocks.' + str(j)), 1 if j or not i else 2 if i < 5 else (1, 2, 2))
+                x = bloco(x, c + (f'{j}.blocks.0' if i == 5 else 'blocks.' + str(j)), 1 if j or not i else 2 if i < 5 else (1, 2, 2))
             if i < 5:
                 down.append(x)
         for i in range(5):
             x = F.conv_transpose3d(x, W[f'tu.{i}.weight'], stride=(1, 2, 2) if i == 0 else 2)
             x = torch.cat([x, down.pop()], 1)
             for j in range(2):
-                x = block(x, f'conv_blocks_localization.{i}.{j}.blocks.0')
-        return F.conv3d(x, W['seg_outputs.4.weight']).softmax(dim=1)[0].numpy()
+                x = bloco(x, f'conv_blocks_localization.{i}.{j}.blocks.0')
+        return F.conv3d(x, W['seg_outputs.4.weight']).softmax(dim=1)
+
+    class Rede(nn.Module):
+        def forward(self, x):
+            return unet(x)
+
+    rede = na_placa(Rede().eval(), 'Choi', Path(root) / 'Choi/model_final_checkpoint.model')
     off = 1024
     flip = 't'
     w = 160
@@ -217,7 +232,7 @@ def predizer_choi(root, arr, shift, shape, centro, bc):
         a = (np.clip(a + off, 858, 1112) - 978.61743) / 64.079315
         if 't' in flip:
             a = a.transpose(0, 2, 1)
-        prob = unet(a)
+        prob = rede(torch.from_numpy(a.copy())[None, None].contiguous(memory_format=torch.channels_last_3d))[0].numpy()
         if 't' in flip:
             prob = prob.transpose(0, 1, 3, 2)
         out[:, :, :, i:i + w] += prob * y

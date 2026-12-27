@@ -38,6 +38,7 @@ def _grade_igual(a, b):
 def predizer(recorte, dispositivo="cpu", python_exe=None, pasta_pesos=None):
     import SimpleITK as sitk
     from radai_moose_engine import _torch_device
+    dispositivo = _torch_device(dispositivo)
     pasta = localizar(pasta_pesos)
     with tempfile.TemporaryDirectory(prefix="radai_costelas_") as tmp:
         entrada = Path(tmp) / "entrada.mha"
@@ -46,11 +47,16 @@ def predizer(recorte, dispositivo="cpu", python_exe=None, pasta_pesos=None):
         ambiente = dict(os.environ)
         for chave in ("nnUNet_raw", "nnUNet_preprocessed", "nnUNet_results"):
             ambiente[chave] = tmp
-        proc = subprocess.run(
-            [str(python_exe or sys.executable), str(Path(__file__).resolve()), str(pasta),
-             str(entrada), str(saida), _torch_device(dispositivo)],
-            env=ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            timeout=7200, check=False)
+        while True:
+            proc = subprocess.run(
+                [str(python_exe or sys.executable), str(Path(__file__).resolve()), str(pasta),
+                 str(entrada), str(saida), dispositivo],
+                env=ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=7200, check=False)
+            # GUARDA: o processo que cai com a placa ligada roda outra vez, só na CPU.
+            # Em CUDA o executor nem entra, e repetir não muda nada.
+            if not proc.returncode or dispositivo != "cpu" or not ambiente.pop("RADAI_EXECUTOR", None):
+                break
         if proc.returncode:
             linhas = proc.stdout.decode("utf-8", errors="replace").splitlines()
             raise RuntimeError("MOOSE costelas: " + (linhas[-1][:320] if linhas else str(proc.returncode)))
@@ -61,7 +67,7 @@ def predizer(recorte, dispositivo="cpu", python_exe=None, pasta_pesos=None):
 
 
 def _eixos_da_reamostragem(tamanho, espacamento):
-    # Convenção MOOSE 3.2.2: blocos iguais com pelo menos 150 voxels quando divisíveis.
+
     n = max(1, tamanho // 150)
     while tamanho % n:
         n -= 1
@@ -88,8 +94,8 @@ def _reamostrar_tc(imagem):
 
 
 def _eixo_de_inferencia(n):
-    # Cada bloco recebe contexto de 20 voxels em cada fronteira interna. Apenas
-    # seu interior é copiado de volta; a grade final preserva o espaço físico.
+
+
     partes = (n + 349) // 350
     largura, sobra = divmod(n, partes)
     inicio = 0
@@ -101,8 +107,8 @@ def _eixo_de_inferencia(n):
 
 
 def _predizer_bloco(preditor, entrada):
-    # MOOSE exporta os logits como NumPy. A mesma conversão pode rodar no
-    # processo atual, sem abrir o pool de exportação para uma única caixa.
+
+
     import torch
     from nnunetv2.inference.export_prediction import convert_predicted_logits_to_segmentation_with_correct_shape
     config = preditor.configuration_manager
@@ -134,9 +140,9 @@ def aplicar_modelo(recorte, predizer_bloco):
     imagem.SetOrigin(ras.GetOrigin())
     imagem.SetDirection(ras.GetDirection())
     imagem.SetSpacing([PASSO_MM] * 3)
-    # O MOOSE primeiro restaura os rótulos na referência ainda em RAS e só
-    # depois desfaz as trocas de eixo. Uma interpolação direta na grade de
-    # entrada tem outra ordem de operações nos empates de meio voxel.
+
+
+
     restaurada = sitk.Resample(imagem, ras, sitk.Transform(), sitk.sitkNearestNeighbor, 0, sitk.sitkUInt8)
     orientacao = sitk.DICOMOrientImageFilter_GetOrientationFromDirectionCosines(recorte.GetDirection())
     return sitk.DICOMOrient(restaurada, orientacao)
@@ -159,6 +165,9 @@ def _executar(pasta, entrada, saida, dispositivo):
     p = nnUNetPredictor(tile_step_size=.5, use_gaussian=True, use_mirroring=False, device=device,
                         perform_everything_on_device=device.type == "cuda",
                         verbose=False, verbose_preprocessing=False, allow_tqdm=False)
+    if os.environ.get("RADAI_EXECUTOR"):
+        from radai_ts_runner import ligar_executor
+        ligar_executor()
     p.initialize_from_trained_model_folder(str(pasta), use_folds=("all",), checkpoint_name="checkpoint_final.pth")
     if not np.allclose(p.configuration_manager.spacing, [PASSO_MM] * 3):
         raise ValueError("Espaçamento inesperado no Dataset444_Ribs.")

@@ -1132,8 +1132,8 @@ var window = {RETRAD: 0, radaiRetraduzir: function(){ window.RETRAD++ }};
 function escreve(a, t){ a.textContent = t }
 function aviso(a, t, c){ var p = no(''); p.textContent = t; a.appendChild(p) }
 function tremerCampo(){}
-function validarCampo(){}
-var CAMPO_AP = {};
+var CAMPO_AP = {raio: 'bo-ap-raio'}, NO_CAMPO = 'NO_CAMPO', NO_RAIO = '';
+function validarCampo(id, t){ NO_RAIO = t }
 var DESENHOS = 0;
 function desenharCaixas(){ DESENHOS++ }
 function desenharE(){ DESENHOS++ }
@@ -1144,11 +1144,11 @@ var antes = JSON.stringify(BO.caixa);
 var bt = el('bo-avisos').filhos.filter(function(f){ return f.id === 'bo-ap-sugerida' })[0];
 var tinha = !!bt, rot = bt ? bt.textContent : '';
 var LINHAS = el('bo-avisos').filhos.map(function(f){ return f.textContent });
-var RETRAD = window.RETRAD;
+var RETRAD = window.RETRAD, RECUSA = el('bo-estado').textContent;
 if(bt) bt.onclick();
 console.log('JSON:' + JSON.stringify({antes: antes, depois: BO.caixa, tinha: tinha,
   rotulo: rot, linhas: LINHAS, retrad: RETRAD, retrad_clique: window.RETRAD - RETRAD,
-  estado: el('bo-estado').textContent, desenhos: DESENHOS,
+  estado: el('bo-estado').textContent, na_recusa: RECUSA, no_raio: NO_RAIO, desenhos: DESENHOS,
   sobrou: el('bo-avisos').filhos.filter(function(f){ return f.id === 'bo-ap-sugerida' }).length}));
 """
 
@@ -1235,6 +1235,12 @@ def teste_caixa_sugerida(s):
     if o is None:
         print(u"         · node ausente: o botão NÃO foi medido")
         return
+    c = _sugerida_no_node(T.JS, dict(d, campo="raio"))
+    checar(u"com o motivo no campo, ele aparece uma vez só: a caixa de estado "
+           u"aponta para o campo",
+           c.get("no_raio") and c["no_raio"] != "NO_CAMPO"
+           and c.get("na_recusa") == "NO_CAMPO"
+           and o.get("na_recusa") == c["no_raio"], c)
     checar(u"a tela mostra «Usar a caixa sugerida», e a caixa NÃO muda "
            u"sozinha ao mostrar a recusa",
            o.get("tinha") and o.get("rotulo") == u"Usar a caixa sugerida"

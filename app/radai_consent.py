@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.12"
-DATA_DOCS = "2026-12-24"
+VERSAO_DOCS = "3.13"
+DATA_DOCS = "2026-12-27"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.13": "f9d515ffb69214dd31dba61c5eba94cd8e8406e0af1f96b8d950af33ad43c964",
     "3.12": "b9c8a2f3c038b6ef2cbeee1824ac557c5f108c7e8102cb93e40ae906b6eaf704",
     "3.11": "9a4dc2fb79b11c6c3681605e81e34da5c195a358e466824fc1d78fa819fe3374",
     "3.10": "328b45c77342dba75115d0a78f88500d5f02c6aebdcd734f5ced41d723bd6642",
@@ -52,7 +53,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0, "3.13": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -320,7 +321,7 @@ PONTOS = [
      u"— e o vídeo dela também. A Política de Privacidade lista todas."),
     ("deteccao",
      u"Quando a segmentação pesquisa achados.",
-     'No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido. O Vigia só pesquisa nódulos em TC de tórax com o LUNG RT instalado e a autorização do operador para aquele turno. Na RM abdominal, a identificação do fígado pode acionar segmentos e lesões hepáticas. O registro identifica as tarefas executadas. Todo achado requer revisão médica.'),
+     'No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido. A busca de nódulos pulmonares roda em toda TC de tórax no AUTO, no Vigia e nos protocolos de tórax; no PERSONALIZADO, você pode tirá-la. Na RM abdominal, a identificação do fígado pode acionar segmentos e lesões hepáticas. O registro identifica as tarefas executadas. Um resultado sem nódulo não exclui nódulo na imagem. Todo achado requer revisão médica.'),
 
     ("responsavel",
      u"O serviço é o controlador dos dados.",
@@ -696,6 +697,10 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  que são <b>imagem de paciente</b>: esta versão não grava mais neles, e não
  os apaga. O programa avisa no arranque se o acervo estiver
  numa pasta que sincroniza com a nuvem.</li>
+ <li><b>O que o plugin LUNG RT deixou.</b> Até a versão 10.0, esse plugin podia
+ gravar resultados e laudos na pasta dele, em <code>Plugins\\LUNG RT\\data</code>,
+ com <b>dado de paciente</b>. O plugin saiu da suíte: esta versão não lê, não
+ grava e não apaga essa pasta, e o destino dela é decisão do serviço.</li>
  <li><b>O cache por tarefa</b>, em <code>cache_tasks\\</code>, ao lado do
  acervo — na pasta do programa, de fábrica — ou onde a variável de ambiente
  <code>RADAI_CACHE_TASKS_DIR</code> apontar: para cada tarefa do
@@ -807,7 +812,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  do Windows até sua remoção local, sem prazo automático de expiração. A suíte não os envia
  aos fornecedores dos modelos nem os inclui no pacote de transferência ou na exportação
  das configurações. O recibo do aceite feito no aplicativo está descrito no item sobre o acervo.</li>
- <li><b>Histórico do esforço e das tentativas.</b> O card de entrega no acervo mostra o esforço registrado pelo motor. Para entregas antigas sem esse dado, o esforço aparece como desconhecido. Os registros locais de retomada identificam a série pelo UID, a tarefa e a rota de execução. Um UID pode identificar um exame e requer a mesma proteção que o acervo. A liberação de memória, uma pausa ou a retomada em outro dispositivo preservam o esforço escolhido.</li>
+ <li><b>Histórico do esforço e das tentativas.</b> O card de entrega no acervo mostra o esforço registrado pelo motor. Para entregas antigas sem esse dado, o esforço aparece como desconhecido. Os registros locais de retomada identificam a série pelo UID, a tarefa, a rota de execução e quantas vezes a série voltou sozinha à fila. Um UID pode identificar um exame e requer a mesma proteção que o acervo. A liberação de memória, uma pausa ou a retomada em outro dispositivo preservam o esforço escolhido.</li>
  <li><b>Histórico dos aceites.</b> Ao confirmar a nova edição, o recibo anterior da própria estação fica na subpasta <code>historico</code>, junto ao recibo atual. O arquivo anterior conserva data, versão, impressão e os demais campos originais.</li>
  <li><b>Registro local do processamento dedicado.</b> Ao confirmar o modo, a Suite grava
  <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI\\dedicado.json</code> no perfil do usuário do Windows.
@@ -898,7 +903,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
 <p>Na primeira abertura, o programa pergunta se esta estação pode fazer conexões externas. Sem o sim — inclusive quando a pergunta é fechada —, a verificação de atualizações, o espelho de atualização, a instalação de plugins pela internet e os downloads ficam desligados. A escolha muda em Configurações › Geral, é desta máquina e não vai na exportação das configurações.</p>
 <h3>Quando você escolhe Verificar atualizações em Configurações</h3>
 <p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho do autor em <code>drhenriquebraga.com.br</code>. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a porta de entrada pode indicá-la com um aviso e um ponto na engrenagem. A instalação começa quando você pede a atualização.</p>
-<p>As informações dos plugins NEURO RT e LUNG RT disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
+<p>As informações dos plugins disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
 <p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. No Overnight Run, a estação grava um arquivo de presença na subpasta <code>.radai-status</code> de cada pasta do turno e o apaga quando o turno termina. A janela do turno lê esses arquivos para dizer quais outras estações trabalham na mesma pasta. Se um arquivo ficar mais de 24 horas sem sinal, ela pergunta antes de apagá-lo. Pasta reconhecida como sincronizada com a nuvem não recebe esse arquivo. Fora do turno, a estação usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. Não há anúncio UDP. Os campos desse arquivo estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
 <p><b>A estatística de uso do TotalSegmentator fica desligada.</b> De fábrica,
 a biblioteca envia a <code>stats.totalsegmentator.com</code> um relatório de
@@ -1350,9 +1355,9 @@ que tudo o que é gravado sai como sugestão não aprovada.</p>
 
 <p><b>E nenhum conjunto entregue declara contorno externo.</b> Nenhum traz
 <code>BODY</code>, <code>External</code> ou equivalente, e nenhuma estrutura sai
-marcada como <code>EXTERNAL</code>: os compartimentos linfonodais cervicais
-saem como <code>CONTROL</code>, e todas as outras estruturas como
-<code>ORGAN</code>. A recusa fica dentro da função que escreve o arquivo, e
+marcada como <code>EXTERNAL</code>: os compartimentos linfonodais do pescoço e
+da pelve e os alvos montados por regras saem como <code>CONTROL</code>, e
+todas as outras estruturas como <code>ORGAN</code>. A recusa fica dentro da função que escreve o arquivo, e
 não numa tela, e vale também para o nome próprio que a estação dá a uma
 estrutura (seção 1.6).</p>
 
@@ -1391,8 +1396,8 @@ Os resultados de comparação pedidos explicitamente recebem identificação da 
 Na RM craniana T1 compatível, o SNC usa o SynthSeg
 do NEURO RT com o aceite e os recursos do plugin. As dez estruturas propostas exigem revisão.
 Um registro de atlas pode estar deslocado mesmo quando o RTSTRUCT referencia os cortes corretos.</p>
-<p>A seleção de Anatomia Torácica pode incluir nódulos. O Vigia pesquisa nódulos em TC de tórax somente
-quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
+<p>Em toda TC de tórax, o AUTO, o Vigia e os protocolos de tórax segmentam também os nódulos pulmonares. A
+seção 4.1 diz como tirar essa busca.</p>
 
 <h2>1.2 · O que sai de cada série</h2>
 <ul>
@@ -1479,6 +1484,11 @@ quando o operador os autoriza naquele turno e o LUNG RT está instalado.</p>
  <li><b>Fontes dos protocolos de TC.</b> Nos protocolos de cabeça e pescoço, o Cubero fornece parótidas, submandibulares, constritores, lábios, cavidade oral, nervos ópticos e tronco encefálico. Olhos e cristalinos vêm do TotalSegmentator. Na junção entre olho e nervo pode haver sobreposição de poucos voxels. No protocolo Crânio, o TotalSegmentator também fornece os nervos ópticos. A CADS 558 fornece as cócleas e a mandíbula usada também nas ATMs. Os dois protocolos incluem cócleas. O Avançado acrescenta os ouvidos internos. O STUDY do Avançado inclui dez contornos musculares do TotalSegmentator. Em cada lado, são o esternocleidomastoideo, o platisma e os escalenos anterior, médio e posterior. A porção cervical do esôfago (<code>Esophagus_C_ai</code>) se separa apenas quando a série traz o pescoço identificado pela anatomia ou quando o protocolo é de pescoço, e fica acima do primeiro plano superior do esterno. O próprio plano e os voxels caudais pertencem a <code>Esophagus_ai</code>. Sem referência esternal válida, o esôfago permanece inteiro. Nos protocolos de tórax, mama e SBRT de tórax, o esôfago sai inteiro em <code>Esophagus_ai</code>. No SBRT de tórax, o STUDY inclui também o fígado.</li>
  <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita os dois ventrículos, o fígado e o baço. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
  <li><b>PRV_DA e estudo cardíaco.</b> Em TC, todo protocolo que entrega o <code>Heart_ai</code> entrega também a <code>PRV_DA_ai</code>. Só o protocolo próprio em que você desmarca a PRV_DA sai sem ela. Ela cobre a artéria descendente anterior e o tronco da coronária esquerda. Quando a raiz da aorta não aparece na série, sai sem o tronco, e a descrição da estrutura e o log dizem isso. Se o traçado falhar, a estrutura não sai e o log informa o motivo. A mesma série recebe o estudo cardíaco, um arquivo à parte que o Click AI Studio mostra em contornos ou em volumes. Ele não vai ao RTSTRUCT, e a <a href="/politica-privacidade">Política de Privacidade</a> diz o que ele guarda.</li>
+ <li><b>Vias ópticas em TC.</b> Com o encéfalo no campo, os protocolos Crânio e de cabeça e pescoço entregam os nervos, o quiasma, os tratos, a hipófise e a haste ligados entre si. A suíte localiza o quiasma e a hipófise pelo osso da sela, completa o trecho do nervo que o modelo perdeu e desenha o começo de cada trato, cerca de 15 mm. A haste e os tratos raramente aparecem na TC: a posição deles é estimada pela anatomia vizinha e precisa ser conferida na RM. Quando o osso não confirma a posição, fica o quiasma do modelo de encéfalo, ligado aos nervos, e os tratos, a hipófise e a haste não saem.</li>
+ <li><b>Nódulos e vasos do pulmão.</b> Nos protocolos de tórax, no AUTO e no Vigia, o entregue traz os nódulos pulmonares encontrados e, em volta de cada um, as artérias e as veias do pulmão num cubo de 10 cm. Fora do cubo não há contorno de vaso. No AUTO e no Vigia, os vasos pedem cortes de até 3 mm. Anatomia Torácica e o FULL levam a árvore inteira. Um resultado sem nódulo não exclui nódulo na imagem.</li>
+ <li><b>Vasos completados na TC.</b> As artérias e veias do pescoço, do mediastino e ilíacas passam por um refinamento que preenche cortes vazios e corrige trechos estreitados entre partes que o modelo já encontrou. Ele não cria vaso onde o modelo não achou nenhum. Junto do músculo psoas, o voxel em disputa fica com o vaso ilíaco.</li>
+ <li><b>Coluna.</b> O protocolo Coluna entrega cada vértebra do campo numa estrutura própria. As que você marca como alvo saem em tons de vermelho, com o osso inteiro e sem margem. A cor identifica a sua escolha e não indica doença.</li>
+ <li><b>Drenagens pélvicas e alvos montados.</b> Com o patch Pelve C19 instalado, os protocolos Próstata com Pelve, Pelve Ginecológica, Reto e Loja Prostática entregam as cadeias linfonodais separadas e a união delas. O mesorreto do protocolo Reto e a loja do protocolo Loja Prostática são montados por regras sobre os órgãos vizinhos, sem rede própria. São volumes que se parecem com alvo: escolher o que entra no volume de tratamento, e com que limites, é decisão médica.</li>
  <li><b>Próstata e vesículas seminais.</b> Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. No AUTO de pelve, a glândula mantém a fonte <code>total_v3</code>. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
  <li><b>Tarefas avulsas.</b> Ao selecionar Cubero ou CADS 558 no PERSONALIZADO, o usuário escolhe os rótulos que entram no STUDY com os sufixos <code>_cub</code> ou <code>_558</code>. As fontes dos protocolos usam os nomes clínicos da estação.</li>
  <li><b>Comparações e tarefas opcionais.</b> Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT e recebem prefixos de procedência (<code>TS_</code>, <code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). O Vigia roda as fontes previstas no AUTO. Para obter as saídas de comparação, abra Comparar modelos no PERSONALIZADO. O FULL reúne a anatomia após o processamento. Os modelos de apoio podem rodar sem gerar contornos separados. O TS cru preserva as máscaras do modelo, com a fusão sacral descrita abaixo. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
@@ -1591,9 +1601,8 @@ a do parênquima mais 3 mm fixos — 5,5 mm com o padrão. O
 contém rótulos separados de câmaras e vasos. Ela é preservada no FULL; o
 programa não inventa essas partes nem aciona o MOOSE para desmembrá-la.
 O MOOSE continua como comparação opcional, no PERSONALIZADO.</p>
-<p><b>As estruturas finas saem como o modelo as entregou.</b> Os nervos
-ópticos, o quiasma, os constritores da faringe e a tireoide saem sem
-suavização adicional da máscara. A redução dos vértices respeita os detalhes da borda. O corte
+<p><b>As estruturas finas saem sem suavização adicional da máscara.</b> São os
+nervos ópticos, o quiasma, os constritores da faringe e a tireoide. A redução dos vértices respeita os detalhes da borda. O corte
 em que eles têm um pixel de largura sai pelo contorno dos pixels.</p>
 <p><b>Mandíbula e laringe.</b> Nos protocolos de cabeça e pescoço, a CADS 558 fornece a mandíbula usada na construção das duas ATMs. A tarefa craniofacial continua disponível para estruturas solicitadas no PERSONALIZADO. Quando a receita da mandíbula incorpora dentes inferiores disponíveis, o preenchimento e a suavização preservam sua extensão.</p>
 <p><b>A laringe híbrida</b> (<code>Larynx_ai</code>) cobre do primeiro corte abaixo do hioide ao último corte da cricoide. Nessa faixa, a construção da suíte usa as cartilagens, o ar laríngeo e a hipofaringe disponível. Incorpora as aritenoides, a glote e a supraglote da CADS 558 para completar a região posterior. A superfície externa da cartilagem tireoide limita os acréscimos anteriores e anterolaterais onde a cartilagem é identificada. O contorno passa pelo fechamento e pelo acabamento da suíte. A descrição identifica a construção utilizada. Sem os marcos necessários, a laringe não é criada.</p>
@@ -1874,9 +1883,9 @@ completo ou o nome padrão.</p>
  dele, com a regra de região de sempre (o osso da pelve, por exemplo, só com
  a pelve identificada). O vigia não usa protocolo próprio — roda sempre o
  AUTO. <b>Um protocolo próprio pode incluir
- achado</b> (seção 4.1): então a declaração é pedida a cada envio à fila, o
- log anuncia com a palavra <b data-radai-t="1">ACHADO</b>, e o resultado segue para a entrega escolhida; sem a declaração, a tarefa de achado não
- roda.</li>
+ achado</b> (seção 4.1). O nódulo pulmonar roda quando está na seleção do
+ protocolo. Para a lesão hepática, a declaração é pedida a cada envio à fila, e
+ sem ela a tarefa não roda. O log anuncia a tarefa com a palavra <b data-radai-t="1">ACHADO</b>, e o resultado segue para a entrega escolhida.</li>
  <li><b>As estruturas vazias, as expansões e os anéis.</b> O protocolo
  próprio pode ter estruturas vazias — nomes que vão ao RTSTRUCT sem contorno,
  com o algoritmo de geração <code>MANUAL</code>, para serem desenhados no
@@ -1905,7 +1914,7 @@ exportar das configurações (seção 4.3).</p>
  grava pares de imagem e máscara para treino (a Política de Privacidade diz o
  que uma versão anterior pode ter deixado na estação), e treinar modelo é
  trabalho fora deste programa.</li>
- <li>A pesquisa de nódulos pulmonares depende da escolha do operador. Na RM abdominal, identificar fígado aciona a pesquisa de lesões hepáticas. A seção 4.1 descreve as tarefas por modalidade e a declaração do operador.</li>
+ <li>Não faz rastreio de câncer de pulmão. A busca de nódulos acompanha os protocolos de tórax para apoiar o contorno. Na RM abdominal, identificar fígado aciona a pesquisa de lesões hepáticas. A seção 4.1 descreve as tarefas por modalidade e a declaração do operador.</li>
 </ul>
 
 <p><b>O que ele é, então.</b> Um <b>pós-processamento geométrico</b> da saída de
@@ -1920,8 +1929,9 @@ sanitária do país dele, conforme os três regimes do início destes termos.</p
 
 <p><b>E o que ele faz com detecção.</b> Os modelos de terceiros que ele executa
 trazem tarefas e classes que <b>procuram achado</b> — nódulo pulmonar,
-lesão hepática, tumor. Elas <b>existem, não vêm ligadas, e ligar uma é ato de
-quem opera</b>. O que muda para quem liga está em
+lesão hepática, tumor. Duas rodam pela anatomia da série: os nódulos
+pulmonares, em TC de tórax, e as lesões hepáticas, em RM com fígado. As outras
+<b>não vêm ligadas, e ligar uma é ato de quem opera</b>. O que muda está em
 <a href="#ato">4.1 · O que exige um ato de quem opera</a>, e vale ler antes.</p>
 
 <h2>2.1 · As três garantias são técnicas, não são promessas</h2>
@@ -2008,6 +2018,11 @@ estação de radioterapia.</p>
  sobre as câmaras do MOOSE (pesos CC BY 4.0, uso comercial permitido) e o
  pericárdio da task aberta <code>trunk_cavities</code> do TotalSegmentator. O
  PRV_DA é rascunho sujeito a revisão médica, como qualquer contorno da suíte.</li>
+ <li><b>Via óptica e hipófise</b> — código do Dr. Henrique Braga, Apache-2.0, sem
+ pesos treinados. Usa um modelo do osso da sela, calculado como a média de
+ recortes de TC do conjunto público do TotalSegmentator (CC BY 4.0, uso
+ comercial permitido), sem imagem de pessoa. O resultado é rascunho sujeito a
+ revisão médica.</li>
  <li><b>TotalSegmentator</b> — o código tem licença Apache-2.0. A ficha
  de cada tarefa no <a href="/licencas-ferramentas">catálogo de ferramentas</a>
  identifica as condições dos respectivos pesos e a fonte dos autores. Ele roda com o
@@ -2033,7 +2048,7 @@ que não bate fica como veio da origem; os pesos da rede ficam idênticos byte
 a byte, cada arquivo leva dentro o aviso da modificação, e o
 <code>NOTICE</code> a declara, como pedem a CC BY e a CC BY-SA. A estação
 aceita, de cada um, o arquivo da origem ou o enxuto.</p>
-<p>Com encéfalo no campo, o Buti fornece o quiasma nos protocolos de cabeça e pescoço. No protocolo Crânio, fornece também o tronco encefálico. Na TC restrita ao pescoço, essa tarefa é dispensada.</p>
+<p>Com encéfalo no campo, o Buti fornece o ponto de partida do quiasma nos protocolos Crânio e de cabeça e pescoço, e a suíte o redesenha com a via óptica (seção 1.2). No protocolo Crânio, fornece também o tronco encefálico. Na TC restrita ao pescoço, essa tarefa é dispensada.</p>
 <p><b>Editor de contornos com NV-Segment-CT.</b> Na TC, o operador pode indicar uma estrutura anatômica por pontos e pedir uma prévia. A identificação pode usar um rótulo local em cache. Em uma CPU lenta, a prévia pode levar vários minutos por clique. A tela permite cancelar a prévia. Aplicar a prévia altera o rascunho. Salvar cria uma cópia marcada <code>UNAPPROVED</code>, com procedência semiautomática. A ausência de finalidade médica e a revisão médica valem também para a segmentação interativa. A suavização do editor arredonda a superfície da estrutura em até 10 mm e pode ser desfeita. A sugestão aceita entra como estrutura nova, sem substituir uma existente; um nome repetido recebe um número entre parênteses.</p>
 <p>As comparações de NV-Segment-CT, CADS e MOOSE podem ser solicitadas no PERSONALIZADO. De forma independente, os protocolos usam as tarefas anatômicas identificadas na seção 1.2. Os níveis
 cervicais rodam no AUTO — no vigia e no «Rodar agora» — quando o pescoço é
@@ -2090,15 +2105,16 @@ escritas por nós:</p>
  tela ou do arquivo de configuração as acrescenta.</li>
 </ul>
 
-<p><b>As listas iniciais de anatomia vêm sem tarefas de achado.</b> O pacote traz as tarefas de achado. São
+<p><b>As listas iniciais de anatomia vêm sem tarefas de achado, com uma exceção: o nódulo pulmonar.</b> O pacote traz as tarefas de achado. São
 <b>três lugares que têm de concordar</b> — a lista padrão de tarefas do
 programa, a base que o vigia põe na frente de toda série (o arquivo de
 configuração não escolhe tarefa), e a tabela por região que o vigia consulta,
 quando ainda não há região nenhuma. Se os três divergirem, ou se a tabela, em
 qualquer região, o que um protocolo RT do PERSONALIZADO arrasta, cada chave
-que nasce ligada nele trouxer uma
+que nasce ligada nele trouxer outra
 tarefa de achado, a verificação do projeto reprova — e a função que monta cada
-uma dessas listas recusa montá-la.</p>
+uma dessas listas recusa montá-la. O nódulo entra por uma regra própria, só em
+TC e só com o tórax identificado.</p>
 
 <p><b>O que o vigia roda, sozinho, durante a noite</b> — e o AUTO do «Rodar
 agora», que faz a mesma conta da anatomia. Primeiro a base de
@@ -2111,7 +2127,7 @@ crânio; e há o tórax (pulmão, clavícula e escápula), o abdome e a pelve. N
 TC, ele acrescenta as tarefas de anatomia de cada região — as que completam o
 conjunto completo e o entregue —, a cavidade do tronco quando o coração do
 modelo tem 100 cm³ ou mais sem o tórax identificado, e <b>nenhuma de
-achado</b> nessa tabela. Para pesquisar nódulos durante um turno, escolha Sim no formulário do Vigia antes de iniciar. A opção vem em Não e fica bloqueada sem o módulo LUNG RT instalado. O Vigia só inclui a tarefa em TC com tórax identificado, durante o turno autorizado. Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a segmentação dos segmentos e lesões hepáticas quando a base identifica fígado. No tórax, uma das tarefas de anatomia é a do derrame pleural e
+achado</b> nessa tabela. Com o tórax identificado, a regra do nódulo acrescenta a busca de nódulos pulmonares e, em cortes de até 3 mm, a dos vasos em volta deles. Ela roda em toda TC de tórax do AUTO e do Vigia, sem pergunta no início do turno e sem chave para desligar. Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a segmentação dos segmentos e lesões hepáticas quando a base identifica fígado. No tórax, uma das tarefas de anatomia é a do derrame pleural e
 pericárdico, que é anatomia (abaixo). O texto do exame não acrescenta tarefa, e
 o arquivo de configuração também não: o vigia roda sempre o AUTO, e a fila também permite pedir as tarefas de cabeça e
 pescoço, quando você marca essa região para a série. A tarefa muscular do Avançado requer anatomia de pescoço no campo. O Cubero fornece as parótidas e os três
@@ -2121,17 +2137,16 @@ comparação de modelos se pedem série a série, no PERSONALIZADO do «Rodar
 agora».</p>
 
 <p><b>Pedidos explícitos no «Rodar agora».</b> No PERSONALIZADO do «Rodar agora», o primeiro é ligar a chave da tarefa no PERSONALIZADO — ela nasce
-desligada, com o selo ACHADO; o protocolo Anatomia Torácica também a solicita. Ligada assim, o
+desligada, com o selo ACHADO. O nódulo pulmonar já vem com os protocolos de tórax, e tirá-lo da entrega impede a busca e a dos vasos em volta dele. O
 log anuncia a tarefa com a palavra <b data-radai-t="1">ACHADO</b>. Os resultados seguem a seleção da série, e a descrição da ROI identifica a origem. O registro do caso guarda quais rodaram, para que a resposta a "o que estava ligado naquela
 série?" não dependa da memória de ninguém. O segundo é escolher um
-protocolo próprio da estação que inclua achado (seção 1.6): a declaração é
+protocolo próprio da estação que inclua lesão hepática (seção 1.6): a declaração é
 pedida a cada envio à fila, e o que a tarefa devolve segue a regra da chave.
 O protocolo Anatomia Torácica solicita as tarefas torácicas, inclusive nódulos. A chave Anatomia Geral (FULL) entrega apenas o conjunto completo das tarefas selecionadas.
- A revisão antes de iniciar o turno apresenta a escolha feita para a pesquisa de nódulos. O pedido vale somente para esse turno.
-Rodar somente nódulos no LUNG RT não marca a anatomia como concluída.</p>
+Rodar somente nódulos no módulo Pulmão não marca a anatomia como concluída.</p>
 
-<p>No LUNG RT, o usuário declara o pedido ao iniciar um caso, o rastreio de uma
-pasta ou as fases de uma TC 4D. O resultado é uma sugestão não aprovada; uma
+<p>No módulo Pulmão, o usuário pede o contorno de nódulos de um caso ou das
+fases de uma TC 4D. O resultado é uma sugestão não aprovada; uma
 fase sem contorno não exclui nódulos. O ITV sugerido é a união geométrica dos
 contornos das fases selecionadas. Ele não confirma que os achados pertencem à
 mesma lesão e não constitui um alvo de tratamento validado.</p>
@@ -2315,7 +2330,7 @@ Navegadores exigem seleção própria. O navegador da Suite, os sistemas clínic
 o acesso remoto, a segurança do Windows e as conexões de rede ficam protegidos.</p>
 <p>Ao confirmar o <b>processamento dedicado</b>, você autoriza as ações exibidas na prévia. A segmentação pode usar prioridade acima do normal. Com permissão de administrador, o programa pode parar temporariamente serviços selecionados e previamente ativos, entre eles Windows Search (<code>WSearch</code>), <code>SysMain</code> e os serviços de atualização ou transferência <code>wuauserv</code>, <code>UsoSvc</code>, <code>DoSvc</code> e <code>BITS</code>, quando a situação do serviço permite. Transferências em andamento do BITS e do DoSvc e atualizações do sistema em andamento são preservadas. Pode reduzir a prioridade de aplicativos elegíveis e fechar aplicativos autorizados. O Windows continua gerenciando a memória dos demais programas. A rede da estação permanece disponível para acessar os exames e gravar as entregas. O diário registra as ações que precisam ser revertidas.</p>
 <p>Os recursos disponíveis determinam quando e em qual dispositivo uma tarefa pode prosseguir. O esforço de processamento escolhido para a série continua valendo nas retomadas. A suíte registra o esforço da entrega para consulta no acervo local.</p>
-<p>Quando a fila termina, ou fica pausada sem trabalho em curso, a sessão dedicada termina automaticamente. O turno Overnight e o rastreio contínuo acionados pelo operador permanecem ativos até seu encerramento. Ao encerrar a sessão dedicada, a suíte tenta restaurar as prioridades, iniciar os serviços que parou e reabrir os sincronizadores que fechou. Os demais aplicativos fechados podem ser reabertos pelo resumo. Se o motor cair, o supervisor tenta a restauração. Um erro transitório permite até duas novas tentativas após esperas de 3 e 10 segundos. O diário local guarda o que ficou pendente, inclusive de versões anteriores. O auxiliar encerra e a suíte pode retomar a devolução em uma próxima abertura.</p>
+<p>Quando a fila termina, ou fica pausada sem trabalho em curso, a sessão dedicada termina automaticamente. O turno Overnight acionado pelo operador permanece ativo até seu encerramento. Ao encerrar a sessão dedicada, a suíte tenta restaurar as prioridades, iniciar os serviços que parou e reabrir os sincronizadores que fechou. Os demais aplicativos fechados podem ser reabertos pelo resumo. Se o motor cair, o supervisor tenta a restauração. Um erro transitório permite até duas novas tentativas após esperas de 3 e 10 segundos. O diário local guarda o que ficou pendente, inclusive de versões anteriores. O auxiliar encerra e a suíte pode retomar a devolução em uma próxima abertura.</p>
 <p>O botão Diagnosticar fica em Configurações, em Diagnósticos e Registros, e grava as medidas de memória e de disco
 em Downloads. Numa estação que usou uma versão anterior, ele apaga no arranque
 o arquivo em que o otimizador de antes anotava o que tinha fechado (a
@@ -2656,7 +2671,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.12 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.13 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2668,7 +2683,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.12</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.13</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data
@@ -2836,8 +2851,7 @@ def montar_portao(app):
         try:
             caminho = request.url.path or "/"
             if request.method == "POST" and caminho in (
-                    "/api/plugins/lung-rt/install", "/api/plugins/neuro-rt/install",
-                    "/api/plugins/neuro-rt/update"):
+                    "/api/plugins/neuro-rt/install", "/api/plugins/neuro-rt/update"):
                 grupo = caminho.split("/")[3]
                 if not ferramenta_autorizada(grupo):
                     return JSONResponse({"erro":"Consulte e aceite os termos deste plugin antes de instalar.",

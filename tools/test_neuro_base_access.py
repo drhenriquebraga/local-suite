@@ -22,6 +22,11 @@ import radai_queue_state as QUEUE
 
 class NeuroBaseAccess(unittest.TestCase):
     def setUp(self):
+
+        import radai_config
+        envio = patch.object(radai_config, 'envio_externo', return_value=True)
+        envio.start()
+        self.addCleanup(envio.stop)
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
         self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory(prefix='neuro-base-synthetic-')))

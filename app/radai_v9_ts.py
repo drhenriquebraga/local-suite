@@ -171,6 +171,12 @@ def rodar_grupos(rodar,ref,task,device,jid,kw,caixas):
                 continue
             manter.append(i)
         use=np.isin(rec,manter)
+        if c.get("uteis"):
+
+            dentro=np.zeros(rec.shape,dtype=bool)
+            for b in c["uteis"]:
+                dentro[tuple(slice(max(0,lo-a),max(0,hi-a)) for (lo,hi),(a,_) in zip(b,c["zyx"]))]=True
+            use&=dentro
         validados.update(int(i) for i in np.unique(rec[use]))
         combinado[sub][use]=rec[use]
 

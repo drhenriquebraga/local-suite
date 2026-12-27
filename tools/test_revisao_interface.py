@@ -56,7 +56,7 @@ class Traducao(unittest.TestCase):
         import radai_contour_edit_i18n as I
         import radai_contour_editor_ui as U
         for chave in ("recon3d", "update3d", "sceneChanged", "sceneOut"):
-            self.assertIn("t('%s')" % chave, U._JS)
+            self.assertRegex(U._JS, r"(?:\bt|\badd)\('%s'" % chave)
             self.assertTrue(all(t.get(chave) for t in I.TEXT.values()), chave)
         self.assertNotIn("nvToggle.textContent=", U._JS)
 

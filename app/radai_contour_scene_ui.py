@@ -173,14 +173,14 @@ function create(canvas){
     centro,linhas:!!lines,T:faces.length,nv:pos.length/3},m.color);
   uploads++;
   const phase=(Number(m.roi)||0)*2.399963;
-  return {object,lines:!!lines,count:object.n,revision:m.geometry_revision,low,high,direction:[Math.cos(phase),Math.sin(phase),0]};
+  return {object,lines:!!lines,count:object.n,revision:m.geometry_revision,low,high,direction:[Math.cos(phase),Math.sin(phase),0],shape:lines?null:{pos,idx}};
  }
  function clearBuffers(){buffers.forEach(item=>r3gSoltarObj(model,item.object));buffers.clear();alphas.clear();count=0;}
  function update(next){
   if(disposed)return;
   const meshes=next.meshes||[],curves=(next.curves||[]).filter(c=>c.points?.length>1);
   const total=meshes.reduce((sum,m)=>sum+(m.faces||[]).length+(m.lines||[]).reduce((n,r)=>n+r.length,0),0);
-  if(total>500000)throw Error('RESOURCE_LIMIT');
+  if(total>3000000)throw Error('RESOURCE_LIMIT');
   if(session!==null&&session!==next.session){
    link.panel?.reset();clearBuffers();[lao,cra]=home;zoom=1;pan=[0,0];mode='orbit';
   }
@@ -210,6 +210,29 @@ function create(canvas){
   if((alphas.get(id)??1)===alpha)return;
   if(alpha===1)alphas.delete(id);else alphas.set(id,alpha);
   if(buffers.has(id))draw();
+ }
+ // Estrutura mais à frente sob o cursor e o ponto tocado, em milímetros do paciente, mesmo com a vista separada.
+ function pick(x,y){
+  const rect=canvas.getBoundingClientRect(),u=2*(x-rect.left)/rect.width-1,v=1-2*(y-rect.top)/rect.height;
+  let best=null;
+  for(const [id,item] of buffers){
+   if(!item.shape||!item.mvp||alphas.get(id)===0)continue;
+   const {pos,idx}=item.shape,m=item.mvp,n=pos.length/3,X=new Float32Array(n),Y=new Float32Array(n);
+   for(let i=0;i<n;i++){
+    const a=pos[3*i],b=pos[3*i+1],c=pos[3*i+2];
+    X[i]=m[0]*a+m[4]*b+m[8]*c+m[12]-u;Y[i]=m[1]*a+m[5]*b+m[9]*c+m[13]-v;
+   }
+   for(let i=0;i<idx.length;i+=3){
+    const a=idx[i],b=idx[i+1],c=idx[i+2];
+    const wa=X[b]*Y[c]-X[c]*Y[b],wb=X[c]*Y[a]-X[a]*Y[c],wc=X[a]*Y[b]-X[b]*Y[a];
+    if((wa<0||wb<0||wc<0)&&(wa>0||wb>0||wc>0))continue;
+    const sum=wa+wb+wc;if(!sum)continue;
+    const point=[0,1,2].map(j=>(wa*pos[3*a+j]+wb*pos[3*b+j]+wc*pos[3*c+j])/sum);
+    const depth=m[2]*point[0]+m[6]*point[1]+m[10]*point[2]+m[14];
+    if(!best||depth<best.depth)best={id,point,depth};
+   }
+  }
+  return best;
  }
  function center(p){target=p.slice();pan=[0,0];draw();}
  function recenter(){center(midpoint);}
@@ -253,7 +276,7 @@ function create(canvas){
  for(const [type,fn] of Object.entries({pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:up,wheel})){
   canvas.addEventListener(type,fn,{signal:events.signal,passive:false});
  }
- const api={update,draw,explode,present,center,recenter,fit,view,angles,magnify,interaction,opacity,dispose,
+ const api={update,draw,explode,present,pick,center,recenter,fit,view,angles,magnify,interaction,opacity,dispose,
   get style(){return style;},get session(){return session;},get triangles(){return count;},get uploads(){return uploads;}};
  scenes.set(api,link);
  return api;
@@ -270,7 +293,7 @@ function btn(parent,label,select){
 }
 function phrase(pt){return window.radaiFrase?.(pt)||pt;}
 function angleText(v,pos,neg){return (v<0?neg:pos)+' '+Math.abs(v)+'°';}
-function controls(host,viewer,lang){
+function controls(host,viewer,lang,options={}){
  const link=scenes.get(viewer),canvas=link.canvas,tools=window.RadaiDicomToolbar;
  link.panel?.dispose();
  const root=el(host,'div','rce-camera'),events=new AbortController(),signal=events.signal;
@@ -369,18 +392,24 @@ function controls(host,viewer,lang){
   e.preventDefault();closeMenu();
   if(link.dragged&&e.button===2){link.dragged=false;return;}
   const parent=canvas.closest('.rce-dialog,.rce')||document.body;
-  const choices=commands.map(c=>({label:c.label,icon:c.icon,
+  const {clientX,clientY}=e,choices=[
+   {label:phrase(+range.value>0?'Reunir':'Explodir'),icon:icon('<path d="M9.5 9.5h5v5h-5z"/><path d="M8 8 4 4M4 7V4h3M16 8l4-4M17 4h3v3M8 16l-4 4M4 17v3h3M16 16l4 4M20 17v3h-3"/>'),
+    select:()=>{closeMenu(true);action.click();}}];
+  if(options.edit)choices.push({label:phrase('Editar contorno'),disabled:options.canEdit?.()===false,
+   icon:icon('<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="m14 7 3 3"/>'),
+   select:()=>{closeMenu();options.edit(clientX,clientY);}});
+  choices.push(...commands.map(c=>({label:c.label,icon:c.icon,
    pressed:buttons[c.key].hasAttribute('aria-pressed')?buttons[c.key].getAttribute('aria-pressed')==='true':undefined,
-   select:()=>{closeMenu(true);c.select();}}));
+   select:()=>{closeMenu(true);c.select();}})));
   menu=tools.radial(parent,parent.getBoundingClientRect(),e.clientX,e.clientY,phrase('Rotação 3D'),choices);
   menuEvents=new AbortController();
-  const options={capture:true,signal:menuEvents.signal};
-  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))closeMenu();},options);
+  const closes={capture:true,signal:menuEvents.signal};
+  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))closeMenu();},closes);
   document.addEventListener('keydown',event=>{
    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeMenu(true);}
-  },options);
-  document.addEventListener('scroll',()=>closeMenu(),options);
-  window.addEventListener('resize',()=>closeMenu(),options);
+  },closes);
+  document.addEventListener('scroll',()=>closeMenu(),closes);
+  window.addEventListener('resize',()=>closeMenu(),closes);
  }
  function cancel(){stop();closeMenu();video.cancel();}
  function reset(){cancel();position(0);}
@@ -412,10 +441,10 @@ function recording(root,canvas,viewer){
   choices[fmt]={button,mime};
  }
  const warning=el(root,'details');
- el(warning,'summary','',phrase('pode conter o rosto; é dado de paciente'));
- el(warning,'div','',phrase('O vídeo pode mostrar o rosto do paciente: é dado de paciente. Ele vai para a pasta de downloads do navegador, que pode estar numa pasta que sincroniza com a nuvem.'));
+ el(warning,'summary','',phrase('pode conter o rosto; trate como dado de paciente'));
+ el(warning,'div','',phrase('O vídeo pode mostrar o rosto: trate como dado de paciente. Ele vai para a pasta de downloads do navegador, que pode estar numa pasta que sincroniza com a nuvem.'));
  const consent=el(root,'label','rce-cam-consent'),check=el(consent,'input');check.type='checkbox';check.autocomplete='off';
- el(consent,'span','',phrase('Entendo que este vídeo é dado de paciente e declaro esta gravação.'));
+ el(consent,'span','',phrase('Vou tratar este vídeo como dado de paciente e declaro esta gravação.'));
  const actions=el(root,'div','rce-cam-row'),record=btn(actions,'',()=>job?stop():begin()),discard=btn(actions,phrase('Cancelar'),()=>cancel());
  record.classList.add('rce-rec');discard.textContent='×';discard.style.flex='0 0 28px';
  const status=el(root,'div');status.setAttribute('role','status');

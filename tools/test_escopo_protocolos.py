@@ -50,7 +50,10 @@ class EscopoProtocolos(unittest.TestCase):
         cor = {"heart_ventricle_left", "heart_ventricle_right"}
         self.assertTrue({"breast_left", "breast_right", "heart", "prv_da"} <= antigos)
         self.assertFalse(antigos & (cor | {"liver"}))
-        self.assertEqual((antigos - {"esophagus_cervical"}) | cor | {"liver", "spleen", "stomach"}, mama)
+        nodulo = {"lung_nodules", "lung_arteries", "lung_veins"}
+        self.assertLessEqual(nodulo, antigos)
+        self.assertLessEqual(nodulo, previa("torax")[0])
+        self.assertEqual((antigos - {"esophagus_cervical"} - nodulo) | cor | {"liver", "spleen", "stomach"}, mama)
         self.assertNotIn("esophagus_cervical", previa("torax")[0])
         self.assertFalse(cor & previa("mama",tasks={"moose_lv": 0})[0])
         self.assertFalse(cor & previa("torax")[0])
@@ -60,7 +63,7 @@ class EscopoProtocolos(unittest.TestCase):
         self.assertNotIn("breasts", modes.tasks_dos_protocolos(["torax"]))
         self.assertIn("breasts", modes.tasks_dos_protocolos(["torax_mama"]))
 
-    def test_exemplos_mama_para_duplicar(self):
+    def test_prontos_seguem_o_protocolo_de_mama(self):
         import radai_config as config
         exemplos = {p["cod"]: p for p in config.protocolos_padrao_como_proprios() if p.get("exemplo")}
         self.assertEqual(set(exemplos), {"exemplo_mama_direita", "exemplo_mama_esquerda", "exemplo_neuro_eixo"})
@@ -68,7 +71,7 @@ class EscopoProtocolos(unittest.TestCase):
         linhas, erro = config.linhas_da_tabela("CT")
         self.assertFalse(erro)
         neuro = exemplos.pop("exemplo_neuro_eixo")
-        self.assertEqual(len(set(neuro["estruturas"])), 38)
+        self.assertEqual(len(set(neuro["estruturas"])), 40)
         self.assertTrue(neuro["da_com_coracao"])
         self.assertIn("PRV_DA_ai", neuro["estruturas"])
         self.assertFalse(sets.selecao_do_protocolo(neuro)["recusadas"])

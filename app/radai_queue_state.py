@@ -112,8 +112,6 @@ def sem_caminho(texto):
 def cards():
     with _TRAVA:
         lista = [dict(c) for c in _CARDS]
-        if _RASTREIO_CARD:
-            lista.append(dict(_RASTREIO_CARD))
         fora = Q.ordenar(lista)
     Q.conferir_ordem(fora)
     return fora
@@ -208,7 +206,8 @@ def detalhe_publico(carga):
         elif k == "protocolos":
             v = [(p.get("cod") or p.get("nome") or u"") if isinstance(p, dict)
                  else p for p in (v or ())]
-            v = [str(p) for p in v if p]
+            import radai_pelve
+            v = radai_pelve.protocolos_pedidos([str(p) for p in v if p], carga.get("pelve_c19"))
         elif isinstance(v, (list, tuple)):
             v = [str(x) for x in v]
         elif isinstance(v, (int, float)):
@@ -225,7 +224,7 @@ def detalhe_publico(carga):
 
 def resumo():
     with _TRAVA:
-        r = Q.resumo(_CARDS + ([_RASTREIO_CARD] if _RASTREIO_CARD else []))
+        r = Q.resumo(_CARDS)
         r["vigia_na_fila"] = int(_VIGIA_NA_FILA.get("total") or 0)
         return r
 
@@ -244,7 +243,7 @@ def _chave_da_serie(s):
 
 _ESCOLHA = ("modo", "tasks_extra", "motores_extra", "topo",
             "estudos", "modo_v81",
-            "protocolos", "tasks", "comparacao", "oar_fora", "legado_v82",
+            "protocolos", "tasks", "comparacao", "oar_fora", "vertebras_alvo", "pelve_c19", "legado_v82",
             "substituir", "protocolos_3d", "so_pos", "so_pos_falharam",
             "protocolo_proprio", "achado_declarado", "acabamento", "fast_nivel", "fast_tc_mm", "esforco", "so_pos_base_mm", "so_pos_body_ultra",
             "anatomia_geral_full", "tasks_marcadas", "personalizado_derivado", "origem_personalizada")
@@ -1310,41 +1309,6 @@ def fechando_ao_fim():
 
 _VEZ_COND = threading.Condition(threading.Lock())
 _VEZ = {"dono": None, "lote_quer": False, "desde": 0.0}
-_RASTREIO_CARD = {}
-_FUNDOS = {Q.VIGIA, "lung-screening"}
-_PEDIDOS_FUNDO = {}
-_ULTIMO_FUNDO = None
-
-
-def rastreio_status(stage, completed=0, positive=0):
-    """O SQLite do plugin restaura o monitor. A fila exibe uma projeção transitória."""
-    with _TRAVA:
-        antigo = dict(_RASTREIO_CARD)
-        anterior = antigo.get("etapa")
-        _RASTREIO_CARD.clear()
-        if stage not in ("idle", "stopped"):
-            _RASTREIO_CARD.update(id="lung-screening", tipo="lung_screening",
-                executor="lung-screening", origem="lung-screening", etapa=stage,
-                rotulo="Rastreio de nódulos pulmonares", uid="", pasta="",
-                estado=Q.RODANDO if stage in ("segmenting", "cancelling") else Q.ESPERANDO,
-                mensagem={"segmenting": "Processando TC", "waiting": "Aguardando a vez",
-                          "cancelling": "Encerrando", "watching": "Vigiando pastas"}.get(stage, "")
-                         + " · %d TC · %d com achados" % (completed, positive))
-        mudou = antigo != _RASTREIO_CARD
-    if mudou:
-        _mudou()
-    if stage != anterior:
-        if stage == "watching":
-            _log_plugin("[LUNG RT] Rastreio em vigília · %d TC processadas · %d com achados." % (completed, positive))
-        elif stage == "stopped" and anterior:
-            _log_plugin("[LUNG RT] Rastreio encerrado.")
-        elif stage in ("waiting", "segmenting", "cancelling"):
-            _log_plugin("[LUNG RT] " + {"waiting": "TC aguardando a vez no rastreio.",
-                "segmenting": "Rastreio processando TC.", "cancelling": "Encerrando o rastreio."}[stage])
-    if stage in ("stopped", "watching", "idle"):
-        with _VEZ_COND:
-            _PEDIDOS_FUNDO.pop("lung-screening", None)
-            _VEZ_COND.notify_all()
 
 
 def quem_tem_a_vez():
@@ -1355,22 +1319,12 @@ def quem_tem_a_vez():
 
 def tentar_a_vez(quem):
     with _VEZ_COND:
-        if quem in _FUNDOS:
-            _PEDIDOS_FUNDO[quem] = time.monotonic()
         if not _pode_conceder(quem):
             return False
         if _VEZ["dono"] not in (None, quem):
             return False
         if quem == Q.VIGIA and _VEZ["lote_quer"]:
             return False
-        if quem in _FUNDOS and _VEZ["dono"] is None:
-            outro = "lung-screening" if quem == Q.VIGIA else Q.VIGIA
-
-
-            pedido = _PEDIDOS_FUNDO.get(outro)
-            if _ULTIMO_FUNDO == quem and pedido is not None and time.monotonic() - pedido < 8:
-                return False
-            _PEDIDOS_FUNDO.pop(quem, None)
         if _VEZ["dono"] == quem:
             return True
         _VEZ["dono"] = quem
@@ -1423,14 +1377,11 @@ def esperar_a_vez(quem=Q.LOTE, parar=None, passo_s=0.5, ao_esperar=None):
 
 
 def soltar_a_vez(quem):
-    global _ULTIMO_FUNDO
     if quem == Q.NEURO:
         return False
     with _VEZ_COND:
         mudou = _VEZ["dono"] == quem
         if mudou:
-            if quem in _FUNDOS:
-                _ULTIMO_FUNDO = quem
             _VEZ["dono"] = None
             _VEZ["desde"] = 0.0
         if quem == Q.LOTE:
@@ -1629,7 +1580,7 @@ def estado_da_gravacao():
 
 # GUARDA: so o que nao identifica o paciente vai para o arquivo da fila; o resto mora no indice do acervo.
 ESCOLHA_PERSISTIDA = ("modo", "tasks", "protocolos", "protocolos_3d",
-                      "comparacao", "oar_fora", "substituir", "so_pos",
+                      "comparacao", "oar_fora", "vertebras_alvo", "pelve_c19", "substituir", "so_pos",
                       "modalidade", "tasks_extra", "motores_extra", "topo",
                       "estudos", "complemento_de_memoria",
                       "protocolo_proprio", "achado_declarado", "acabamento", "fast_nivel", "fast_tc_mm", "esforco", "so_pos_base_mm", "so_pos_body_ultra",
@@ -1820,6 +1771,9 @@ def carregar(log=None, conferir_origens=True, leitura_estrita=False):
             continue
         estado = e.get("estado")
         if estado not in Q.ESTADOS or estado == Q.PRONTO:
+            continue
+        # GUARDA: card do rastreio pulmonar gravado por versão anterior; nenhum executor desta versão o tira da fila.
+        if e.get("tipo") == "lung_screening":
             continue
         if Q.executor(e) == Q.VIGIA and estado == Q.ESPERANDO:
             continue
@@ -2217,7 +2171,7 @@ def _primeiro_manual():
 
 
 def _pode_conceder(quem):
-    if quem not in (Q.LOTE, Q.VIGIA, "lung", "lung-report", "lung-screening", "lung-xray-report"):
+    if quem not in (Q.LOTE, Q.VIGIA, "lung"):
         return False
     if _FECHAR_AO_FIM["pedido"] or _NEURO_PAUSA:
         return False
@@ -2226,7 +2180,7 @@ def _pode_conceder(quem):
     if _VEZ["dono"] == quem:
         return True
     primeiro = _primeiro_manual()
-    if quem in (Q.VIGIA, "lung", "lung-report", "lung-screening", "lung-xray-report") and (primeiro or _VEZ["lote_quer"]):
+    if quem in (Q.VIGIA, "lung") and (primeiro or _VEZ["lote_quer"]):
         return False
     if quem == Q.LOTE and primeiro and Q.executor(primeiro) == Q.NEURO:
         return False
@@ -2428,13 +2382,9 @@ def pausar_neuro(sim=True):
         _VEZ_COND.notify_all()
     if mudou:
         _mudou()
-        for nome in ("pausa_rastreio", "pausa_rastreio_local"):
-            aviso = _gancho(nome)
-            if aviso:
-                aviso(bool(sim))
     return bool(sim)
 
 
-def rastreio_pausado():
+def fila_pausada():
     with _VEZ_COND:
         return _NEURO_PAUSA

@@ -492,6 +492,7 @@ function dcEtapa(n, rolar){
 }
 function dcVoltarA(n){
  if(DC.etapa <= n) return;
+ DC.convertendo = null;
  if(n < 3){ dcPararLaudos(); dcVisorFechar(); DC.visorPausa = null; imFecharVisor() }
  if(DC.conversao){ bgPost('/api/bridge/etapa/descartar', {conversao: DC.conversao}).catch(function(){}) }
  DC.conversao = ''; DC.exportadas = []; DC.entregue = null;
@@ -1418,6 +1419,7 @@ function dcConverter(){
    return;
   }
  }
+ var vez = DC.convertendo = {};
  var bt = bgEl('dc_converter'); if(bt) bt.disabled = true;
  bgTexto(bgEl('dc_conv_sub'), 'convertendo…');
  dcEtapa(4, true);
@@ -1428,6 +1430,11 @@ function dcConverter(){
     return s.imagem ? {b: s.bilhete || '', imagem: imPedido(s)} : {b: s.bilhete || ''};
    })})
   .then(function(d){
+   // GUARDA: voltar a etapa descarta a conversão em andamento; a que chega é da escolha antiga.
+   if(DC.convertendo !== vez){
+    if(d.conversao) bgPost('/api/bridge/etapa/descartar', {conversao: d.conversao}).catch(function(){});
+    return;
+   }
    bgTexto(bgEl('dc_conv_sub'), '');
    if(d.erro && !(d.exportadas || []).length){
     bgHTML(bgEl('dc_conv'), '<p class="bg-nao">' + bgEsc(d.erro) + '</p>'
@@ -1441,6 +1448,7 @@ function dcConverter(){
    dcEtapa(5, true);
   })
   .catch(function(e){
+   if(DC.convertendo !== vez) return;
    bgTexto(bgEl('dc_conv_sub'), '');
    bgHTML(bgEl('dc_conv'), '<p class="bg-nao">' + bgF('não consegui converter') + ' <code>'
      + bgEsc(e) + '</code></p>');

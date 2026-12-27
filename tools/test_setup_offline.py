@@ -303,7 +303,7 @@ if ($fonte -match 'GetFolderPath') {throw 'perfil externo'}
 function UsuarioDosTermos {return $script:operador}
 $script:operador='QA'
 $arquivo='__CAT__'
-foreach($perfil in 'full','lung-rt','plugin-lung','plugin-neuro') {
+foreach($perfil in 'full','lung-rt','plugin-neuro') {
  $c=Ler-CatalogoSuite $arquivo $perfil
  $recibo=Gravar-DecisaoSuite $c @($c.opcionais.Keys)
  $antigo=Join-Path $script:teste ('Radioterapia.AI\LocalSuite\Termos\instalador\'+$perfil+'\vigente\LICENCAS_COMPONENTES.json')

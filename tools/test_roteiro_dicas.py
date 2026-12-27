@@ -28,7 +28,7 @@ class TestDicas(unittest.TestCase):
         for lang, dados in entradas.items():
             with self.subTest(lang=lang):
                 self.assertEqual(set(dados["tips"]), set(guia.DESTINOS))
-                self.assertEqual(len(set(dados["tips"].values())), 30)
+                self.assertEqual(len(set(dados["tips"].values())), 29)
                 self.assertEqual(set(dados["labels"]), set(entradas["en"]["labels"]))
                 self.assertTrue(all(x.strip() for x in dados["labels"].values()))
                 for passo in guia.PASSOS:
@@ -59,12 +59,12 @@ class TestDicas(unittest.TestCase):
     def test_ciclo_e_preferencia(self):
         guia.gravar_marca(self.cfg)
         ids = []
-        for _ in range(30):
+        for _ in range(29):
             s = guia.Sessao(self.cfg)
             prox = s.agir("inicio", self.tab)["id"]
             s.agir("exibida", self.tab, prox)
             ids.append(prox)
-        self.assertEqual(len(set(ids)), 30)
+        self.assertEqual(len(set(ids)), 29)
         s = guia.Sessao(self.cfg)
         with self.assertRaises(ValueError):
             s.agir("preferencia", self.tab, "0")
@@ -120,7 +120,7 @@ class TestDicas(unittest.TestCase):
                 self.assertEqual(c.post(guia.ROTA_API,json=pedido).json()["tipo"], "guia")
                 self.assertIn("التالي", lingua["labels"].values())
                 guia.gravar_marca(self.cfg)
-                # Falta de plugin leva a seu card. A série e a fila de execução ficam livres.
+
                 hist = self.cfg.with_name(guia.ARQUIVO_DICAS)
                 hist.write_text(json.dumps(list(guia.DESTINOS)[:9]))
                 self.assertEqual(c.post(guia.ROTA_API,json=dict(pedido,acao="concluir")).json()["url"], "/config#ps_neuro")

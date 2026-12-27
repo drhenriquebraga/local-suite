@@ -61,7 +61,7 @@ class Mapas:
         if type(valor) is engine.MasksCruas:
             self.donos[id(valor)] = valor
             return ["rotulos", str(id(valor)), self.preparar(valor._arr), valor._nomes,
-                    sorted(valor._consultadas), self.preparar(valor._caixas)]
+                    sorted(valor._consultadas), self.preparar(valor._caixas), self.preparar(valor.no_nodulo)]
         if type(valor) is radai_geom.Grade:
             return ["grade", valor.spacing, valor.sentido]
         if isinstance(valor,slice):
@@ -108,6 +108,7 @@ class Mapas:
             obj = engine.MasksCruas.__new__(engine.MasksCruas)
             obj._arr, obj._nomes = self.ler(desc[2]), desc[3]
             obj._consultadas, obj._caixas = set(desc[4]), self.ler(desc[5])
+            obj.no_nodulo = self.ler(desc[6])
             self.donos[desc[1]] = obj
             return obj
         if tipo == "grade":

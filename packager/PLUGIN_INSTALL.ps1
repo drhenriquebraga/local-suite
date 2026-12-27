@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$WorkerPath,
     [Parameter(Mandatory = $true)][string]$PlanPath,
     [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f]{64}$')][string]$PlanSha256,
-    [ValidateSet('NEURO RT','LUNG RT')][string]$PluginName = 'NEURO RT',
+    [ValidateSet('NEURO RT','PATCH ADICIONAL')][string]$PluginName = 'NEURO RT',
     [switch]$SemPausa
 )
 Set-StrictMode -Version Latest
@@ -27,7 +27,6 @@ try {
             throw ('Arquivo necessario ausente: ' + $required)
         }
     }
-    # Windows PowerShell 5.1 can surface native stderr as a PowerShell error.
     $ErrorActionPreference = 'Continue'
     try {
         & $PythonPath -I -B $WorkerPath --plan $PlanPath --sha256 $PlanSha256 --supervisor-pid $PID 2>&1 |

@@ -42,6 +42,11 @@ from contextvars import ContextVar
 preview_cancel = ContextVar('contour_preview_cancel', default=None)
 
 
+
+FLAT_COSINE = 1 - 1e-4
+OFF_SLICE = .25
+
+
 def check_preview():
     stop = preview_cancel.get()
     if stop and stop():
@@ -286,6 +291,7 @@ class Session:
         self.revision, self.original, self.source_path, self.source_hash = 0, None, None, None
         self.rois, self.masks, self.dirty, self.undo_stack, self.redo_stack = {}, {}, set(), [], []
         self.previews, self.saved, self.renamed, self.anchors = {}, {}, set(), {}
+        self.recolored = set()
         self.mesh_cache = {}
         self.prepared = {}
         self.geo_epoch, self.roi_geo, self._volume_info = 0, {}, None
@@ -328,8 +334,9 @@ class Session:
                     shape=list(a.shape), spacing=[float(v) for v in self.geo['spacing']],
                     origin=self.geo['origin'].tolist(), direction=self.geo['direction'].tolist(),
                     display_shape=list(self.display.shape), display_spacing=list(self.display.spacing),
+                    display_origin=[float(v) for v in self.display.lower],
                     center=self.window['center'], width=self.window['width'],window=dict(self.window),
-                    rois=[dict(id=i, name=v['name'], color=v['color'], edited=i in self.dirty or i in self.renamed,
+                    rois=[dict(id=i, name=v['name'], color=v['color'], edited=i in self.dirty|self.renamed|self.recolored,
                                editable=v.get('editable',True), display_only=bool(v.get('rings')), reason=v.get('reason',''),
                                geometry=self.geometry_key(i)) for i,v in self.rois.items()],
                     rs_files=[dict(id=k,name=v['name'],label=v['label']) for k,v in self.rs_files.items()],
@@ -383,7 +390,7 @@ class Session:
     def _axial_rings(self, number):
         """Vértices exportados por corte axial de exibição, se coincidem com os cortes."""
         source = self.rois[number].get('contours')
-        if not source or abs(self.geo['direction'][2, 2]) <= 1 - 1e-8:
+        if not source or abs(self.geo['direction'][2, 2]) <= FLAT_COSINE:
             return None
         g = self.display
         h, w = g.shape[1], g.shape[2]
@@ -392,7 +399,7 @@ class Session:
             pts = np.asarray(contour.ContourData, float).reshape(-1, 3)
             grid = (pts - g.lower)[:, ::-1] / g.spacing
             k = int(round(float(grid[:, 0].mean())))
-            if not 0 <= k < g.shape[0] or np.max(np.abs(grid[:, 0] - k)) > .001:
+            if not 0 <= k < g.shape[0] or np.max(np.abs(grid[:, 0] - k)) > OFF_SLICE:
                 return None
             out.setdefault(str(k), []).append(
                 np.round(np.column_stack(((grid[:, 2] + .5) / w, (grid[:, 1] + .5) / h)), 6).tolist())
@@ -432,7 +439,7 @@ class Session:
         return found['path']
 
     def import_rs(self,key,discard=False):
-        if (self.dirty or self.undo_stack or self.renamed) and not discard:
+        if (self.dirty or self.undo_stack or self.renamed or self.recolored) and not discard:
             fail('UNSAVED_CHANGES','Abra uma nova sessão para trocar o RTSTRUCT e preservar esta edição.',409)
         if key == '':
             return self._replace_source({}, None, None, None)
@@ -521,7 +528,7 @@ class Session:
         invalidate(self)
         self.rois,self.original,self.source_path,self.source_hash=rois,ds,path,digest
         self.masks.clear(); self.redo_stack.clear(); self.undo_stack.clear();self.previews.clear()
-        self.dirty.clear();self.renamed.clear();self.anchors.clear()
+        self.dirty.clear();self.renamed.clear();self.recolored.clear();self.anchors.clear()
         self.bump()
         return self.state()
 
@@ -539,7 +546,7 @@ class Session:
             from radai_cleaner import memoria_da_estacao
             mem=memoria_da_estacao()
             free=min([int(mem[k])*1024**2 for k in ('livre_mb','commit_livre_mb') if mem.get(k) is not None] or [MAX_MEMORY])
-            if extra+max(0,peak-worker)>free: fail('RESOURCE_LIMIT','Memória insuficiente para a próxima edição.')
+            if extra+max(0,peak-worker)>free: fail('LOW_MEMORY','Falta memória livre nesta estação.')
 
 
         while used>MAX_MEMORY and self.mesh_cache:
@@ -765,7 +772,7 @@ class Session:
 
                 source=self.rois[int(number)].get('contours')
                 if (source and int(number) not in self.dirty and not preview_id
-                        and abs(self.geo['direction'][2-axis,2])>1-1e-8):
+                        and abs(self.geo['direction'][2-axis,2])>FLAT_COSINE):
                     other=[i for i in range(3) if i!=axis]; h,w=[self.display.shape[i] for i in other]
                     rings=[]
                     aligned=True
@@ -773,7 +780,7 @@ class Session:
                         pts=np.asarray(contour.ContourData,float).reshape(-1,3)
                         grid=(pts-self.display.lower)[:,::-1]/self.display.spacing
                         if abs(grid[:,axis].mean()-index)>.5:continue
-                        if np.max(np.abs(grid[:,axis]-index))>.001:
+                        if np.max(np.abs(grid[:,axis]-index))>OFF_SLICE:
                             aligned=False;break
                         y,x=grid[:,other[0]],grid[:,other[1]]
                         if axis:y=h-1-y
@@ -800,8 +807,7 @@ class Session:
             fail('INVALID_NAME','Use um nome de estrutura com até 64 caracteres.')
         if any(v['name']==name for v in self.rois.values()):
             fail('INVALID_NAME','Já existe uma estrutura com este nome.')
-        if not isinstance(color,list) or len(color)!=3 or any(type(c)is not int or not 0<=c<=255 for c in color):
-            fail('INVALID_COLOR','Cor inválida.')
+        color=self._color(color)
         number=max(self.rois,default=0)+1
         roi=dict(name=name,color=color,editable=True)
         self._push_history((number,None,None,copy.deepcopy(roi),False))
@@ -821,6 +827,23 @@ class Session:
         if name==old:return self.state()
         self._push_history((number,None,old,name,number in self.renamed))
         self.rois[number]['name']=name;self.renamed.add(number);self.bump(number,geometry=False)
+        return self.state()
+
+    @staticmethod
+    def _color(color):
+        if not isinstance(color,list) or len(color)!=3 or any(type(c)is not int or not 0<=c<=255 for c in color):
+            fail('INVALID_COLOR','Cor inválida.')
+        return list(color)
+
+    def recolor(self,number,color):
+        number=int(number);color=self._color(color)
+        if number not in self.rois:
+            fail('INVALID_INPUT','Estrutura não encontrada.')
+        old=self.rois[number]['color']
+        if list(old)==color:return self.state()
+        # GUARDA: a tupla distingue cor de nome e de estrutura inteira no histórico.
+        self._push_history((number,None,tuple(old),tuple(color),number in self.recolored))
+        self.rois[number]['color']=color;self.recolored.add(number);self.bump(number,geometry=False)
         return self.state()
 
     def _record(self,number,before,after,anchor=None):
@@ -897,7 +920,12 @@ class Session:
             if indices is None:
                 value=new if redo else old
                 if value is None:
-                    self.rois.pop(number,None);self.masks.pop(number,None);self.dirty.discard(number);self.renamed.discard(number)
+                    self.rois.pop(number,None);self.masks.pop(number,None)
+                    for changed in (self.dirty,self.renamed,self.recolored):changed.discard(number)
+                elif isinstance(value,tuple):
+                    self.rois[number]['color']=list(value)
+                    if redo or was_dirty:self.recolored.add(number)
+                    else:self.recolored.discard(number)
                 elif isinstance(value,str):
                     self.rois[number]['name']=value
                     if redo or was_dirty:self.renamed.add(number)
@@ -916,7 +944,7 @@ class Session:
                 else: self.dirty.discard(number)
                 if len(record)>5:self.anchors[number]=set(record[6 if redo else 5])
                 if len(record)>8:self.rois[number]['nv_clicks']=record[8 if redo else 7]
-            target.append(record); self.bump(number,geometry=not (indices is None and isinstance(value,str)))
+            target.append(record); self.bump(number,geometry=not (indices is None and isinstance(value,(str,tuple))))
         return self.state()
 
     def interpolate(self,number,plane=None,start=None,end=None,apply=False,preview_id=None):
@@ -998,9 +1026,9 @@ class Session:
         center=self.geo['origin']+self.geo['direction']@(indices[::-1]*np.asarray(self.geo['spacing'][::-1]))
         return dict(session=self.id,revision=self.revision,roi=int(number),indices_zyx=indices.tolist(),display_indices=self.display.indices(center).tolist(),center_lps=center.tolist())
 
-    def scene(self,known=None,rois=None,studio_count=None):
+    def scene(self,known=None,rois=None,studio=None):
         from radai_contour_scene import scene
-        return scene(self,known,rois,studio_count)
+        return scene(self,known,rois,studio)
 
     def cardiac_study(self):
         from radai_leitura_ativa import LeituraCancelada
@@ -1065,7 +1093,7 @@ class Session:
             if part.exists(): part.unlink()
 
     def save(self):
-        if not self.dirty and not self.renamed:
+        if not (self.dirty or self.renamed or self.recolored):
             fail('NO_CHANGES','Não há alterações para gravar.')
         self._verify_sources()
         import engine
@@ -1116,6 +1144,9 @@ class Session:
             for r in out.get('RTROIObservationsSequence',[]):
                 number=int(r.ReferencedROINumber)
                 if number in self.renamed and 'ROIObservationLabel' in r:r.ROIObservationLabel=self.rois[number]['name'][:16]
+            for r in out.get('ROIContourSequence',[]):
+                number=int(r.ReferencedROINumber)
+                if number in self.recolored:r.ROIDisplayColor=list(self.rois[number]['color'])
             if not out.get('StructureSetROISequence'):
                 fail('EMPTY_RESULT','Todas as estruturas estão vazias; nenhum RTSTRUCT foi gravado.')
             for r in out.get('StructureSetROISequence',[]):

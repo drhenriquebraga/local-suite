@@ -8,6 +8,7 @@ import tempfile
 import numpy as np
 
 import radai_moose
+from radai_devices import repete_sem_a_placa
 
 
 def _descritor(modelo):
@@ -95,6 +96,10 @@ def _principal():
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     import torch
     pasta_peso, entrada, saida, _tmp, dispositivo = sys.argv[1:6]
+    if os.environ.get("RADAI_EXECUTOR"):
+        sys.path.insert(0, sys.argv[6])
+        from radai_ts_runner import ligar_executor
+        ligar_executor()
     # GUARDA: espelhar na inferencia troca esquerda por direita sem erro no log; o padrao do nnUNetPredictor e use_mirroring=True, entao o False e literal.
     p = nnUNetPredictor(
         tile_step_size=0.5, use_gaussian=True, use_mirroring=False,
@@ -120,8 +125,9 @@ if __name__ == "__main__":
 '''
 
 
+@repete_sem_a_placa
 def rodar(modelo, nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu",
-          timeout_s=7200, log=None, base=None, cancelado=None):
+          timeout_s=7200, log=None, base=None, cancelado=None, ambiente=None):
     ok, motivo = disponivel(modelo, base)
     if not ok:
         return False, motivo
@@ -134,12 +140,13 @@ def rodar(modelo, nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu"
     os.makedirs(saida_dir, exist_ok=True)
     log_path = os.path.join(trab, "moose.log")
     cmd = [python_exe or sys.executable, script, peso, nifti_entrada,
-           saida_dir, trab, _torch_device(dispositivo)]
+           saida_dir, trab, _torch_device(dispositivo),
+           os.path.dirname(os.path.abspath(__file__))]
     proc = None
     try:
         with open(log_path, "wb") as saida:
             from radai_devices import opcoes_de_prioridade_da_inferencia
-            proc = subprocess.Popen(cmd, stdout=saida, stderr=subprocess.STDOUT,
+            proc = subprocess.Popen(cmd, stdout=saida, stderr=subprocess.STDOUT, env=ambiente or os.environ,
                                     **opcoes_de_prioridade_da_inferencia())
             import time
             from engine import _encerrar_arvore

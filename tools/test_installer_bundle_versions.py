@@ -29,14 +29,20 @@ class InstallerBundleVersions(unittest.TestCase):
     def test_catalog_and_shipped_seeds_match(self):
         self.validate(self.catalog)
 
+    def test_component_receipt_carries_the_shipped_version(self):
+        # GUARDA: com outra versão no recibo, o SETUP repetido na mesma estação recusa a atualização por pesos que ela já conferiu.
+        seal = dict(line.split("=", 1) for line in (PROGRAM / "entrega.txt").read_text(encoding="utf-8-sig").splitlines()
+                    if "=" in line and not line.startswith("#"))
+        receipt = json.loads((PROGRAM / "_requisitos.json").read_bytes())
+        self.assertEqual(receipt["versao"], seal["VERSAO"])
+
     def test_incorrect_code_or_bundle_label_prevents_release(self):
-        for plugin in ("lung-rt", "neuro-rt"):
-            for field in ("code_version", "minimum_offline_bundle_version"):
-                with self.subTest(plugin=plugin, field=field):
-                    bad = deepcopy(self.catalog)
-                    bad["plugins"][plugin][field] = "0.0.0"
-                    with self.assertRaisesRegex(ValueError, plugin):
-                        self.validate(bad)
+        for field in ("code_version", "minimum_offline_bundle_version"):
+            with self.subTest(field=field):
+                bad = deepcopy(self.catalog)
+                bad["plugins"]["neuro-rt"][field] = "0.0.0"
+                with self.assertRaisesRegex(ValueError, "neuro-rt"):
+                    self.validate(bad)
 
 
 if __name__ == "__main__":

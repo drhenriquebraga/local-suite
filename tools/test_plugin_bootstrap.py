@@ -34,10 +34,10 @@ def modified_zip(plugin_id, additions=(), prefix=''):
 
 class PluginBootstrap(unittest.TestCase):
     def test_single_plugin_cli_uses_only_requested_suite_code_seed(self):
-        with patch.object(sys,'argv',['bootstrap','--suite-root','SYNTHETIC','--base-only','--plugin','lung-rt']),patch.object(bootstrap,'ensure_base',return_value=True) as ensure:
+        with patch.object(sys,'argv',['bootstrap','--suite-root','SYNTHETIC','--base-only','--plugin','neuro-rt']),patch.object(bootstrap,'ensure_base',return_value=True) as ensure:
             self.assertEqual(bootstrap.main(),0)
             self.assertEqual(ensure.call_count,1)
-            self.assertEqual(ensure.call_args.args,('SYNTHETIC','lung-rt'))
+            self.assertEqual(ensure.call_args.args,('SYNTHETIC','neuro-rt'))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='suite-plugin-bootstrap-test-')
@@ -50,7 +50,7 @@ class PluginBootstrap(unittest.TestCase):
         (self.root / 'entrega.txt').write_text('PROJETO=LOCAL_SUITE\nVERSAO=' + version + '\n')
         self.headers = {'contract': radai_plugins.HOST_CONTRACT, 'version': version}
 
-    def test_actual_embedded_code_bootstraps_both_plugins_without_extra_resources(self):
+    def test_actual_embedded_code_bootstraps_without_extra_resources(self):
         keeps = []
         for plugin_id, label in bootstrap._IDS.items():
             folder = self.root / 'Plugins' / label
@@ -97,8 +97,7 @@ class PluginBootstrap(unittest.TestCase):
             with self.subTest(plugin_id=plugin_id):
                 destination = Path(self.temp.name) / ('unknown-' + plugin_id)
                 destination.mkdir()
-                unknown = ('models/extra/untrusted.bin' if plugin_id == 'neuro-rt'
-                           else 'resources/extra/untrusted.bin')
+                unknown = 'models/extra/untrusted.bin'
                 raw = modified_zip(plugin_id, [(unknown, b'not part of a trusted recipe')])
                 with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                     bootstrap._extract(archive, destination, plugin_id)
@@ -112,7 +111,7 @@ class PluginBootstrap(unittest.TestCase):
                 with zipfile.ZipFile(io.BytesIO(seed_bytes(plugin_id))) as source:
                     manifest = json.loads(source.read('release-manifest.json'))
                     code = {record['path']: record for record in manifest['files']}
-                    assets = bootstrap._assets(source, '', code, plugin_id)
+                    assets = bootstrap._assets(source, '', code)
                 name, expected = next((name, record) for name, record in assets.items() if record['size'] > 0)
                 raw = modified_zip(plugin_id, [(name, b'')])
                 with zipfile.ZipFile(io.BytesIO(raw)) as archive, self.assertRaises(ValueError):
@@ -154,6 +153,26 @@ class PluginBootstrap(unittest.TestCase):
                 self.assertEqual(installed['state'],'ready',installed)
                 self.assertEqual(installed['active_version'],radai_plugin_seeds.SEEDS[plugin_id]['version'])
                 self.assertFalse((self.root/'Plugins'/bootstrap._IDS[plugin_id]/'models').exists())
+
+    def test_pedido_antigo_do_rastreio_e_ignorado_e_o_outro_plugin_segue(self):
+        neuro = {'id': 'neuro-rt', 'accepted': True, 'source': 'online'}
+        antigo = {'id': 'lung-rt', 'accepted': True, 'source': 'online'}
+        for linhas, instalados in (([antigo, neuro], ['neuro-rt']), ([antigo], [])):
+            with self.subTest(linhas=len(linhas)), patch.object(bootstrap, '_accept'), \
+                    patch.object(bootstrap, 'ensure_base', return_value=True), \
+                    patch('radai_neuro_install.prepare_external_plan', return_value={}), \
+                    patch('radai_neuro_install.run_external', return_value={'state': 'ready'}):
+                avisos = []
+                resultado = bootstrap.install_selection(self.root, {'plugins': linhas}, avisos.append)
+                self.assertEqual([(r['id'], r['ok']) for r in resultado], [(i, True) for i in instalados])
+                self.assertEqual([a['plugin_id'] for a in avisos if a.get('stage') == 'ignored'], ['lung-rt'])
+        self.assertFalse((self.root / 'Plugins/LUNG RT').exists())
+
+    def test_caminho_do_pacote_nao_sai_da_instalacao(self):
+        from radai_plugin_arquivos import _inside
+        for nome in ('../evil.py', 'C:/evil.py', 'code/CON.txt', 'code/a:stream', 'code/a/../b.py'):
+            with self.subTest(nome=nome), self.assertRaises(ValueError):
+                _inside(self.root, nome)
 
 
 if __name__ == '__main__':

@@ -25,8 +25,8 @@ TEXTS = (
     'Código offline', 'Pacote de pesos offline', 'Enviando ZIP local…',
     'Escolha um único arquivo ZIP.', 'Ainda não instalado',
     'Instalado · versão não registrada', 'Pesos prontos', 'Pesos não instalados',
-    'Pesos incompletos', 'Conferindo os pesos…', 'Instalar ou atualizar %s',
-    'O código do Rastreio Pulmonar está atualizado.', 'O código do NEURO RT está atualizado.',
+    'Pesos incompletos', 'Conferindo os pesos…',
+    'O código do NEURO RT está atualizado.',
     'Instalar ou atualizar os pesos', 'Prepare os pesos que faltam usando o código instalado.',
     'Servidores de atualização do código',
     'O código deste pacote é mais antigo. Use o pacote de pesos offline ou um SETUP atualizado.',
@@ -36,8 +36,6 @@ TEXTS = (
     'O ZIP excede o limite permitido para esta operação.',
     'Operação de instalação inválida.', 'Escolha o ZIP do código offline.',
     'Atualize o código da Local Suite antes de preparar os pesos.',
-    'Confira novamente o código carregado antes de preparar os pesos.',
-    'O código ativo mudou durante o preparo. Reabra e confira a instalação.',
     'Conferir pesos',
     'O código dos plugins é atualizado pelo instalador principal da Local Suite.',
     'Esta ferramenta precisa dos modelos adicionais do NEURO RT. Deseja abrir as configurações para preparar os pesos?',
@@ -52,12 +50,12 @@ TEXTS = (
 
 CONTROLLER = r'''<script>
 document.addEventListener('DOMContentLoaded',async()=>{
-  window.testAccepted={};window.testPanels={};window.testNotice=[];window.testConsentResult=null;
+  window.testAccepted={};window.testPanels={};window.testNotice=[];
   const panels=document.querySelectorAll('[data-plugin-install]');
   for(const panel of panels){
     const slug=panel.dataset.pluginInstall;let locked=false;
     const setup=window.RadaiPluginSetup.bind(panel,{
-      tokenHeader:slug==='neuro-rt'?'X-Neuro-Plugin-Token':'X-Lung-Plugin-Token',
+      tokenHeader:'X-Neuro-Plugin-Token',
       status:async()=>await(await fetch('/api/plugins/'+slug)).json(),
       reset(){delete window.testAccepted[slug];},
       lock(value){locked=value;},isLocked:()=>locked,
@@ -68,14 +66,6 @@ document.addEventListener('DOMContentLoaded',async()=>{
     new MutationObserver(()=>window.testNotice.push(panel.querySelector('[data-pi-source]').textContent))
       .observe(panel.querySelector('[data-pi-source]'),{childList:true,characterData:true,subtree:true});
   }
-  document.getElementById('open-test-terms').onclick=async()=>{
-    window.testConsentResult=await window.RadaiPluginSetup.confirmInstallation({accepted:false,
-      policy:{title:'LUNG RT',clauses:['SYNTHETIC LUNG TERMS']}}
-      ,'LUNG RT');
-  };
-  document.getElementById('open-test-accepted').onclick=async()=>{
-    window.testConsentResult=await window.RadaiPluginSetup.confirmInstallation({accepted:true},'LUNG RT');
-  };
   window.testReady=true;
 });</script>'''
 
@@ -89,28 +79,22 @@ class PluginOperationsUI(unittest.TestCase):
             self.assertEqual(len(table[text]), 12)
             for code, translated in zip(PHRASES.CODIGOS, table[text][1:]):
                 self.assertEqual(LANG.FRASES[code][text], PHRASES.normalizar(translated))
-                if '%s' in text:
-                    self.assertIn('%s', translated)
         for text in ('ZIP do instalador', 'Pasta local ou bundle'):
             self.assertIn(text, table)
 
-    def test_both_panels_have_zip_dropzones_without_inline_terms(self):
-        for plugin in ('neuro', 'lung'):
-            page = UI.controls(settings=True, plugin=plugin)
-            self.assertEqual(page.count('accept=".zip,application/zip"'), 1)
-            self.assertNotIn('data-pi-choice="zip"', page)
-            self.assertNotIn('data-pi-file', page)
-            self.assertIn('data-pi-weights-drop', page)
-            self.assertEqual(page.count('data-pi-feedback'), 1)
-            self.assertNotIn('data-pi-last', page)
-            self.assertNotIn('data-pi-error', page)
-            self.assertIn('data-pi-code-version', page)
-            self.assertIn('data-pi-weights-version', page)
-            self.assertNotIn('LUNG RT está em fase de testes.', page)
-            self.assertNotIn('lp-policy', page)
-            self.assertNotIn('lp-accept', page)
+    def test_panel_has_a_zip_dropzone_without_inline_terms(self):
+        page = UI.controls(settings=True)
+        self.assertEqual(page.count('accept=".zip,application/zip"'), 1)
+        self.assertNotIn('data-pi-choice="zip"', page)
+        self.assertNotIn('data-pi-file', page)
+        self.assertIn('data-pi-weights-drop', page)
+        self.assertEqual(page.count('data-pi-feedback'), 1)
+        self.assertNotIn('data-pi-last', page)
+        self.assertNotIn('data-pi-error', page)
+        self.assertIn('data-pi-code-version', page)
+        self.assertIn('data-pi-weights-version', page)
 
-    def test_browser_code_weights_separation_modal_and_twelve_languages(self):
+    def test_browser_code_weights_separation_and_twelve_languages(self):
         node = shutil.which('node')
         module = Path(os.environ.get('RADAI_PLAYWRIGHT_MODULE', str(Path.home() / '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')))
         chrome = Path(os.environ.get('RADAI_CHROME', r'C:\Program Files\Google\Chrome\Application\chrome.exe'))
@@ -121,8 +105,7 @@ class PluginOperationsUI(unittest.TestCase):
             page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                     '<style>' + radai_ui.TOKENS + radai_ui.COMPONENTES + radai_ui.BOTOES +
                     'body{margin:0;padding:16px;background:var(--bg-0);color:var(--text);font-family:var(--font-display)}main{max-width:1060px;margin:auto}section+section{margin-top:24px}'
-                    '</style></head><body><main>' + UI.controls(True) + UI.controls(True, plugin='lung') +
-                    '<button id="open-test-terms">Open terms</button><button id="open-test-accepted">Open accepted</button></main>' +
+                    '</style></head><body><main>' + UI.controls(True) + '</main>' +
                     radai_ui.JS + radai_ui.COMPONENTES_JS + '</body></html>')
             page = UI.assets(page)
             page = LANG.aplicar(page)

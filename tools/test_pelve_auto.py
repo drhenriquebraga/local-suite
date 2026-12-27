@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 import warnings
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_hn_study_protocol import E, OUTPUT, cube, series, rois, pydicom
 import radai_topography as topo
@@ -84,30 +86,36 @@ class PelveAuto(unittest.TestCase):
         import radai_pelve as p
         for perfil, (base, _, chave, _, nome) in p.PERFIS.items():
             serie = dict(modo="perso", modalidade="CT", protocolos=[perfil], tasks={chave:1})
-            with patch.object(p, "disponivel", return_value=False):
-                e = batch.escolha_da_serie(serie)
-                self.assertNotIn("pelve_c19", e)
-                self.assertEqual(e["protocolos"], (base,))
-            with patch.object(p, "disponivel", return_value=True):
-                e = batch.escolha_da_serie(serie)
-                self.assertEqual(e["pelve_c19"], dict(perfil=perfil, avulsa=False))
-                self.assertEqual(e["protocolos"], (base,))
-                self.assertTrue(batch.escolha_da_serie(dict(serie, protocolos=[base]))["pelve_c19"]["avulsa"])
-                for invalida in (dict(serie, tasks={k:1 for k in p.CHAVES}),
-                                 dict(serie, tasks={chave:0}), dict(serie, modalidade="MR")):
-                    self.assertNotIn("pelve_c19", batch.escolha_da_serie(invalida))
+            # GUARDA: sem o patch o pedido segue na série; é a execução que recusa e diz o que faltou.
+            for instalado in (False, True):
+                with patch.object(p, "disponivel", return_value=instalado):
+                    e = batch.escolha_da_serie(serie)
+                    self.assertEqual(e["pelve_c19"], dict(perfil=perfil, avulsa=False))
+                    self.assertEqual(e["protocolos"], (base,))
+                    self.assertFalse(p.CHAVES & set(e["tasks"]))
+                    self.assertTrue(batch.escolha_da_serie(dict(serie, protocolos=[base]))["pelve_c19"]["avulsa"])
+                    for sem in (dict(serie, tasks={chave:0}), dict(serie, modalidade="MR")):
+                        self.assertNotIn("pelve_c19", batch.escolha_da_serie(sem))
+                    dois = batch.escolha_da_serie(dict(serie, tasks={k:1 for k in p.CHAVES}))
+                    self.assertEqual(dois["pelve_c19"], dict(perfil=None, conflito=True))
             for avulsa in (False, True):
                 with self.subTest(perfil=perfil, avulsa=avulsa):
-                    pr, nodes = cube(4,21,23), cube(7,26,25)
+                    pr, nodes = cube(4,21,23), np.zeros((16,64,64), bool)
+                    nodes[5:11, 24:42, 22:40] = True
+                    partes = np.zeros(nodes.shape, np.uint8)
+                    for i in range(1, 10):
+                        partes[:, 24+(i-1)//3*6:30+(i-1)//3*6, 22+(i-1)%3*6:28+(i-1)%3*6] = i
                     extras = p.estruturas(perfil, avulsa=avulsa, primario_confiavel=True,
-                                          cadeias=nodes, uniao=pr|nodes, primario=pr)
+                                          cadeias=nodes, uniao=pr|nodes, primario=pr,
+                                          separadas=np.where(nodes, partes, 0))
+                    self.assertEqual(tuple(sorted(extras)), tuple(sorted(p.entregas(perfil, avulsa))))
                     mapas = {"total_v3":{"urinary_bladder":cube(4,11,11)}}
                     writer = OUTPUT.Saida(E, self.ct, self.root, "RS_"+perfil+str(avulsa)+".dcm",
                                           modalidade="CT", tasks=list(mapas), suavizar_mm=1.5)
                     res = writer.full_e_oar(mapas, modo="perso", protocolos=(base,), regioes=self.reg,
                                             extras=p.juntar(None,extras), esforco="maximo", reto_jhu=False)
                     nomes, contornos, _ = rois(pydicom.dcmread(res["entregue"]))
-                    self.assertEqual(nomes & (set(p.RESULTADOS)|{nome}), set(extras))
+                    self.assertEqual(nomes & p._NOMES, set(extras))
                     self.assertTrue(nomes - set(extras))
                     for n in extras:
                         self.assertTrue(contornos[n].ContourSequence)

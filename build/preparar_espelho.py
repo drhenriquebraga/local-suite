@@ -78,7 +78,7 @@ def preparar(arquivo, destino, *, adicionais=None, destaques=()):
 
 
 def preparar_plugin(arquivo, destino, plugin_id):
-    products = {'neuro-rt':'NEURO_RT','lung-rt':'LUNG_RT'}
+    products = {'neuro-rt':'NEURO_RT'}
     if plugin_id not in products:
         raise ValueError('Plugin desconhecido.')
     arquivo, destino = Path(arquivo), Path(destino)
@@ -117,7 +117,7 @@ def main():
     ap = argparse.ArgumentParser(description="Prepara a cópia HTTP do SETUP leve.")
     ap.add_argument("setup")
     ap.add_argument("destino")
-    ap.add_argument("--plugin",choices=("neuro-rt","lung-rt"))
+    ap.add_argument("--plugin",choices=("neuro-rt",))
     ap.add_argument("--adicionais", type=Path, help="Pasta de origem dos adicionais aprovados.")
     ap.add_argument("--destaque", action="append", default=[], help="Comece pelo benefício para o usuário em uma frase, igual ao primeiro item das notas da versão. Use até três destaques.")
     args = ap.parse_args()

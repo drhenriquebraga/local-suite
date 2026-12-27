@@ -12,6 +12,32 @@
     "licenca_url": "https://creativecommons.org/licenses/by-sa/2.1/jp/",
     "transformacao": "Preparação da figura para exibição em PNG"
   },
+  "quiasma-optico": {
+    "tasks": [
+      "quiasma_hipofise"
+    ],
+    "tipo": "Atlas anatômico de referência",
+    "titulo": "Chiasma opticum",
+    "autor": "BodyParts3D © The Database Center for Life Science · K. M. Moerman",
+    "url": "https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/blob/2c83c698788cff57f6317bddcf712e7acfbea7d8/assets/BodyParts3D_data/png/FMA62045.png",
+    "licenca": "CC BY-SA 2.1 JP",
+    "licenca_url": "https://creativecommons.org/licenses/by-sa/2.1/jp/",
+    "transformacao": "PNG original do atlas BodyParts3D",
+    "sha256": "e578f8acfbb61614a16b629d45c4f9c7d80328d17f6b5daa693b235c3948aee1"
+  },
+  "hipofise": {
+    "tasks": [
+      "quiasma_hipofise"
+    ],
+    "tipo": "Atlas anatômico de referência",
+    "titulo": "Hypophysis",
+    "autor": "BodyParts3D © The Database Center for Life Science · K. M. Moerman",
+    "url": "https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/blob/2c83c698788cff57f6317bddcf712e7acfbea7d8/assets/BodyParts3D_data/png/FMA13889.png",
+    "licenca": "CC BY-SA 2.1 JP",
+    "licenca_url": "https://creativecommons.org/licenses/by-sa/2.1/jp/",
+    "transformacao": "PNG original do atlas BodyParts3D",
+    "sha256": "f13bc13112135b0bec3d9de1afee76be6d836e42d49dc78048be8066d1486261"
+  },
   "mandibula": {
     "tasks": [
       "craniofacial_structures",

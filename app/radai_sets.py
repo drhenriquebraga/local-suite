@@ -287,7 +287,7 @@ PERMITIDOS_NO_OAR = frozenset([
     "lentiform_nucleus", "occipital_lobe", "parietal_lobe",
     "septum_pellucidum", "subarachnoid_space", "temporal_lobe", "thalamus",
     "venous_sinuses", "ventricle",
-    "optic_chiasm",
+    "optic_chiasm", "optic_tract_left", "optic_tract_right", "pituitary", "pituitary_stalk",
     "larynx", "tmj_left", "tmj_right", "lungs",
 ])
 
@@ -848,6 +848,10 @@ def _disponiveis(modalidade):
     return disp, base
 
 
+
+NODULO_NO_STUDY = frozenset(("lung_nodules", "lung_arteries", "lung_veins"))
+
+
 def _achados_da_modalidade(modalidade):
     import radai_modes as md
     try:
@@ -856,15 +860,25 @@ def _achados_da_modalidade(modalidade):
     except Exception:
         cat = {}
     mod = md._modalidade(modalidade)
-    return [p for p in PLUGINS if p.get("achado")
+    return [p for p in PLUGINS if p.get("achado") and p["task"] not in md.ACHADOS_SEM_DECLARAR
             and md._modalidade((cat.get(p["task"]) or {}).get("modalidade")
                                or "CT") == mod]
+
+
+def _ordem_na_lista(nome):
+    """T2 antes de T10, e o grupo antes das partes dele."""
+    import re
+    return re.sub(r"\d+", lambda n: n.group().zfill(3), nome.lower().removesuffix("_ai"))
 
 
 def estruturas_para_tabela(modalidade="CT"):
     import engine
     import radai_pelve
+    import radai_quiasma
+    import radai_vertebras
     disp, base = _disponiveis(modalidade)
+    do_quiasma = radai_quiasma.DESTINOS if modalidade == "CT" else ()
+    opcionais = set(radai_vertebras.chaves(radai_vertebras.CODIGOS)) - {"sacrum"} | set(do_quiasma)
     pelve = radai_pelve.disponivel() if modalidade == "CT" else False
     indisponiveis = {}
     if modalidade == "CT":
@@ -894,27 +908,29 @@ def estruturas_para_tabela(modalidade="CT"):
         if modalidade == "CT" and k in ELEITAS["moose_lv"]:
             task = "moose_lv"
         if k in radai_pelve.CHAVES_PESSOAIS:
-            cod = radai_pelve.CHAVES_PESSOAIS[k]
-            task = radai_pelve.PERFIS[cod][2]
+            task = radai_pelve.tarefa_da_chave(k)
             if not pelve:
                 motivo = "Requer o patch Pelve C19. Abra Configurações → 8 · Plugins e Patchs."
         if k.startswith("Lvl_"):
             task = "hnlnl"
         if k == "prv_da":
             task = "prv_da"
+        if k in do_quiasma:
+            task = radai_quiasma.CHAVE
         if modalidade == "MR" and k in ("iliopsoas_left", "iliopsoas_right"):
             motivo = "Esta estrutura não é gravada no STUDY de RM."
         fora.append({"task": task, "nome_padrao": nome, "bloqueio": motivo,
                      "chave_anatomica": k,
-                     "no_study": k in PERMITIDOS_NO_OAR or k == "prv_da" or k.startswith("Lvl_"),
+                     "no_study": (k in PERMITIDOS_NO_OAR or k in NODULO_NO_STUDY or k == "prv_da"
+                                  or k.startswith("Lvl_") or k in opcionais),
+                     "opcional": k in opcionais, "fonte": "Braga" if k == "prv_da" or k in do_quiasma else "",
                      "achado": False, "protocolo": True})
     for p in _achados_da_modalidade(modalidade):
         fora.append({"task": p["task"],
                      "nome_padrao": PREFIXO_DO_ACHADO + p["task"],
-                     "chave_anatomica": p["task"], "no_study": False,
+                     "chave_anatomica": p["task"], "no_study": False, "opcional": False, "fonte": "",
                      "achado": True, "protocolo": True})
-    fora.sort(key=lambda x: (not x["no_study"], x["achado"],
-                             x["nome_padrao"].lower()))
+    fora.sort(key=lambda x: (not x["no_study"], x["achado"], _ordem_na_lista(x["nome_padrao"])))
     return fora
 
 
@@ -1089,8 +1105,11 @@ def protocolo_proprio(ident, modalidade=None):
     try:
         import radai_config as _c
         import radai_modes as md
-        buscar = _c.exemplos_de_protocolo if i.startswith("@suite:") else _c.protocolos_proprios
-        lista = buscar(md._modalidade(modalidade) if modalidade else None)
+        lista = _c.protocolos_proprios(md._modalidade(modalidade) if modalidade else None)
+        if i.startswith("@suite:"):
+
+            i = i[len("@suite:"):]
+            lista = lista + _c.protocolos_prontos()
     except Exception:
         return None
     for p in (lista or ()):

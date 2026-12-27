@@ -656,7 +656,7 @@ def teste_marcas(series):
                 todo[:, 0].mean()))
 
         if nome == "HFS":
-            # Brush samples from both original alterations, on the actual output mesh.
+
             from scipy.spatial import cKDTree
             forro = np.vstack((s.lps_para_quadro(entalhe), s.lps_para_quadro(relevo)))
             pontos = np.vstack((forro[0], forro[-1]))
@@ -674,7 +674,7 @@ def teste_marcas(series):
                    and triangulos_pintados(pintado) == superficie)
             checar("entalhe inibido pela tinta e texto recolocado na área livre",
                    not pintado["marcas"]["entalhe"] and pintado["marcas"]["colocadas"])
-            # Cover the full printable face with the same brush sampling density used by the UI.
+
             proj = antes.any(axis=1)
             zz, xx = np.where(proj)
             stride = max(1, int(2/h))
@@ -1598,6 +1598,7 @@ function marcarVelho(){}
 function mostrarMolde(){}
 function caixaDe(v){return v ? 'CAIXA' : null}
 var cera='CERA';
+var NO_CAMPO='NO_CAMPO';
 var BO={b:'B',caixa:{},res:{antigo:true},bolus:{antigo:true},molde:{antigo:true},
  r:'VELHO',velho:false,token:{e:5,d:8},ver:'molde'};
 var canvas={eventos:{},addEventListener:function(k,f){this.eventos[k]=f},
@@ -1612,7 +1613,10 @@ var pedido=parametros(), desabilitado=el('bo-molde').disabled;
 limparResultado();
 var vazio=!BO.res && !BO.bolus && !BO.molde && BO.r==='' && BO.token.d===9;
 erroBolus('RECUSA_DO_MOLDE',true);
-var erro=el('bo-molde').filhos[0];
+var erro=el('bo-molde').filhos[0], tremorDoMolde=TREMOR, caixaDoMolde=el('bo-estado').textContent;
+erroBolus('RECUSA_GERAL',false);
+var geral={caixa:el('bo-estado').textContent, botao:el('bo-gerar').filhos.length,
+ linha:el('bo-pecas').filhos.length, tremor:TREMOR-tremorDoMolde};
 validarCampo('bo-ap-raio','CONFERIDO',false);
 var check=el('bo-ap-raio').filhos[0];
 BO.bolus={antigo:true}; BO.molde=null;
@@ -1621,7 +1625,7 @@ BO.molde={novo:true}; var pronto=cenaD();
 console.log(JSON.stringify({pitch:cam.pitch,desabilitado:desabilitado,
  pedidoMolde:pedido.molde,vazio:vazio,limpo:LIMPO,
  erro:erro.filhos[0].textContent,invalido:el('bo-molde').attrs['aria-invalid'],
- tremor:TREMOR,check:check.innerHTML,esperando:esperando,pronto:pronto}));
+ tremor:tremorDoMolde,caixaDoMolde:caixaDoMolde,geral:geral,check:check.innerHTML,esperando:esperando,pronto:pronto}));
 """
     arq = os.path.join(_cleanup.temporaria("radai_teste_bolus_interacao_"), "t.js")
     io.open(arq, "w", encoding="utf-8").write(fn + harness)
@@ -1641,6 +1645,12 @@ console.log(JSON.stringify({pitch:cam.pitch,desabilitado:desabilitado,
     checar(u"a recusa fica junto ao molde, acessível e com tremor",
            o["erro"] == "RECUSA_DO_MOLDE" and o["invalido"] == "true"
            and o["tremor"] == 1, o)
+    checar(u"com o motivo no campo, a caixa de estado só aponta para ele",
+           o["caixaDoMolde"] == "NO_CAMPO", o)
+    checar(u"a recusa sem campo aparece uma vez só, na caixa de estado, e não "
+           u"sobre os botões",
+           o["geral"] == {"caixa": "RECUSA_GERAL", "botao": 0, "linha": 0,
+                          "tremor": 1}, o)
     checar(u"parâmetro conferido recebe check SVG pequeno",
            '<svg' in o["check"] and '<path' in o["check"], o)
     checar(u"esperar o molde não exibe bólus como substituto; pronto mostra só molde",

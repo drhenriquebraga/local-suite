@@ -1,4 +1,4 @@
-# Local Suite 10.0
+# Local Suite 10.1
 
 Local Suite runs AI segmentation models on CT and MRI scans for contour comparison, 3D review and DICOM RTSTRUCT export in radiotherapy research.
 
@@ -18,7 +18,7 @@ Local Suite runs third-party segmentation models on a Windows workstation, post-
 | 3D Printed Bolus | Creates draft STL meshes for custom boluses, molds and surface brachytherapy applicators |
 | Recon 3D | Displays anatomy in multiple planes and as 3D surfaces or silhouettes |
 | Elastic RT | Performs deformable registration between two image series |
-| Lung RT (optional) | Drafts lung nodule contours and supports respiratory motion studies on 4D CT |
+| Lung | Drafts lung nodule contours on chest CT, with the vessels around each nodule, and supports respiratory motion studies on 4D CT |
 | NeuroRT (optional) | Uses brain MRI segmentation to study target delineation for central nervous system tumors, with draft contours for physician review |
 
 The segmentation models belong to their authors. Local Suite integrates them and claims no authorship over them.
@@ -32,6 +32,12 @@ When a protocol drafts the heart, it also drafts `PRV_DA_ai`, a planning risk vo
 Cardiac study shows the heart chambers, the great vessels and that centerline in one rotating view. Contours draws every silhouette at once, and Volumes draws the surfaces. The study is a separate NIfTI file and never enters the RTSTRUCT.
 
 The picture is an unreviewed draft on a public CT from the [TotalSegmentator dataset](https://doi.org/10.5281/zenodo.10047292), CC BY 4.0. The heart chambers come from MOOSE.
+
+## Optic pathway drafts
+
+On head CT, the optic nerves, the chiasm, the start of each optic tract, the pituitary gland and its stalk come out connected. The code finds the chiasm and the gland from the bone of the sella and fills the nerve segments that the model missed.
+
+CT rarely shows the tracts or the stalk, so their position is an estimate to check on MRI. When the bone does not confirm the position, the tracts, the gland and the stalk are left out.
 
 ## Original author
 

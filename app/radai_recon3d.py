@@ -195,7 +195,7 @@ def cena_3d(volume, espacamento_zyx, sentido=None, camadas=("osso", "pele")):
             "erro": u"" if itens else u"nada acima dos limiares nesta série"}
 
 
-VERSAO_MALHA = u"1"
+VERSAO_MALHA = u"2"
 
 PASSO_MALHA_MM = 2.0
 PASSO_MALHA_MIN_MM = 1.0
@@ -203,8 +203,8 @@ CELULAS_NO_MENOR_LADO = 6
 TETO_CELULAS_MALHA = 3000000
 TETO_TRIANGULOS = 80000
 SUAVIZACAO_MALHA_MM = 1.0
-K_TRIANGULOS_POR_AREA = 11.4
-TRIANGULOS_POR_CELULA = 6.0
+K_TRIANGULOS_POR_AREA = 4.0
+TRIANGULOS_POR_CELULA = 2.0
 SO_A_FACE_EXTERNA = (u"skin",)
 
 CABECALHO_STL_VISOR = (b"RadAI Recon3D | VIEW ONLY, in-app | UNAPPROVED AI "
@@ -508,10 +508,32 @@ def _area_lateral(niveis, dz):
     return per * max(float(dz), 0.0)
 
 
+def _passo_da_forma(tipico_mm, passo_mm=PASSO_MALHA_MM):
+    return min(float(passo_mm), max(PASSO_MALHA_MIN_MM,
+                                    tipico_mm / float(CELULAS_NO_MENOR_LADO)))
+
+
+def triangulos_da_forma(niveis, dz):
+    """Triângulos da estrutura no passo que a forma dela pede, sem teto."""
+    return (K_TRIANGULOS_POR_AREA * _area_lateral(niveis, dz)
+            / _passo_da_forma(_tamanho_tipico(niveis)) ** 2)
+
+
+def teto_por_estrutura(pedidos, total):
+    """Teto comum que faz a soma caber no total: a pequena sai inteira e as
+    grandes dividem o que sobra."""
+    falta, resta = float(total), len(pedidos)
+    for n in sorted(pedidos):
+        if n * resta > falta:
+            return falta / resta
+        falta -= n
+        resta -= 1
+    return float(total)
+
+
 def _escolher_passo(tipico_mm, caixa_mm, passo_mm, teto_celulas,
                     area_mm2=0.0, teto_triangulos=None):
-    p = min(float(passo_mm), max(PASSO_MALHA_MIN_MM,
-                                 tipico_mm / float(CELULAS_NO_MENOR_LADO)))
+    p = _passo_da_forma(tipico_mm, passo_mm)
     if teto_triangulos and area_mm2 > 0:
         p = max(p, (K_TRIANGULOS_POR_AREA * float(area_mm2)
                     / float(teto_triangulos)) ** 0.5)
@@ -527,8 +549,13 @@ def campo_da_estrutura(contornos, grade_z=None, passo_mm=PASSO_MALHA_MM,
                        suavizar_mm=SUAVIZACAO_MALHA_MM,
                        teto_celulas=TETO_CELULAS_MALHA, face_externa=False,
                        passo_fixo=None, teto_triangulos=None):
+    import cv2
     import numpy as np
     from scipy import ndimage
+
+    def longe(m):
+        return cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2,
+                                     cv2.DIST_MASK_PRECISE) * r
     niveis, fora_axial = _niveis(contornos)
     if not niveis:
         raise ValueError(u"a estrutura não tem contorno axial fechado")
@@ -565,9 +592,7 @@ def campo_da_estrutura(contornos, grade_z=None, passo_mm=PASSO_MALHA_MM,
         if not m.any():
             planos.append(vazio)
             continue
-        fora_d = ndimage.distance_transform_edt(~m) * r
-        dentro_d = ndimage.distance_transform_edt(m) * r
-        sd = np.where(m, -(dentro_d - r / 2.0), fora_d - r / 2.0)
+        sd = np.where(m, r / 2.0 - longe(m), longe(~m) - r / 2.0)
         planos.append(sd[::2, ::2].astype(np.float32))
     zs = np.asarray(zs, dtype=np.float64)
     pilha = np.stack(planos)
@@ -608,12 +633,24 @@ def _triangulos_estimados(F):
     return int((algum & ~todos).sum() * TRIANGULOS_POR_CELULA)
 
 
+def superficie_leve(F):
+    """O zero do campo por cubos: a mesma forma dos tetraedros com um terço
+    dos triângulos. É só para exibir."""
+    import numpy as np
+    from skimage.measure import marching_cubes
+    if min(F.shape) < 2 or not float(F.min()) < 0 < float(F.max()):
+        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+    # GUARDA: valor zero exato num nó abre a superfície.
+    F = np.where(F == 0, np.float32(1e-6), F)
+    v, f, _n, _q = marching_cubes(F, 0.0, gradient_direction="ascent")
+    return v[:, ::-1].astype(np.float64), f.astype(np.int64)
+
+
 def malha_da_estrutura(contornos, grade_z=None, passo_mm=PASSO_MALHA_MM,
                        suavizar_mm=SUAVIZACAO_MALHA_MM,
                        teto_triangulos=TETO_TRIANGULOS,
                        teto_celulas=TETO_CELULAS_MALHA, face_externa=False):
     import numpy as np
-    import radai_bolus
     passo_fixo = None
     suav = float(suavizar_mm)
     verts = faces = None
@@ -632,7 +669,7 @@ def malha_da_estrutura(contornos, grade_z=None, passo_mm=PASSO_MALHA_MM,
         if est > teto_triangulos * 1.15 and _tentativa < 3:
             passo_fixo = passo_usado * (est / float(teto_triangulos)) ** 0.5
             continue
-        verts, faces = radai_bolus.superficie(F)
+        verts, faces = superficie_leve(F)
         del F
         if len(faces) <= teto_triangulos * 1.15 or _tentativa >= 3:
             break
@@ -833,7 +870,6 @@ def _reduzir_media(m, fatores):
 def malha_da_camada(volume, espacamento_zyx, origem_xyz, direcao, camada,
                     teto_triangulos=None):
     import numpy as np
-    import radai_bolus
     if camada not in CORES_3D:
         raise KeyError(camada)
     teto = int(teto_triangulos or TETO_TRIANGULOS_CAMADA.get(camada, 150000))
@@ -861,7 +897,7 @@ def malha_da_camada(volume, espacamento_zyx, origem_xyz, direcao, camada,
         if _triangulos_estimados(F) <= teto * 1.15:
             break
     F, esp_r, passo, f = escolhido
-    verts, faces = radai_bolus.superficie(F)
+    verts, faces = superficie_leve(F)
     del F
     desl = tuple(d + (k - 1) / 2.0 * e for d, k, e in zip(d0, f, esp0))
     lps, faces = _mascara_em_lps(verts, faces, esp_r, origem_xyz, direcao,
@@ -957,7 +993,6 @@ def malha_de_rotulo(mascara, espacamento_zyx, origem_xyz=(0.0, 0.0, 0.0),
                     teto_triangulos=None, passos_mm=None, suavizar_mm=None,
                     recusar_acima=False):
     import numpy as np
-    import radai_bolus
     from scipy import ndimage
     m = np.asarray(mascara, dtype=bool)
     if m.ndim != 3 or not m.any():
@@ -1015,7 +1050,7 @@ def malha_de_rotulo(mascara, espacamento_zyx, origem_xyz=(0.0, 0.0, 0.0),
             return (np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64),
                     {u"passo_mm": float(passo), u"triangulos": 0,
                      u"excedeu": True, u"estimados": int(est)})
-    verts, faces = radai_bolus.superficie(F)
+    verts, faces = superficie_leve(F)
     lps, faces = _mascara_em_lps(verts, faces, esp_r, origem_xyz, direcao,
                                  tuple(desl))
     return lps, faces, {u"passo_mm": float(passo),

@@ -2222,7 +2222,7 @@ def checar_padrao_de_fabrica():
     if isinstance(_p, dict):
         _vt = _p.get("tasks")
         try:
-            _p["tasks"] = tuple(_vt or ()) + ("lung_nodules",)
+            _p["tasks"] = tuple(_vt or ()) + ("liver_lesions",)
             try:
                 md.tasks_do_personalizado(["torax_mama"], {}, "CT",
                                           achados=achado)
@@ -2279,10 +2279,11 @@ def checar_padrao_de_fabrica():
            not faltam, ", ".join(faltam))
     _prot = dict((p["cod"], p) for p in getattr(md, "PROTOCOLOS", ()))
     _tm = _prot.get("torax_mama") or {}
-    checar("o protocolo «Torax / Mama» existe e arrasta a cavidade, a mama e "
-           "o derrame (a `abdominal_muscles` saiu com a Breast_OAR)",
+    checar("o protocolo «Torax / Mama» existe e arrasta a cavidade, a mama, "
+           "o derrame, os nodulos e os vasos em volta deles",
            tuple(_tm.get("tasks") or ()) == ("trunk_cavities", "breasts",
-                                             "pleural_pericard_effusion"),
+                                             "pleural_pericard_effusion",
+                                             "lung_nodules", "lung_vessels"),
            str(_tm.get("tasks")))
     _lote = _importar_do_app("radai_batch")
     try:
@@ -2297,9 +2298,10 @@ def checar_padrao_de_fabrica():
         checar("  e a tela continua OFERECENDO `%s` (task avulsa)" % _t,
                _t in _oferta, ", ".join(sorted(_oferta)))
     _ordem_ct = [p["cod"] for p in md.protocolos_de("CT")]
-    checar("os protocolos da TC estao na ordem da spec 1.2",
-           _ordem_ct == ["cranio", "cabeca_pescoco", "torax_mama", "sbrt",
-                         "abdome", "pelve", "coluna"], str(_ordem_ct))
+    checar("os protocolos da TC estao na ordem da tela",
+           _ordem_ct == ["cranio", "cabeca_pescoco_simples", "cabeca_pescoco",
+                         "torax", "mama", "sbrt_pulmao", "sbrt_figado",
+                         "abdome", "pelve", "prostata", "coluna"], str(_ordem_ct))
     _ordem_mr = [p["cod"] for p in md.protocolos_de("MR")]
     checar("  RM oferece SNC, Coluna e Abdômen, e a TC não oferece SNC RM",
            _ordem_mr == ["snc_rm", "coluna_rm", "abdome_rm"] and "snc_rm" not in _ordem_ct,
@@ -2314,7 +2316,7 @@ def checar_padrao_de_fabrica():
     if _lote is not None and isinstance(_tm, dict):
         _vt = _tm.get("tasks")
         try:
-            _tm["tasks"] = tuple(_vt or ()) + ("lung_nodules",)
+            _tm["tasks"] = tuple(_vt or ()) + ("liver_lesions",)
             try:
                 _lote.opcoes_da_tela("CT")
                 checar("  (isca) achado forjado num protocolo PARA a tela",
@@ -2367,15 +2369,19 @@ def checar_padrao_de_fabrica():
         checar("  e a lesao hepatica chega como `exige`",
                bool(_ll) and _ll[0].get("contraste") == "exige",
                str(_ll[0].get("contraste")) if _ll else "(ausente)")
+
+
+        _sem_modelo = [i["task"] for i in _itens if not i.get("datasets")
+                       and not (i.get("complemento") and (i.get("modelo") or {}).get("task"))]
         checar("  e o numero do dataset chega em toda task",
-               all(i.get("datasets") for i in _itens),
-               str([i["task"] for i in _itens if not i.get("datasets")]))
+               not _sem_modelo, str(_sem_modelo))
         checar("  e a velocidade chega em toda task (fast/regular/slow/"
                "ultra-slow)",
                all(i.get("velocidade") in ("fast", "regular", "slow",
-                                           "ultra-slow") for i in _itens),
-               str([i["task"] for i in _itens
-                    if i.get("velocidade") not in ("fast", "regular", "slow",
+                                           "ultra-slow")
+                   for i in _itens if not i.get("complemento")),
+               str([i["task"] for i in _itens if not i.get("complemento")
+                    and i.get("velocidade") not in ("fast", "regular", "slow",
                                                    "ultra-slow")]))
         _bi = _opc.get("base_item") or {}
         checar("  e a base chega com a etiqueta dela (a regua: slow)",

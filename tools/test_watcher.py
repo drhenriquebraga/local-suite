@@ -531,6 +531,15 @@ class _MotorFalso(object):
     def _job_del(self, jid):
         pass
 
+    def configurar_cache_entrega(self, jid, **escolhas):
+        pass
+
+    def finalizar_cache_entrega(self, jid, cruas, saida):
+        return {}
+
+    def liberar_cache_entrega(self, jid):
+        pass
+
     def copy_sorted(self, arquivos, destino):
         pass
 
@@ -708,6 +717,28 @@ def teste_liberar_series_puladas():
     mod.liberar_falhas()
     checar("marcador de serie concluida continua intacto",
            mod.has_marker(s0["dir"], uid0, "done"))
+
+
+def teste_a_falha_que_o_disco_recusa_nao_repete_a_serie():
+    secao("a falha que o disco recusa gravar vale enquanto o vigia estiver aberto")
+    mod, root, base = montar([("PAC_1", datetime.now() - timedelta(days=1), 8)])
+    envelhecer(root, 60)
+    s = fila_de(mod)[0][0]
+    marca = mod.m_path(s["dir"], s["uid"], "fail", criar=True)
+    marca.write_text('{"tries": 0}', encoding="utf-8")
+    os.chmod(str(marca), 0o444)
+    try:
+        mod._recusar_serie(s, ValueError("x"), "matriz não suportada", "A1", False)
+        checar("a serie recusada nao volta a fila", not fila_de(mod)[0])
+        os.chmod(str(marca), 0o666)
+        mod.liberar_falhas()
+        checar("«Liberar» devolve a serie", len(fila_de(mod)[0]) == 1)
+        mod._gravar_falha(s["dir"], s["uid"], {"tries": 1})
+        checar("com o disco de volta, vale o que esta gravado",
+               json.loads(marca.read_text(encoding="utf-8")) == {"tries": 1} and not mod._FALHAS_SEM_DISCO)
+    finally:
+        if marca.exists():
+            os.chmod(str(marca), 0o666)
 
 
 def teste_varredura_nao_suja_o_share():
@@ -2280,9 +2311,9 @@ def teste_a_escolha_do_operador_manda_na_escada():
     fonte = io.open(_componentes.fonte("app/radai_watcher.py"),
                     encoding="utf-8").read()
     checar(u"a fila do laco usa `escolher_com_decisao`",
-           "escolhidas = escolher_com_decisao(series)" in fonte)
+           "escolhidas = escolher_com_decisao(series" in fonte)
     checar(u"e o plano da tela tambem",
-           "escolhidas_sim = escolher_com_decisao(series)" in fonte,
+           "escolhidas_sim = escolher_com_decisao(series" in fonte,
            u"tela que promete o que o laco nao faz e o defeito de 01/09")
     import ast as _ast
     _arv = _ast.parse(fonte)
@@ -2291,6 +2322,11 @@ def teste_a_escolha_do_operador_manda_na_escada():
         if not isinstance(_f, _ast.FunctionDef):
             continue
         if _f.name in ("escolher_simulacao", "escolher_com_decisao"):
+            continue
+
+        if _f.name == "_fila_incremental" and {
+                "ler_decisao", "MOTIVO_DO_OPERADOR"} <= {
+                getattr(_n, "id", "") for _n in _ast.walk(_f)}:
             continue
         for _n in _ast.walk(_f):
             if isinstance(_n, _ast.Call) and                     getattr(_n.func, "id", "") == "escolher_simulacao":
@@ -4263,6 +4299,44 @@ def teste_a_sonda_do_arranque_e_a_da_tela_nao_correm_juntas():
            n2 == 2, u"%d sonda(s)" % n2)
 
 
+def _rtstruct_de_mentira(caminho, nomes):
+    from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
+    from pydicom.sequence import Sequence
+    from pydicom.uid import (ExplicitVRLittleEndian, RTStructureSetStorage,
+                             generate_uid)
+    meta = FileMetaDataset()
+    meta.MediaStorageSOPClassUID = RTStructureSetStorage
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds = FileDataset(caminho, {}, file_meta=meta, preamble=bytes(128))
+    ds.SOPClassUID = RTStructureSetStorage
+    ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
+    ds.Modality = "RTSTRUCT"
+    rois, contornos = [], []
+    for i, nome in enumerate(nomes, 1):
+        r, c, anel = Dataset(), Dataset(), Dataset()
+        r.ROINumber, r.ROIName = i, nome
+        anel.ContourGeometricType = "CLOSED_PLANAR"
+        anel.NumberOfContourPoints = 3
+        anel.ContourData = [0, 0, 0, 5, 0, 0, 0, 5, 0]
+        c.ReferencedROINumber, c.ContourSequence = i, Sequence([anel])
+        rois.append(r)
+        contornos.append(c)
+    ds.StructureSetROISequence = Sequence(rois)
+    ds.ROIContourSequence = Sequence(contornos)
+    ds.is_little_endian, ds.is_implicit_VR = True, False
+    ds.save_as(caminho, write_like_original=False)
+
+
+class _PreparoFalso(object):
+
+    def __init__(self, caminho):
+        self.caminho = caminho
+
+    def liberar(self):
+        pass
+
+
 class _MotorQueEntrega(_MotorFalso):
 
     MELHOR_FONTE = {}
@@ -4273,6 +4347,9 @@ class _MotorQueEntrega(_MotorFalso):
         self.tasks = []
         self.rts = []
         self.oar_kw = None
+        real = _motor_do_teste()
+        self.regioes_no_campo = real.regioes_no_campo
+        self.plano_de_rotulos = real.plano_de_rotulos
 
     def load_sitk(self, pasta):
         import numpy as np
@@ -4310,10 +4387,9 @@ class _MotorQueEntrega(_MotorFalso):
             "tempos": []}
 
     def selecionar_do_full(self, rt_full, mapa, permitidos, log=None,
-                           meta=None):
+                           meta=None, **da_estacao):
         p = os.path.join(self.pasta, "rt_oar_%d.dcm" % len(self.rts))
-        with open(p, "wb") as f:
-            f.write(b"RTSTRUCT de mentira (selecao)")
+        _rtstruct_de_mentira(p, mapa.values())
         return p, dict(mapa), []
 
     def build_rtstruct(self, stage, masks, **kw):
@@ -4321,7 +4397,7 @@ class _MotorQueEntrega(_MotorFalso):
         p = os.path.join(self.pasta, "rt_%d.dcm" % len(self.rts))
         with open(p, "wb") as f:
             f.write(b"RTSTRUCT de mentira")
-        return p, dict((k, k + "_ai") for k in masks)
+        return _PreparoFalso(p), dict((k, k + "_ai") for k in masks)
 
 
 def teste_a_rm_do_pescoco_roda_so_a_base_de_rm_e_leva_a_modalidade():
@@ -4944,10 +5020,10 @@ def _rodar_anatomia(regioes, extra=None, pid="PAC_ANAT", manual=None,
     return ok, motor, mod, s, linhas
 
 
-_CP = ("head_glands_cavities", "headneck_muscles", "headneck_bones_vessels",
-       "head_muscles", "craniofacial_structures")
-_CR = ("head_glands_cavities", "craniofacial_structures")
-_TORAX = ("trunk_cavities", "breasts", "pleural_pericard_effusion")
+_CP = ("head_glands_cavities", "headneck_bones_vessels")
+_CR = ("head_glands_cavities",)
+_TORAX = ("trunk_cavities", "breasts", "pleural_pericard_effusion",
+          "lung_nodules")
 
 
 def _vigia_com_o_encefalo(regioes, segmentar=None):
@@ -5010,7 +5086,7 @@ def teste_o_vigia_decide_a_regiao_pela_anatomia():
         return
     checar(u"torax pela anatomia: a serie SAI", ok is True, str(ok))
     checar(u"  e roda a base e, DEPOIS dela, a lista do torax "
-           u"(trunk_cavities, breasts e o derrame)",
+           u"(trunk_cavities, breasts, o derrame e a busca de nodulos)",
            motor.tasks == ["total_v3"] + list(_TORAX), motor.tasks)
     checar(u"  e o log diz a anatomia e de onde veio a lista",
            any(u"anatomia da serie" in l and u"torax" in l for l in linhas)
@@ -5031,8 +5107,8 @@ def teste_o_vigia_decide_a_regiao_pela_anatomia():
            motor.tasks if motor else None)
 
     ok, motor, mod, s, linhas = _rodar_anatomia({"cabeca"})
-    checar(u"CRANIO pelo encefalo, sem pescoco: so as duas do cranio "
-           u"(head_glands_cavities, craniofacial_structures)",
+    checar(u"CRANIO pelo encefalo, sem pescoco: so a do cranio "
+           u"(head_glands_cavities)",
            motor is not None and motor.tasks == ["total_v3"] + list(_CR),
            motor.tasks if motor else None)
     checar(u"  e NENHUMA das tres do pescoco roda",
@@ -5051,17 +5127,16 @@ def teste_o_vigia_decide_a_regiao_pela_anatomia():
     finally:
         TP.CRANIO = _velho_cr
     checar(u"  ISCA: com a regra de antes (o encefalo vale cabeca e pescoco), "
-           u"o cranio sem pescoco roda as do pescoco (menos os constritores, "
-           u"que a trava do pescoco segura) -- a checagem do cranio "
+           u"o cranio sem pescoco roda as do pescoco -- a checagem do cranio "
            u"reprovaria",
            motor_i is not None
            and motor_i.tasks != ["total_v3"] + list(_CR)
-           and {"headneck_bones_vessels", "head_muscles"} <= set(motor_i.tasks)
+           and "headneck_bones_vessels" in motor_i.tasks
            and "headneck_muscles" not in motor_i.tasks,
            motor_i.tasks if motor_i else None)
     ok, motor, mod, s, linhas = _rodar_anatomia({"cabeca", "pescoco"})
-    checar(u"cranio COM pescoco: a lista de cabeca e pescoco (as cinco, que "
-           u"contem as do cranio), cada task UMA vez",
+    checar(u"cranio COM pescoco: a lista de cabeca e pescoco (que contem a "
+           u"do cranio), cada task UMA vez",
            motor is not None and motor.tasks == ["total_v3"] + list(_CP),
            motor.tasks if motor else None)
     ok, motor, mod, s, linhas = _rodar_anatomia({"pescoco"})
@@ -5147,14 +5222,14 @@ def teste_o_vigia_decide_a_regiao_pela_anatomia():
            motor.tasks if motor else None)
 
     velho_torax = MO.TASKS_POR_TOPOGRAFIA.get(MO.TORAX)
-    MO.TASKS_POR_TOPOGRAFIA[MO.TORAX] = tuple(velho_torax) + ("lung_nodules",)
+    MO.TASKS_POR_TOPOGRAFIA[MO.TORAX] = tuple(velho_torax) + ("liver_lesions",)
     try:
         ok, motor, mod, s, linhas = _rodar_anatomia({"torax"})
     finally:
         MO.TASKS_POR_TOPOGRAFIA[MO.TORAX] = velho_torax
-    checar(u"ISCA: `lung_nodules` posta na tabela do torax NUNCA chega ao "
+    checar(u"ISCA: `liver_lesions` posta na tabela do torax NUNCA chega ao "
            u"motor (REGRA A)",
-           motor is not None and "lung_nodules" not in motor.tasks,
+           motor is not None and "liver_lesions" not in motor.tasks,
            motor.tasks if motor else None)
     checar(u"  e o vigia PAUSA, como erro de configuracao",
            mod.STATE["paused"] is True
@@ -6724,14 +6799,17 @@ def teste_a_conferencia_conta_a_noite_da_anatomia():
         W.scan_root = lambda: (series, [])
         W.TASKS = ["total_v3"]
         c = W.custo_da_noite_em_bases()
+        import radai_modes as _md
         esperado = 1.0 + sum(_rt.peso_em_bases(t)
-                             for t in _tp.tasks_governadas("CT"))
+                             for t in set(_tp.tasks_governadas("CT"))
+                             | set(_md.TASKS_DO_NODULO))
         checar(u"o custo da noite: piso = a base; teto = a base e TODAS as "
                u"tasks da regiao, pelo peso medido",
                abs(c["piso"] - 1.0) < 1e-9
                and abs(c["teto"] - esperado) < 1e-9
                and "breasts" in c["tasks_da_regiao"]
                and "abdominal_muscles" not in c["tasks_da_regiao"]
+               and "lung_nodules" in c["tasks_da_regiao"]
                and "trunk_cavities" in c["tasks_da_regiao"], str(c))
         checar(u"  a `abdominal_muscles` pesa o que foi MEDIDO (mais de duas "
                u"bases), e nao uma task qualquer",
@@ -6771,9 +6849,9 @@ def teste_a_conferencia_conta_a_noite_da_anatomia():
         pi = _isca()
         checar(u"ISCA: com `len(TASKS)` no lugar do teto, o tempo volta a ser "
                u"o de uma task so (a checagem sabe reprovar)",
-               pi.get("estimativa_min") == pi.get("estimativa_piso_min"),
-               u"%s / %s" % (pi.get("estimativa_piso_min"),
-                             pi.get("estimativa_min")))
+               (pi.get("estimativa_min") or 0) * (c["teto"] - .5)
+               < p["estimativa_min"],
+               u"%s / %s" % (pi.get("estimativa_min"), p["estimativa_min"]))
         import radai_review as _rv
         _est_velha = _rv._estacao
         vistos = []
@@ -6786,8 +6864,8 @@ def teste_a_conferencia_conta_a_noite_da_anatomia():
             W.plano_de_execucao()
             n_ok = list(vistos)
             del vistos[:]
-            _plano_mutado(W, [(u'n_tasks=_custo["n_teto"])',
-                               u'n_tasks=1)')])()
+            _plano_mutado(W, [(u'n_tasks=_custo["n_teto"],',
+                               u'n_tasks=1,')])()
             n_isca = list(vistos)
         finally:
             _rv._estacao = _est_velha
@@ -7081,9 +7159,8 @@ def teste_a_task_travada_vai_para_o_fim_e_volta_uma_vez():
         return
     checar(u"a serie SAI (a trava nao e falha da serie)", ok is True, str(ok))
     checar(u"a travada foi para o FIM da lista e voltou UMA vez: base, "
-           u"trunk_cavities (trava), breasts, derrame, trunk_cavities",
-           motor.tasks == ["total_v3", "trunk_cavities", "breasts",
-                           "pleural_pericard_effusion", "trunk_cavities"],
+           u"trunk_cavities (trava), breasts, derrame, nodulos, trunk_cavities",
+           motor.tasks == ["total_v3"] + list(_TORAX) + ["trunk_cavities"],
            motor.tasks)
     tent = [k for k in motor.kw_tentativas if k.get("_task") == "trunk_cavities"]
     checar(u"  e a retomada foi com o plano de memoria MENOR, a primeira nao",
@@ -7539,18 +7616,23 @@ def _caso_do_lote_sobre(s, dubla, reg, proc=None, serie=None, marcas=None,
     velho_cfg = dict(L._CFG)
     velho_proc = L.processamento_do_caso
     velho_reg = os.environ.get("RADAI_REGISTRO_DIR")
+
+    pos = _app_import("radai_pos_filho")
+    velho_executar = pos.executar
     linhas = []
     sys.modules["engine"] = _MotorDoLote(dubla)
     os.environ["RADAI_REGISTRO_DIR"] = reg
     if proc is not None:
         L.processamento_do_caso = proc
     L._CFG.clear()
+    pos.executar = lambda saida, cruas, uid_execucao=None, _local=None, **kw: (_local or saida.full_e_oar)(cruas, **kw)
     res = None
     try:
         res = (fn or L._uma_serie)(serie, False, ["total_v3"], "cpu", None,
                                    60, 60, linhas.append, marc, "BATERIA",
                                    3600, 0.0)
     finally:
+        pos.executar = velho_executar
         L.processamento_do_caso = velho_proc
         L._CFG.clear()
         L._CFG.update(velho_cfg)
@@ -9348,7 +9430,7 @@ def main():
               teste_falha_de_ambiente_nao_queima_a_fila,
               teste_progresso_nao_afoga_o_log, teste_erro_sem_barra_de_progresso,
               teste_liberar_series_puladas,
-              teste_varredura_nao_suja_o_share, teste_root_vazio_e_inerte,
+              teste_a_falha_que_o_disco_recusa_nao_repete_a_serie, teste_varredura_nao_suja_o_share, teste_root_vazio_e_inerte,
               teste_config_tolerante,
               teste_chave_renomeada_continua_sendo_lida,
               teste_as_chaves_que_sairam_e_entraram_na_v83,

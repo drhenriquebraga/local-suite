@@ -86,10 +86,11 @@ def nome_de_comparacao(chave):
 
 TS = "TotalSegmentator"
 BUTI = "cranio_ct"
+QUIASMA = "quiasma_hipofise"
 ORDEM_CP = {
     "brain": (TS, "cubero_hn", BUTI),
     "brain_brainstem": ("cubero_hn", BUTI, "cads_558", TS),
-    "optic_chiasm": (BUTI, "cads_558"),
+    "optic_chiasm": (QUIASMA, BUTI, "cads_558"),
     "mandible": ("cads_558", "cubero_hn", TS),
     "oral_cavity": ("cubero_hn", "cads_558"),
     "lips": ("cubero_hn", "cads_558"),
@@ -146,7 +147,11 @@ def incluir_fontes(pares, cruas, avulsas, cp, cranio=False, extras=None, destino
     for chave, candidatas in ordem.items():
         pares.pop(chave, None)
         for modelo in candidatas:
-            if modelo == TS:
+            if modelo == QUIASMA:
+                if (extras.get("origem") or {}).get(chave) != QUIASMA:
+                    continue
+                par = (extras["orgaos"], chave)
+            elif modelo == TS:
                 par = pares_ts.get(chave)
             else:
                 if modelo == BUTI:
@@ -158,6 +163,6 @@ def incluir_fontes(pares, cruas, avulsas, cp, cranio=False, extras=None, destino
                 par = (mapa, chave) if mapa is not None and chave in mapa else None
             if _tem_volume(par):
                 pares[chave] = par
-                eleicoes[chave] = (candidatas[0], modelo)
+                eleicoes[chave] = (BUTI if candidatas[0] == QUIASMA != modelo else candidatas[0], modelo)
                 break
     return eleicoes

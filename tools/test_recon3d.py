@@ -1235,7 +1235,6 @@ def teste_a_malha_da_estrutura_fecha():
 def teste_a_grade_cabe_no_teto_e_a_estimativa_vale():
     secao("a grade cabe no teto, e a estimativa vale")
     import numpy as np
-    import radai_bolus
     import radai_recon3d as R
     esf = _esfera(0.0, 0.0, 0.0, 60.0)
     v, f, info = R.malha_da_estrutura(esf, teto_triangulos=20000)
@@ -1244,7 +1243,7 @@ def teste_a_grade_cabe_no_teto_e_a_estimativa_vale():
            "%d triangulos, passo %.2f" % (len(f), info["passo_mm"]))
     F, _o, p, _i = R.campo_da_estrutura(esf, passo_fixo=3.0)
     est = R._triangulos_estimados(F)
-    real = len(radai_bolus.superficie(F)[1])
+    real = len(R.superficie_leve(F)[1])
     checar("a estimativa pelo campo erra menos de 25%",
            abs(est - real) / float(real) < 0.25, "%d contra %d" % (est, real))
     area = R._area_lateral(R._niveis(esf)[0], 3.0)
@@ -1252,6 +1251,9 @@ def teste_a_grade_cabe_no_teto_e_a_estimativa_vale():
     checar("a previsao pela area dos contornos nao fica ABAIXO da real "
            "(errar para baixo montaria duas vezes)",
            prev >= real * 0.95, "%.0f contra %d" % (prev, real))
+    checar("o teto comum preserva a pequena e reparte o resto entre as grandes",
+           R.teto_por_estrutura([10, 20, 500, 900], 230) == 100.0
+           and R.teto_por_estrutura([10, 20], 230) == 230.0)
 
 
 def teste_a_pele_sai_so_pela_face_de_fora():

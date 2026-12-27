@@ -892,6 +892,20 @@ ERRORS = {
         "ko": "시리즈가 편집기의 복셀 한도를 초과합니다. 512 × 512에서는 최대 768개 슬라이스까지 지원합니다. 다른 시리즈를 선택하세요.",
         "bn": "সিরিজটি সম্পাদকের ভক্সেল সীমা ছাড়িয়েছে। 512 × 512 আকারে সর্বোচ্চ 768টি স্লাইস নেওয়া যায়। অন্য সিরিজ বেছে নিন।"
     },
+    "LOW_MEMORY": {
+        "pt-BR": "Falta memória livre nesta estação. Feche outros programas e tente de novo.",
+        "en": "This workstation is short on free memory. Close other programs and try again.",
+        "es": "Falta memoria libre en esta estación. Cierre otros programas e inténtelo de nuevo.",
+        "de": "An dieser Station ist zu wenig Arbeitsspeicher frei. Schließen Sie andere Programme und versuchen Sie es erneut.",
+        "fr": "Cette station manque de mémoire libre. Fermez d’autres programmes et réessayez.",
+        "it": "Su questa stazione manca memoria libera. Chiudi altri programmi e riprova.",
+        "pl": "Na tej stacji brakuje wolnej pamięci. Zamknij inne programy i spróbuj ponownie.",
+        "ja": "このステーションの空きメモリが不足しています。ほかのプログラムを閉じて、もう一度お試しください。",
+        "zh-CN": "本工作站可用内存不足。请关闭其他程序后重试。",
+        "ar": "الذاكرة المتاحة في هذه المحطة غير كافية. أغلق البرامج الأخرى وحاول مرة أخرى.",
+        "ko": "이 워크스테이션의 여유 메모리가 부족합니다. 다른 프로그램을 닫고 다시 시도하세요.",
+        "bn": "এই ওয়ার্কস্টেশনে খালি মেমরি কম। অন্য প্রোগ্রাম বন্ধ করে আবার চেষ্টা করুন।"
+    },
     "RESOURCE_LIMIT": {
         "pt-BR": "O limite de memória do editor foi atingido. Salve e reabra ou edite uma região menor.",
         "en": "The editor memory limit was reached. Save and reopen, or edit a smaller region.",
@@ -1107,6 +1121,15 @@ for _key,_values in _EDITOR_824.items():
     for _language,_value in zip(LANGUAGES,_values):TEXT[_language][_key]=_value
 ERRORS['EMPTY_STRUCTURE']=dict(zip(LANGUAGES,('A estrutura ainda não tem volume.','The structure has no volume yet.','La estructura aún no tiene volumen.','Die Struktur hat noch kein Volumen.','La structure n’a pas encore de volume.','La struttura non ha ancora volume.','Struktura nie ma jeszcze objętości.','構造にはまだボリュームがありません。','结构尚无体积。','لا يوجد حجم للبنية بعد.','구조물에 아직 볼륨이 없습니다.','স্ট্রাকচারের এখনও ভলিউম নেই।')))
 ERRORS['INVALID_INTERVAL']=dict(zip(LANGUAGES,('Desenhe a mesma estrutura em pelo menos dois cortes do plano ativo, deixando cortes intermediários.','Draw the same structure on at least two slices of the active plane, leaving intermediate slices.','Dibuje la misma estructura en al menos dos cortes del plano activo, dejando cortes intermedios.','Zeichnen Sie dieselbe Struktur auf mindestens zwei Schichten der aktiven Ebene mit Zwischenschichten.','Dessinez la même structure sur au moins deux coupes du plan actif, avec des coupes intermédiaires.','Disegna la stessa struttura su almeno due sezioni del piano attivo, lasciando sezioni intermedie.','Narysuj tę samą strukturę na co najmniej dwóch przekrojach aktywnej płaszczyzny, pozostawiając przekroje pośrednie.','同じ構造を現在の平面の2断面以上に描き、間に断面を残してください。','请在当前平面至少两个切片上绘制同一结构，并留出中间切片。','ارسم البنية نفسها على مقطعين على الأقل في المستوى النشط مع ترك مقاطع بينهما.','활성 평면의 두 개 이상 단면에 같은 구조물을 그리고 중간 단면을 남겨두세요.','সক্রিয় সমতলের অন্তত দুটি স্লাইসে একই স্ট্রাকচার আঁকুন, মাঝে স্লাইস রেখে।')))
+
+_EDITOR_APARENCIA = {
+    'opacity': ('Opacidade','Opacity','Opacidad','Deckkraft','Opacité','Opacità','Krycie','不透明度','不透明度','العتامة','불투명도','অস্বচ্ছতা'),
+    'lineWidth': ('Espessura da linha nos cortes','Line width on the slices','Grosor de la línea en los cortes','Linienstärke in den Schichten','Épaisseur du trait sur les coupes','Spessore della linea nelle sezioni','Grubość linii na przekrojach','断面での線の太さ','切面上的线宽','سمك الخط في المقاطع','단면의 선 두께','স্লাইসে রেখার পুরুত্ব'),
+    'planeFill': ('Preenchimento nos cortes','Fill on the slices','Relleno en los cortes','Füllung in den Schichten','Remplissage sur les coupes','Riempimento nelle sezioni','Wypełnienie na przekrojach','断面での塗りつぶし','切面上的填充','التعبئة في المقاطع','단면의 채우기','স্লাইসে ভরাট'),
+    'sceneLines': ('Só em linhas no 3D','Lines only in 3D','Solo en líneas en 3D','In 3D nur als Linien','En lignes seulement en 3D','Solo linee in 3D','W 3D tylko linie','3Dでは線のみ','3D中仅以线条显示','خطوط فقط في العرض ثلاثي الأبعاد','3D에서 선으로만 표시','3D-তে শুধু রেখা'),
+}
+for _key,_values in _EDITOR_APARENCIA.items():
+    for _language,_value in zip(LANGUAGES,_values):TEXT[_language][_key]=_value
 
 _EDITOR_91 = {
     'cancelAction': ('Cancelar','Cancel','Cancelar','Abbrechen','Annuler','Annulla','Anuluj','キャンセル','取消','إلغاء','취소','বাতিল'),

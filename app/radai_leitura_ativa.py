@@ -41,7 +41,7 @@ class Leitura:
             if self.evento.is_set():
                 raise LeituraCancelada("Leitura interrompida.")
             if os.name == "nt":
-                handle = _win.OpenThread(0x0001, False, threading.get_native_id())  # THREAD_TERMINATE
+                handle = _win.OpenThread(0x0001, False, threading.get_native_id())
                 if handle:
                     self._handles.add(handle)
         try:
@@ -59,8 +59,8 @@ _TRAVA_INDICE = threading.Lock()
 
 @contextmanager
 def lendo_chave(chave, parar=None):
-    # Duas projeções da mesma série dividem uma decodificação. Outras séries
-    # podem continuar enquanto um redirecionador SMB aguarda a rede.
+
+
     with _TRAVA_INDICE:
         if chave not in _TRAVAS_LEITURA:
             _TRAVAS_LEITURA[chave] = [threading.Lock(), 0]
@@ -185,8 +185,12 @@ async def desconexao_do_pedido(request):
     try:
         yield escuta
     finally:
-        escuta.cancel()
-        await asyncio.gather(escuta, return_exceptions=True)
+        # GUARDA: a biblioteca web pode tomar este cancelamento por dela e engoli-lo; sem repetir, o pedido nunca responde.
+        while not escuta.done():
+            escuta.cancel()
+            await asyncio.wait([escuta], timeout=.05)
+        if not escuta.cancelled():
+            escuta.exception()
 
 
 async def executar(request, funcao, *args, prazo=None, rede=False):
@@ -195,7 +199,7 @@ async def executar(request, funcao, *args, prazo=None, rede=False):
 
 
 async def _executar(desconexao, funcao, args, prazo, rede):
-    # A vaga pertence ao worker até sair, inclusive se a requisição já terminou.
+
     inicio = time.monotonic()
     limite = inicio + prazo if prazo is not None else None
     espera_vaga = _ESPERAS_REDE if rede else _ESPERAS

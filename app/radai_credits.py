@@ -97,6 +97,9 @@ _CRITERIO = u"""
  treinados. Add-on do MOOSE que traça o PRV_DA por regras anatômicas sobre as
  câmaras do MOOSE e o pericárdio do TotalSegmentator.
  <a href="https://github.com/drhenriquebraga/prv-lad-coronary" target="_blank" rel="noopener noreferrer">github.com/drhenriquebraga/prv-lad-coronary</a>.</li>
+ <li><b>Via óptica e hipófise</b> (Dr. Henrique Braga) — <b>Apache-2.0</b>, sem pesos
+ treinados. O modelo do osso da sela é a média de recortes do conjunto de TC do
+ TotalSegmentator (<b>CC BY 4.0</b>), sem imagem de pessoa.</li>
  <li><b>TotalSegmentator</b> — código sob Apache-2.0. Consulte os termos
  dos pesos na ficha da tarefa no catálogo.</li>
 </ul>
@@ -123,8 +126,8 @@ específicos.</p>
  <li><b>Tarefas de achado do TotalSegmentator</b> — nódulos pulmonares
  (<code>lung_nodules</code>), lesões hepáticas na TC (<code>liver_lesions</code>) e na RM
  (<code>liver_lesions_mr</code>). O operador pode pedir a tarefa no PERSONALIZADO ou por protocolo de estudo.
- Escolher um protocolo próprio da estação que inclua achado exige declaração a cada envio à fila.
- No Vigia, a pesquisa de nódulos inicia em Não e requer o módulo LUNG RT instalado. A instalação compacta é suficiente. Os pesos de pré-laudos são opcionais. Ao escolher Sim e iniciar o turno, o operador solicita a pesquisa para as TCs em que o Vigia identifica tórax.
+ Escolher um protocolo próprio da estação que inclua lesão hepática exige declaração a cada envio à fila.
+ Em toda TC de tórax, a busca de nódulos roda no AUTO, no Vigia e nos protocolos de tórax. No PERSONALIZADO, o operador pode tirá-la.
  Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a pesquisa de lesões hepáticas quando a base identifica fígado.
  Nódulos na TC e lesões hepáticas na RM entram no destino escolhido quando há resultado. Outros achados solicitados e comparadores selecionados identificam sua origem no RTSTRUCT.</li>
 

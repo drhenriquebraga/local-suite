@@ -6,7 +6,7 @@ import time
 import uuid
 from radai_leitura_ativa import Leitura, LeituraCancelada
 
-# Zero já significa todas as datas nas preferências salvas. -1 identifica hoje.
+
 DIAS_DO_FILTRO = (-1, 1, 3, 7, 30, 0)
 DIAS_PADRAO = 7
 
@@ -159,7 +159,7 @@ def contar_arquivo(job, n=1):
 
 
 def _pastas_para_ler(job, raiz, uso):
-    # os.walk materializa a pasta inteira antes de devolver o controle ao chamador.
+
     pilha = [raiz]
     vistos = examinados = 0
     teto_entradas = job["teto_pastas"] + job["teto_arquivos"]
@@ -431,7 +431,6 @@ def _opcoes_das_series(job):
 
 def _iniciar_series(job, resolver=None):
     import radai_dicom
-    job['source_original'] = job['pasta']
     if resolver is not None:
         if resolver is _resolver_series_compartilhadas or (job['pasta'].lower().endswith('.zip') and resolver.__module__ == 'radai_viewseg'):
             from radai_series_source import resolve_folder
@@ -553,7 +552,7 @@ def letras_de_rede():
         import ctypes
         k = ctypes.windll.kernel32
         mapa = int(k.GetLogicalDrives())
-        # O diálogo só precisa da diferença entre as letras antes/depois.
+
         return [chr(65 + i) + ":\\" for i in range(26) if mapa & (1 << i)]
     except Exception:
         return []
@@ -678,7 +677,7 @@ def montar(app):
             pasta = c.get("pasta")
             anterior = c.get("substitui")
             if isinstance(anterior, str) and len(anterior) == 32:
-                # Somente a janela que iniciou a busca recebeu esse bilhete de parada.
+
                 with _TRAVA:
                     velha = _VARREDURAS.get(anterior)
                 if velha and velha["rede"] and velha["interface"] and not velha["fim"]:

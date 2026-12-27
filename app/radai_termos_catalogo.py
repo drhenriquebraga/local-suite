@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ARQUIVO = Path(__file__).resolve().parent / "data" / "licencas_suite.json"
-NOMES_OPCIONAIS = {"cads_open": "CADS open", "lung-rt": "LUNG RT", "moose": "MOOSE",
+NOMES_OPCIONAIS = {"cads_open": "CADS open", "moose": "MOOSE",
                    "neuro-rt": "NEURO RT", "nv_segment_ct": "NV-Segment-CT"}
 
 

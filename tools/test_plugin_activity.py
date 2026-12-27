@@ -94,21 +94,13 @@ class PluginActivity(unittest.TestCase):
                 self.assertEqual(self.q.para_tela(self.q.cards())[0]['neuro_desfecho'], outcome)
             self.assertEqual(self.entries()[-1]['nivel'], level)
 
-    def test_lung_manual_and_screening_stages(self):
+    def test_lung_manual_stages(self):
         import radai_lung_screen as lung
         series = {'series':[{'uid':'PRIVATE_UID'}], 'protocolo':'nodulos'}
         with patch.object(lung.L, 'rodar_nodulos', return_value=False):
             lung._trabalho('uma', series, {'log':self.w.wlog})
         self.assertEqual([r['nivel'] for r in self.entries()], ['atividade','atividade','aviso'])
-        self.q.rastreio_status('watching')
-        self.q.rastreio_status('watching')
-        self.q.rastreio_status('waiting')
-        self.q.rastreio_status('segmenting')
-        self.q.rastreio_status('watching', 1, 1)
-        self.q.rastreio_status('stopped')
-        self.q.rastreio_status('stopped')
-        self.assertEqual(len(self.entries()), 8)
-        self.assertIn('1 TC processadas · 1 com achados', self.entries()[-2]['txt'])
+        self.assertTrue(self.entries()[0]['txt'].startswith('[Pulmão] '))
         self.assertNotIn('PRIVATE', self.file.getvalue())
 
     def test_browser_pulses_collapsed_then_acknowledges_log(self):

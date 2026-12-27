@@ -475,11 +475,37 @@ def conferir_versoes_da_capa(arquivo):
     if len(atribuicoes) != 1:
         raise ValueError("Inventário de códigos dos plugins ausente ou ambíguo.")
     seeds = ast.literal_eval(atribuicoes[0])
-    for plugin in ("lung-rt", "neuro-rt"):
+    for plugin in ("neuro-rt",):
         seed = seeds[plugin]
         minimo = minimum_offline_bundle_version(plugin, seed)
         if (catalogo[plugin]["code_version"], catalogo[plugin]["minimum_offline_bundle_version"]) != (seed["version"], minimo):
             raise ValueError(f"{plugin}: as versões da capa divergem do código e da receita no SETUP.")
+
+
+_DA_CASA = re.compile(r"(?:radai|forge)_\w+")
+
+
+def modulos_que_faltam(fontes):
+    """Módulo da casa importado, ou chamado como arquivo, por um .py do pacote sem ir no pacote. `fontes` é {nome: conteúdo}.
+
+    Dispensa citar cada módulo novo na lista de obrigatórios: basta que alguém do pacote o use.
+    """
+    vao = {n.rsplit("/", 1)[-1][:-3] for n in fontes}
+    faltam = {}
+    for nome, conteudo in fontes.items():
+        for no in ast.walk(ast.parse(conteudo, nome)):
+            if isinstance(no, ast.Import):
+                usados = [a.name for a in no.names]
+            elif isinstance(no, ast.ImportFrom):
+                usados = [no.module or ""]
+            elif isinstance(no, ast.Constant) and isinstance(no.value, str) and no.value.endswith(".py"):
+                usados = [no.value[:-3]]
+            else:
+                continue
+            for usado in (u.split(".")[0] for u in usados):
+                if _DA_CASA.fullmatch(usado) and usado not in vao:
+                    faltam.setdefault(usado, nome)
+    return ["%s.py (usado por %s)" % par for par in sorted(faltam.items())]
 
 
 def conferir_montado(caminho, bundle_minimo):
@@ -502,6 +528,9 @@ def conferir_montado(caminho, bundle_minimo):
             _raiz = {n for n in _originais if "/" not in n.rstrip("/")}
             if _raiz != {"README.txt", "START_HERE_TO_INSTALL_LOCAL_SUITE.cmd"}:
                 raise ValueError("a raiz deve conter apenas README.txt e START_HERE_TO_INSTALL_LOCAL_SUITE.cmd")
+            _fontes = {n: _z.read(n) for n in _originais if n.startswith("programa/app/") and n.endswith(".py")}
+            _creditos = "programa/app/data/ajuda-tasks/fontes.json"
+            _figuras = json.loads(_z.read(_creditos)) if _creditos in _originais else {}
             _ent = (_z.read("programa/entrega.txt").decode("utf-8", "replace")
                     if "entrega.txt" in _n else u"")
             conferir_iniciadores(_z, _ent)
@@ -516,14 +545,16 @@ def conferir_montado(caminho, bundle_minimo):
                            "LICENSE", "NOTICE", "PACKAGE_SIZE.txt",
                            "build/requisitos.py", "build/patch_bundle.py", "build/galeria_publica.py", "app/radai_tasks.py",
                            "app/radai_models.py", "app/radai_validar_pesos_instalacao.py",
-                           "app/radai_batch.py", "app/radai_prv_da.py", "app/prv_lad_coronary/da_sulco.py", "app/prv_lad_coronary/canonico.py",
+                           "app/radai_batch.py", "app/radai_patch_adicional.py", "app/radai_patch_tela.py", "app/radai_prv_da.py", "app/prv_lad_coronary/da_sulco.py", "app/prv_lad_coronary/canonico.py",
                            "app/prv_lad_coronary/LICENSE", "app/radai_forge.py", "app/forge/forge_servidor.py",
                            "app/forge/web/index.html", "build/forge_fonte.py", "app/radai_plugins_ui.py",
                            "app/radai_pos_filho.py", "app/radai_rotas.py",
                            "app/radai_roteiro.py", "app/data/dicas-suite.json",
                            "app/radai_pelve.py", "app/radai_pelve_patch.py", "app/data/pelve-fontes.json",
                            "app/radai_pelve_compor.py", "app/radai_pelve_inferir.py", "app/data/pelve-regras.json",
-                           "app/radai_pelve_exec.py",
+                           "app/radai_pelve_exec.py", "app/radai_pelve_cadeias.py", "app/radai_assoalho.py",
+                           "app/radai_pelve_reto.py", "app/radai_pelve_loja.py", "app/radai_anel.py", "app/radai_vertebras.py", "app/radai_vasos.py",
+                           "app/radai_quiasma.py", "app/radai_via_optica.py", "app/data/sela-modelo.json",
                            "app/data/roteiro-suite.js", "app/data/roteiro-suite.css",
                            "app/data/guias-telas.json", "app/data/guia-avatar.webp", "app/data/guia-atualizar.webp",
                            "app/data/guia-boas-vindas.webp", "app/data/guia-dicas.webp",
@@ -538,6 +569,8 @@ def conferir_montado(caminho, bundle_minimo):
                            "packager/catalogo.json", "app/maintenance/PLUGIN_INSTALL.ps1",
                            "app/maintenance/consentimento_instalador.py")
                if x not in _n and x.replace("/", "\\") not in _n]
+    _faltam += modulos_que_faltam(_fontes)
+    _faltam += [x for x in ("app/data/ajuda-tasks/%s.png" % f for f in _figuras) if x not in _n]
     if _faltam:
         raise SystemExit(u"PAREI: nao consegui montar o pacote do preparador "
                          u"— faltam dentro do .zip: %s" % ", ".join(_faltam))

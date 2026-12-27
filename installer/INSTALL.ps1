@@ -772,6 +772,14 @@ foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
 }
 
 $ORFAOS = @(
+    "radai_lung_plugin.py",
+    "radai_lung_install.py",
+    "data\licencas_lung\HAI-DEF-Terms.html",
+    "data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html",
+    "tools\test_lung_install.py",
+    "tools\test_large_lung_bundle_v819.py",
+    "tools\test_plugin_optional_resources.py",
+    "tools\test_weight_operations_v819.py",
     "data\ajuda-tasks\costelas-modelos.png",
     "data\ajuda-tasks\costelas-complemento.png",
     "data\ajuda-tasks\da-rocards.png",

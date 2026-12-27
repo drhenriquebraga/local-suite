@@ -6,6 +6,8 @@ import sys
 import tempfile
 import time
 
+from radai_devices import repete_sem_a_placa
+
 IDENT = "cranio_buti"
 TREINADOR = "nnUNetTrainer__nnUNetPlans__3d_fullres"
 
@@ -161,6 +163,10 @@ def _principal():
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     import torch
     pasta_peso, entrada, saida, _tmp, dispositivo = sys.argv[1:6]
+    if os.environ.get("RADAI_EXECUTOR"):
+        sys.path.insert(0, sys.argv[6])
+        from radai_ts_runner import ligar_executor
+        ligar_executor()
     # GUARDA: use_mirroring=False -- espelhar troca esquerda por direita
     p = nnUNetPredictor(
         tile_step_size=0.5, use_gaussian=True, use_mirroring=False,
@@ -186,8 +192,9 @@ if __name__ == "__main__":
 '''
 
 
+@repete_sem_a_placa
 def rodar(nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu",
-          timeout_s=TETO_S, log=None, base=None):
+          timeout_s=TETO_S, log=None, base=None, ambiente=None):
     ok, peso = disponivel(base)
     if not ok:
         return False, peso
@@ -199,12 +206,13 @@ def rodar(nifti_entrada, destino_nii, python_exe=None, dispositivo="cpu",
     os.makedirs(saida_dir, exist_ok=True)
     log_path = os.path.join(trab, "cranio.log")
     cmd = [python_exe or sys.executable, script, peso, nifti_entrada,
-           saida_dir, trab, _torch_device(dispositivo)]
+           saida_dir, trab, _torch_device(dispositivo),
+           os.path.dirname(os.path.abspath(__file__))]
     import shutil
     try:
         with open(log_path, "wb") as saida:
             from radai_devices import opcoes_de_prioridade_da_inferencia
-            proc = subprocess.Popen(cmd, stdout=saida, stderr=subprocess.STDOUT,
+            proc = subprocess.Popen(cmd, stdout=saida, stderr=subprocess.STDOUT, env=ambiente or os.environ,
                                     **opcoes_de_prioridade_da_inferencia())
             try:
                 proc.wait(timeout=timeout_s)

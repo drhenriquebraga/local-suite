@@ -947,7 +947,7 @@ def teste_a_gravacao_declara_e_registra_o_ato():
            S.AVISO_DA_GRAVACAO in re.sub(
                r'(?is)<span class="ui-balao">.*?</span></span>', u" ", isca))
     checar(u"a linha curta é a combinada",
-           S.AVISO_CURTO_DA_GRAVACAO == u"pode conter o rosto; é dado de paciente")
+           S.AVISO_CURTO_DA_GRAVACAO == u"pode conter o rosto; trate como dado de paciente")
     g = S.JS_GRAVAR
     grava = _funcao_js(g, u"r3vGravar") or u""
     checar(u"r3vGravar registra o ato ANTES de abrir o MediaRecorder",

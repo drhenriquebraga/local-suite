@@ -10,6 +10,7 @@ import radai_geom
 VERSAO_RT = "1.0"
 PROCEDENCIA_SUBPIXEL = "NeuroRT / contornos subpixel 1"
 PROCEDENCIA_SUBPIXEL_PRV = "PRV_DA / contornos subpixel 1"
+PROCEDENCIA_SUBPIXEL_VASOS = "LungVessels / contornos subpixel 1"
 
 
 def usa_plano_da_imagem(roi):

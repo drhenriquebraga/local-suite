@@ -123,7 +123,10 @@ def _verificado(path, tam, sha):
     if path.is_symlink() or not path.is_file() or path.stat().st_size!=tam:
         return False
     with path.open("rb") as f:
-        _copiar(f,None,tam,sha)
+        try:
+            _copiar(f,None,tam,sha)
+        except ValueError:
+            return False
     return True
 
 
@@ -251,11 +254,14 @@ def instalar(pacote, estacao):
         novo=Path(tmp)/"pesos"
         novo.mkdir()
         conferir(pacote,novo)
-        if pasta.exists():
-            if all(_verificado(pasta/n,t,h) for n,(t,h,_) in catalogo().items()):
-                return pasta
-            raise ValueError("A cópia local é divergente. Foi preservada.")
-        novo.rename(pasta)
+        if not pasta.exists():
+            novo.rename(pasta)
+            return pasta
+
+        for nome,(tam,sha,_) in catalogo().items():
+            if not _verificado(pasta/nome,tam,sha):
+                (pasta/nome).parent.mkdir(exist_ok=True)
+                os.replace(novo/nome,pasta/nome)
     return pasta
 
 
