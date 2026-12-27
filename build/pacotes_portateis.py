@@ -17,11 +17,10 @@ APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import consentimento_instalador
-import radai_lung_install as lung
 from radai_plugin_bootstrap import seed_source
 
 
-PROFILES = {"neuro-rt":"plugin-neuro", "lung-rt":"plugin-lung"}
+PROFILES = {"neuro-rt":"plugin-neuro"}
 
 
 def ler(f):
@@ -114,23 +113,6 @@ def recursos_neuro(source, cache, recipe, station=None, pacotes=()):
         sys.path.remove(str(source/'code'))
 
 
-def recursos_lung(source, cache, recipe, station=None, pacotes=()):
-    rows = [(row['path'],row) for row in recipe['files']]
-    xray = ler(source/'code/catalog/xray_resources.json')
-    for key in ('runtime','model','mmproj'):
-        row = xray[key]
-        rows.append(('xray/'+xray['revision']+'/'+row['filename'],row))
-    root = station/'Plugins/LUNG RT' if station else None
-    sources = [root/'data', *sorted((root/'resources').glob('*'))] if root else []
-    for name,row in rows:
-        f = local_valido([p/name for p in sources],row) or no_zip(pacotes,'resources/'+name,row)
-        if not f:
-            f = lung._download([row['url']], cache/row['sha256'], row['size'],row['sha256'])
-        yield 'resources/'+name, f, row, 'models'
-        if isinstance(f, Path) and f.parent == cache:
-            f.unlink(missing_ok=True)
-
-
 def adicionar(archive, name, source, size, expected):
     entry = zipfile.ZipInfo(name, (1980,1,1,0,0,0))
     entry.file_size = size
@@ -169,30 +151,20 @@ def montar(plugin, output, station=None):
                 except zipfile.BadZipFile:
                     pass
         temporary = Path(output_temp)/"plugin.zip" 
-        neuro = plugin == "neuro-rt"
-        materials = recursos_neuro if neuro else recursos_lung
         categories = {k:{"files":0,"bytes":0} for k in ("code","models","wheels","notices","launchers","metadata")}
         inventory = []
         from bundle_portatil import conferir_espaco
         code_size = manifest_file.stat().st_size + sum(r['size'] for r in meta['files'] + meta.get('launchers',[]))
-        root = station / 'Plugins' / ('NEURO RT' if neuro else 'LUNG RT') if station else None
-        if neuro:
-            models = [(model, name, info) for model in recipe['models'] for name, info in model['files'].items()]
-            extra = [recipe['downloads'][r['download']] for r in recipe.get('extra_files', {}).values()]
-            downloads = {r['filename']:r for r in [*recipe['wheels'],*extra]}
-            size = code_size + sum(i['size'] for _,_,i in models) + sum(i['size'] for i in downloads.values())
+        root = station / 'Plugins/NEURO RT' if station else None
+        models = [(model, name, info) for model in recipe['models'] for name, info in model['files'].items()]
+        extra = [recipe['downloads'][r['download']] for r in recipe.get('extra_files', {}).values()]
+        downloads = {r['filename']:r for r in [*recipe['wheels'],*extra]}
+        size = code_size + sum(i['size'] for _,_,i in models) + sum(i['size'] for i in downloads.values())
 
-            faltantes = [recipe['downloads'][i['download']]['size'] + i['size'] for m,n,i in models
-                         if not (local_valido([root/'models'/m['id']/m['revision']/n] if root else [],i) or no_zip(pacotes,'models/'+m['id']+'/'+m['revision']+'/'+n,i))]
-            faltantes.extend(i['size'] for n,i in downloads.items()
-                            if not (local_valido([root/'cache/resources/downloads'/i['sha256']/n] if root else [],i) or no_zip(pacotes,'downloads/'+i['sha256']+'/'+n,i)))
-        else:
-            xray = ler(source/'code/catalog/xray_resources.json')
-            recursos = [(i['path'],i) for i in recipe['files']]
-            recursos.extend(('xray/'+xray['revision']+'/'+xray[k]['filename'],xray[k]) for k in ('runtime','model','mmproj'))
-            size = code_size + sum(i['size'] for _,i in recursos)
-            roots = [root/'data', *sorted((root/'resources').glob('*'))] if root else []
-            faltantes = [i['size'] for n,i in recursos if not (local_valido([r/n for r in roots],i) or no_zip(pacotes,'resources/'+n,i))]
+        faltantes = [recipe['downloads'][i['download']]['size'] + i['size'] for m,n,i in models
+                     if not (local_valido([root/'models'/m['id']/m['revision']/n] if root else [],i) or no_zip(pacotes,'models/'+m['id']+'/'+m['revision']+'/'+n,i))]
+        faltantes.extend(i['size'] for n,i in downloads.items()
+                        if not (local_valido([root/'cache/resources/downloads'/i['sha256']/n] if root else [],i) or no_zip(pacotes,'downloads/'+i['sha256']+'/'+n,i)))
         scratch = max(faltantes, default=0)
         print(f"{plugin}: ZIP {size/2**30:.2f} GiB em {output.anchor}; temporários {scratch/2**30:.2f} GiB em {work.anchor}.", flush=True)
         conferir_espaco(output, work, size+8*1024**2, scratch+8*1024**2)
@@ -209,23 +181,15 @@ def montar(plugin, output, station=None):
                 put(row["path"],source/row["path"],row,"code")
             for row in meta.get("launchers",[]):
                 put(row["path"],source/"code/installer"/row["path"],row,"launchers")
-            for row in materials(source, work, recipe, station, pacotes):
+            for row in recursos_neuro(source, work, recipe, station, pacotes):
                 put(*row)
-            if neuro:
-                import radai_neuro_install as sdk
-                code_pin = sdk.inspect_local_source(source)["code_inventory_sha256"]
-                marker = dict(schema="neuro-rt/local-bundle/1",version=meta["version"],code_inventory_sha256=code_pin,
-                              recipe_digest=hashlib.sha256(canonico(recipe)).hexdigest(), resources_resolved_for_target=False,
-                              python_included=False, categories=categories, files=sorted(inventory,key=lambda r:r["path"]),
-                              payload_bytes=sum(r["size"] for r in inventory),receipt_excludes_itself=True)
-                name = "offline-bundle.json"
-            else:
-                for name, info in lung.HAI_DEF_NOTICES.items():
-                    put(name, APP / 'data' / 'licencas_lung' / Path(name).name, info, 'notices')
-                marker = dict(schema="lung-rt/offline-preparation/1", complete=True, code_pin=pin,
-                              suite_notices=lung.HAI_DEF_REVISION)
-                name = ".lung-offline-preparation.json"
-            archive.writestr(zipfile.ZipInfo(name,(1980,1,1,0,0,0)),canonico(marker))
+            import radai_neuro_install as sdk
+            code_pin = sdk.inspect_local_source(source)["code_inventory_sha256"]
+            marker = dict(schema="neuro-rt/local-bundle/1",version=meta["version"],code_inventory_sha256=code_pin,
+                          recipe_digest=hashlib.sha256(canonico(recipe)).hexdigest(), resources_resolved_for_target=False,
+                          python_included=False, categories=categories, files=sorted(inventory,key=lambda r:r["path"]),
+                          payload_bytes=sum(r["size"] for r in inventory),receipt_excludes_itself=True)
+            archive.writestr(zipfile.ZipInfo("offline-bundle.json",(1980,1,1,0,0,0)),canonico(marker))
         for arq in pacotes:
             arq.close()
         os.replace(temporary,target)
@@ -239,8 +203,11 @@ def preparar(plugins, output, station=None):
     for plugin in plugins:
         consentimento_instalador.exigir(PROFILES[plugin])
     output.mkdir(parents=True,exist_ok=True)
+    prontos = []
     for plugin in plugins:
-        print(montar(plugin,output,station),flush=True)
+        prontos.append(montar(plugin,output,station))
+        print(prontos[-1],flush=True)
+    return prontos
 
 
 if __name__ == "__main__":

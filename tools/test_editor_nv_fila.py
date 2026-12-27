@@ -138,6 +138,58 @@ class Fila(unittest.TestCase):
         self.assertFalse(getattr(self.session, 'nv_results', {}))
         self.assertFalse(self.session.rois)
 
+    def test_falta_de_memoria_repete_uma_vez_no_fim_da_fila(self):
+        auth = dict(csrf=self.session.csrf)
+        falhas, ordem = {51: 1, 62: 9}, []
+
+        def aperta(worker, params):
+            classes = params['label_prompt']
+            ordem.append(classes)
+            for c in classes:
+                if falhas.get(c, 0) > 0:
+                    falhas[c] -= 1
+                    raise MemoryError()
+            return self.fake_run(worker, params)
+        gate, pegou = threading.Event(), threading.Event()
+        real = nv._run_group
+
+        def espera(*a):
+            pegou.set()
+            gate.wait(10)
+            return real(*a)
+        with patch.object(nv, 'catalog', return_value=CATALOG), patch.object(nv.Worker, 'run', aperta), \
+                patch.object(nv, '_run_group', espera):
+            for label, x in ((51, .45), (-2, .5), (52, .55)):
+                nv.enqueue(self.session, dict(auth, label=label, sample=sample(x, .5)))
+                self.assertTrue(pegou.wait(10), 'a primeira sai sozinha antes de as outras entrarem')
+            gate.set()
+            jobs = {j['label']: j for j in self.wait_idle()}
+        self.assertEqual({k: (j['state'], j['error_code']) for k, j in jobs.items()},
+                         {51: ('ready', None), 52: ('ready', None), -2: ('failed', 'LOW_MEMORY')})
+        self.assertEqual(ordem, [[51], [52, 62], [51], [62], [52]], 'cada uma repete uma vez, sozinha, depois das outras')
+
+    def test_repeticao_espera_a_memoria_e_aceita_cancelamento(self):
+        auth = dict(csrf=self.session.csrf)
+        livre = threading.Event()
+        pedidos = []
+
+        def memoria(extra=0):
+            pedidos.append(extra)
+            if not livre.is_set():
+                editor.fail('LOW_MEMORY', 'sem memória')
+        with patch.object(nv, 'catalog', return_value=CATALOG), patch.object(self.session, '_memory', memoria), \
+                patch.object(nv.Worker, 'run', lambda worker, params: self.fake_run(worker, params)):
+            nv.enqueue(self.session, dict(auth, label=51, sample=sample(.5, .5)))
+            time.sleep(1.2)
+            self.assertGreaterEqual(len(pedidos), 2)
+            livre.set()
+            self.assertEqual([j['state'] for j in self.wait_idle()], ['ready'])
+            livre.clear()
+            job = nv.enqueue(self.session, dict(auth, label=52, sample=sample(.5, .5)))['job']
+            time.sleep(.8)
+            nv.queue_cancel(self.session, dict(auth, jobs=[job]))
+            self.assertEqual([j['state'] for j in self.wait_idle()], ['ready'])
+
     def test_token_e_classe_sao_conferidos(self):
         with patch.object(nv, 'catalog', return_value=CATALOG):
             with self.assertRaises(editor.EditError) as bad:

@@ -18,7 +18,7 @@ import uuid
 SCHEMA = 'local-suite/plugin-install/1'
 LIMIT = 64 * 1024
 PLUGINS = {'neuro-rt': ('NEURO RT', 'radai_neuro_install.py', '/neuro'),
-           'lung-rt': ('LUNG RT', 'radai_lung_install.py', '/lung')}
+           'patch-adicional': ('PATCH ADICIONAL', 'radai_patch_adicional.py', '/config#ps_patch')}
 
 
 def _plain(path):
@@ -78,6 +78,17 @@ def last_result(root, plugin_id):
         return _json(_external_root(root, plugin_id) / 'latest-result.json')
     except (OSError, ValueError):
         return None
+
+
+def install_queue_status():
+    import radai_atualizar as updater
+    import radai_queue_state as queue
+
+    summary = queue.resumo()
+    owner = queue.quem_tem_a_vez()
+    active = owner.get('dono') or summary.get('rodando') or updater.o_que_segura(updater._status())
+    pending = max(summary.get('esperando', 0), summary.get('vigia_na_fila', 0), int(bool(owner.get('lote_quer'))))
+    return {'active': bool(active), 'pending': pending}
 
 
 def _finish(work, result):
@@ -331,7 +342,11 @@ def run_worker(plan_path, expected_sha, supervisor_pid, *, runner=None, wait_old
         return 1
     context = {}
     def progress(value):
+        item = ''
         if isinstance(value, dict):
+            item = value['item'] + ': ' if isinstance(value.get('item'), str) else ''
+            if item and value.get('stage') == 'failed':
+                _message(work, item + str(value.get('reason'))[:300])
             component = value.get('component')
             if isinstance(component, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,159}', component):
                 context['error_component'] = component
@@ -367,7 +382,7 @@ def run_worker(plan_path, expected_sha, supervisor_pid, *, runner=None, wait_old
                         0 <= copied_bytes <= total_bytes <= 1024 ** 5 and total_bytes > 0):
                     suffix += ' (%.1f/%.1f MB)' % (copied_bytes / 1024 ** 2, total_bytes / 1024 ** 2)
                     break
-            _message(work, stage + suffix + '...')
+            _message(work, item + stage + suffix + '...')
     try:
         if cancelled():
             raise SetupError('INSTALL_CANCELLED', 'Instalação cancelada.')
@@ -379,10 +394,6 @@ def run_worker(plan_path, expected_sha, supervisor_pid, *, runner=None, wait_old
         result.update(ok=True, version=prepared['active_version'])
         if prepared.get('resource_bundle_version'):
             result['resource_bundle_version']=prepared['resource_bundle_version']
-        try:
-            _cleanup_uploaded_source(root,envelope['plugin_id'],envelope['payload'])
-        except (OSError,ValueError):
-            pass
         _message(work, 'Instalação conferida e ativada.')
     except Exception as error:
         code = getattr(error, 'error_code', '')
@@ -405,6 +416,11 @@ def run_worker(plan_path, expected_sha, supervisor_pid, *, runner=None, wait_old
         detail = ' / '.join(result[field] for field in ('error_component', 'error_phase', 'error_reason') if result.get(field))
         _message(work, 'A instalação não foi concluída. Código: ' + result['error_code'] + '.')
         _message(work, 'Diagnóstico: ' + detail + '.')
+
+    try:
+        _cleanup_uploaded_source(root,envelope['plugin_id'],envelope['payload'])
+    except (OSError,ValueError):
+        pass
     _finish(work, result)
     _message(work, 'Reabrindo a Local Suite em uma nova janela...')
     try:
@@ -460,7 +476,7 @@ def open_settings(suite_root, port=None, *, alive=None, open_browser=None, launc
 
 
 def main():
-    # PowerShell captures UTF-8; isolated Python ignores PYTHONIOENCODING.
+
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

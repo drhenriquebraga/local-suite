@@ -212,7 +212,6 @@ CHAVES_OPCIONAIS_NEURO = frozenset((
 
 
 CHAVES_OPCIONAIS_NEURO = CHAVES_OPCIONAIS_NEURO | frozenset(('Resolução da projeção', 'A resolução da projeção muda a amostragem da imagem. As marcações mantêm a mesma posição física.', 'A sugestão geométrica exige revisão.', 'Não é dispositivo médico · 100% local. Nenhuma imagem sai desta rede.'))
-CHAVES_OPCIONAIS_LUNG = frozenset(('Rastreio populacional de nódulos', 'Processamento local · revisão humana', 'O modelo local int4 pode omitir ou inventar achados. A quantização reduz o tamanho e pode alterar o texto. Versões menos comprimidas existem; superioridade clínica não foi medida aqui.', 'GPU com pelo menos 6 GB e WebGPU são requisitos do piloto. Sem nuvem nem fallback CPU. Cada tentativa termina em até uma hora; pode falhar ou ser truncada.', 'Os arquivos são rascunhos novos: PDF DICOM e SR PRELIMINARY/UNVERIFIED. Os contornos continuam UNAPPROVED. O NLP lê somente o próprio rascunho.', 'Pré-laudo experimental — exige revisão médica.'))
 
 CHAVES_OPCIONAIS_APLICADOR = frozenset((
     'a caixa no MPR, os canais sobre a pele, e a ficha de conferência',
@@ -266,19 +265,12 @@ CHAVES_HISTORICAS = frozenset((
     'Esta busca não existe mais — o programa pode ter sido reiniciado. Clique em «Procurar séries» de novo.',
 
     'Pasta do instalador ou pacote offline',
-    'O plugin Rastreio Pulmonar ainda não está instalado.',
     'Nova versão disponível: %s',
-    'Rastreio Pulmonar está atualizado.',
-    'Configurar rastreio e laudos',
-    'Preparar também o piloto local de laudos (aproximadamente 3 GB)',
-    'Instalar ou atualizar Rastreio Pulmonar',
 
     'estudo torácico',
     'Nenhuma série desta estação rodou o protocolo Anatomia Torácica.',
-    'Rastreio de nódulos pulmonares',
     'Reconstrua os lobos, mediastino, vasos e vias aéreas a partir das segmentações.',
     'Processe uma TC ou vigie uma pasta, usando só a tarefa de nódulos pulmonares.',
-    'Anatomia torácica, rastreio de nódulos e estudo do movimento na TC 4D.',
     'Única tarefa: Nódulos pulmonares (ACHADO). Rode uma série ou vigie a pasta para processar novas séries de TC.',
 
     'Lesões hepáticas em RM — ACHADO',
@@ -286,7 +278,6 @@ CHAVES_HISTORICAS = frozenset((
     'opcional: o que você quer que eu olhe neste lote',
     'Declarada no envio à fila, pelo protocolo próprio da série. O resultado sai no arquivo próprio do achado, nunca no STUDY.',
     'Detecção depende da seleção e do início explícito.',
-    'Vigia+: incluir nódulos pulmonares (ACHADO)',
 ))
 
 
@@ -298,7 +289,6 @@ CHAVES_HISTORICAS |= frozenset((
     "A saída do TotalSegmentator como ela é, sem nenhum pós-processamento nosso, num arquivo próprio (RadAI_TS). É a linha de base para comparar com o FULL.",
     "As tarefas do protocolo alimentam os RTSTRUCT e o mapa de rótulos das Reconstruções 3D.",
     "Cada modelo grava um arquivo próprio; nenhum entra no RadAI_STUDY.",
-    "Cada protocolo liga só as tasks dele e desliga o resto. Mexer à mão numa task desliga o protocolo e liga a Seleção livre: daí em diante vale o que estiver marcado.",
     "O que a anatomia pede: a base roda primeiro, mede as regiões do corpo na série e roda as tasks que completam o FULL naquela região, e os níveis cervicais quando o pescoço aparece. Grava o FULL e o RadAI_STUDY. É o que o vigia roda toda noite.",
     "Os três modos",
     "Você escolhe: protocolos, task a task e a comparação com outros modelos. Grava o FULL, o RadAI_STUDY (menos o que você tirar com o «x»), um arquivo por plugin pedido e, se ligados, o TS cru e os modelos de comparação.",
@@ -432,6 +422,8 @@ def _texto_de_tela():
         if n.endswith(".py") and n not in ("radai_phrases.py", "radai_plugin_setup_i18n.py",
                                             "radai_plugin_seeds.py"):
             partes.extend(literais(_componentes.fonte("app/" + n)))
+    with io.open(_componentes.fonte("app/data/guias-telas.json"), encoding="utf-8") as guias:
+        partes.append(guias.read())
 
     try:
         for _chave, _pag in _telas():
@@ -442,13 +434,6 @@ def _texto_de_tela():
     tela_neuro = _fonte_neuro()
     if tela_neuro is not None:
         partes.extend(literais(str(tela_neuro)))
-    lung = _fonte_lung()
-    if lung is not None:
-        for caminho in sorted((lung / "app").rglob("*.py")):
-            partes.extend(literais(str(caminho)))
-        for caminho in sorted((lung / "web").glob("*.js")):
-            partes.append(caminho.read_text(encoding="utf-8"))
-        partes.append((lung / "catalog/consent.json").read_text(encoding="utf-8"))
     bruto = u"\n".join(partes)
     _atrib = u" ".join(
         re.findall(r'(?:title|aria-label|placeholder)="([^"]+)"', bruto))
@@ -479,7 +464,7 @@ NAO_TRADUZ = (
     u"3D Printed Bolus", u"3D Printed", u"Bolus", u"STL", u"LPS", u"THE FORGE",
     u"Henrique Braga",
     u"LAO 0°", u"CRA 0°", u"REC 00:00",
-    u"Eclipse / Monaco", u"Xio / Focal", u"← Rastreio Pulmonar", u"☢ radioterapia",
+    u"Eclipse / Monaco", u"Xio / Focal", u"☢ radioterapia",
 )
 
 INLINE = u"b|em|strong|code|small|sup|sub|u|kbd|abbr|mark"
@@ -565,21 +550,6 @@ def _fonte_neuro():
             or json.loads(manifesto.read_text(encoding="utf-8-sig")).get("id") != "neuro-rt"):
         raise ValueError("RADAI_NEURO_SOURCE deve apontar para a fonte válida do plugin NEURO RT.")
     return tela
-
-
-def _fonte_lung():
-    from pathlib import Path
-    import json
-    valor = os.environ.get("RADAI_LUNG_SOURCE")
-    if valor is None:
-        return None
-    raiz = Path(valor).resolve()
-    manifesto = raiz / "module.json"
-    if (not valor.strip() or not manifesto.is_file()
-            or json.loads(manifesto.read_text(encoding="utf-8-sig")).get("id") != "lung-rt"
-            or not (raiz / "app/lung_rt/ui.py").is_file()):
-        raise ValueError("RADAI_LUNG_SOURCE deve indicar a fonte válida do plugin Rastreio Pulmonar.")
-    return raiz
 
 
 def _telas_do_neuro():
@@ -833,9 +803,8 @@ def _identificador_do_catalogo(frase):
     return frase in {
         "Apache-2.0 (ANTsPy)", "BSD-2-Clause (Raidionics-models)", "BSD-2-Clause (RaidionicsSeg)",
         "CC BY 4.0", "CC BY-NC 4.0", "CC BY-SA 4.0", "CPython embeddable", "CT Brain Segmentation Radiotherapy",
-        "CUDA Runtime 12.1", "Framer Motion", "MIT (ONNX Runtime Web); Apache-2.0 (Hugging Face Tokenizers)",
-        "Microsoft Visual C++ Runtime", "Microsoft Visual C++ Runtime 2015–2022 License Terms.",
-        "Motion DOM", "Motion Utils", "NVIDIA Open Model License Agreement", "ONNX Runtime",
+        "CUDA Runtime 12.1", "Framer Motion", "Microsoft Visual C++ Runtime", "Microsoft Visual C++ Runtime 2015–2022 License Terms.",
+        "Motion DOM", "Motion Utils", "NVIDIA Open Model License Agreement",
     }
 
 
@@ -1133,8 +1102,6 @@ def teste_chave_viva():
            u"a comparação do JS comeu o literal seguinte")
 
     diferidas = (CHAVES_OPCIONAIS_NEURO if _fonte_neuro() is None else frozenset())
-    if _fonte_lung() is None:
-        diferidas = diferidas | CHAVES_OPCIONAIS_LUNG
     from inspect import signature
     import radai_bolus_screen
     if 'peca' not in signature(radai_bolus_screen.pagina).parameters:
@@ -2182,6 +2149,8 @@ def teste_o_tradutor_por_molde():
     except ValueError:
         checar(u"o trecho do molde achado no JS", False)
         return
+    longas = (u"STUDY gravado. Fases sem contorno: %s. Há fases com falha; confira as lacunas.",
+              u"Segmentando: %s (pronta)")
     prog = (u"var FRASES = %s;\n" % _json.dumps({"de": d["de"]},
                                                ensure_ascii=False)
             + js[a:b] + u"\n"
@@ -2192,12 +2161,15 @@ def teste_o_tradutor_por_molde():
               u"'data-radai-t') >= 0 && s.indexOf(':not([data-radai-tr])') < 0 }};\n"
             + u"console.log(JSON.stringify([porMolde('de', %s, null),"
               u" porMolde('de', %s, env), porMolde('de', %s, marc),"
-              u" porMolde('de', %s, null), porMolde('de', %s, trad)]));"
+              u" porMolde('de', %s, null), porMolde('de', %s, trad),"
+              u" porMolde('de', %s, null), porMolde('de', %s, null)]));"
             % (_json.dumps(tela, ensure_ascii=False),
                _json.dumps(tela, ensure_ascii=False),
                _json.dumps(tela, ensure_ascii=False),
                _json.dumps(tela + u" E mais uma frase.", ensure_ascii=False),
-               _json.dumps(tela, ensure_ascii=False)))
+               _json.dumps(tela, ensure_ascii=False),
+               _json.dumps(longas[0] % u"2, 3", ensure_ascii=False),
+               _json.dumps(longas[1] % u"X", ensure_ascii=False)))
     tmp = _tf.mkdtemp(prefix="radai_t_molde_")
     try:
         arq = os.path.join(tmp, "molde.js")
@@ -2213,13 +2185,16 @@ def teste_o_tradutor_por_molde():
     checar(u"node: o JS de verdade da a mesma frase que a simulacao",
            saida and saida[0] == esperado, str(saida[:1])[:120])
     checar(u"  e NADA dentro do documento (`.env`) nem debaixo de "
-           u"`data-radai-t`", len(saida) == 5 and saida[1] == u""
+           u"`data-radai-t`", len(saida) == 7 and saida[1] == u""
            and saida[2] == u"", str(saida[1:3]))
     checar(u"  e a frase com um resto sem chave fica em portugues",
-           len(saida) == 5 and saida[3] == u"", str(saida[3:4]))
+           len(saida) == 7 and saida[3] == u"", str(saida[3:4]))
     checar(u"  e o molde VALE no bloco cujo texto o proprio tradutor ja trocou "
            u"(o title da celula traduzida)",
-           len(saida) == 5 and saida[4] == esperado, str(saida[4:]))
+           len(saida) == 7 and saida[4] == esperado, str(saida[4:]))
+    checar(u"  e a frase longa vence o molde curto que tambem casaria com ela",
+           len(saida) == 7 and saida[5] == d["de"][longas[0]] % u"2, 3"
+           and saida[6] == d["de"][longas[1]] % u"X", str(saida[5:]))
     checar(u"o passo 1 deixa a sua marca propria (`data-radai-tr`) ao traduzir",
            u"el.setAttribute('data-radai-tr','1');" in js)
 

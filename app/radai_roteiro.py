@@ -26,7 +26,6 @@ DESTINOS = {
     "plugins": "", "glioma": "/neuro/glioma", "metastasis": "/neuro/metastasis",
     "anatomy": "/neuro/anatomia", "nodules": "/lung/nodulos", "brachy": "/bolus/aplicador",
     "disc": "/bridge/laudo", "mold": "/bolus/gerar", "meningioma": "/neuro/meningioma",
-    "followup": "/lung/rastreio",
 }
 
 PASSOS = (
@@ -202,10 +201,9 @@ def montar(app, caminho=None):
             resposta = sessao.agir(dados.get("acao", "estado"), dados.get("aba"), dados.get("valor"))
             if resposta.get("tipo") == "dica":
                 url = resposta["url"]
-                for grupo in ("neuro", "lung"):
-                    if url.startswith("/" + grupo + "/") and not (
-                            getattr(app.state, grupo + "_plugin_mount", None) or {}).get("mounted"):
-                        resposta["url"] = "/config#ps_" + grupo
+                if url.startswith("/neuro/") and not (
+                        getattr(app.state, "neuro_plugin_mount", None) or {}).get("mounted"):
+                    resposta["url"] = "/config#ps_neuro"
             return JSONResponse(dict(resposta, versao=VERSAO_DO_GUIA), headers=sem_cache)
         except (ValueError, TypeError):
             return JSONResponse({"ok": False}, status_code=422)

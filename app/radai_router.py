@@ -235,6 +235,27 @@ def mini_pagina(chave):
     return radai_menu.aplicar(radai_modules.pagina_completa(chave), chave)
 
 
+ROTAS_DO_RASTREIO = ("/lung/rastreio", "/lung/laudo", "/lung/laudo/rx")
+
+
+def rastreio_saiu():
+    import radai_ui
+    cabeca = radai_ui.cabeca_de_funcao(
+        u"pulmoes", u"Rastreio Pulmonar",
+        u"O rastreio e os laudos de tórax saíram da Local Suite.", chave_modulo=u"lung")
+    pagina = (
+        u'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+        u'<meta name="viewport" content="width=device-width,initial-scale=1">'
+        u'<title>Rastreio Pulmonar · Local Suite</title></head><body><main class="wrap">'
+        + cabeca +
+        u'<section class="ui-cx">'
+        u'<p data-radai-frase>Os dados já gravados nesta estação continuam na pasta do plugin.</p>'
+        u'<p data-radai-frase>Os nódulos e os vasos pulmonares agora saem no contorno de tórax.</p>'
+        u'<p><a class="ui-bt pri" href="/lung" data-radai-frase>Abrir Pulmão</a></p>'
+        u'</section></main></body></html>')
+    return radai_menu.aplicar(pagina, "lung")
+
+
 def montar(app):
     import radai_contour_edit_api
     radai_contour_edit_api.montar(app)
@@ -281,6 +302,11 @@ def montar(app):
             u'<p>Ele n&atilde;o faz parte deste pacote. '
             u'<a href="/" style="color:#4DA3FF">Voltar para a su&iacute;te</a>.'
             u'</p></div>'))
+
+    for _rota in ROTAS_DO_RASTREIO:
+        @app.get(_rota, include_in_schema=False)
+        def _rastreio():
+            return HTMLResponse(rastreio_saiu(), status_code=410)
 
     try:
         import radai_porta

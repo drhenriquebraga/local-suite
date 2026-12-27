@@ -249,7 +249,7 @@ CSS = u"""
 .bo-tab td.bo-amarela{color:var(--warn,#E1B23B);font-weight:700}
 .bo-janela{max-height:92vh;overflow:auto}
 .bo-janela .bo-tab{margin:2px 0}
-.bo-corpo{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);
+.bo-corpo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(400px,1fr);
  gap:16px;align-items:start}
 @media (max-width:980px){.bo-corpo{grid-template-columns:1fr}}
 .bo-esq,.bo-dir{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -1093,9 +1093,11 @@ function validarCampo(id, texto, erro){
   var t = document.createElement('span'); escreve(t, texto); n.appendChild(t); alvo.appendChild(n);
   if(erro && window.uiTremer) window.uiTremer(alvo);
 }
+var NO_CAMPO = 'Nada foi gerado. O motivo está junto do campo marcado.';
 function erroBolus(texto, molde){
-  escreve(el('bo-estado'), texto); el('bo-estado').classList.add('erro');
-  validarCampo(molde ? 'bo-molde' : 'bo-gerar', texto, true);
+  escreve(el('bo-estado'), molde ? NO_CAMPO : texto); el('bo-estado').classList.add('erro');
+  if(molde) validarCampo('bo-molde', texto, true);
+  else if(window.uiTremer) window.uiTremer(el('bo-pecas'));
   if(window.radaiRetraduzir) window.radaiRetraduzir();
 }
 function tremerCampo(campo){
@@ -1146,10 +1148,12 @@ function mostrarBloqueio(d){
     var cc = d.bloqueio.cobertura;
     d.erro = skinText(16).replace('{n}',cc.gerados).replace('{total}',cc.planejados).replace('{gap}',num(cc.faixa_sem_canal_mm));
   }
-  escreve(el('bo-estado'), (d.bloqueio && d.bloqueio.resumo) || d.erro);
+  var motivo = (d.bloqueio && d.bloqueio.resumo) || d.erro;
+  escreve(el('bo-estado'), CAMPO_AP[d.campo] ? NO_CAMPO : motivo);
   el('bo-estado').classList.add('erro');
   if(d.campo) tremerCampo(d.campo);
-  validarCampo(CAMPO_AP[d.campo] || 'bo-ap-gerar', (d.bloqueio && d.bloqueio.resumo) || d.erro, true);
+  if(CAMPO_AP[d.campo]) validarCampo(CAMPO_AP[d.campo], motivo, true);
+  else if(window.uiTremer) window.uiTremer(el('bo-ap-pecas'));
   var av = el('bo-avisos'); av.innerHTML = '';
   ((d.bloqueio || {}).propostas || []).forEach(function(t){ aviso(av, t, 'bo-bloq') });
   if((d.bloqueio || {}).caixa_sugerida) botaoDaSugerida(av, d.bloqueio.caixa_sugerida);

@@ -12,7 +12,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
 import radai_languages as LANG
-import radai_lung_plugin as LUNG
 import radai_plugin_setup_ui as UI
 import radai_ui
 
@@ -27,22 +26,21 @@ class PluginSettings(unittest.TestCase):
                  'section.ps-cx{margin:16px 0}.ps-cx[hidden]{display:block}</style></head><body><main>'
                  '<nav class="cfg-cards"> <a class="cfg-card" href="#ps_limpar"></a></nav>'
                  '<section class="ps-cx fechado" id="ps_limpar" hidden></section></main>' + radai_ui.JS + radai_ui.COMPONENTES_JS + '</body></html>')
-        settings = LUNG.config_page(UI.config_page(shell))
+        settings = UI.config_page(shell)
         landing = '<!doctype html><html><head><meta charset="utf-8"></head><body>' + UI.controls(False) + '</body></html>'
         landing = UI.assets(landing).replace('</body>', UI.scripts() + '</body>')
         return LANG.aplicar(settings), LANG.aplicar(landing)
 
     def test_plugin_card_icons_and_help_follow_existing_pattern(self):
         settings, _ = self.pages()
-        for slug in ('neuro', 'lung'):
-            card = re.search(r'<a class="cfg-card"[^>]*data-alvo="ps_' + slug + r'"[^>]*>(.*?)</a>', settings, re.S).group(1)
-            self.assertIn('<span class="cab"><span class="ic">', card)
-            self.assertLess(card.index('class="ic"'), card.index('class="n"'))
-            title = re.search(r'<section[^>]*id="ps_' + slug + r'"[^>]*>\s*<h2[^>]*>(.*?)</h2>', settings, re.S).group(1)
-            self.assertIn('class="ui-ajuda"', title)
-            self.assertIn('class="ui-balao"', title)
-            self.assertIn(UI.HINT, title)
-            self.assertIn(UI.CODE_MANAGED, title)
+        card = re.search(r'<a class="cfg-card"[^>]*data-alvo="ps_neuro"[^>]*>(.*?)</a>', settings, re.S).group(1)
+        self.assertIn('<span class="cab"><span class="ic">', card)
+        self.assertLess(card.index('class="ic"'), card.index('class="n"'))
+        title = re.search(r'<section[^>]*id="ps_neuro"[^>]*>\s*<h2[^>]*>(.*?)</h2>', settings, re.S).group(1)
+        self.assertIn('class="ui-ajuda"', title)
+        self.assertIn('class="ui-balao"', title)
+        self.assertIn(UI.HINT, title)
+        self.assertIn(UI.CODE_MANAGED, title)
         self.assertNotIn('data-pi-choice="zip"', settings)
         self.assertNotIn('class="pi-hint"', settings)
 

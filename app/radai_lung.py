@@ -24,32 +24,22 @@ def pasta_valida(valor, cfg=None):
     return pasta
 
 
-def _verificar_leitura(parar):
-    if parar and parar():
-        raise InterruptedError("Leitura de rastreio encerrada.")
-
-
-def varrer(pasta, cfg, *, parar=None):
+def varrer(pasta, cfg):
     import radai_batch
-    _verificar_leitura(parar)
     series = radai_batch.varrer(pasta_valida(pasta, cfg), modalidades=("CT",),
                                min_cortes=max(5, int(cfg.get("min_cortes", 20))),
-                               incluir_zips=False, parar=parar)
-    return [metadados_respiratorios(s, parar=parar) for s in series if s.get("axial") and s.get("uid")]
+                               incluir_zips=False)
+    return [metadados_respiratorios(s) for s in series if s.get("axial") and s.get("uid")]
 
 
-def _arquivos_na_pasta(pasta, parar):
-    for p in Path(pasta).iterdir():
-        _verificar_leitura(parar)
-        if p.is_file():
-            yield str(p)
+def _arquivos_na_pasta(pasta):
+    return [str(p) for p in Path(pasta).iterdir() if p.is_file()]
 
 
-def metadados_respiratorios(s, *, parar=None):
+def metadados_respiratorios(s):
     import radai_lung_4d as four
     import radai_batch
-    _verificar_leitura(parar)
-    arquivos = radai_batch._so_da_serie(_arquivos_na_pasta(s["pasta"], parar), s["uid"], "CT", parar=parar)
+    arquivos = radai_batch._so_da_serie(_arquivos_na_pasta(s["pasta"]), s["uid"], "CT")
     s = dict(s, fase_respiratoria=None)
     if arquivos:
         s['fase_respiratoria'] = four.fase_respiratoria(ler_ct(arquivos[0]))
@@ -68,7 +58,7 @@ def resolver_series(linhas, cfg):
         uid = str(item['uid'])
         if uid in seen:
             continue
-        files = radai_batch._so_da_serie([str(p) for p in Path(pasta).iterdir() if p.is_file()], uid, 'CT')
+        files = radai_batch._so_da_serie(_arquivos_na_pasta(pasta), uid, 'CT')
         if len(files) < max(5, int(cfg.get('min_cortes', 20))):
             continue
         ds = ler_ct(files[0])
@@ -112,15 +102,14 @@ def ler_ct(caminho, pixels=False):
     return ds
 
 
-def _inspecionar(s, *, parar=None):
+def _inspecionar(s):
     import numpy as np
     import pydicom
     import radai_batch
 
-    _verificar_leitura(parar)
     pasta = pasta_valida(s["pasta"])
     arquivos = radai_batch._so_da_serie(
-        sorted(_arquivos_na_pasta(pasta, parar)), s["uid"], "CT", parar=parar)
+        sorted(_arquivos_na_pasta(pasta)), s["uid"], "CT")
     if len(arquivos) != s["cortes"] or len(arquivos) < 5:
         raise ValueError("A série mudou ou está incompleta. Carregue-a novamente.")
     ident = set()
@@ -133,7 +122,6 @@ def _inspecionar(s, *, parar=None):
     hash_ = hashlib.sha256()
     hashes_instancias = []
     for f in arquivos:
-        _verificar_leitura(parar)
         ds = ler_ct(f)
         ident.add(tuple(str(ds.get(t, "")) for t in tags[:5]))
         iop = np.array(ds.ImageOrientationPatient, dtype=float)
@@ -150,7 +138,6 @@ def _inspecionar(s, *, parar=None):
         with open(f, "rb") as entrada:
             hash_instancia = hashlib.sha256()
             for bloco in iter(lambda: entrada.read(1024 * 1024), b""):
-                _verificar_leitura(parar)
                 hash_instancia.update(bloco)
             hashes_instancias.append((str(ds.SOPInstanceUID), hash_instancia.hexdigest()))
     if len(ident) != 1 or len(instancias) != len(arquivos) or len(geometrias) != 1:
@@ -227,7 +214,7 @@ def _trava_serie(s, cfg):
     obrig = ("claim", "renovar", "unclaim", "lock_e_meu")
     if not all(callable(m.get(k)) for k in obrig):
         raise RuntimeError("A coordenação de séries não está disponível.")
-    if not m["claim"](pasta, uid, {"machine": cfg.get("maquina", ""), "origem": "LUNG RT"}):
+    if not m["claim"](pasta, uid, {"machine": cfg.get("maquina", ""), "origem": "Nódulos pulmonares"}):
         raise RuntimeError("A série está em uso em outra estação.")
     fim = threading.Event()
     hb = threading.Thread(target=radai_batch.bater_lock, daemon=True,
@@ -269,12 +256,13 @@ def inferir(ref, cfg):
         if cancelar is not None:
             threading.Thread(target=vigiar_cancelamento, daemon=True).start()
         if callable(log):
-            log("LUNG RT · ACHADO: executando somente lung_nodules por pedido explícito.")
+            log("Nódulos pulmonares · ACHADO: executando somente lung_nodules por pedido explícito.")
             t = threading.Thread(target=engine.drenar_log, args=(jid, log, fim), daemon=True)
             t.start()
-        m = engine.run_ts_task(ref, TASK, engine._resolve_device(cfg.get("device", "auto")),
-                               jid, timeout_s=cfg.get("timeout_task_s"), suavizar=False,
-                               recorte_no_corpo=False)
+        cruas = {}
+        m = engine._por_serie(engine.run_ts_task)(
+            ref, TASK, engine._resolve_device(cfg.get("device", "auto")), jid, cruas=cruas,
+            timeout_s=cfg.get("timeout_task_s"), suavizar=False, recorte_no_corpo=False)
         if cancelar is not None and cancelar.is_set():
             raise RuntimeError("Processamento cancelado.")
         if not isinstance(m, dict):
@@ -287,6 +275,8 @@ def inferir(ref, cfg):
                 if lungs.shape != tuple(reversed(ref.GetSize())):
                     raise ValueError("A máscara pulmonar não corresponde à grade da fase.")
             receber(lungs)
+        if callable(cfg.get("receber_lobos")):
+            cfg["receber_lobos"](getattr(cruas.get(TASK), "lobos", None))
         a = m.get(TASK)
         if a is None:
             return None
@@ -299,6 +289,51 @@ def inferir(ref, cfg):
         if t is not None:
             t.join(timeout=3)
         engine._job_del(jid)
+
+
+def vasos_em_volta(ref, mask, pulmoes, cfg):
+    """Artérias e veias no cubo de 10 cm em volta de cada nódulo. Devolve as máscaras cruas da tarefa ou None.
+
+    É um complemento do nódulo: se a rede faltar ou falhar, o RTSTRUCT de nódulos sai do mesmo jeito.
+    """
+    import engine
+    import radai_lung_vasos as vasos
+    jid, fim, log = engine._job_new(), threading.Event(), cfg.get("log")
+    leitor = threading.Thread(target=engine.drenar_log, args=(jid, log, fim), daemon=True) if callable(log) else None
+    if leitor:
+        leitor.start()
+    cancelar = cfg.get("cancel_event")
+    achados = {TASK: mask} if pulmoes is None else {TASK: mask, "lung": pulmoes}
+    cruas = {TASK: achados}
+    try:
+        vasos.rodar_no_nodulo(engine.run_ts_task, ref, engine._resolve_device(cfg.get("device", "auto")), jid,
+                              dict(cruas=cruas, timeout_s=cfg.get("timeout_task_s"), recorte_no_corpo=False),
+                              lambda m: engine._log(jid, m))
+        return cruas[vasos.TAREFA]
+    except Exception as exc:
+        if cancelar is not None and cancelar.is_set():
+            raise
+        registrar_erro(exc, cfg)
+        if callable(log):
+            log("Nódulos pulmonares: os vasos em volta não saíram (%s). Os nódulos seguem na entrega." % type(exc).__name__)
+        return None
+    finally:
+        fim.set()
+        if leitor:
+            leitor.join(timeout=3)
+        engine._job_del(jid)
+
+
+def gravar_nodulos(saida, mask, vasos=None):
+    """RTSTRUCT dos nódulos, com os vasos em volta deles quando houver."""
+    from radai_lung_vasos import observacao
+    masks, notas, aneis = {TASK: mask}, {TASK: "ACHADO; sugestão de IA não aprovada."}, None
+    if vasos is not None:
+        masks.update((k, vasos[k]) for k in ("lung_arteries", "lung_veins") if k in vasos)
+        notas.update((k, observacao(k)) for k in masks if k != TASK)
+        aneis = {k: v for k, v in vasos.no_nodulo["aneis"].items() if k in masks}
+    if not saida.conjunto("nod", masks, "nosso", suavizar_mm=0.0, observacoes=notas, aneis_prontos=aneis):
+        raise RuntimeError("Não foi possível gravar o RTSTRUCT de nódulos.")
 
 
 def transportar(mask, fonte, alvo):
@@ -373,10 +408,7 @@ def rodar_nodulos(s, cfg, esperado=None, destino=None):
         mask = inferir(ref, cfg)
         if mask is not None:
             confirmar()
-            saida = _saida(stage, s, cfg, "LUNG")
-            if not saida.conjunto("nod", {TASK: mask}, "nosso", suavizar_mm=0.0,
-                                 observacoes={TASK: "ACHADO; sugestão de IA não aprovada."}):
-                raise RuntimeError("Não foi possível gravar o RTSTRUCT de nódulos.")
+            gravar_nodulos(_saida(stage, s, cfg, "LUNG"), mask)
         if destino is not None:
             return transportar(mask, ref, destino)
         return mask is not None
@@ -436,15 +468,18 @@ def processar_serie(s, cfg, esperado=None):
     import radai_lung_receipts as receipts
     from datetime import datetime, timezone
     with _trava_serie(s, cfg) as confirmar:
-        _, identidade, assinatura = _inspecionar(s)
+        arquivos, identidade, assinatura = _inspecionar(s)
         if esperado is not None and esperado != assinatura:
             raise ValueError("A série mudou após a conferência; carregue-a novamente.")
         cached = receipts.ler(s, assinatura)
         receber = cfg.get('receber_resultado')
+        nativas = None
         if cached:
-            nativas = receipts.ler_mascaras(s, cached) if callable(receber) else None
-            if not callable(receber) or nativas is not None:
-                if callable(receber):
+
+            completo = (cached['estado'] == 'vazio' or cached.get('vasos') == 'ok' or not cfg.get('vasos', True))
+            nativas = receipts.ler_mascaras(s, cached) if callable(receber) or not completo else None
+            if completo and (not callable(receber) or nativas is not None):
+                if nativas is not None:
                     with _serie(s, assinatura) as (_, ref, _):
                         receber(ref, *nativas)
                 confirmar()
@@ -457,20 +492,25 @@ def processar_serie(s, cfg, esperado=None):
              "created_at": datetime.now(timezone.utc).isoformat(), "reutilizado": False}
         try:
             with _serie(s, assinatura) as (stage, ref, _):
-                lungs = {}
+                lungs, vasos = {}, None
                 def receber_pulmoes(m):
                     lungs['mask'] = m
                     if callable(cfg.get('receber_pulmoes')):
                         cfg['receber_pulmoes'](m)
-                mask = inferir(ref, dict(cfg, receber_pulmoes=receber_pulmoes))
+                if nativas is None:
+                    mask = inferir(ref, dict(cfg, receber_pulmoes=receber_pulmoes))
+                else:
+                    mask = nativas[0]
+                    receber_pulmoes(nativas[1])
                 confirmar()
                 r.update(geometria=geometria(ref), lesoes=medir_lesoes(mask, ref),
                          estado="positivo" if mask is not None else "vazio")
                 if mask is not None:
+                    vasos = vasos_em_volta(ref, mask, lungs.get('mask'), cfg) if cfg.get('vasos', True) else None
+                    r['vasos'] = 'ok' if vasos is not None else 'falha' if cfg.get('vasos', True) else 'nao_pedido'
+                    confirmar()
                     out = _saida(stage, s, cfg, "LUNG")
-                    if not out.conjunto("nod", {TASK: mask}, "nosso", suavizar_mm=0.0,
-                                        observacoes={TASK: "ACHADO; sugestão de IA não aprovada."}):
-                        raise RuntimeError("Não foi possível gravar o RTSTRUCT de nódulos.")
+                    gravar_nodulos(out, mask, vasos)
                     path = Path(out._alvo('NOD_'))
                     r['outputs'] = [{"name": path.name, "sha256": receipts.sha256(path)}]
                 r['mascaras_nativas'] = receipts.guardar_mascaras(
@@ -568,7 +608,7 @@ def rodar_4d(series, uid_sbrt, uid_alvo, cfg, parar, avancar, adicionais=(),
             def receber(ref, mask, lungs):
                 guardar_fase(s["uid"], ref, mask, lungs)
             try:
-                receipt = processar_serie(s, dict(cfg, cancel_event=parar, receber_resultado=receber), chaves[s['uid']])
+                receipt = processar_serie(s, dict(cfg, cancel_event=parar, receber_resultado=receber, vasos=False), chaves[s['uid']])
                 estados[s['uid']] = receipt['estado']
             except Exception as exc:
                 if parar.is_set():
@@ -610,7 +650,7 @@ def exportar(s, assinatura, masks, cfg, curvas=None):
         rt, nomes = engine.build_rtstruct(
             stage, masks, tasks=(TASK,), versao_worker=saida.versao,
             origem={k: "nosso" for k in masks}, suavizar_mm=0.0,
-            rotulo="LUNG RT 4D", derivar=False, modalidade="CT",
+            rotulo="4D CT & ITV", derivar=False, modalidade="CT",
             exigir_grade=True,
             observacoes=observacoes)
         try:

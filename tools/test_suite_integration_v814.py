@@ -49,19 +49,6 @@ class Isolated(unittest.TestCase):
         self.assertTrue(error)
         self.assertFalse(list(self.root.glob('extract-*')))
 
-    def selection(self):
-        folder = self.root / 'series'
-        folder.mkdir(exist_ok=True)
-        file = folder / 'synthetic.dcm'
-        file.write_bytes(b'NOT CLINICAL; CACHE CONTRACT FIXTURE')
-        uid = '1.2.826.0.1.3680043.10.999.1'
-        ticket = Thumb.bilhete(str(folder), uid)
-        Thumb._SERIES[ticket] = {'uid':uid, 'arquivos':[str(file)], 'modalidade':'CT'}
-        job = Scan._novo('series', str(folder), 0, {})
-        job.update(final=True, fim=True, linhas=[{'uid':uid, 'bilhete':ticket}], source_original='synthetic.zip')
-        Scan._VARREDURAS[job['v']] = job
-        return {'scan_id':job['v'], 'bilhete':ticket, 'uid':uid}, job, file
-
 class ProfileTests(Isolated):
     def test_default_and_explicit_profiles(self):
         self.assertEqual(Profile.perfil(self.root), 'full')
@@ -129,45 +116,6 @@ class ZipTests(Isolated):
         self.reject_zip(path)
         self.assertFalse(Source._EXTRACTED)
 
-class TicketTests(Isolated):
-    def test_binds_scan_ticket_uid_and_ignores_client_paths(self):
-        selected, job, file = self.selection()
-        selected.update(pasta='C:/UNRELATED',arquivos=['C:/UNRELATED'])
-        value = Source.resolve_selection(selected)
-        self.assertEqual(value['pasta'],str(file.parent))
-        self.assertEqual(value['scan_root'],job['pasta'])
-        self.assertEqual(value['source_original'],'synthetic.zip')
-        self.assertEqual(value['arquivos'],[str(file)])
-
-    def test_bad_inputs_and_cross_scan(self):
-        selected,job,file = self.selection()
-        for item in (None,[],{},dict(selected,scan_id='absent'),dict(selected,bilhete='wrong'),dict(selected,uid='wrong')):
-            with self.subTest(value=item):
-                with self.assertRaises(ValueError):
-                    Source.resolve_selection(item)
-
-    def test_incomplete_error_partial_and_refused_rows(self):
-        selected,job,file = self.selection()
-        for changes in ({'final':False},{'erro':'failed'},{'linhas':[dict(job['linhas'][0],carregando=True)]},{'linhas':[dict(job['linhas'][0],recusa='wrong modality')]}):
-            old = job.copy()
-            job.update(changes)
-            with self.subTest(changes=changes):
-                with self.assertRaises(ValueError):
-                    Source.resolve_selection(selected)
-            job.clear();job.update(old)
-
-    def test_ticket_expiry(self):
-        selected,job,file = self.selection()
-        Thumb._MAPA.clear()
-        with self.assertRaises(ValueError):
-            Source.resolve_selection(selected)
-
-    def test_cached_selection_requires_files_still_available(self):
-        selected,job,file = self.selection()
-        file.unlink()
-        with self.assertRaises(ValueError):
-            Source.resolve_selection(selected)
-
 class RoutingTests(Isolated):
     def test_compact_blocks_full_module_urls(self):
         from fastapi import FastAPI
@@ -195,11 +143,11 @@ class CapabilityMatrixTests(Isolated):
     )
     ALLOWED = (
         '/lung','/lung/nodulos','/lung/4d','/lung/rastreio','/lung/laudo','/config','/aceite',
-        '/lote','/recon3d/toracica','/ver','/api/lung/acao','/api/lung-plugin/action',
-        '/api/plugins/lung-rt/install','/api/lote/enfileirar','/api/lote/favorita',
+        '/lote','/recon3d/toracica','/ver','/api/lung/acao',
+        '/api/lote/enfileirar','/api/lote/favorita',
         '/api/pipeline/iniciar','/api/varrer/iniciar','/api/pastas','/api/verseg/forma',
         '/api/umeixo/corte','/api/ver/abrir','/api/recon3d/projecao','/api/recon3d/malha',
-        '/api/fila/estado','/api/reiniciar','/radai-idiomas.js','/lung-assets/app.js',
+        '/api/fila/estado','/api/reiniciar','/radai-idiomas.js',
     )
     def client(self, profile):
         from fastapi import FastAPI, Request
@@ -244,7 +192,7 @@ class CapabilityMatrixTests(Isolated):
             self.assertEqual(len(self.reached),4*(len(self.DENIED)+len(self.ALLOWED)))
 
 class RealDiscoveryTests(Isolated):
-    def test_synthetic_dicom_zip_final_ticket_resolution(self):
+    def test_synthetic_dicom_zip_reaches_the_final_list(self):
         import io
         import pydicom
         from pydicom.dataset import FileDataset, FileMetaDataset
@@ -278,11 +226,6 @@ class RealDiscoveryTests(Isolated):
         self.assertEqual(len(state['linhas']),1,state)
         row=state['linhas'][0]
         self.assertEqual(row['uid'],series)
-        result=Source.resolve_selection(dict(row,scan_id=state['v']))
-        self.assertEqual(result['source_original'],str(path))
-        self.assertEqual(len(result['arquivos']),3)
-        self.assertTrue(all(isinstance(f, dict) and Path(f['caminho']).is_file() for f in result['arquivos']))
-        self.assertNotEqual(result['scan_root'],str(path))
 
 
 if __name__ == '__main__':

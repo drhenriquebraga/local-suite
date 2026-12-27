@@ -10,8 +10,15 @@ import pydicom
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "app"), str(Path(__file__).resolve().parent)]
 import engine as E
 import radai_geom as G
-from radai_rt import PlanoDaImagem, SessaoRT
+from radai_rt import PlanoDaImagem, SessaoRT, centros_no_poligono
 from test_rtstruct_pixel_spacing import synthetic_rt
+
+
+def giro(p):
+    """Mudança de direção total do anel, em voltas. Um círculo dá uma volta; o degrau soma muitas."""
+    d = np.roll(p, -1, 0) - p
+    a = np.arctan2(d[:, 1], d[:, 0])
+    return np.abs((np.roll(a, -1) - a + np.pi) % (2*np.pi) - np.pi).sum() / (2*np.pi)
 
 
 class AcabamentoDA(unittest.TestCase):
@@ -24,8 +31,13 @@ class AcabamentoDA(unittest.TestCase):
             with self.subTest(nivel=nivel):
                 novo = E._suavizar_anel_vascular(nativo, mascara.shape, np.asarray, centros_exatos=True,
                                                   nivel=nivel, acabamento_vaso_fino=True)
-                esperado = nativo if nivel == 0 else G.suavizar_anel_de_entrega(nativo, leve=(nivel==1))
-                np.testing.assert_allclose(novo, esperado, atol=1e-9)
+                if nivel < 4:
+                    esperado = nativo if nivel == 0 else G.suavizar_anel_de_entrega(nativo, leve=True)
+                    np.testing.assert_allclose(novo, esperado, atol=1e-9)
+                else:
+                    np.testing.assert_array_equal(centros_no_poligono(novo, 0, 41, 0, 29), mascara)
+                    self.assertAlmostEqual(G.area_poligono(novo), mascara.sum(), delta=.02 * mascara.sum())
+                    self.assertLess(giro(novo), .75 * giro(G.suavizar_anel_de_entrega(nativo)))
 
     def test_contorno_de_vaso_fino_no_dicom_preserva_os_ramos(self):
         rt = synthetic_rt([1.2, 0.7])
@@ -57,11 +69,10 @@ class AcabamentoDA(unittest.TestCase):
                              imagem.SOPInstanceUID)
             novo = PlanoDaImagem(imagem).pixels(np.asarray(anel.ContourData).reshape(-1,3).astype(float))
             nativo, = E._aneis_nativos_plano(masks[k])
-            area = G.area_poligono(nativo)
-            self.assertLessEqual(abs(G.area_poligono(novo)-area), .005 * area + .001)
             if k == 0:
 
-                np.testing.assert_allclose(novo, G.suavizar_anel_de_entrega(nativo), atol=.001)
+                self.assertAlmostEqual(G.area_poligono(novo), masks[k].sum(), delta=.02 * masks[k].sum())
+                self.assertLess(giro(novo), .75 * giro(G.suavizar_anel_de_entrega(nativo)))
             if k == 2:
                 np.testing.assert_allclose(novo, nativo, atol=.001)
 

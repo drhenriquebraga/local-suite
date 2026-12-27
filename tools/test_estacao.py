@@ -69,8 +69,14 @@ LINHAS = {
          "no_study": True},
         {"task": "total", "nome_padrao": "Rib01_L_ai", "chave_anatomica": "rib_left_1",
          "no_study": False},
-        {"task": "lung_nodules", "nome_padrao": "LungNodules_nod",
-         "chave_anatomica": "lung_nodules", "no_study": False},
+        {"task": "lung_nodules", "nome_padrao": "lung_nodules_ai",
+         "chave_anatomica": "lung_nodules", "no_study": True},
+        {"task": "lung_vessels", "nome_padrao": "LungArteries_ai",
+         "chave_anatomica": "lung_arteries", "no_study": True},
+        {"task": "lung_vessels", "nome_padrao": "LungVeins_ai",
+         "chave_anatomica": "lung_veins", "no_study": True},
+        {"task": "liver_lesions", "nome_padrao": "ACHADO:liver_lesions",
+         "chave_anatomica": "liver_lesions", "no_study": False},
     ],
     "MR": [
         {"task": "total_mr", "nome_padrao": "Liver_ai", "chave_anatomica": "liver",
@@ -79,7 +85,7 @@ LINHAS = {
          "chave_anatomica": "kidney_left", "no_study": True},
     ],
 }
-ACHADOS = frozenset(["lung_nodules", "liver_lesions", "liver_lesions_mr"])
+ACHADOS = frozenset(["liver_lesions", "liver_lesions_mr"])
 
 
 class ListaFalsa(object):
@@ -105,6 +111,9 @@ def config_novo(texto=u"ROOT=\nDEVICE=auto\nPORT=8777\nPASTA_FAVORITA=\n"):
     d = novo_temp()
     p = os.path.join(d, "radai_watcher.config")
     io.open(p, "w", encoding="utf-8").write(texto)
+
+    io.open(os.path.join(d, C.NOME_DOS_PROTOCOLOS), "w", encoding="utf-8").write(
+        u'{"versao": 1, "prontos": true, "protocolos": []}')
     return p
 
 
@@ -208,15 +217,15 @@ def teste_o_protocolo_proprio():
     checar(u"uniao com nome de alvo e recusada", e.get("uniao:2") == C.MOTIVO_RESERVADO, repr(e))
     checar(u"uniao valida passa", "uniao:3" not in e, repr(e))
     p, e = C.conferir_protocolo({"nome": "Nodulos", "modalidade": "CT",
-                                 "estruturas": ["LungNodules_nod"], "tem_achado": False},
+                                 "estruturas": ["ACHADO:liver_lesions"], "tem_achado": False},
                                 ls, achados=ACHADOS)
     checar(u"o achado e medido pela task, e nao confiado ao que veio no pedido",
            not e and p["tem_achado"] is True, repr(p))
     p, e = C.conferir_protocolo({"nome": "Nodulos", "modalidade": "CT",
-                                 "merges": [{"nome": "Mix", "de": ["Liver_ai", "LungNodules_nod"]}]},
+                                 "merges": [{"nome": "Mix", "de": ["Liver_ai", "ACHADO:liver_lesions"]}]},
                                 ls, achados=ACHADOS)
-    checar(u"  e vale tambem para o achado que entra por uma uniao",
-           not e and p["tem_achado"] is True, repr((p, e)))
+    checar(u"  e a uniao com uma deteccao, que nao e contorno, e recusada e conta como achado",
+           "uniao:0" in e and p["tem_achado"] is True, repr((p, e)))
     p, e = C.conferir_protocolo({"nome": "Abdome", "modalidade": "CT",
                                  "estruturas": ["Liver_ai"]}, ls, achados=ACHADOS)
     checar(u"  (isca) protocolo sem achado nao e marcado", not e and p["tem_achado"] is False)
@@ -454,7 +463,11 @@ def teste_as_rotas():
         checar(u"/api/config/estruturas: a lista do motor com o nome anatomico no idioma",
                ls.get("Liver_ai", {}).get("anatomico") == u"Liver" and r.get("modalidade") == "CT",
                repr(r)[:200])
-        checar(u"  e marca o achado pela task", ls.get("LungNodules_nod", {}).get("achado") is True
+        import engine as _E
+        checar(u"  com a cor que sai no RTSTRUCT", ls["Liver_ai"]["cor_padrao"] == _E._color("liver") != _E._color("Liver_ai"),
+               ls["Liver_ai"]["cor_padrao"])
+        checar(u"  e marca o achado pela task", ls.get("ACHADO:liver_lesions", {}).get("achado") is True
+               and ls.get("lung_nodules_ai", {}).get("achado") is False
                and ls.get("Liver_ai", {}).get("achado") is False)
         r = c.post(u"/api/config/nomes", json={"modo": "proprios",
                                                "nomes": {"Liver_ai": "Baco", "Spleen_ai": "Baco"}})
@@ -465,7 +478,7 @@ def teste_as_rotas():
         checar(u"  e grava o valido", r.json().get("ok") is True
                and C.nomes_proprios(cfg) == {u"Liver_ai": u"Figado"})
         r = c.post(u"/api/config/protocolos", json={"protocolo": {
-            "nome": "Nodulos", "modalidade": "CT", "estruturas": ["LungNodules_nod"]}})
+            "nome": "Nodulos", "modalidade": "CT", "estruturas": ["ACHADO:liver_lesions"]}})
         p = r.json().get("protocolo") or {}
         checar(u"/api/config/protocolos grava, e o achado vem medido pelo servidor",
                r.json().get("ok") is True and p.get("tem_achado") is True
@@ -614,7 +627,14 @@ _JS_TABELA = u"""async () => {
   const daDesligada = !!document.querySelector('#prot_corpo input[data-sel="PRV_DA_ai"]:not(:checked)');
   clicar('Heart_ai'); clicar('Heart_ai');
   const escolhaMantida = !daMarcada();
-  marca('Liver_ai'); marca('LungNodules_nod');
+  const doNodulo = ['lung_nodules_ai', 'LungArteries_ai', 'LungVeins_ai'];
+  const escolhida = (n) => !!document.querySelector('#prot_selecionadas input[data-sel="' + n + '"]:checked');
+  marca('lung_nodules_ai');
+  await espera(200);
+  const noduloTrazVasos = doNodulo.every(escolhida) && document.getElementById('prot_achado').hidden;
+  clicar('lung_nodules_ai');
+  const noduloLevaVasos = !doNodulo.some(escolhida);
+  marca('Liver_ai'); marca('ACHADO:liver_lesions');
   await espera(200);
   const achado = !document.getElementById('prot_achado').hidden;
   document.getElementById('prot_unir').click();
@@ -631,7 +651,7 @@ _JS_TABELA = u"""async () => {
   const lista = document.querySelectorAll('#prot_lista .prot-item').length;
   const fav = document.getElementById('fav_procurar');
   const favAoLado = !!fav && fav.previousElementSibling === document.getElementById('f_PASTA_FAVORITA');
-  return {daAutomatica, daDesligada, escolhaMantida, corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
+  return {noduloTrazVasos, noduloLevaVasos, daAutomatica, daDesligada, escolhaMantida, corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
           invalido: invalido, msg: msg, achado: achado, unioes: unioes, lista: lista,
           editor_fechou: document.getElementById('prot_editor').hidden,
           erros_js: window.__erros || []};
@@ -858,6 +878,8 @@ def teste_a_tela_no_navegador():
            m.get("corDesligada") is True and m.get("corLigada") is True)
     checar(u"a cor escolhida sobrevive ao salvar, exportar e importar",
            (m.get("nomes") or {}).get("cores", {}).get("Liver_ai") == [18,52,86], repr(m))
+    checar(u"marcar o nódulo traz os vasos em volta dele, sem aviso de achado, e desmarcar leva os três",
+           m.get("noduloTrazVasos") is True and m.get("noduloLevaVasos") is True, repr(m))
     checar(u"o editor avisa que o protocolo procura achado ao marcar o achado",
            m.get("achado") is True, repr(m))
     checar(u"a DA entra e sai com o coração, e desligá-la preserva a escolha no protocolo salvo",

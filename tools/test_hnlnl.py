@@ -2754,6 +2754,20 @@ def teste_a_rede_roda_em_processo_separado():
     def _sobras():
         return set(_glob.glob(os.path.join(tmp, "radai_hnlnl_*")))
 
+    class _Hostil(object):
+        def __reduce__(self):
+            return os.mkdir, (os.path.join(oficina, "executou"),)
+    with io.open(os.path.join(base, "plans.pkl"), "wb") as f:
+        _pickle.dump(_Hostil(), f)
+    try:
+        HM.plano(base)
+        recusado = False
+    except _pickle.UnpicklingError:
+        recusado = True
+    checar(u"plans.pkl que traz codigo e recusado sem executar",
+           recusado and not os.path.exists(os.path.join(oficina, "executou")))
+    os.remove(os.path.join(base, "plans.pkl"))
+
     guard = (HM._SCRIPT_DO_FILHO, HN.disponivel)
     try:
         HM._SCRIPT_DO_FILHO = script
@@ -2811,6 +2825,18 @@ def teste_a_rede_roda_em_processo_separado():
             erro = e
         checar(u"filho que morre sem dizer nada: o codigo de saida aparece",
                erro is not None and u"codigo 7" in str(erro), str(erro))
+        for disp, vezes in (("cpu", 2), ("cuda", 1)):
+            _modo("mudo")
+            os.environ["RADAI_EXECUTOR"] = "openvino_gpu"
+            try:
+                HM.inferir_em_processo_separado(base, vol, device=disp)
+            except HM.FalhaNoProcessoDaRede:
+                pass
+            finally:
+                del os.environ["RADAI_EXECUTOR"]
+            checar(u"com o executor ligado, o filho que cai em %s roda %d vez(es)"
+                   % (disp, vezes), [c["device"] for c in _chamadas()]
+                   == [disp] * vezes, str(_chamadas()))
         _modo("dorme")
         erro, t0 = None, _time.time()
         try:

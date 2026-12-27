@@ -535,6 +535,10 @@ class Clinica9(unittest.TestCase):
         self.assertTrue(motores.buti_necessario(escolha,["cabeca_pescoco"],{"optic_chiasm"}))
         self.assertFalse(motores.buti_necessario(escolha,["cabeca_pescoco"],{"brain_brainstem"}))
         self.assertTrue(motores.buti_necessario(escolha,["cranio"],{"brain_brainstem"}))
+
+        self.assertTrue(motores.buti_necessario(escolha,["cabeca_pescoco"],{"optic_nerve_left"}))
+        self.assertFalse(motores.buti_necessario(dict(escolha,tasks={"quiasma_hipofise":0}),["cabeca_pescoco"],{"optic_nerve_left"}))
+        self.assertFalse(motores.buti_necessario(dict(escolha,oar_fora=["optic_nerve_left"]),["cabeca_pescoco"],{"optic_nerve_left"}))
         executadas = {}
         def produzir(task, ref, cruas, destinos, **kwargs):
             executadas[task] = destinos

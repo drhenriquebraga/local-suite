@@ -29,6 +29,13 @@ def _discard(inbox, directory):
         shutil.rmtree(directory)
 
 
+def descartar_envio(package):
+    """Apaga a pasta de um ZIP recebido por `receive_setup`."""
+    directory = Path(package).parent
+    with suppress(OSError, ValueError):
+        _discard(directory.parent, directory)
+
+
 async def receive_setup(request, root, plugin_id, inspect, max_size):
     from starlette.concurrency import run_in_threadpool
 

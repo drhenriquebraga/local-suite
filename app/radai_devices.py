@@ -33,8 +33,9 @@ MOTIVO_DA_POLITICA = {
     "torch_cpu": u"o chao: roda em toda estacao, e e para ele que todo recuo volta",
     "cuda": u"o caminho de campo desde a v8 (NVIDIA)",
     "openvino_cpu": u"medido 24/09: 1,01-1,07x o tempo do PyTorch CPU (sem ganho)",
-    "openvino_gpu": (u"medido 24/09: identico, 3 s/patch, mas ~126 s na primeira "
-                     u"inferencia de CADA rede; o openvino nao esta no pacote"),
+    "openvino_gpu": (u"medido 24/12 com a forma do bloco fixa: rotulo identico em f32, "
+                     u"2,2 s/patch contra ~9 s do processador, rede pronta em ~15 s "
+                     u"na primeira vez e ~2 s depois; o openvino nao esta no pacote"),
     "directml": (u"medido 24/09: o torch-directml 0.2.5 nao executa convolucao "
                  u"3D; em manutencao"),
     "xpu": (u"medido 24/09: identico, 3,4-4,1 s/patch, primeira passada ~30 s "
@@ -82,6 +83,18 @@ CLASSES_MINIMAS = 8
 ESTRUTURAS_MINIMAS_NO_PATCH = 1
 FRACAO_MINIMA_DE_ESTRUTURA_NO_PATCH = 0.01
 PATCHES_MAXIMOS_PARA_CONFERIR = 8
+# GUARDA: bloco sem estrutura suficiente vale para ele mesmo, se a entrada tem
+# textura, o rótulo é igual em todo o bloco e nenhum logit de nenhuma classe se
+# afasta mais que isto da referência. Ele não confere a rede.
+LOGIT_MAXIMO_SEM_ESTRUTURA = 0.01
+# GUARDA: depois deste número de blocos aprovados assim, o bloco em que a placa
+# também não vê estrutura dispensa a passada de referência, que custa mais que a
+# da placa. O primeiro com estrutura ainda é comparado. É a metade do teto de
+# tentativas: cabe no começo da série sem esgotar o teto com ar.
+PATCHES_SEM_ESTRUTURA_ATE_DISPENSAR = 4
+# GUARDA: a concordância do conjunto não enxerga uma estrutura pequena que some
+# ao lado de uma grande; abaixo disto em qualquer estrutura o bloco não conclui.
+CONCORDANCIA_MINIMA_POR_ESTRUTURA = 0.9
 CANARIO_VERSAO = "1"
 MEMORIA_MINIMA_CANARIO_MB = 6144
 MEMORIA_DO_CANARIO_MB = {
@@ -132,8 +145,8 @@ _SEM_JANELA = 0x08000000
 
 
 def limitar_openblas(ambiente=None):
-    # NumPy e SciPy distribuem OpenBLAS independentes, cada um reserva buffers
-    # por thread quando sua DLL é carregada. O PyTorch tem seu próprio ajuste.
+
+
     if ambiente is None:
         ambiente = os.environ
     ambiente.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -144,10 +157,45 @@ def opcoes_de_prioridade_da_inferencia(flags=0):
         from radai_config import chave_configurada
         import radai_dedicado
         if radai_dedicado.sinalizacao()[0] or os.environ.get("RADAI_INFERENCIA_FILHA_DEDICADA") == "1":
-            flags |= 0x00008000  # ABOVE_NORMAL_PRIORITY_CLASS, somente no novo filho
+            flags |= 0x00008000
         elif chave_configurada("PRIORIDADE_BAIXA_CPU") == "1":
             flags |= _ABAIXO_DO_NORMAL
     return {"creationflags": flags} if flags else {}
+
+
+def repete_sem_a_placa(rodar):
+    """O processo da rede que cai com o executor da placa ligado roda outra vez, só na CPU.
+
+    Serve a função que devolve (ok, motivo) e recebe `dispositivo` e, em `ambiente`, o ambiente do processo filho."""
+    import functools
+    import inspect
+    assinatura = inspect.signature(rodar)
+
+    @functools.wraps(rodar)
+    def com_volta(*args, **opcoes):
+        ok, motivo = rodar(*args, **opcoes)
+        if ok or u"terminou com codigo" not in motivo:
+            return ok, motivo
+        dados = assinatura.bind(*args, **opcoes)
+        dados.apply_defaults()
+        pedido = dados.arguments
+        ambiente = dict(os.environ if pedido["ambiente"] is None else pedido["ambiente"])
+        # GUARDA: em CUDA o executor nem entra, então a queda não é dele; quem chamou
+        # decide o recuo para a CPU e registra o dispositivo que valeu.
+        if not ambiente.pop("RADAI_EXECUTOR", None) or placa_cuda(pedido["dispositivo"]):
+            return ok, motivo
+        if pedido.get("cancelado") and pedido["cancelado"]():
+            return ok, motivo
+        if pedido.get("log"):
+            pedido["log"](u"   a rede caiu com a placa ligada (%s): repito uma vez so na CPU" % motivo[:120])
+        pedido.update(dispositivo="cpu", ambiente=ambiente)
+        return rodar(*dados.args, **dados.kwargs)
+    return com_volta
+
+
+def placa_cuda(dispositivo):
+    d = str(dispositivo or u"").strip().lower()
+    return d == "gpu" or d.startswith("cuda")
 
 
 def _rodar(args, timeout, baixa_prioridade=False, env=None):
@@ -753,8 +801,8 @@ def inventario(python_exe=None, caminhos_antes=None, sondas_timeout=120,
         nv = placas_nvidia()
     else:
         def outras_sondas():
-            # These subprocesses import ML runtimes. Start one at a time on
-            # workstations with little memory left, while light probes run.
+
+
             vagas = 2 if (memoria_atual.get("livre_mb") or 0) >= 8192 else 1
             with ThreadPoolExecutor(max_workers=vagas) as filhos:
                 trabalhos = {fam: filhos.submit(sondar, fam, python_exe, caminhos_antes,

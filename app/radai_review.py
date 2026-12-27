@@ -14,8 +14,7 @@ def _num(v, padrao=0):
 def _conjuntos_previstos(incluir_nv=True, incluir_cads=False,
                          incluir_hnlnl=False, elegivel_tx=False,
                          incluir_moose=False, origem="lote", por_serie=False,
-                         tasks=(), incluir_ts=None, modos=None, vigia_nodulos=False,
-                         series=()):
+                         tasks=(), incluir_ts=None, modos=None, series=()):
     """Cada série entrega um único RTSTRUCT. Um lote pode ter os dois destinos."""
     import radai_batch
     import radai_sets
@@ -125,8 +124,9 @@ def _estudos_da_fila(estudos):
         elif cod in _modos:
             rot = _modos[cod]
         elif cod.startswith(u"perso:"):
+            import radai_pelve
             rot = ((getattr(_md, "PROT_POR_COD", {}).get(cod[6:]) or {})
-                   .get("rotulo") or cod[6:])
+                   .get("rotulo") or (radai_pelve.PERFIS.get(cod[6:]) or (0, cod[6:]))[1])
         elif cod.startswith(u"perso3d:"):
             rot = ((getattr(_md, "PROT_3D_POR_COD", {}).get(cod[8:]) or {})
                    .get("rotulo") or cod[8:])
@@ -165,7 +165,7 @@ def montar(series, destino="", tasks=(), device="", suavizar_mm=1.5,
            incluir_nv=True, incluir_cads=False, incluir_hnlnl=False,
            incluir_moose=False,
            elegivel_tx=False, origem="lote", ocupado=None, estudos=None,
-           problemas=None, incluir_ts=None, vigia_nodulos=False, neuro=None):
+           problemas=None, incluir_ts=None, neuro=None):
     series = list(series or [])
     n = len(series)
     problemas = [dict(p) for p in (problemas or ()) if p]
@@ -218,7 +218,7 @@ def montar(series, destino="", tasks=(), device="", suavizar_mm=1.5,
             incluir_nv, incluir_cads, incluir_hnlnl, elegivel_tx,
             incluir_moose, origem, por_serie=estudos is not None,
             tasks=tasks, incluir_ts=incluir_ts, modos=estudos,
-            vigia_nodulos=vigia_nodulos, series=series),
+            series=series),
         "neuro": neuro,
         "so_neuro": so_neuro,
         "estudos": _estudos_da_fila(estudos),
@@ -359,7 +359,7 @@ function radaiRevBloco(titulo, corpo, classe){
   +'</h4>'+corpo+'</div>';
 }
 
-function radaiRevAbrir(d, aoIniciar, permitirDedicado, vigiaNodulos){
+function radaiRevAbrir(d, aoIniciar, permitirDedicado){
  var corpo = document.getElementById('radai_rev_corpo');
  if(!corpo){ if(aoIniciar) aoIniciar(); return; }
  RADAI_REV_ACAO = aoIniciar;
@@ -398,9 +398,6 @@ function radaiRevAbrir(d, aoIniciar, permitirDedicado, vigiaNodulos){
  if(typeof uiTexto === 'function') uiTexto(subEl, sub); else subEl.textContent = sub;
 
  var h = '';
- if(vigiaNodulos === true){
-  h += radaiRevBloco('Overnight Run','<span data-radai-frase>Detecção de nódulos ativada neste turno.</span>');
- }
 
  var linhas = (d.series||[]).map(function(s){
   return '<tr><td>' + (s.pid ? radaiRevEsc(s.pid)

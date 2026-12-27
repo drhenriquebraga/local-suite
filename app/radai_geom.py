@@ -352,6 +352,118 @@ def expandir(mask, mm, grade):
     return _aplicar_margem(mask, _normalizar_margem(mm), grade)
 
 
+_VOXELS_FINOS = 4 * 1024 ** 2
+_LONGE = 2.0
+
+
+def _raios_e_extras(lados, grade):
+    """Margem por eixo comum aos dois lados e o que sobra só de um lado, como em `_aplicar_margem`."""
+    raios, extras = [0.0, 0.0, 0.0], []
+    for lado in LADOS:
+        eixo, sinal = grade.eixo_sinal(lado)
+        oposto = lados[_OPOSTO[lado]]
+        raios[eixo] = min(lados[lado], oposto)
+        if lados[lado] > oposto:
+            extras.append((eixo, sinal, lados[lado] - oposto))
+    return raios, extras
+
+
+def _ate_a_borda(fina, amostragem):
+    """Distância de cada voxel de fora até a borda da máscara, em unidades de `amostragem`; zero dentro."""
+    dist, passos = ndimage.distance_transform_edt(~fina, sampling=amostragem, return_indices=True)
+    dist = dist.astype(np.float32)
+    n2 = np.zeros(fina.shape, dtype=np.float32)
+    for eixo, n in enumerate(fina.shape):
+        forma = [1, 1, 1]
+        forma[eixo] = n
+        passos[eixo] -= np.arange(n, dtype=passos.dtype).reshape(forma)
+        n2 += np.square(passos[eixo], dtype=np.float32)
+    # GUARDA: a EDT vai de centro a centro, e a borda fica meio voxel antes do
+    # centro de dentro. Sem o desconto a margem sai curta.
+    dist *= 1.0 - 0.5 / np.sqrt(np.maximum(n2, 1.0))
+    return dist
+
+
+def _campo_fino(m, raios, extras, spacing, sub):
+    """Campo da margem na grade fina: 1 é a borda pedida, menor que 1 é dentro dela."""
+    fina = ndimage.zoom(m.astype(np.float32), sub, order=1, mode="nearest", grid_mode=True) >= 0.5
+    if max(raios) > 0:
+        campo = _ate_a_borda(fina, [s / sub / r if r > 0 else 1.0e9 for s, r in zip(spacing, raios)])
+        np.minimum(campo, _LONGE, out=campo)
+    else:
+        campo = np.where(fina, np.float32(0), np.float32(_LONGE))
+    for eixo, sinal, mm in extras:
+        n = int(round(mm * sub / spacing[eixo]))
+        if n > 0:
+            tam = n + 1
+            campo = ndimage.minimum_filter1d(campo, size=tam, axis=eixo, mode="constant", cval=_LONGE,
+                                             origin=n - tam // 2 if sinal > 0 else -(tam // 2))
+    return campo
+
+
+def _aneis_do_campo(plano, z, y0, x0, sub):
+    from skimage.measure import find_contours
+    if plano.min() > 1.0:
+        return
+    meio = sub // 2
+    for p in find_contours(np.pad(plano, 1, constant_values=_LONGE), 1.0):
+        p = p[:-1] - 1
+        if len(p) < 3:
+            continue
+        xy = np.column_stack(((p[:, 1] - meio) / sub + x0, (p[:, 0] - meio) / sub + y0))
+        viz = np.roll(xy, -1, axis=0)
+        yield z, xy, 0.5 * float(np.dot(xy[:, 0], viz[:, 1]) - np.dot(viz[:, 0], xy[:, 1]))
+
+
+def expandir_fino(mask, mm, grade, sub=3, aneis=None):
+    """A margem de `expandir` medida em grade `sub` vezes mais fina, sem perder o que é menor que o pixel.
+
+    Devolve a máscara na grade nativa: entra o voxel cujo centro cai dentro da margem. Com uma lista em `aneis`, põe
+    nela o contorno tirado do próprio campo, em (corte, pontos (x, y) em índice contínuo, área em pixels), no formato e
+    no sentido de `radai_lung_vasos.contornos`: área negativa no anel de fora e positiva em furo.
+    """
+    # GUARDA: só com `sub` ímpar o centro de cada voxel nativo coincide com um centro da grade fina.
+    if int(sub) != sub or sub < 1 or not int(sub) % 2:
+        raise ValueError("sub deve ser inteiro impar; recebi %r" % (sub,))
+    sub, meio = int(sub), int(sub) // 2
+    lados = _normalizar_margem(mm)
+    mask = _bool(mask)
+    if not mask.any():
+        return mask.copy()
+    raios, extras = _raios_e_extras(lados, grade)
+    halo = [int(np.ceil(max(lados.values()) / s)) + 1 for s in grade.spacing]
+    caixa = _bbox_folgado(mask, halo)
+    forma = [c.stop - c.start for c in caixa]
+    # GUARDA: o cálculo anda em blocos com sobreposição do tamanho da margem; o pico de memória não segue a estrutura.
+    bloco = list(forma)
+    while np.prod([(b + 2 * h) * sub for b, h in zip(bloco, halo)], dtype=np.int64) > _VOXELS_FINOS:
+        eixo = max(range(3), key=lambda k: bloco[k] / float(halo[k]))
+        if bloco[eixo] <= 2 * halo[eixo]:
+            break
+        bloco[eixo] = (bloco[eixo] + 1) // 2
+    saida = np.zeros_like(mask)
+    for z0 in range(0, forma[0], bloco[0]):
+        planos = None
+        if aneis is not None:
+            planos = np.full((min(bloco[0], forma[0] - z0), forma[1] * sub, forma[2] * sub), _LONGE, dtype=np.float32)
+        for y0 in range(0, forma[1], bloco[1]):
+            for x0 in range(0, forma[2], bloco[2]):
+                de = [c.start + i for c, i in zip(caixa, (z0, y0, x0))]
+                ate = [min(d + b, c.stop) for d, b, c in zip(de, bloco, caixa)]
+                lo = [max(0, d - h) for d, h in zip(de, halo)]
+                m = mask[tuple(slice(i, a + h) for i, a, h in zip(lo, ate, halo))]
+                if not m.any():
+                    continue
+                campo = _campo_fino(m, raios, extras, grade.spacing, sub)
+                campo = campo[tuple(slice((d - i) * sub, (a - i) * sub) for d, i, a in zip(de, lo, ate))][meio::sub]
+                saida[tuple(slice(d, a) for d, a in zip(de, ate))] = campo[:, meio::sub, meio::sub] <= 1.0
+                if planos is not None:
+                    planos[:, y0 * sub:y0 * sub + campo.shape[1], x0 * sub:x0 * sub + campo.shape[2]] = campo
+        for k in range(0 if planos is None else len(planos)):
+            aneis.extend(_aneis_do_campo(planos[k], caixa[0].start + z0 + k, caixa[1].start, caixa[2].start, sub))
+    return saida
+
+
 def contrair(mask, mm, grade):
     mask = _bool(mask)
     lados = _normalizar_margem(mm)

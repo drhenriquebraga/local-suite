@@ -8,7 +8,6 @@ _TRAVA = threading.RLock()
 _SELECAO = {}
 _ESTADO = {"ativo": False, "mensagem": "", "exportavel": False}
 _FIM = threading.Event()
-_LEITURA_RASTREIO = None
 _ENTREGA = None
 
 
@@ -30,12 +29,12 @@ def _cine_com_referencias(cine, series):
 
 def _trabalho(tipo, selecao, cfg):
     import radai_queue_state as fila
-    global _ENTREGA, _LEITURA_RASTREIO
+    global _ENTREGA
     ultimo_passo = None
     def registrar(texto):
         nonlocal ultimo_passo
         if ultimo_passo != texto and callable(cfg.get("log")):
-            cfg["log"]("[LUNG RT] " + texto)
+            cfg["log"]("[Pulmão] " + texto)
             ultimo_passo = texto
 
     try:
@@ -44,51 +43,7 @@ def _trabalho(tipo, selecao, cfg):
             registrar(texto)
 
         registrar({"uma": "Contorno de nódulo aguardando na fila.", "4d": "4D CT aguardando na fila.",
-                   "exportar": "Exportação 4D aguardando na fila.", "rastreio": "Iniciando o rastreio."}[tipo])
-        if tipo == "rastreio":
-            from radai_lung_plugin import LeiturasDoRastreio
-            leituras = LeiturasDoRastreio(L)
-            with _TRAVA:
-                _LEITURA_RASTREIO = leituras
-                fila.ligar_ganchos(pausa_rastreio_local=leituras.pausa)
-                leituras.estado("watching")
-            vistos, tentados = {}, set()
-            while not _FIM.is_set():
-                atuais = leituras.varrer(selecao["pasta"], cfg)
-                estaveis = {}
-                for s in atuais:
-                    if _FIM.is_set():
-                        break
-                    k = s["uid"]
-                    try:
-                        _, _, estado = leituras._inspecionar(s)
-                    except (ValueError, OSError):
-                        continue
-                    estaveis[k] = estado
-                    if vistos.get(k) != estado or (k, estado) in tentados:
-                        continue
-                    leituras.estado("waiting")
-                    if not fila.esperar_a_vez(L.DONO, parar=_FIM.is_set):
-                        break
-                    try:
-                        avancar("Rastreio em andamento · só nódulos pulmonares.")
-                        tem = L.rodar_nodulos(s, cfg, esperado=estado)
-                        atual = _estado()
-                        _estado(feitas=atual["feitas"] + 1,
-                                achados=atual["achados"] + int(tem))
-                        tentados.add((k, estado))
-                    except Exception as e:
-                        _estado(erro=_erro(e), falhas=_estado()["falhas"] + 1)
-                        tentados.add((k, estado))
-                    finally:
-                        fila.soltar_a_vez(L.DONO)
-                vistos = estaveis
-                if not _FIM.is_set():
-                    avancar("Vigiando a pasta por novas séries de TC.")
-                _FIM.wait(20)
-            avancar("Rastreio encerrado.")
-            return
-
+                   "exportar": "Exportação 4D aguardando na fila."}[tipo])
         if not fila.esperar_a_vez(L.DONO, parar=_FIM.is_set):
             avancar("Execução encerrada.")
             return
@@ -145,10 +100,6 @@ def _trabalho(tipo, selecao, cfg):
         registrar("O processamento falhou.")
         _estado(erro=_erro(e), mensagem="Não foi possível concluir.")
     finally:
-        if tipo == "rastreio":
-            with _TRAVA:
-                fila.ligar_ganchos(pausa_rastreio_local=None)
-                _LEITURA_RASTREIO = None
         _estado(ativo=False, parando=False)
 
 
@@ -339,9 +290,6 @@ def _acao_local(d, cfg, selecao_lida=None):
     if acao == "parar":
         if _estado()["ativo"]:
             _FIM.set()
-            with _TRAVA:
-                if _LEITURA_RASTREIO:
-                    _LEITURA_RASTREIO.estado("cancelling")
             _estado(parando=True, mensagem="Encerrando depois da série em curso.")
         return _estado()
     if acao == "carregar":
@@ -366,17 +314,15 @@ def _acao_local(d, cfg, selecao_lida=None):
         return {"ficha": ficha, "series": [
             {"id": s["_lung_id"], "grupo": s["_lung_grupo"], "numero": s.get("numero"),
              "cortes": s["cortes"], "descricao": s.get("desc"), "fase": s.get("fase_respiratoria")} for s in series]}
-    if acao not in ("uma", "rastreio", "4d", "exportar") or d.get("confirmado") is not True:
+    if acao not in ("uma", "4d", "exportar") or d.get("confirmado") is not True:
         raise ValueError("Confirme o pedido na tela para prosseguir.")
     with _TRAVA:
         if _ESTADO["ativo"]:
-            raise ValueError("O Rastreio Pulmonar já está processando nesta estação.")
+            raise ValueError("Aguarde a execução em andamento.")
         if acao == "exportar":
             if _ENTREGA is None or not d.get("ficha") or d["ficha"] != _ESTADO.get("ficha_export"):
                 raise ValueError("Abra a seleção que gerou este resultado antes de exportar.")
             selecao = _ENTREGA
-        elif acao == "rastreio":
-            selecao = {"pasta": L.pasta_valida(d.get("pasta"), cfg)}
         else:
             if not _SELECAO or d.get("ficha") != _SELECAO["ficha"] or time.monotonic() > _SELECAO["ate"]:
                 raise ValueError("Carregue as séries novamente.")
@@ -414,7 +360,7 @@ def _acao_local(d, cfg, selecao_lida=None):
 
 PAGINA = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>@TITULO@ · Rastreio Pulmonar</title>
+<title>@TITULO@ · Local Suite</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg-0,#060d1a);color:var(--text,#e6edf7);font:15px/1.55 Inter,system-ui,sans-serif}
@@ -449,7 +395,6 @@ table{width:100%;border-collapse:collapse} td,th{text-align:left;padding:7px 5px
 <p class="note" data-radai-frase>@AVISO@</p>
 <p data-radai-frase>Os resultados exigem revisão médica. A ausência de contorno não exclui nódulos.</p>
 <div class="row"><button id="rodar" class="ui-bt pri" type="button" disabled></button>
-<button id="vigiar" type="button" data-radai-frase>Iniciar Rastreio</button>
 <button id="parar" type="button" data-radai-frase>Encerrar depois da série</button>
 <button id="exportar" class="ui-bt pri" type="button" data-radai-frase hidden>Exportar GTVs e ITV sugerido</button></div>
 <p id="referencia" hidden></p><p id="status" role="status" aria-live="polite"></p><p id="erro" role="alert"></p>
@@ -485,7 +430,6 @@ function ajustarEsforco(){
 get('protocolo').addEventListener('change',ajustarEsforco);
 document.addEventListener('DOMContentLoaded',ajustarEsforco);
 window.addEventListener('radai-esforco-caso',ev=>{esforco=ev.detail.valor;});
-get('vigiar').hidden=true;
 get('sbrtTitle').hidden=!quatro;
 function texto(e,key,values){
  e.setAttribute('data-radai-frase','');
@@ -593,12 +537,13 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
 });
 async function executar(d, frase){
- erro('');if(!await window.uiConfirmarDoPlugin('lung-rt',window.radaiFrase?window.radaiFrase(frase):frase))return;
+ erro('');
+ if(!await new Promise(r=>window.uiConfirmar({titulo:quatro?'4D CT & ITV':'Contorno de Nódulo Pulmonar',
+  corpo:window.radaiFrase?window.radaiFrase(frase):frase,aoSim:()=>r(true),aoNao:()=>r(false)})))return;
  try{await pedir({...d,confirmado:true});await atualizar();}catch(e){erro(e.message);}
 }
 get('rodar').onclick=()=>executar({acao:quatro?'4d':'uma',ficha,...campos()},
  quatro?'Processar as fases e gravar o STUDY na série marcada?':(get('protocolo').value==='nodulos'?'Rodar somente a tarefa de nódulos nesta série?':'Processar a série com o protocolo selecionado?'));
-get('vigiar').onclick=()=>{location.href='/lung/rastreio';};
 get('parar').onclick=async()=>{try{await pedir({acao:'parar'});await atualizar();}catch(e){erro(e.message);}};
 get('exportar').onclick=()=>executar({acao:'exportar',ficha},'Gravar as sugestões de GTV e a união ITV na série selecionada? Revise todas as fases antes de usar o resultado.');
 let estadoCtl=null,tempoEstado=null;
@@ -609,7 +554,7 @@ async function atualizar(){
  try{const d=await (await fetch('/api/lung/estado',{cache:'no-store',signal:ctl.signal})).json();if(ctl.signal.aborted)return;ativo=!!d.ativo;
   texto(get('status'),d.mensagem||'');
   if(!msgLocal)texto(get('erro'),d.erro||'');
-  get('vigiar').disabled=ativo;get('parar').hidden=!ativo;get('parar').disabled=!!d.parando;
+  get('parar').hidden=!ativo;get('parar').disabled=!!d.parando;
   const mostrar=quatro&&d.exportavel&&ficha===d.ficha_export;
   get('referencia').hidden=!mostrar;
   texto(get('referencia'),mostrar?molde('Referência da exportação: %s',[d.referencia]):'');

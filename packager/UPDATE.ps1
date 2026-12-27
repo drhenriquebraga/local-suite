@@ -790,7 +790,7 @@ function _Relativos($de, $so) {
         }
         $iniciadorPlugin = ($rel -in @('maintenance\PLUGIN_INSTALL.ps1','maintenance\TERMOS_SUITE.ps1') -and $so -contains '.cmd')
         $coletor = ($rel -ieq 'Diagnostico-Local-Suite.ps1' -and (Split-Path -Leaf $de) -ieq 'tools')
-        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt','data\licencas_lung\HAI-DEF-Terms.html','data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html') -and $so -contains '.py')
+        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt') -and $so -contains '.py')
         $recursoDeAjuda = ($rel.StartsWith('data\ajuda-tasks\', [StringComparison]::OrdinalIgnoreCase) -and $so -contains '.py')
         if ($so -and ($f.Extension -notin $so) -and -not $iniciadorPlugin -and -not $coletor -and -not $documentoDoApp -and -not $recursoDeAjuda) { continue }
         $fora += @{ f = $f; rel = $rel }
@@ -1064,6 +1064,14 @@ foreach ($nomeNeuroLegado in @("radai_nidus.py", "radai_nidus_screen.py")) {
 }
 
 $ORFAOS = @(
+    "radai_lung_plugin.py",
+    "radai_lung_install.py",
+    "data\licencas_lung\HAI-DEF-Terms.html",
+    "data\licencas_lung\HAI-DEF-Prohibited-Use-Policy.html",
+    "tools\test_lung_install.py",
+    "tools\test_large_lung_bundle_v819.py",
+    "tools\test_plugin_optional_resources.py",
+    "tools\test_weight_operations_v819.py",
     "data\ajuda-tasks\costelas-modelos.png",
     "data\ajuda-tasks\costelas-complemento.png",
     "data\ajuda-tasks\da-rocards.png",

@@ -2,8 +2,8 @@
 
 CHAVE_DO_CORACAO_DO_MODELO = "heart_model"
 
-# Nomes clínicos bilaterais da edição 9.0 e raízes que as estações antigas
-# produziram ao limitar o nome de cada ROI a 16 caracteres.
+
+
 _MUSCULOS_CERVICAIS = (
     ("anterior_scalene", "Scalene_A", "anterior_sc"),
     ("middle_scalene", "Scalene_M", "middle_scal"),
@@ -25,13 +25,21 @@ for _estrutura, _novo, _antigo in _MUSCULOS_CERVICAIS:
             ALIAS_NOME_MUSCULO[_velho] = f"{_raiz}_{_sufixo}"
             CHAVES_MUSCULOS_ANTIGOS[_velho] = _chave
 
-# Mesma migração de nomes, cores, exclusões e protocolos para as duas ROIs
-# de ouvido interno gravadas pela primeira candidata 9.0.
+
+
 for _lado, _letra in (("left", "L"), ("right", "R")):
     ALIAS_NOME_MUSCULO[f"InnerEar_{_letra}_ai"] = f"Ear_Internal_{_letra}_ai"
     CHAVES_MUSCULOS_ANTIGOS[f"InnerEar_{_letra}_ai"] = f"inner_ear_{_lado}"
     ALIAS_NOME_MUSCULO[f"InnerEar_{_letra}_cub"] = f"Ear_Intern_{_letra}_cub"
     CHAVES_MUSCULOS_ANTIGOS[f"InnerEar_{_letra}_cub"] = f"inner_ear_{_lado}@cub"
+
+
+for _chave, _novo in (("lung_arteries", "LungArteries_ai"), ("lung_veins", "LungVeins_ai"), ("lung_airways", "Airways_ai")):
+    ALIAS_NOME_MUSCULO[_chave + "_ai"] = _novo
+    CHAVES_MUSCULOS_ANTIGOS[_chave + "_ai"] = _chave
+
+
+ALIAS_NOME_MUSCULO["ACHADO:lung_nodules"] = "lung_nodules_ai"
 
 
 def atualizar_nomes_musculares(mapa):

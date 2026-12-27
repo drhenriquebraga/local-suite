@@ -185,24 +185,28 @@ $result=InstalarOuAtualizar
                 self.assertEqual(result['result'],'erro')
                 self.assertIn('suite-profile.json', result['erro'])
 
-    def test_new_install_enters_normal_install_mode(self):
+    def test_new_install_asks_whether_to_bring_the_patch(self):
         body=r"""
 $script:Ocupado=$false
-$script:calls=@()
 $form=[pscustomobject]@{UseWaitCursor=$false}
-$script:OpcoesPluginsCarregadas=$false
-$script:PlanoPlugins=$null
 function HaRede {return $true}
 function AlcancaOrigemDoPacote {return $true}
-function ContinuarComTermos {param($acao,$dados,$Plugins)}
+function EscolherInstalacaoNova {return $script:escolha}
+function ContinuarComTermos {param($acao,$dados,[string[]]$Plugins) $script:calls+=($acao+':'+($Plugins -join '+'))}
 function ConferirInstalacao {return $null}
 function Sessao {param($Text)}
-function MarcarModo {param($Qual) $script:calls+=('mode:'+ $Qual)}
-$result=InstalarOuAtualizar
-@{result=$result;calls=@($script:calls)}|ConvertTo-Json -Compress
+function MarcarModo {param($Qual) $script:calls+=('mode:'+ $Qual);$script:PatchAdicional=@()}
+$fim=foreach ($escolha in @('Yes','No','Cancel')) {
+    $script:escolha=$escolha;$script:calls=@();$script:PatchAdicional=@()
+    $result=InstalarOuAtualizar
+    @{result=$result;calls=@($script:calls);patch=@($script:PatchAdicional)}
+}
+ConvertTo-Json -Compress -Depth 4 @($fim)
 """
-        result=ps_run(body,['InstalarOuAtualizar'])
-        self.assertEqual(result,{'result':'instalar','calls':['mode:1']})
+        self.assertEqual(ps_run(body,['InstalarOuAtualizar']),[
+            {'result':'instalar','calls':['mode:1','preparar:neuro-rt'],'patch':['online']},
+            {'result':'instalar','calls':['mode:1','preparar:'],'patch':[]},
+            {'result':'cancelado','calls':[],'patch':[]}])
 
     def test_modes_bind_and_clear_explicit_full_intent(self):
         body=r"""

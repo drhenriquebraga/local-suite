@@ -65,9 +65,9 @@ TotalSegmentator
   nada.
 
   AS TAREFAS DE ACHADO (lung_nodules, liver_lesions, liver_lesions_mr) vem
-  no pacote. Na TC, dependem da tarefa ou do protocolo escolhido. No Vigia,
-  a busca de nodulos inicia desligada a cada turno, requer LUNG RT instalado
-  e so roda nas TCs com torax identificado quando o operador a liga. Na RM,
+  no pacote. A busca de nodulos roda em toda TC de torax no AUTO, no Vigia e
+  nos protocolos de torax; no PERSONALIZADO, o operador pode tira-la. As
+  lesoes hepaticas na TC dependem da tarefa ou do protocolo escolhido. Na RM,
   a identificacao do figado aciona a segmentacao de segmentos
   e lesoes hepaticas. O log anuncia as tarefas de achado com a palavra ACHADO. O derrame pleural e pericardico
   (pleural_pericard_effusion) e anatomia do torax: alimenta o conjunto
@@ -728,6 +728,8 @@ Lung RT up to 1.1.18 and of Neuro RT up to 1.3.22 were published under the MIT
 License, which stays valid for those versions.
 
 PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary), Dr. Henrique Braga, Apache-2.0 (app/prv_lad_coronary, licença em app/prv_lad_coronary/LICENSE). Traça o PRV_DA, do tronco da coronária esquerda ao fim da descendente anterior, por regras anatômicas sobre as câmaras do MOOSE clin_ct_cardiac e o pericárdio do TotalSegmentator, sem pesos treinados. Não inclui código nem pesos de terceiros.
+
+Via óptica e hipófise (app/radai_quiasma.py e app/radai_via_optica.py), Dr. Henrique Braga, Apache-2.0. Localiza o quiasma e a hipófise na TC por regras anatômicas sobre os nervos ópticos e o osso da sela, completa os nervos até o quiasma e desenha os tratos e a haste, sem rede treinada. O arquivo app/data/sela-modelo.json guarda a média de recortes da base do crânio do TotalSegmentator CT dataset v2.0.1, de Wasserthal J. et al., sob CC BY 4.0 (https://doi.org/10.5281/zenodo.10047292, https://creativecommons.org/licenses/by/4.0/). Alterações: recortes alinhados entre si, com média e simetria aplicadas. Não contém imagem de pessoa.
 
 BodyParts3D / Anatomography — ilustrações anatômicas da ajuda das tarefas
 

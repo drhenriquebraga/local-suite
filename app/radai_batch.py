@@ -82,11 +82,14 @@ def preparar_zip(caminho, destino=None):
     try:
         with zipfile.ZipFile(caminho) as z:
             n = 0
-            for info in z.infolist():
-                if info.is_dir():
-                    continue
-                if os.path.splitext(info.filename)[1].lower() in fora:
-                    continue
+            imagens = [i for i in z.infolist() if not i.is_dir()
+                       and os.path.splitext(i.filename)[1].lower() not in fora]
+            os.makedirs(base, exist_ok=True)
+            livre = shutil.disk_usage(base).free
+            if sum(i.file_size for i in imagens) > livre - 256 * 1024 ** 2:
+                return "", (u"Pouco espaço em %s: %s GB livres. A cópia de trabalho e o temporário do modelo precisam de disco."
+                            % (os.path.splitdrive(os.path.abspath(base))[0] + os.sep, ("%.1f" % (livre / 1e9)).replace(".", ",")))
+            for info in imagens:
                 alvo = os.path.abspath(os.path.join(base, info.filename))
                 if not alvo.startswith(os.path.abspath(base) + os.sep):
                     continue
@@ -95,6 +98,9 @@ def preparar_zip(caminho, destino=None):
     except zipfile.BadZipFile:
         return "", u"O arquivo não é um .zip válido."
     except Exception as e:
+        if destino is None:
+            # GUARDA: uma extração pela metade seria reaproveitada como exame completo na próxima abertura.
+            shutil.rmtree(base, ignore_errors=True)
         return "", u"Não consegui extrair: %s" % e
     if not n:
         return "", u"O .zip não tem nenhum arquivo que possa ser imagem."
@@ -562,6 +568,9 @@ def _desconto_do_entregue():
 
 AJUDA_PRV_DA = ("Feito pelo Dr. Henrique Braga (PRV LAD Coronary, github.com/drhenriquebraga/prv-lad-coronary): PRV da DA por regras anatômicas sobre as câmaras do MOOSE, "
                 "sem pesos treinados. Rascunho sujeito a revisão médica.")
+AJUDA_QUIASMA = ("Feito pelo Dr. Henrique Braga: quiasma, tratos ópticos, hipófise e haste por regras anatômicas, a partir dos nervos ópticos, do osso da sela túrcica e da cisterna, sem rede própria. "
+                 "Completa cada nervo óptico até o quiasma. Tratos e haste não aparecem na TC: confira na RM. Acompanha o encéfalo em TC do Buti. "
+                 "Se o osso não confirmar a posição, fica o quiasma do Buti, sem tratos, hipófise e haste. Rascunho sujeito a revisão médica.")
 CHAVES_DA_COMPARACAO = ("ts", "nv", "cads", "mse")
 MODELOS_DE_COMPARACAO_MOOSE = {"mse_cardiac": "cardiac", "mse_body_composition": "body_composition"}
 MOTORES_DO_LOTE = ("nv", "cads", "mse", "hnlnl", "cranio_ct")
@@ -569,7 +578,12 @@ CHAVES_DOS_MOTORES_DO_FULL = ("cranio_ct",)
 MOTORES_DA_COMPARACAO = ("nv", "cads", "mse")
 CHAVE_DOS_NIVEIS = "hnlnl"
 COMPLEMENTOS_CT = {
-    "prv_da": {"rotulo": "PRV da descendente anterior", "modelo": "Braga · PRV LAD Coronary",
+    "quiasma_hipofise": {"rotulo": "Quiasma óptico e hipófise", "modelo": "Braga",
+                         "task": "OpticChiasm_Pituitary",
+                         "estruturas": ["OpticChiasm", "OpticTract_L", "OpticTract_R", "Pituitary", "PituitStalk"],
+                         "ajuda": AJUDA_QUIASMA, "peso": "cranio_buti", "acompanha": "cranio_ct",
+                         "protocolos": ["cranio", "cabeca_pescoco", "cabeca_pescoco_simples"]},
+    "prv_da": {"rotulo": "Coronária descendente anterior", "modelo": "Braga · PRV LAD Coronary",
                "task": "PRV_DA", "estruturas": ["PRV_DA"],
                "ajuda": AJUDA_PRV_DA,
                "protocolos": ["torax", "mama", "torax_mama", "sbrt_pulmao", "sbrt"]},
@@ -694,7 +708,7 @@ def escolha_da_serie(serie):
          "esforco": (normalizar_esforco(s["esforco"]) if s.get("esforco") else esforco_atual()) if mod == "CT" else "maximo",
          "fast_nivel": nivel({"FAST_NIVEL": s.get("fast_nivel", 2)}),
          "fast_tc_mm": mm_config({CHAVE: s.get("fast_tc_mm", "1.5")}),
-         "achado_declarado": False, "personalizado_derivado": False}
+         "achado_declarado": False, "personalizado_derivado": False, "vertebras_alvo": ()}
     if modo != md.MODO_PERSO:
         return e
     e["personalizado_derivado"] = s.get("personalizado_derivado") is True
@@ -713,7 +727,7 @@ def escolha_da_serie(serie):
     if mod == "CT":
         bases, pedido = radai_pelve.selecao(
             md.normalizar_escolhidas(fonte.get("protocolos")) if not e["protocolo_proprio"] else (),
-            e["tasks"])
+            e["tasks"], s.get("pelve_c19"))
         e["protocolos"] = tuple(md.normalizar_protocolos(bases, mod))
         if pedido:
             e["pelve_c19"] = pedido
@@ -745,15 +759,24 @@ def escolha_da_serie(serie):
     e["tasks_marcadas"] = tuple(sorted(inscritas & set(marcadas)))
     e["comparacao"] = normalizar_comparacao(s.get("comparacao"), mod)
     e["oar_fora"] = normalizar_oar_fora(s.get("oar_fora"))
+    import radai_vertebras
+    if radai_vertebras.PROTOCOLOS.intersection(e["protocolos"]):
+        e["vertebras_alvo"] = radai_vertebras.normalizar(s.get("vertebras_alvo"))
     return e
 
 
 def escopo_da_escolha(escolha):
-    from radai_output import escopo_de_fabrica
-    return escopo_de_fabrica(escolha["modo"], escolha["modalidade"],
+    from radai_output import VASOS_DO_NODULO, escopo_de_fabrica
+    from radai_pelve import NAO_SAEM
+    escopo = escopo_de_fabrica(escolha["modo"], escolha["modalidade"],
         escolha["protocolos"], escolha["protocolos_3d"], marcadas=escolha["tasks_marcadas"],
         desligadas=[t for t, on in escolha["tasks"].items() if not on],
         full=escolha["anatomia_geral_full"], proprio=bool(escolha["protocolo_proprio"]))
+    if escopo is None:
+        return None
+    if all(escolha["tasks"].get(t) for t in ("lung_nodules", "lung_vessels")) and vasos_so_no_nodulo(escolha):
+        escopo |= VASOS_DO_NODULO
+    return escopo - NAO_SAEM.get((escolha.get("pelve_c19") or {}).get("perfil"), frozenset())
 
 
 def destinos_do_esforco(escolha, protocolo=None):
@@ -825,6 +848,15 @@ def cavidades_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas
 
 def so_pericardio_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas=()):
     return cavidades_na_serie(escolha, regioes, protocolo, marcadas, explicitas) == {"pericardium"}
+
+
+def vasos_so_no_nodulo(escolha):
+    """Com a busca de nódulos ligada, os vasos do pulmão saem em volta deles. O FULL e o estudo 3D levam a árvore inteira."""
+    return not escolha.get("anatomia_geral_full") and not escolha.get("protocolos_3d")
+
+
+def quiasma_solicitado(escolha):
+    return bool(escolha["tasks"].get("quiasma_hipofise", 1))
 
 
 def _da_na_escolha(escolha):
@@ -917,20 +949,48 @@ def tasks_do_protocolo_proprio(escolha, achados=()):
     ts = _rs.tasks_do_protocolo(p)
     if escolha.get("personalizado_derivado"):
         ts = tuple(t for t in ts if escolha["tasks"].get(t, 1))
-    ach = set(achados or ())
+    ach = set(achados or ()) - _md().ACHADOS_SEM_DECLARAR
     return (tuple(t for t in ts if t not in ach),
             tuple(t for t in ts if t in ach))
 
 
+def insumos_das_unioes(escolha):
+    """O que as uniões pedidas do protocolo próprio usam, mesmo com a estrutura fora da entrega."""
+    p = protocolo_proprio_da_escolha(escolha)
+    if p is None:
+        return set()
+    import radai_sets as _rs
+    fora = escolha.get("oar_fora") or ()
+    return {k for u in _rs.selecao_do_protocolo(p)["unioes"]
+            if u"uniao:%s" % u["nome"] not in fora for k in u["de"]}
+
+
+def sem_o_nodulo_tirado(tasks, escolha):
+    """Quem tira o nódulo da lista de estruturas não espera a busca dele, nem a dos vasos que só saem em volta dele."""
+    if "lung_nodules" not in tasks or "lung_nodules" not in (escolha.get("oar_fora") or ()):
+        return tuple(tasks)
+    from radai_output import VASOS_DO_NODULO
+    usadas = insumos_das_unioes(escolha)
+    if "lung_nodules" in usadas:
+        return tuple(tasks)
+    fora = {"lung_nodules"}
+    if (vasos_so_no_nodulo(escolha) and not usadas & VASOS_DO_NODULO
+            and "lung_vessels" not in (escolha.get("tasks_marcadas") or ())):
+        fora.add("lung_vessels")
+    return tuple(t for t in tasks if t not in fora)
+
+
 def tasks_do_perso(escolha, permitidas=None, achados=(), catalogo=None):
     md = _md()
+
+    sozinhas = () if vasos_so_no_nodulo(escolha) else ("lung_vessels",)
     fora = list(md.tasks_do_personalizado(
         escolha.get("protocolos") or (), _chaves_de_task(escolha),
         escolha.get("modalidade") or "CT", permitidas=permitidas,
-        achados=achados, catalogo=catalogo))
+        achados=achados, catalogo=catalogo, marcadas=tuple(escolha.get("tasks_marcadas") or ()) + sozinhas))
     anat, de_achado = tasks_do_protocolo_proprio(escolha, achados)
-    md.conferir_regra_a(md.PROTOCOLO, anat, achados)
-    # GUARDA: o achado do protocolo proprio roda so declarado nesta execucao.
+    md.conferir_regra_a(md.PROTOCOLO, set(anat) - md.ACHADOS_SEM_DECLARAR, achados)
+    # GUARDA: fora o nodulo pulmonar, o achado do protocolo proprio roda so declarado nesta execucao.
     extra = list(anat) + (list(de_achado) if escolha.get("achado_declarado")
                           else [])
     if extra:
@@ -940,7 +1000,7 @@ def tasks_do_perso(escolha, permitidas=None, achados=(), catalogo=None):
     for t in extra:
         if t not in fora:
             fora.append(t)
-    return tuple(fora)
+    return sem_o_nodulo_tirado(fora, escolha)
 
 
 def motores_do_perso(escolha, com_estudo=True):
@@ -1084,7 +1144,8 @@ def tasks_iniciais(serie, lista_explicita=None, log=None):
         if log:
             log(md.descricao_da_escolha(md.ESTUDO, est, achados,
                                         protocolos=e["protocolos_3d"]))
-        tasks = tuple(tasks) + tuple(t for t in est if t not in tasks and e['tasks'].get(t, 1))
+        tasks = sem_o_nodulo_tirado(
+            tuple(tasks) + tuple(t for t in est if t not in tasks and e['tasks'].get(t, 1)), e)
     return _pela_modalidade(tasks, mod, log), e["modo"]
 
 
@@ -1097,14 +1158,15 @@ def cruas_do_entregue(cruas, so_do_estudo):
 
 
 def tasks_depois_da_base(modo, regioes, coracao_cm3=None, modalidade="CT",
-                         permitidas=None, achados=(), catalogo=None):
+                         permitidas=None, achados=(), catalogo=None, espessura_mm=None):
     md = _md()
     if modo != "lista" and md.normalizar_modo(modo) == md.MODO_AUTO:
         lista = md.tasks_da_topografia(regioes, modalidade,
                                        permitidas=permitidas,
                                        achados=achados, catalogo=catalogo,
                                        coracao_cm3=coracao_cm3)
-        return tuple(lista[1:])
+        nodulo = md.tasks_do_nodulo(regioes, modalidade, permitidas, catalogo, espessura_mm)
+        return tuple(lista[1:]) + tuple(t for t in nodulo if t not in lista)
     return ()
 
 
@@ -1166,6 +1228,18 @@ def _com_escolhas_da_tela(corpo):
                 d[chave] = e[chave]
             d["comparacao"] = dict(e["comparacao"])
             d["oar_fora"] = list(e["oar_fora"])
+            # GUARDA: os protocolos seguem como as bases; sem este campo o perfil pélvico se perde na fila.
+            if e.get("pelve_c19"):
+                if e["pelve_c19"].get("conflito"):
+                    import radai_pelve
+                    raise ValueError(radai_pelve.CONFLITO)
+                d["pelve_c19"] = dict(e["pelve_c19"])
+            else:
+                d.pop("pelve_c19", None)
+            if e["vertebras_alvo"]:
+                d["vertebras_alvo"] = list(e["vertebras_alvo"])
+            else:
+                d.pop("vertebras_alvo", None)
             if e["protocolos_3d"]:
                 d["protocolos_3d"] = list(e["protocolos_3d"])
             else:
@@ -1182,7 +1256,7 @@ def _com_escolhas_da_tela(corpo):
                 d.pop("origem_personalizada", None)
         else:
             for k in ("acabamento", "anatomia_geral_full", "tasks_marcadas",
-                      "protocolos", "tasks", "comparacao", "oar_fora",
+                      "protocolos", "tasks", "comparacao", "oar_fora", "vertebras_alvo", "pelve_c19",
                       "protocolos_3d", "protocolo_proprio",
                       "achado_declarado", "personalizado_derivado", "origem_personalizada"):
                 d.pop(k, None)
@@ -1288,8 +1362,10 @@ def _o_que_alimenta(task):
 def _avisos_da_task(task, item):
     fora = []
     if item.get("achado"):
-        fora.append(u"ACHADO: detecção de alteração; só roda com a chave da "
-                    u"própria task.")
+        fora.append(u"ACHADO: detecção de alteração. " + (
+            u"Roda em toda TC de tórax. Para não rodar, tire o nódulo no PERSONALIZADO."
+            if task in _md().ACHADOS_SEM_DECLARAR else
+            u"Só roda com esta tarefa ligada, à mão ou por um protocolo que a inclui."))
     c = item.get("contraste")
     if c and c != "nao":
         try:
@@ -1512,6 +1588,15 @@ def custo_das_tasks_3d(tasks, device="auto"):
     return {"tasks": len(unicas), "bases": round(bases, 2), "minutos": minutos}
 
 
+def _expansao_do_protocolo(p):
+    """Escolhas que o protocolo abre na tela quando é ligado."""
+    if p.get("expande") != "vertebras":
+        return {}
+    import radai_vertebras as v
+    return {"vertebras": [[c for c in v.CODIGOS if c[0] == letra] for letra in ("C", "T", "L", v.SACRO)],
+            "cores_alvo": [list(c) for c in v.VERMELHOS]}
+
+
 def opcoes_da_tela(modalidade="CT"):
     from radai_velocidade_tc import esforco_atual
     md = _md()
@@ -1599,10 +1684,11 @@ def opcoes_da_tela(modalidade="CT"):
         import radai_prv_da
         for cod, fonte in COMPLEMENTOS_CT.items():
             instalado = (radai_prv_da.instalado() if cod == radai_prv_da.CHAVE
-                         else bool(radai_models.estado_do_modelo(cod).get("instalado")))
+                         else bool(radai_models.estado_do_modelo(fonte.get("peso", cod)).get("instalado")))
             tasks.append({"task": cod, "rotulo": fonte["rotulo"], "estruturas": fonte["estruturas"],
                           "modelo": {"nome": fonte["modelo"], "task": fonte["task"]},
                           "protocolos": fonte["protocolos"], "complemento": True, "achado": False,
+                          "acompanha": fonte.get("acompanha", ""),
                           "instalado": instalado, "permitida": True, "alimenta": "entrega",
                           "arquivo": "RTSTRUCT STUDY", "avisos": [fonte["ajuda"]] +
                           ([] if instalado else ["Peso não instalado nesta estação."])})
@@ -1611,7 +1697,8 @@ def opcoes_da_tela(modalidade="CT"):
                               travada=True)
     base_item["por_que_travada"] = POR_QUE_A_BASE_RODA_SEMPRE
     fontes_breves = {"cranio_ct": "Buti", CHAVE_DOS_NIVEIS: "Weissmann",
-                     "jhu_rectum": "Johns Hopkins", "moose_ribs": "MOOSE", "prv_da": "Braga"}
+                     "jhu_rectum": "Johns Hopkins", "moose_ribs": "MOOSE", "prv_da": "Braga",
+                     "quiasma_hipofise": "Braga"}
     locais = {}
     for ident, (task, _, legenda) in CAPTURAS_LOCAIS.items():
         if _captura_local(ident):
@@ -1645,10 +1732,11 @@ def opcoes_da_tela(modalidade="CT"):
         "ajuda_dos_modos": AJUDA_DOS_MODOS,
         "base": base,
         "base_item": base_item,
-        "protocolos": [dict(p) for p in protos],
+        "protocolos": [dict(p, **_expansao_do_protocolo(p)) for p in protos],
         "tasks": tasks,
         "ao_ligar": dict((t, list(v))
                          for t, v in md.DEPENDENCIAS_AO_LIGAR.items()),
+        "so_com": dict(md.SO_COM),
         "ligadas_de_fabrica": list(md.ligadas_de_fabrica(mod)),
         "protocolos_sem_extras_de_tronco": sorted(md.PROTOCOLOS_SEM_EXTRAS_DE_TRONCO),
         "comparacao": comparacao_da_tela(mod),
@@ -1657,20 +1745,20 @@ def opcoes_da_tela(modalidade="CT"):
         "velocidades": _vels,
         "chave_dos_niveis": CHAVE_DOS_NIVEIS,
         "protocolos_proprios": protocolos_proprios_da_tela(mod),
-        "exemplos": protocolos_proprios_da_tela(mod, exemplos=True),
     }
 
 
-def protocolos_proprios_da_tela(modalidade="CT", *, exemplos=False):
+def protocolos_proprios_da_tela(modalidade="CT"):
     md = _md()
     mod = md._modalidade(modalidade)
     try:
         import radai_config as _c
         import radai_sets as _rs
-        lista = _c.exemplos_de_protocolo(mod) if exemplos else list(_c.protocolos_proprios(mod) or ())
+        lista = _c.protocolos_proprios(mod)
     except Exception:
         return []
     _perm, achados = _achados_e_permitidas()
+    a_declarar = set(achados or ()) - md.ACHADOS_SEM_DECLARAR
     fora = []
     for p in lista:
         p = dict(p or {})
@@ -1681,7 +1769,7 @@ def protocolos_proprios_da_tela(modalidade="CT", *, exemplos=False):
             mot = _rs.motores_do_protocolo(p)
         except Exception:
             continue
-        ach = [t for t in ts if t in set(achados or ())]
+        ach = [t for t in ts if t in a_declarar]
         fora.append({"id": (u"%s" % p["id"])[:64],
                      "nome": u"%s" % (p.get("nome") or p["id"]),
                      "tasks": [t for t in ts if t not in ach],
@@ -1750,6 +1838,7 @@ def _tasks_da_estrutura(nome, engine=None):
 
 ROTULOS_ADICIONAIS_NO_STUDY = {
     'lung_nodules': ('lung_nodules',),
+    'lung_vessels': ('lung_arteries', 'lung_veins'),
     'liver_segments_mr': tuple('liver_segment_%d' % i for i in range(1, 9)),
     'liver_lesions_mr': ('liver_lesions',),
 }
@@ -1863,6 +1952,8 @@ def estruturas_do_oar_possiveis(modo, tasks, modalidade="CT", torax=None,
             lista.update(ELEITAS[task])
     if "lung_nodules" in rodam:
         lista.add("lung_nodules")
+        if "lung_vessels" in rodam:
+            lista.update(ROTULOS_ADICIONAIS_NO_STUDY["lung_vessels"])
     if mod == "MR":
         for task in ("liver_segments_mr", "liver_lesions_mr"):
             if task in rodam:
@@ -2037,11 +2128,16 @@ def previa_da_entrega(serie):
     cat = _catalogo_de_tasks()
     tasks, _origem = tasks_iniciais(s, None)
     tasks = list(tasks)
+    paradas = []
+    if "lung_nodules" in e["oar_fora"]:
+        com_nodulo = dict(s, oar_fora=[k for k in e["oar_fora"] if k != "lung_nodules"])
+        paradas = [t for t in tasks_iniciais(com_nodulo, None)[0] if t not in tasks]
     possiveis = []
     if e["modo"] == md.MODO_AUTO:
         possiveis = list(md.tasks_da_topografia(
             md.TOPOGRAFIAS, mod, permitidas=permitidas, achados=achados,
             catalogo=cat)[1:])
+        possiveis += [t for t in md.tasks_do_nodulo(md.TOPOGRAFIAS, mod, permitidas, cat) if t not in possiveis]
     if mod == "MR" and not e["protocolo_proprio"]:
         possiveis += [t for t in ("liver_segments_mr", "liver_lesions_mr") if t not in tasks + possiveis]
     todas = tasks + [t for t in possiveis if t not in tasks]
@@ -2059,8 +2155,10 @@ def previa_da_entrega(serie):
         e["modo"], [t for t in todas if t not in so_do_estudo] + _niv, mod,
         torax=torax_pedido(s), oar_fora=e["oar_fora"])
     _ja = set(x["chave"] for x in ests)
-    ests = ests + [x for x in estruturas_dos_motores_no_oar(
-        e["modo"], mod, mot, e["oar_fora"]) if x["chave"] not in _ja]
+    from radai_quiasma import SO_DAQUI
+    for x in estruturas_dos_motores_no_oar(e["modo"], mod, mot):
+        if x["chave"] not in _ja and (x["chave"] not in SO_DAQUI or quiasma_solicitado(e)):
+            (fora if x["chave"] in e["oar_fora"] else ests).append(x)
     if _niv:
         import engine
         import radai_output
@@ -2092,11 +2190,18 @@ def previa_da_entrega(serie):
     if _pp is not None:
         _pp = dict(_pp, modalidade=mod)
         ests, fora = estruturas_do_protocolo_na_previa(_pp, e["oar_fora"])
+        if e["personalizado_derivado"]:
+            import radai_output
+            sem = set()
+            for t, chaves in (("lung_nodules", {"lung_nodules"}), ("lung_vessels", radai_output.VASOS_DO_NODULO)):
+                if e["tasks"].get(t) == 0:
+                    sem |= chaves
+            ests = [it for it in ests if not sem.intersection(it.get("insumos") or [it["chave"]])]
         prv_do_protocolo = any(it["chave"] == "prv_da" for it in ests)
         prv_em_uniao = any("prv_da" in it.get("insumos", ()) for it in ests)
         import radai_pelve
         if radai_pelve.pedidos_pessoais(_pp) and not radai_pelve.disponivel():
-            avisos_protocolo.append("Entrega parcial. " + radai_pelve.INDISPONIVEL + " Configurações → 8 · Plugins e Patchs.")
+            avisos_protocolo.append("Entrega parcial. " + radai_pelve.INDISPONIVEL + radai_pelve.ONDE_INSTALAR)
             ests = [it for it in ests if not ({it["chave"], *it.get("insumos", ())} & radai_pelve.CHAVES_PESSOAIS.keys())]
         if mod == "MR":
             ests = [x for x in ests if x['chave'] not in ("iliopsoas_left", "iliopsoas_right")]
@@ -2110,8 +2215,13 @@ def previa_da_entrega(serie):
                 inclusas.update(("ribs_left", "ribs_right"))
             elif task == "jhu_rectum":
                 inclusas.add("rectum")
+            elif task == "quiasma_hipofise" and mot.get("cranio_ct"):
+                inclusas.update(radai_output.rotulos_da_task_marcada(task))
         elif task in todas:
             inclusas.update(radai_output.rotulos_da_task_marcada(task))
+    if (_pp is not None and "lung_nodules" in e["tasks_marcadas"] and {"lung_nodules", "lung_vessels"} <= set(tasks)
+            and vasos_so_no_nodulo(e)):
+        inclusas |= radai_output.VASOS_DO_NODULO
     if e["protocolos_3d"]:
         for task in (set(tasks) & set(md.tasks_do_estudo_3d(e["protocolos_3d"], mod))) - {md.base_de(mod)}:
             inclusas.update(radai_output.rotulos_da_task_marcada(task))
@@ -2119,11 +2229,13 @@ def previa_da_entrega(serie):
     if escopo is not None:
 
 
-        for task in set(tasks) - {md.base_de(mod)}:
+        for task in tasks:
             inclusas.update((escopo - radai_sets.PERMITIDOS_NO_OAR).intersection(
                 radai_output.rotulos_da_task_marcada(task)))
+    import radai_vertebras
+    vertebras = radai_vertebras.chaves(radai_vertebras.CODIGOS) if radai_vertebras.PROTOCOLOS.intersection(e["protocolos"]) else ()
     existentes = {x["chave"] for x in ests + fora}
-    for chave in sorted(inclusas - existentes):
+    for chave in sorted(inclusas - existentes - set(vertebras)) + [k for k in vertebras if k not in existentes]:
         item = {"chave": chave, "nome": engine.nome_clinico(chave)}
         (fora if chave in e["oar_fora"] else ests).append(item)
     if not set(e["protocolos"]) & {"sbrt", "sbrt_pulmao", "sbrt_figado"}:
@@ -2143,6 +2255,18 @@ def previa_da_entrega(serie):
     if escopo is not None:
         ests = [it for it in ests if it["chave"] in escopo]
         fora = [it for it in fora if it["chave"] in escopo]
+    pedido_pelve = e.get("pelve_c19") or {}
+    if pedido_pelve.get("perfil"):
+        import radai_pelve
+        if radai_pelve.disponivel():
+            ja = {it["chave"] for it in ests + fora}
+            for nome in radai_pelve.entregas(pedido_pelve["perfil"], pedido_pelve["avulsa"]):
+                if nome[:-3] not in ja:
+                    (fora if nome[:-3] in e["oar_fora"] else ests).append({"chave": nome[:-3], "nome": nome})
+        else:
+            aviso = "Entrega parcial. " + radai_pelve.INDISPONIVEL + radai_pelve.ONDE_INSTALAR
+            if aviso not in avisos_protocolo:
+                avisos_protocolo.append(aviso)
     if any(e["comparacao"].values()) and "snc_rm" not in e["protocolos"]:
         import radai_moose
         import radai_nv_engine
@@ -2200,6 +2324,12 @@ def previa_da_entrega(serie):
         for it in ests:
             if it["chave"] in ("prostate", "seminal_vesicles"):
                 it["condicao"] = condicao
+    if paradas:
+
+        sem = {"lung_nodules"} | (radai_output.VASOS_DO_NODULO if "lung_vessels" in paradas else set())
+        ests = [it for it in ests if it["chave"] not in sem]
+        fora = [it for it in fora if it["chave"] not in sem]
+        fora.append({"chave": "lung_nodules", "nome": engine.nome_clinico("lung_nodules")})
     ests, fora = _com_os_nomes_proprios(ests, fora)
     custo = custo_das_tasks_3d(tasks, _CFG.get("device")) if e.get("protocolos_3d") else None
     pelve_prevista = ("pelve" in e["protocolos"] or "pelve" in (s.get("regioes") or ())
@@ -2225,7 +2355,7 @@ def previa_da_entrega(serie):
                 "prv_da": prv_pedido or (prv_em_uniao and da_autorizada),
                 "moose_ribs": bool(destinos_previstos & COSTELAS),
                 "jhu_rectum": pelve_prevista and "rectum" in destinos_previstos},
-            "tasks": tasks, "tasks_depois_da_base": possiveis,
+            "tasks": tasks, "tasks_depois_da_base": possiveis, "tasks_paradas": paradas,
             "motores": mot, "arquivos": arquivos,
             "oar": {"arquivo": arq_oar, "estruturas": ests, "fora": fora},
             "depende_da_anatomia": True,
@@ -2251,6 +2381,10 @@ def pos_refazivel(done):
     fora["receita_mudou"] = bool(rec and atual and rec != atual)
     if str(done.get("modo") or u"") not in ("auto", "fast"):
         fora["motivo"] = u"Refaça a série personalizada com as novas escolhas."
+        return fora
+    import radai_pelve
+    if radai_pelve.contem(done.get("structures")):
+        fora["motivo"] = radai_pelve.SEM_CACHE
         return fora
     chaves = dict(done.get("cache_das_tasks") or {})
     if not chaves:
@@ -2344,8 +2478,14 @@ def _situacao(s, marcadores):
                                            "; incluir ASSUME a série dela"))}
             return {"situacao": "processando",
                     "detalhe": "%s desde %s" % (quem, desde)}
-    except Exception:
-        pass
+        # GUARDA: has_marker responde False também quando o disco não responde. Sem esta conferência a série pronta apareceria livre.
+        caminho = marcadores.get("m_path")
+        for tipo in ("done", "lock") if caminho else ():
+            caminho(s["pasta"], s["uid"], tipo).exists()
+    except Exception as e:
+        print("[varrer] serie ...%s: nao consegui ler os marcadores (%s)"
+              % (str(s.get("uid") or "")[-8:], type(e).__name__))
+        return {"situacao": "incerta", "detalhe": ""}
     return d
 
 
@@ -3661,7 +3801,8 @@ def processamento_do_caso(escolha, origem, tasks=(), travamentos=(),
     pr = {"modo": origem if origem in md.MODOS_DA_SERIE else None,
           "tasks_ligadas": [t for t in (tasks or ()) if t]}
     if origem == md.MODO_PERSO:
-        pr["protocolos"] = list(e.get("protocolos") or ())
+        import radai_pelve
+        pr["protocolos"] = radai_pelve.protocolos_pedidos(e.get("protocolos"), e.get("pelve_c19"))
         pr["tasks_desligadas"] = sorted(
             t for t, v in (e.get("tasks") or {}).items() if not v)
         pr["comparacao"] = dict(e.get("comparacao") or {})
@@ -3881,7 +4022,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         if adicional:
             import radai_lung
             if radai_lung._inspecionar(s)[2] != assinatura_lung:
-                raise ValueError("A série mudou após a seleção no Rastreio Pulmonar.")
+                raise ValueError("A série mudou após a seleção. Recarregue a pasta.")
         s, arquivos = _arquivos_para_copia(s, pasta_real)
         s = _metadados_da_serie(s, arquivos)
         _tmp_serie.abrir()
@@ -3928,6 +4069,10 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         _pp_da_vez = protocolo_proprio_da_escolha(_esc)
         escopo_study = escopo_da_escolha(_esc)
         opcoes_do_cache = {"escopo_fabrica": escopo_study} if escopo_study is not None else {}
+        import radai_pelve
+        if _esc["modalidade"] == "CT":
+            # GUARDA: o cache guarda só os rótulos lidos, e a tarefa pélvica lê outros.
+            opcoes_do_cache["pelve"] = [_esc.get("pelve_c19"), radai_pelve.disponivel()]
         engine.configurar_cache_entrega(jid, modo=_esc["modo"], oar_fora=_esc["oar_fora"],
                                        prv_da=prv_da_solicitado(_esc),
                                        protocolos=_esc["protocolos"], protocolo=_pp_da_vez,
@@ -4040,7 +4185,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 return hepaticas
             novas = list(tasks_depois_da_base(
                 _origem, reg, cor, modalidade, permitidas=permitidas_,
-                achados=achados_, catalogo=_catalogo_de_tasks())) + hepaticas
+                achados=achados_, catalogo=_catalogo_de_tasks(),
+                espessura_mm=_grade_b.spacing[0] if _grade_b is not None else None)) + hepaticas
             try:
                 novas = list(_rt.lista_para_rodar(novas, log=log))
             except Exception:
@@ -4156,6 +4302,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 destinos_base=destinos_do_esforco(_esc, _pp_da_vez) if not s.get("so_pos") else (),
                 esforco=_esc["esforco"],
                 cavidades_necessarias=lambda: cavidades_na_serie(_esc, _anat["regioes"], _pp_da_vez, marcadas, _lista_explicita),
+                vasos_no_nodulo=vasos_so_no_nodulo(_esc),
                 body_ultra=(_esc["modalidade"] == "CT" and (s.get("so_pos_body_ultra") if s.get("so_pos") else _esc["esforco"] == "ultra")))
             base_tc_mm = _res_t.get("base_tc_mm", base_tc_mm)
             _escolha_da_serie["base_tc_mm"] = base_tc_mm
@@ -4365,7 +4512,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 import radai_motores_full as _rmf
                 extras_da_vez = _rmf.motores_na_serie(
                     ref, cruas, _motores_full, device=dev, log=log,
-                    modalidade=_mod_serie or "CT", python_exe=python_exe)
+                    modalidade=_mod_serie or "CT", python_exe=python_exe,
+                    quiasma=quiasma_solicitado(_esc), progresso=_registrar_tarefas)
                 falhos = {f["motor"] for f in _rmf.falhas_dos_extras(extras_da_vez)}
                 for nome in _motores_full:
                     _registrar_tarefas([nome], "failed" if nome in falhos else "completed")
@@ -4437,6 +4585,9 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                               dispositivo_modelos=dev, python_modelos=python_exe)
         if "pelve_auto" in _esc:
             _opcoes_entrega["pelve_auto"] = _esc["pelve_auto"]
+        nao_saem = radai_pelve.NAO_SAEM.get((_esc.get("pelve_c19") or {}).get("perfil"))
+        if nao_saem:
+            _opcoes_entrega["nao_saem"] = sorted(nao_saem)
         if _snc_pedido(_esc, _anat["regioes"]):
             _registrar_tarefas(["SynthSeg"], "running")
             _opcoes_entrega["snc"] = _segmentar_snc(stage, s["uid"], _esc["oar_fora"], log)
@@ -4447,6 +4598,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             _opcoes_entrega["niveis_pedidos"] = True
         if _pp_da_vez is not None:
             _opcoes_entrega["protocolo"] = _pp_da_vez
+        if _esc["vertebras_alvo"]:
+            _opcoes_entrega["vertebras_alvo"] = _esc["vertebras_alvo"]
         comparadores = {}
         if _origem == _md.MODO_PERSO:
             if ts_cru_pedido(s):
@@ -4502,42 +4655,55 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         sd.uid_execucao = s["uid"]
         sd.ao_progresso = progresso_saida
         pedido_pelve = _esc.get("pelve_c19")
-        if _esc.get("pelve_auto"):
-            import radai_pelve
-            if radai_pelve.disponivel():
-                pedido_pelve = dict(auto=_esc["pelve_auto"], avulsa=False)
-        import radai_pelve
+        if _esc.get("pelve_auto") and radai_pelve.disponivel():
+            pedido_pelve = dict(auto=_esc["pelve_auto"], avulsa=False)
         pedidos_pelve = radai_pelve.pedidos_pessoais(_pp_da_vez)
-        if pedido_pelve and not pedidos_pelve:
+        if pedido_pelve:
+
             pedidos_pelve.append(pedido_pelve)
+        memoria_pelve = {}
         for pedido_pelve in pedidos_pelve:
             if adicional or s.get("so_pos"):
                 break
             tarefa = radai_pelve.PERFIS.get(pedido_pelve.get("perfil"), ("","","pelve_c19"))[2]
             _registrar_tarefas([tarefa], "running")
             _passo("Drenagens pélvicas", rotulo)
+            motivos_pelve, notas_pelve = [], {}
+            destinos_pelve = pedido_pelve.get("destinos") or {}
+            faltam = list(destinos_pelve.values()) or radai_pelve.faltas(pedido_pelve, (), _esc["oar_fora"])
             try:
+                if pedido_pelve.get("conflito"):
+                    raise ValueError(radai_pelve.CONFLITO)
                 from radai_pelve_exec import processar as executar_pelve
                 adicionais = executar_pelve(ref, cruas, pedido_pelve, python_exe, dev, log,
-                                            lambda: bool(_JOB.get("cancelar")))
+                                            lambda: bool(_JOB.get("cancelar")), memoria=memoria_pelve,
+                                            motivos=motivos_pelve, notas=notas_pelve)
                 if not adicionais:
-                    raise ValueError("Sem cadeias válidas para esta TC.")
-                if pedido_pelve.get("destinos"):
-                    faltam = pedido_pelve["destinos"].keys() - adicionais.keys()
-                    if faltam:
-                        _tasks_falharam.append({"task": tarefa, "classe": "parcial",
-                            "erro": "Revisar estruturas ausentes: " + ", ".join(pedido_pelve["destinos"][k] for k in sorted(faltam))})
-                    adicionais = {nome: adicionais[k] for k, nome in pedido_pelve["destinos"].items() if k in adicionais}
-                extras_da_vez = radai_pelve.juntar(extras_da_vez, adicionais)
-                if not pedido_pelve.get("destinos") and "PELVIS_UNION_ai" not in adicionais and log:
-                    log("Drenagens pélvicas. União omitida por incerteza anatômica. Revise as cadeias.")
+                    raise ValueError(" ".join(motivos_pelve) or "Sem cadeias válidas para esta TC.")
+                if destinos_pelve:
+                    faltam = [nome for k, nome in destinos_pelve.items() if k not in adicionais]
+                    adicionais = {nome: adicionais[k] for k, nome in destinos_pelve.items() if k in adicionais}
+                    notas_pelve = {destinos_pelve.get(k, k): t for k, t in notas_pelve.items()}
+                else:
+                    faltam = radai_pelve.faltas(pedido_pelve, adicionais, _esc["oar_fora"])
+                    if pedido_pelve.get("auto") and "PELVIS_UNION_ai" not in adicionais and log:
+                        log("Drenagens pélvicas. União omitida por incerteza anatômica.")
+                incompletas = [n + " (incompleta)" for n in adicionais
+                               if notas_pelve.get(n, "").startswith(radai_pelve.INCOMPLETA)]
+                if faltam or incompletas:
+                    ausentes = ["Revisar estruturas ausentes: " + ", ".join(faltam) + "."] if faltam else []
+                    _tasks_falharam.append({"task": tarefa, "classe": "parcial", "estruturas": faltam + incompletas,
+                                           "erro": " ".join(ausentes + motivos_pelve)})
+                    if log:
+                        log("Drenagens pélvicas. " + _tasks_falharam[-1]["erro"])
+                extras_da_vez = radai_pelve.juntar(extras_da_vez, adicionais, notas_pelve, da_tela=not destinos_pelve)
                 _registrar_tarefas([tarefa], "completed")
             except engine.Cancelado:
                 raise
             except Exception as erro_pelve:
                 _registrar_tarefas([tarefa], "failed")
                 _tasks_falharam.append({"task": tarefa, "classe": _classe_do_erro(erro_pelve),
-                                       "erro": _motivo_do_erro(erro_pelve)})
+                                       "erro": _motivo_do_erro(erro_pelve), "estruturas": faltam})
                 if log:
                     log("Drenagens pélvicas indisponíveis nesta série. Demais estruturas preservadas. " +
                         type(erro_pelve).__name__)
@@ -4640,7 +4806,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 gravados=getattr(sd, "gravados", None),
                 travamentos=_travamentos, regioes=_anat.get("regioes"),
                 protocolos=([_esc["pelve_auto"]] if "pelve_auto" in _esc else
-                            list(_esc["protocolos"]) + list(_esc["protocolos_3d"])),
+                            radai_pelve.protocolos_pedidos(_esc["protocolos"], _esc.get("pelve_c19"))
+                            + list(_esc["protocolos_3d"])),
                 tasks_sem_estrutura=_sem_estrutura, faltou=_faltou,
                 tasks_do_cache=_do_cache,
                 receita_pos=getattr(engine, "VERSAO_DA_RECEITA_POS", u""),
@@ -4669,8 +4836,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                         _parcial_da_entrega.get("motivo") or u""))[:240]}
         _campos_done = dict(_campos_done or {}, esforco=_esc["esforco"], base_tc_mm=base_tc_mm,
                             body_ultra=bool(s.get("so_pos_body_ultra") if s.get("so_pos") else _esc["esforco"] == "ultra" and _esc["modalidade"] == "CT"))
-        if res.get("eventos_motores"):
-            _campos_done["eventos_motores"] = list(res["eventos_motores"])
+        _campos_done["eventos_motores"] = list(res.get("eventos_motores") or [])
         if not adicional:
             _marcar_done(s, marcadores, maquina, rs_entregue,
                          sorted(nomes.values()),
@@ -5025,13 +5191,11 @@ def _modalidade_lida_dos_cortes(arquivos, uid, teto=400):
     return ""
 
 
-def _so_da_serie(arquivos, uid, modalidade="CT", *, parar=None):
+def _so_da_serie(arquivos, uid, modalidade="CT"):
     import pydicom
     alvo = str(modalidade or "CT").upper()
     fora = []
     for fp in itens_da_precarga(arquivos):
-        if parar and parar():
-            raise InterruptedError("Leitura interrompida.")
         try:
             ds = pydicom.dcmread(fp, stop_before_pixels=True, force=True,
                                  specific_tags=["SeriesInstanceUID", "Modality"])
@@ -5447,8 +5611,19 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
 .p4-rt3d{margin:8px 0 4px;padding:8px 10px;border-radius:var(--r-md);
  background:var(--panel-2);border:1px solid var(--line);font-size:12.5px;
  line-height:1.5;color:var(--text)}
-.p4 select.p4-pp-sel{margin:4px 0 2px;font-size:12px}
-.p4 select.p4-pp-sel:disabled{opacity:.55;cursor:not-allowed}
+.p4-vert{display:grid;gap:4px;margin:2px 0 8px;padding:9px 10px;border-radius:var(--r-md);background:var(--panel-2);border:1px solid var(--line)}
+.p4-vert[hidden]{display:none}
+.p4-vert-l{display:flex;flex-wrap:wrap;gap:4px}
+.p4 button.p4-vt{min-width:34px;min-height:28px;padding:3px 6px;margin:0;border:1px solid var(--line-strong);border-radius:7px;
+ background:var(--panel);color:var(--text);font:600 11.5px/1.2 var(--font-mono);cursor:pointer;transition:background .16s,border-color .16s}
+.p4 button.p4-vt:hover{border-color:var(--accent)}
+.p4 button.p4-vt:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.p4 button.p4-vt[aria-pressed=true]{border-color:transparent}
+.p4-vert-n{margin:3px 0 0;font-size:11.5px;line-height:1.4;color:var(--text-muted)}
+.p4-pp{display:flex;align-items:center;gap:9px;min-height:30px}
+.p4 .p4-pp label.sw{flex:none;gap:0}
+.p4 select.p4-pp-sel{flex:1 1 0;width:0;min-width:0;margin:0;padding:6px 8px;font:500 12.5px/1.35 var(--font-display);text-overflow:ellipsis}
+.p4-h3d .ui-ajuda{margin-left:auto}
 .p4-pp-nota{display:flex;align-items:baseline;gap:7px;margin:8px 0 2px;
  font-size:11.5px;line-height:1.45;color:var(--text-muted)}
 .oar-tag.uniao{color:var(--text);background:var(--panel-2);
@@ -5526,7 +5701,7 @@ function marcarEnviadas(L){
 }
 // GUARDA: o que volta sozinho ao carrinho segue a regra da selecao automatica; concluida e enviada so por clique.
 function podeVoltarAoCarrinho(s){
- return s.situacao !== 'processando' && s.situacao !== 'concluida'
+ return s.situacao !== 'processando' && s.situacao !== 'concluida' && s.situacao !== 'incerta'
      && !(s.situacao === 'retomavel' && !s.minha) && !jaEnviada(s);
 }
 function _semBarraFinal(a){
@@ -6022,8 +6197,9 @@ function linhaDaSerie(i){
    var feita = (s.situacao==='concluida');
    var retom = (s.situacao==='retomavel');
    var refaz = (s.situacao==='refazer');
+   var incerta = (s.situacao==='incerta');
    var cor = trava?'var(--perigo,#E96A5C)'
-      :((retom||refaz)?'var(--aviso,#E1B23B)'
+      :((retom||refaz||incerta)?'var(--aviso,#E1B23B)'
       :(feita?'var(--success,#5BC57F)':(s.tem_rs?'var(--warn,#E1B23B)':'var(--text-dim,#72829b)')));
    function sit(glifo, frase, det){
     return (glifo ? '<span aria-hidden="true">'+glifo+'</span> ' : '')
@@ -6034,10 +6210,11 @@ function linhaDaSerie(i){
       :(retom?sit('&#8635;','parou no meio',s.detalhe)
       :(refaz?sit('&#8635;','a refazer: marcador sem RTSTRUCT','')
       :(feita?sit('&#10003;','já segmentada',s.detalhe)
-      :(s.tem_rs?sit('&#9888;','já tem um RTSTRUCT na pasta'):sit('','livre')))));
+      :(incerta?sit('&#9888;','não consegui listar esta pasta','')
+      :(s.tem_rs?sit('&#9888;','já tem um RTSTRUCT na pasta'):sit('','livre'))))));
    if(feita && s.faltou && s.faltou.length){
-    var ftx = (window.radaiFrase ? window.radaiFrase('Faltou nesta série: %s')
-               : 'Faltou nesta série: %s').replace('%s', s.faltou.join(', '));
+    var fr = window.radaiFrase || function(t){ return t; };
+    var ftx = fr('Faltou nesta série: %s').replace('%s', s.faltou.join(', ').split('(incompleta)').join(fr('(incompleta)')));
     txt += ' <span class="sit-parcial" data-radai-frase title="' + esc(ftx)
       + '">Parcial</span><br><span class="tec2 sit-faltou">' + esc(ftx) + '</span>';
    }
@@ -6215,7 +6392,7 @@ function rodar(){
 
 var CAMPOS_DA_ESCOLHA = ['estudos', 'tasks_extra', 'motores_extra', 'modo',
                          'protocolos', 'protocolos_3d', 'tasks', 'comparacao',
-                         'oar_fora', 'acabamento', 'esforco', 'anatomia_geral_full', 'tasks_marcadas', 'protocolo_proprio', 'achado_declarado', 'personalizado_derivado', 'origem_personalizada'];
+                         'oar_fora', 'vertebras_alvo', 'acabamento', 'esforco', 'anatomia_geral_full', 'tasks_marcadas', 'protocolo_proprio', 'achado_declarado', 'personalizado_derivado', 'origem_personalizada'];
 function chavesDeFabrica(s, e, d){
  var ids = protocolosLigados(s, e), semExtras = d.protocolos_sem_extras_de_tronco || [];
  if(ids.length && !protocolos3dLigados(s,e).length && ids.every(function(id){return semExtras.includes(id)})) return [];
@@ -6259,6 +6436,8 @@ function payloadDaSerie(s){
   // O servidor aplica os destinos do protocolo tanto à prévia quanto ao STUDY.
   var fora = e.oar_fora || {};
   d.oar_fora = Object.keys(fora).filter(function(k){return fora[k]});
+  var alvo = vertebrasDaSerie(s, e);
+  if(alvo.length) d.vertebras_alvo = alvo;
   var pp = _ppDaSerie(s, e);
   if(pp) d.protocolo_proprio = pp.id;
  }
@@ -6299,7 +6478,7 @@ function _achadosAPedir(sel){
 }
 function _pedirADeclaracao(itens, aoSim){
  perguntar({titulo: 'Detecção (ACHADO) no protocolo próprio', ok: 'Declarar e enviar à fila',
-  html: '<div class="tk-b"><p data-radai-frase>A detecção (ACHADO) roda só por ato declarado, e se declara de novo a cada envio à fila. O resultado sai no arquivo próprio; nódulos pulmonares também entram no FULL e no STUDY.</p>'
+  html: '<div class="tk-b"><p data-radai-frase>A detecção (ACHADO) roda só por ato declarado, e se declara de novo a cada envio à fila. O resultado sai no arquivo próprio.</p>'
    + _chipsHTML(itens) + '</div>',
   aoSim: aoSim});
 }
@@ -6520,10 +6699,7 @@ function escolhaDe(s){
  if(e.modo === 'fast') e.modo = 'auto';
  return ESCOLHA[k];
 }
-function _ppsDaSerie(s){
- var d = _opcDaSerie(s) || {};
- return (d.protocolos_proprios || []).concat(d.exemplos || []);
-}
+function _ppsDaSerie(s){ return (_opcDaSerie(s) || {}).protocolos_proprios || [] }
 function _ppDaSerie(s, e){
  var id = (e || escolhaDe(s)).pp, achou = null;
  if(!id) return null;
@@ -6536,17 +6712,65 @@ function _ppDosAchados(s){
  var origem = e.origem_personalizada || {}, p = _ppDaSerie(s,{pp:origem.protocolo_proprio});
  return p && (p.achados || []).some(function(t){return e.mao[t] === 1}) ? p : null;
 }
-// GUARDA: as tasks que as estruturas do protocolo proprio exigem ficam ligadas e travadas; o achado dele nao entra aqui (so com a declaracao no envio).
+// GUARDA: as tasks que as estruturas do protocolo proprio exigem ficam ligadas e travadas, o nodulo pulmonar inclusive; a deteccao que pede declaracao vem em `achados` e so entra no envio.
 function _travadasPeloPp(s, e){
  var pp = _ppDaSerie(s, e), por = _porTask(_opcDaSerie(s) || {}), fora = {};
  if(!pp || e.livre) return fora;
  (pp.tasks || []).concat(pp.motores || []).forEach(function(t){
-  if(por[t] && por[t].permitida !== false && !por[t].achado) fora[t] = 1;
+  if(por[t] && por[t].permitida !== false) fora[t] = 1;
  });
  return fora;
 }
+function _protocoloDasVertebras(s){
+ return ((_opcDaSerie(s) || {}).protocolos || []).find(function(p){return p.expande === 'vertebras'});
+}
+function vertebrasDaSerie(s, e){
+ var p = _protocoloDasVertebras(s), marcadas = e.vertebras || {};
+ var origem = (e.livre && (e.origem_personalizada || {}).protocolos) || [];
+ if(!p || !(e.prot[p.cod] || origem.includes(p.cod))) return [];
+ return [].concat.apply([], p.vertebras).filter(function(v){return marcadas[v]});
+}
+function _vertebrasHTML(p, ligado){
+ return '<div class="p4-vert" role="group" data-vert-prot="' + esc(p.cod) + '" aria-label="' + esc(_nomeNaTela('Vértebras-alvo')) + '"'
+  + (ligado ? '' : ' hidden') + '>'
+  + p.vertebras.map(function(linha){
+     return '<div class="p4-vert-l">' + linha.map(function(v){
+      return '<button type="button" class="p4-vt" data-vert="' + v + '" aria-pressed="false" tabindex="-1"'
+       + (v === 'S' ? ' data-radai-frase>Sacro' : '>' + v) + '</button>'}).join('') + '</div>'}).join('')
+  + '<p class="p4-vert-n" role="status"></p></div>';
+}
+function _acertarVertebras(tr, s, e){
+ var cx = tr.querySelector('.p4-vert'), p = _protocoloDasVertebras(s); if(!cx || !p) return;
+ cx.hidden = e.livre || !e.prot[p.cod];
+ var alvo = vertebrasDaSerie(s, e), botoes = Array.prototype.slice.call(cx.querySelectorAll('.p4-vt'));
+ botoes.forEach(function(b){
+  var n = alvo.indexOf(b.getAttribute('data-vert')), cor = n < 0 ? null : p.cores_alvo[n % p.cores_alvo.length];
+  b.setAttribute('aria-pressed', String(n >= 0));
+  // A mesma cor que a ROI recebe no RTSTRUCT.
+  b.style.background = cor ? 'rgb(' + cor.join(',') + ')' : '';
+  b.style.color = !cor ? '' : (cor[0] * .3 + cor[1] * .59 + cor[2] * .11 > 130 ? 'var(--img-fundo,#000)' : 'var(--ok-txt,#fff)');
+ });
+ if(!botoes.some(function(b){return b.tabIndex === 0})) botoes[0].tabIndex = 0;
+ var nota = cx.querySelector('.p4-vert-n'), texto = alvo.length ? 'Marcadas em vermelho, as demais em cor de osso.' : 'Nenhuma marcada. Todas saem separadas, em cor de osso.';
+ if(nota.getAttribute('data-texto') !== texto){ nota.setAttribute('data-texto', texto); nota.textContent = _nomeNaTela(texto) }
+}
+function _marcarVertebra(bt){
+ var cx = bt.closest('.p4'), i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i]; if(!s) return;
+ var e = escolhaDe(s), v = bt.getAttribute('data-vert');
+ (e.vertebras || (e.vertebras = {}))[v] = !e.vertebras[v];
+ _focarVertebra(bt);
+ invalidarPrevia(i);
+ _acertarVertebras(cx, s, e);
+ pedirPrevia(i);
+ pintarCarrinho();
+}
+function _focarVertebra(bt){
+ Array.prototype.forEach.call(bt.closest('.p4-vert').querySelectorAll('.p4-vt'), function(b){ b.tabIndex = b === bt ? 0 : -1 });
+ bt.focus({preventScroll: true});
+}
 function reiniciarProtocolo(e){
  e.marcadas = {};
+ e.vertebras = {};
  e.oar_fora = {};
  e.complementos = {};
  e.reto_reposto = false;
@@ -6554,14 +6778,12 @@ function reiniciarProtocolo(e){
  delete e.destinos_complementos;
  delete e.coracao_na_entrega;
  delete e.origem_personalizada;
+ delete e.paradas;
 }
 function ligarProtocoloProprio(s, e, ligar, id){
  reiniciarProtocolo(e);
- if(!ligar){ e.pp = ''; e.mao = {}; return }
- var lista = _ppsDaSerie(s), p = null;
- lista.forEach(function(x){ if(x.id === id) p = x });
- if(!p) p = lista[0];
- if(!p) return;
+ var p = ligar ? _ppDaSerie(s, {pp:id}) : null;
+ if(!p){ e.pp = ''; e.mao = {}; return }
  e.pp = p.id; e.prot = {}; e.p3d = {}; e.livre = false;
  _soAsDele(s, e, (p.tasks || []).concat(p.motores || []));
 }
@@ -6585,8 +6807,10 @@ function _porTask(d){
 }
 function _arrastavel(t){ return !!t && !t.achado && t.permitida !== false }
 
-function complementoLigado(s, e, t){
+function complementoLigado(s, e, t, on){
  if(t.instalado === false) return false;
+ // O complemento que acompanha outra tarefa liga e desliga com ela; a escolha à mão só o desliga.
+ if(t.acompanha) return !!on[t.acompanha] && !(e.complementos && e.complementos[t.task] === false);
  var fora = e.oar_fora || {};
  var previsto = !!(e.destinos_complementos && e.destinos_complementos[t.task]);
  if(t.task === 'prv_da'){
@@ -6608,7 +6832,7 @@ function tasksLigadas(s, e){
  (d.protocolos || []).forEach(function(p){
   if(!e.prot[p.cod]) return;
   (p.tasks || []).concat(p.motores || []).forEach(function(t){
-   if(_arrastavel(por[t])){ on[t] = 1; arr[t] = 1 }
+   if(_arrastavel(por[t]) || ((p.achados || []).includes(t) && por[t] && por[t].permitida !== false)){ on[t] = 1; arr[t] = 1 }
   });
  });
  chavesDeFabrica(s, e, d).forEach(function(t){
@@ -6630,9 +6854,19 @@ function tasksLigadas(s, e){
   (p.tasks||[]).concat(p.motores||[]).forEach(function(t){if(por[t]&&por[t].permitida!==false&&e.mao[t]!==0)on[t]=1;});});
  Object.keys(trava).forEach(function(t){ on[t] = 1 });
  (d.tasks || []).forEach(function(t){if(t.complemento){
-  if(complementoLigado(s,e,t)) on[t.task] = 1; else delete on[t.task];
+  if(complementoLigado(s,e,t,on)) on[t.task] = 1; else delete on[t.task];
  }});
  return on;
+}
+function _acompanhantes(s, e, t){
+ // Os vasos do pulmão seguem a busca de nódulos, salvo quando a seleção de origem já os pedia sozinhos.
+ var d = _opcDaSerie(s) || {}, o = e.origem_personalizada || {}, cods = (o.protocolos || []).concat(o.protocolos_3d || []);
+ var origens = o.protocolo_proprio ? [_ppDaSerie(s, {pp:o.protocolo_proprio})]
+  : (d.protocolos || []).concat(d.protocolos_3d || []).filter(function(p){return cods.includes(p.cod)});
+ return Object.keys(d.so_com || {}).filter(function(x){
+  return d.so_com[x] === t && !Object.hasOwn(e.marcadas, x) && !origens.some(function(p){
+   var ts = (p && p.tasks) || [];
+   return ts.includes(x) && !ts.includes(t) }) });
 }
 function _soAsDele(s, e, lista){
  var d = _opcDaSerie(s) || {}, quer = {};
@@ -6672,13 +6906,19 @@ function chaveDaTask(s, e, t, ligar){
   });
  }
  if(!e.livre) ligarSelecaoLivre(s, e, true);
+ if(ligar && item && item.acompanha && !tasksLigadas(s, e)[item.acompanha]) chaveDaTask(s, e, item.acompanha, true);
+ (_opcDaSerie(s).tasks || []).forEach(function(outra){
+  if(outra.acompanha === t){ delete e.marcadas[outra.task]; if(e.complementos) delete e.complementos[outra.task] }
+ });
  e.marcadas[t] = !!ligar;
  if(t === 'prv_da'){
   if(ligar) delete e.oar_fora[t]; else e.oar_fora[t] = true;
  }
+ if(t === 'lung_nodules' && ligar) delete e.oar_fora[t];
  if(item && item.complemento){(e.complementos || (e.complementos={}))[t] = !!ligar; return}
  if(Array.isArray(e.herdadas)) e.herdadas = e.herdadas.filter(function(origem){return origem !== t});
  e.mao[t] = ligar ? 1 : 0;
+ _acompanhantes(s, e, t).forEach(function(x){ e.mao[x] = e.mao[t] });
 }
 function protocolos3dLigados(s, e){
  return ((_opcDaSerie(s) || {}).protocolos_3d || [])
@@ -6743,8 +6983,10 @@ function resumoDoModo(s){
  (d.modos || MODOS_RESERVA).forEach(function(x){ if(x.cod === m) fora.push(x.rotulo) });
  if(m === 'perso'){
   var e = escolhaDe(s);
-  if(e.livre){ fora.push('Protocolo personalizado'); return fora }
+  var alvo = vertebrasDaSerie(s, e);
+  if(e.livre){ fora.push('Protocolo personalizado'); return fora.concat(alvo.length ? [alvo.join(' ')] : []) }
   (d.protocolos || []).forEach(function(p){ if(e.prot[p.cod]) fora.push(p.rotulo) });
+  if(alvo.length) fora.push(alvo.join(' '));
   (d.protocolos_3d || []).forEach(function(p){ if((e.p3d || {})[p.cod]) fora.push(p.rotulo) });
   var pp = _ppDaSerie(s, e);
   if(pp) fora.push(pp.nome);
@@ -6933,7 +7175,7 @@ function _linhaTask(t, ligada, base, travada){
              t.rotulo || t.task, true);
  if(t.fonte_breve) h += '<em class="p4-fonte">' + esc(t.fonte_breve) + '</em>';
  if(t.achado) h += '<span class="selo-achado">ACHADO</span>';
- if(travada && !base && !proibida) h += '<span class="p4-trava" data-radai-frase>exigida pelo protocolo próprio</span>';
+ if(travada && !base && !proibida) h += '<span class="p4-trava" data-exigida data-radai-frase>exigida pelo protocolo próprio</span>';
  if(!base && proibida) h += '<span class="p4-trava" data-radai-frase>'
                           + esc(t.bloqueio_do_peso || (t.complemento && t.instalado === false ? 'não instalado' : 'não permitida neste motor')) + '</span>';
  return h + _ajHTML('task', t.task, t.rotulo || t.task) + '</div>';
@@ -6965,7 +7207,8 @@ function painelPerso(i){
     + _swHTML('p4-prot-ck', 'data-prot="' + esc(p.cod) + '"', !e.livre && !!e.prot[p.cod], p.disponivel === false,
               p.rotulo || p.cod, true)
     + (p.disponivel === false ? '<span class="p4-trava" data-radai-frase>'+esc(p.bloqueio || 'NEURO RT indisponível')+'</span>' : '')
-    + _ajHTML('prot', p.cod, p.rotulo || p.cod) + '</div>';
+    + _ajHTML('prot', p.cod, p.rotulo || p.cod) + '</div>'
+    + (p.expande === 'vertebras' ? _vertebrasHTML(p, !e.livre && !!e.prot[p.cod]) : '');
  });
  h += '</div>';
  var p3d = d.protocolos_3d || [];
@@ -6979,32 +7222,21 @@ function painelPerso(i){
   });
   h += '</div>';
  }
- if((d.exemplos || []).length){
-  h += '<h4 class="p4-h3d"><span data-radai-frase>Exemplos personalizáveis</span></h4>';
-  d.exemplos.forEach(function(p){
-   h += '<div class="p4-ln">' + _swHTML('p4-exemplo-ck', 'data-exemplo="' + esc(p.id) + '"',
-     !e.livre && e.pp === p.id, false, p.nome, true) + '</div>';
-  });
- }
- h += '<h4 class="p4-h3d" id="p4h_pp_' + i + '"><span data-radai-frase>PROTOCOLO PRÓPRIO</span></h4>';
- h += '<div class="p4-ln p4-livre">'
-   + _swHTML('p4-livre-ck', 'data-livre="1"', !!e.livre, false, 'Protocolo personalizado', true)
-   + _ajHTML('livre', 'livre', 'Protocolo personalizado') + '</div>';
- var pps = d.protocolos_proprios || [], ppAt = e.livre ? null : _ppDaSerie(s, e);
- if(ppAt && !pps.some(function(p){ return p.id === ppAt.id })) ppAt = null;
+ var pps = _ppsDaSerie(s), ppAt = e.livre ? null : _ppDaSerie(s, e);
+ h += '<h4 class="p4-h3d"><span id="p4h_pp_' + i + '" data-radai-frase>PROTOCOLO PRÓPRIO</span>' + _ajHTML('pp', 'pp', 'Protocolo próprio') + '</h4>'
+   + '<div class="p4-pp">' + _swHTML('p4-pp-ck', 'aria-label="Protocolo próprio"', !!(e.livre || ppAt), false, '')
+   + '<select class="p4-pp-sel" aria-labelledby="p4h_pp_' + i + '"><option value="">Personalizado</option>';
  if(pps.length){
-  h += '<div class="p4-ln">'
-    + _swHTML('p4-pp-ck', 'data-pp="1"', !!ppAt, false, 'Protocolo próprio', true)
-    + _ajHTML('pp', 'pp', 'Protocolo próprio') + '</div>'
-    + '<select class="p4-pp-sel" aria-labelledby="p4h_pp_' + i + '"' + (ppAt ? '' : ' disabled') + '>';
+  h += '<optgroup label="' + esc(_nomeNaTela('Da estação')) + '">';
   pps.forEach(function(p){
    h += '<option value="' + esc(p.id) + '"' + (ppAt && ppAt.id === p.id ? ' selected' : '') + '>'
      + esc(p.nome) + (p.tem_achado ? (' · ' + esc(_nomeNaTela('ACHADO'))) : '') + '</option>';
   });
-  h += '</select>';
-  if(ppAt && ppAt.tem_achado)
-   h += '<p class="p4-pp-nota" role="note"><span class="selo-achado">ACHADO</span> <span data-radai-frase>Este protocolo inclui detecção: ela é declarada a cada envio à fila.</span></p>';
+  h += '</optgroup>';
  }
+ h += '</select></div>';
+ if(ppAt && ppAt.tem_achado)
+  h += '<p class="p4-pp-nota" role="note"><span class="selo-achado">ACHADO</span> <span data-radai-frase>Este protocolo inclui detecção: ela é declarada a cada envio à fila.</span></p>';
  h += '</section>';
 
  var trava = _travadasPeloPp(s, e);
@@ -7028,7 +7260,7 @@ function painelPerso(i){
  }
  if(achados.length){
   h += '<div class="p4-grupo achado" data-radai-frase>Achados de volumes de interesse</div>';
-  achados.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false) });
+  achados.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task]) });
  }
  h += '</div></section>';
 
@@ -7128,26 +7360,27 @@ function _acertarChaves(i){
   var cod=x.getAttribute('data-comp'), pai=x.getAttribute('data-grupo');
   x.checked=!x.disabled && !!(Object.hasOwn(comp,cod) ? comp[cod] : comp[pai]);
  });
+ var paradas = e.paradas || [];
  Array.prototype.forEach.call(tr.querySelectorAll('input.p4-task-ck'), function(x){
+  var t = x.getAttribute('data-task'), parada = paradas.includes(t);
+  var exigida = x.closest('.p4-ln').querySelector('[data-exigida]');
+  if(exigida){ x.checked = !parada; exigida.hidden = parada }
   if(x.disabled) return;
-  x.checked = !!on[x.getAttribute('data-task')];
+  x.checked = !!on[t] && !parada;
   tot++; if(x.checked) n++;
  });
  Array.prototype.forEach.call(tr.querySelectorAll('input.p4-prot-ck'), function(x){
   x.checked = !e.livre && !!e.prot[x.getAttribute('data-prot')];
  });
+ _acertarVertebras(tr, s, e);
  Array.prototype.forEach.call(tr.querySelectorAll('input.p4-p3d-ck'), function(x){
   x.checked = !e.livre && !!(e.p3d || {})[x.getAttribute('data-p3d')];
  });
- Array.prototype.forEach.call(tr.querySelectorAll('input.p4-livre-ck'), function(x){
-  x.checked = !!e.livre;
- });
- Array.prototype.forEach.call(tr.querySelectorAll('input.p4-pp-ck'), function(x){
-  x.checked = !e.livre && ((_opcDaSerie(s) || {}).protocolos_proprios || []).some(function(p){return p.id === e.pp});
- });
- Array.prototype.forEach.call(tr.querySelectorAll('input.p4-exemplo-ck'), function(x){
-  x.checked = !e.livre && e.pp === x.getAttribute('data-exemplo');
- });
+ var ppCk = tr.querySelector('input.p4-pp-ck'), ppAt = e.livre ? null : _ppDaSerie(s, e);
+ if(ppCk){
+  ppCk.checked = !!(e.livre || ppAt);
+  tr.querySelector('select.p4-pp-sel').value = ppAt ? ppAt.id : '';
+ }
  var mini = tr.querySelector('.effort-miniform');
  if(mini) window.radaiMiniAtualizar(mini,esforcoDaSerie(s,e));
  var c = el('p4n_' + i);
@@ -7212,8 +7445,7 @@ function _tagHTML(it, fora){
    + ' aria-label="' + esc(rx) + '" title="' + esc(rx) + '">&times;</button></span>';
 }
 function _porNome(a, b){
- var x = String(a.nome || a.chave).toLowerCase(), y = String(b.nome || b.chave).toLowerCase();
- return x < y ? -1 : (x > y ? 1 : 0);
+ return String(a.nome || a.chave).localeCompare(String(b.nome || b.chave), 'en', {numeric: true, sensitivity: 'base'});
 }
 function custo3dHTML(c){
  if(!c) return '';
@@ -7252,6 +7484,7 @@ function _pintarEntregas(i, d, focar){
  var destinos = (oar.estruturas || []).map(function(it){return String(it.chave || '').toLowerCase()});
  var previsto = d.complementos_previstos || {};
  escolha.coracao_na_entrega = d.coracao_na_entrega;
+ escolha.paradas = d.tasks_paradas || [];
  escolha.destinos_complementos = {
   prv_da: !!previsto.prv_da,
   moose_ribs: !!previsto.moose_ribs,
@@ -7346,11 +7579,6 @@ function _ajudaDoPainel(q){
     + '</div>'});
   return;
  }
- if(tipo === 'livre'){
-  balao({titulo: _nomeNaTela('Protocolo personalizado'),
-   html: '<div class="tk-b"><p data-radai-frase>Alterar uma tarefa cria uma seleção personalizada para esta série. As outras tarefas e as escolhas de entrega são preservadas.</p></div>'});
-  return;
- }
  if(tipo === 'grav'){
   balao(cod === 'full' ? {titulo: 'FULL',
    html: '<div class="tk-b"><p data-radai-frase>Grava um RTSTRUCT a mais com todas as estruturas potenciais das tarefas processadas nesta série: cada parte (lobos, costelas, vértebras) e os compostos, com o pós-processamento.</p>'
@@ -7361,9 +7589,10 @@ function _ajudaDoPainel(q){
   return;
  }
  if(tipo === 'pp'){
-  balao({titulo: 'Protocolo próprio',
-   html: '<div class="tk-b"><p data-radai-frase>O protocolo próprio é a seleção de estruturas do STUDY que a estação montou em Configurações, Estruturas e Protocolos, com as uniões e os nomes próprios dela.</p>'
-    + '<p data-radai-frase>Ligar a chave desliga os protocolos RT e a Seleção livre; as tasks que as estruturas do protocolo exigem ficam ligadas e travadas. O FULL não muda.</p></div>'});
+  balao({titulo: _nomeNaTela('Protocolo próprio'),
+   html: '<div class="tk-b"><p data-radai-frase>Personalizado vale só para esta série: mexa nas tarefas e o resto continua como estava.</p>'
+    + '<p data-radai-frase>Os protocolos da estação ficam em Configurações, Estruturas e Protocolos. É lá que você edita, apaga ou cria outros.</p>'
+    + '<p data-radai-frase>As tarefas que o protocolo da estação exige ficam ligadas e travadas. O FULL não muda.</p></div>'});
   return;
  }
  if(tipo === 'comp'){
@@ -7403,19 +7632,14 @@ document.addEventListener('change', function(ev){
   ligarProtocolo3d(s, e, t.getAttribute('data-p3d'), t.checked);
   recriar = true;
  }
- else if(t.classList.contains('p4-exemplo-ck')){
-  ligarProtocoloProprio(s, e, t.checked, t.getAttribute('data-exemplo'));
-  recriar = true;
- }
  else if(t.classList.contains('p4-pp-ck') || t.classList.contains('p4-pp-sel')){
-  var selPp = cx.querySelector('select.p4-pp-sel');
-  if(t.classList.contains('p4-pp-ck')) ligarProtocoloProprio(s, e, t.checked, selPp ? selPp.value : '');
-  else if(e.pp) ligarProtocoloProprio(s, e, true, t.value);
-  recriar = true;
+  var ident = cx.querySelector('select.p4-pp-sel').value, ligar = t.tagName === 'SELECT' || t.checked;
+  if(ident) ligarProtocoloProprio(s, e, ligar, ident);
+  else ligarSelecaoLivre(s, e, ligar);
+  recriar = !!e.pp;
  }
  else if(t.classList.contains('p4-full-ck')) e.anatomia_geral_full = t.checked;
  else if(t.classList.contains('p4-prot-ck')) ligarProtocolo(s, e, t.getAttribute('data-prot'), t.checked);
- else if(t.classList.contains('p4-livre-ck')) ligarSelecaoLivre(s, e, t.checked);
  else if(t.classList.contains('p4-task-ck')){
   var chave=t.getAttribute('data-task');
   chaveDaTask(s, e, chave, t.checked);
@@ -7434,8 +7658,17 @@ document.addEventListener('change', function(ev){
  }
  pintarCarrinho();
 });
+document.addEventListener('keydown', function(ev){
+ var bt = ev.target && ev.target.closest && ev.target.closest('.p4-vt');
+ if(!bt || ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(ev.key) < 0) return;
+ var lista = Array.prototype.slice.call(bt.closest('.p4-vert').querySelectorAll('.p4-vt'));
+ var passo = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 1, outro = lista[lista.indexOf(bt) + passo];
+ ev.preventDefault(); if(outro) _focarVertebra(outro);
+});
 document.addEventListener('click', function(ev){
  var t = ev.target; if(!t || !t.closest) return;
+ var vt = t.closest('.p4-vt');
+ if(vt){ _marcarVertebra(vt); return }
  var aj = t.closest('[data-md-aj]');
  if(aj){ ev.preventDefault(); balaoDosModos(aj); return }
  var x = t.closest('[data-oar-x]');
@@ -7656,10 +7889,6 @@ def _corpo_da_folha_do_turno():
         u'Quando ela chegar nele, esta estação passa a varrer sozinha e a '
         u'pegar o caso mais recente primeiro.</p>'
         u'%(campos)s'
-        u'<label class="ov-lung" data-disponivel="0" for="ov_lung">'
-        u'<input type="checkbox" role="switch" id="ov_lung" disabled aria-describedby="ov_lung_info">'
-        u'<span data-radai-frase>Detectar nódulos pulmonares neste turno</span></label>'
-        u'<span id="ov_lung_info" class="ov-dica" role="status" data-radai-frase>Verificando o Rastreio Pulmonar…</span>'
         u'%(fronteira)s'
         u'</div></template>'
         % {"campos": campos, "fronteira": tag_da_fronteira()})
@@ -7687,7 +7916,6 @@ PAGINA_VIGIA = u"""<!doctype html><html><head><meta charset="utf-8">
    onclick="ovInterromper()" data-radai-frase>Interromper Overnight Run</button>
  </div>
  <p id="cd_night_tx" role="status" data-radai-frase>Entra como último card da fila: quando ela chegar nele, a estação passa a varrer sozinha.</p>
- <p id="ov_turno_lung" class="ov-dica" hidden></p>
 </section>
 @ALERTA@
 @FOLHA_TURNO@
@@ -7706,16 +7934,6 @@ CSS_VIGIA = u""".ov-form .rc-fronteira{margin-top:16px}
  border:1px solid var(--borda-aviso,#4a3a18);background:var(--fundo-aviso,#1c1608);color:var(--text-muted)}
 .ov-est-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
 .ov-form button{margin:0}
-.ov-lung{display:inline-flex;align-items:center;gap:9px;margin-top:14px;color:var(--text);cursor:pointer}
-.ov-lung[data-disponivel="0"]{opacity:.58;cursor:default}
-.ov-lung input{appearance:none;position:relative;flex:0 0 34px;width:34px;height:19px;margin:0;
- border:1px solid var(--line-strong);border-radius:12px;background:var(--panel-2)}
-.ov-lung input::before{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;
- border-radius:50%;background:var(--text-muted)}
-.ov-lung input:checked{background:var(--success,#5BC57F);border-color:var(--success,#5BC57F)}
-.ov-lung input:checked::before{left:17px;background:var(--panel)}
-.ov-lung input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#ov_lung_info[hidden],#ov_turno_lung[hidden]{display:none}
 .ov-campo{margin:14px 0 0}
 .ov-rot{display:block;margin:0 0 6px;font:600 10.5px/1.3 var(--font-mono);
  letter-spacing:.5px;text-transform:uppercase;color:var(--text-dim)}
@@ -7756,7 +7974,7 @@ JS_VIGIA = u"""var NIGHT_ON = false;
 
 var OV = {cfg: null, painel: null, laudo: null, t: null, pai: '', pasta: '',
           escuta: null, turno: false, pendente: false, rootAdiado: false,
-          tremerAoAbrir: false, turnoId:'', lungConsultado:'', lungConsultaEm:0,
+          tremerAoAbrir: false,
           estCtl: null, estEspera: 0, vivas: {}};
 function _ovQ(sel){ return document.querySelector('.ui-pnl ' + sel) }
 function _ovMod(v){
@@ -7775,45 +7993,7 @@ function _ovValores(){
  if(!pastas.length && r && r.value.trim()) pastas.push(r.value.trim());
  return {ROOT: pastas[0] || '', ROOTS: JSON.stringify(pastas),
          MODALITIES: m ? m.getAttribute('data-ov-mod') : 'CT',
-         DAYS_BACK: String(dias), LUNG_NODULES: _ovValorLung()};
-}
-function _ovValorLung(){
- var chave = _ovQ('#ov_lung');
- return chave && !chave.disabled && chave.checked ? '1' : '0';
-}
-function _ovLung(){
- return fetch('/api/overnight/lung',{cache:'no-store'}).then(function(r){
-  if(!r.ok) throw Error(r.status);
-  return r.json();
- });
-}
-function _ovPrepararLung(){
- var chave=_ovQ('#ov_lung'), info=_ovQ('#ov_lung_info');
- if(!chave || !info) return;
- function pintar(disponivel){
-  if(_ovQ('#ov_lung')!==chave) return;
-  chave.checked=false;
-  chave.disabled=!disponivel;
-  chave.parentElement.dataset.disponivel=disponivel?'1':'0';
-  info.hidden=disponivel;
-  if(!disponivel) uiTexto(info,'Rastreio Pulmonar indisponível nesta estação.');
- }
- _ovLung().then(function(d){pintar(d.disponivel===true)}).catch(function(){pintar(false)});
-}
-function _ovMostrarLungDoTurno(card){
- var texto=document.getElementById('ov_turno_lung'); if(!texto) return;
- var id=card && String(card.id||'');
- if(id!==OV.turnoId){OV.turnoId=id; OV.lungConsultado=''; texto.hidden=true}
- var agora=Date.now();
- if(!id || (OV.lungConsultado===id && agora-OV.lungConsultaEm<12000)) return;
- OV.lungConsultado=id; OV.lungConsultaEm=agora;
- _ovLung().then(function(d){
-  if(OV.turnoId!==id || OV.lungConsultaEm!==agora) return;
-  if(String(d.turno_id||'')!==id){OV.lungConsultado='';texto.hidden=true;return}
-  uiTexto(texto,d.disponivel===true && d.nodulos_salvos===true
-    ? 'Detecção de nódulos ativada neste turno.' : 'Detecção de nódulos desativada neste turno.');
-  texto.hidden=false;
- }).catch(function(){if(OV.turnoId===id && OV.lungConsultaEm===agora){OV.lungConsultado='';texto.hidden=true}});
+         DAYS_BACK: String(dias)};
 }
 function _ovEscolherMod(v){
  Array.prototype.forEach.call(document.querySelectorAll('.ui-pnl #ov_mod [data-ov-mod]'), function(b){
@@ -8014,7 +8194,6 @@ function folhaOvernight(){
  var fav = _ovQ('[data-ui-fav]');
  if(fav && window.uiFavoritaLigar) uiFavoritaLigar(fav);
  _ovPreencher();
- _ovPrepararLung();
  if(window.uiRevelar) window.uiRevelar(_ovQ('.ov-form'), true);
  try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(x){}
 }
@@ -8124,10 +8303,8 @@ function ovIniciar(salvar, valores){
  var passo = Promise.resolve(true);
  if(salvar){
   passo = _ovConferirEscrita(v).then(function(){
-   var persistentes=Object.assign({},v);
-   delete persistentes.LUNG_NODULES;
    return fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({valores: persistentes, confirmar_root: true})});
+    body: JSON.stringify({valores: v, confirmar_root: true})});
   })
   .then(function(r){ return r.json() }).then(function(r){
    if(!r || !r.ok) throw new Error((r && r.erro) || 'Não consegui gravar a configuração.');
@@ -8194,7 +8371,6 @@ function filaEstadoPintar(d){
  var cardTurno = null;
  L.forEach(function(c){ if(c.tipo === 'overnight') cardTurno = c });
  NIGHT_ON = !!cardTurno;
- _ovMostrarLungDoTurno(cardTurno);
  if(!NIGHT_ON){ OV.turno = false; OV.pendente = false; OV.rootAdiado = false }
  if(cardTurno && cardTurno.estado === 'rodando') OV.turno = true;
  var parar = document.getElementById('ov_interromper'); if(parar) parar.hidden = !(NIGHT_ON && OV.turno);
@@ -8411,6 +8587,7 @@ def consultar_explorador(dados):
 
 
 def conferencia_das_series(series, lista_explicita=None):
+    import radai_pelve
     md = _md()
     tasks, mot = [], dict((m, False) for m in MOTORES_DO_LOTE)
     mot["ts"] = False
@@ -8444,7 +8621,7 @@ def conferencia_das_series(series, lista_explicita=None):
         if e["modo"] == md.MODO_PERSO:
             if (e.get("comparacao") or {}).get("ts"):
                 mot["ts"] = True
-            for p in (e["protocolos"] or ()):
+            for p in radai_pelve.protocolos_pedidos(e["protocolos"], e.get("pelve_c19")):
                 k = u"perso:%s" % p
                 modos[k] = modos.get(k, 0) + 1
             for p in (e.get("protocolos_3d") or ()):
@@ -8462,6 +8639,9 @@ def montar(app, opcoes=None):
     _CFG.update(cfg)
 
     def _erro(e):
+        import radai_pelve
+        if str(e) == radai_pelve.CONFLITO:
+            return {"erro": radai_pelve.CONFLITO}
         return {"erro": "%s: %s" % (type(e).__name__, str(e)[:300])}
 
     @app.get("/lote", response_class=HTMLResponse)
@@ -8769,9 +8949,7 @@ def montar(app, opcoes=None):
         except Exception:
             return {"ok": True, "revisao": None}
         _tasks, _mot, _modos, _problemas = conferencia_das_series(series)
-        obter_lung = cfg.get("opcao_lung_do_turno")
-        vigia_nodulos = bool(obter_lung and obter_lung().get("nodulos_salvos") is True)
-        return {"ok": True, "n": len(series), "vigia_nodulos": vigia_nodulos,
+        return {"ok": True, "n": len(series),
                 "revisao": radai_review.montar(
                     series, neuro=neuro,
                     tasks=(tuple(_tasks) if series

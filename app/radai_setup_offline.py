@@ -39,7 +39,7 @@ def envio_local(scope, headers):
 
 
 def conferir(arquivo, estacao, destino):
-    from radai_lung_install import _inside
+    from radai_plugin_arquivos import _inside
     with ZipFile(arquivo) as pacote:
         itens = pacote.infolist()
         expandido = sum(i.file_size for i in itens)

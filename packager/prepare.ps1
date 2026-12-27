@@ -38,7 +38,6 @@ $script:AQUI     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:CatalogoDeTermos = Join-Path (Split-Path -Parent $script:AQUI) 'app/data/licencas_suite.json'
 $script:ReciboIndividual = ''
 $script:RevisarAceite = $false
-$script:TransporteLiberado = $false
 function PerfilParaTermos {
     if ($script:PerfilPreparo) { return $script:PerfilPreparo }
     if ($script:Instalado -and $script:Modo -ne '2') {
@@ -65,7 +64,6 @@ function ContinuarComTermos {
     param([string]$Acao, [hashtable]$Dados = @{}, [string]$Arquivo = $script:CatalogoDeTermos,
           [string]$Perfil = (PerfilParaTermos), [string[]]$Omitidos = @(), [string[]]$Plugins=@(), [switch]$Revisar)
     if ($script:Ocupado) { return }
-    $script:TransporteLiberado=$false
     $script:RevisarAceite=$false
     if ($script:AcaoDosTermos) { LimparTermosDoPacote $script:AcaoDosTermos.dados }
     $script:AcaoDosTermos = @{ acao = $Acao; dados = $Dados }
@@ -73,8 +71,8 @@ function ContinuarComTermos {
     $script:BtRodar.Visible = $false
     try {
         $catalogos=@(
-            if ($Acao -ne 'pluginsPortateis') { Ler-CatalogoSuite $Arquivo $Perfil $Omitidos }
-            $perfis=@{'neuro-rt'='plugin-neuro';'lung-rt'='plugin-lung'}
+            Ler-CatalogoSuite $Arquivo $Perfil $Omitidos
+            $perfis=@{'neuro-rt'='plugin-neuro'}
             foreach ($id in $Plugins) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfis[$id] }
         )
         $contextos=@(ContextosDosTermos $catalogos)
@@ -89,7 +87,7 @@ function ContinuarComTermos {
 
 function RetomarAcaoDosTermos([string]$Recibo) {
     if ($script:Ocupado -or -not $script:AcaoDosTermos) { return }
-    if (-not $Recibo -and $script:AcaoDosTermos.acao -ne 'pluginsPortateis') { return }
+    if (-not $Recibo) { return }
     $pendente = $script:AcaoDosTermos
     $script:AcaoDosTermos = $null
     $script:ReciboIndividual = $Recibo
@@ -106,10 +104,7 @@ function RetomarAcaoDosTermos([string]$Recibo) {
             'patchPortatil' { MontarSelecaoPortatil @dados }
             'arquivo'   { InstalarArquivoSelecionado @dados }
             'pacote'    { AtualizarPacoteSelecionado @dados }
-            'pluginsPortateis' {
-                $script:TransporteLiberado=$true
-                try { MontarSelecaoPortatil @dados } finally { $script:TransporteLiberado=$false }
-            }
+            'soPatch'   { AplicarSoOPatch @dados }
         }
     } catch { Falhar $_.Exception.Message }
     finally { LimparTermosDoPacote $dados }
@@ -271,7 +266,7 @@ $script:VersaoAntesDoCodigo = ''
 $script:EstacaoFinal = $null
 $script:ResumoPlugins = ''
 $script:FalhaNosPlugins = $false
-$script:PlanoPlugins = $null
+$script:PatchAdicional = @()
 # GUARDA: RADAI_ATUALIZAR_APP e RADAI_ATUALIZAR_APP_DE sao o contrato com o instalador anterior que baixou este; nao renomear.
 $script:SetupSemRede = $env:RADAI_SETUP_OFFLINE -eq '1'
 $env:RADAI_SETUP_OFFLINE = $null
@@ -943,15 +938,15 @@ $pnEstado.Controls.Add($rotOnde)
 $tabelaVersoes = New-Object System.Windows.Forms.TableLayoutPanel
 $tabelaVersoes.Name = 'CompatibilityTable'
 $tabelaVersoes.Location = New-Object Drawing.Point(20, 268)
-$tabelaVersoes.Size = New-Object Drawing.Size(($aba0.ClientSize.Width - 40), 120)
+$tabelaVersoes.Size = New-Object Drawing.Size(($aba0.ClientSize.Width - 40), 78)
 $tabelaVersoes.Anchor = 'Top,Left,Right'
 $tabelaVersoes.ColumnCount = 4
-$tabelaVersoes.RowCount = 5
+$tabelaVersoes.RowCount = 3
 foreach ($largura in @(22,24,29,25)) {
     $null = $tabelaVersoes.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', $largura))
 }
-for ($linha = 0; $linha -lt 5; $linha++) {
-    $null = $tabelaVersoes.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 20))
+for ($linha = 0; $linha -lt 3; $linha++) {
+    $null = $tabelaVersoes.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 33))
 }
 function CelulaDeVersao($texto, $coluna, $linha, $estilo, $cor) {
     $campo = NovoRotulo $texto 0 0 1 1 9 $estilo $cor
@@ -965,24 +960,10 @@ $null = CelulaDeVersao 'Componente' 0 0 'Bold' $script:Cor.Titulo
 $null = CelulaDeVersao 'Código neste instalador' 1 0 'Bold' $script:Cor.Titulo
 $null = CelulaDeVersao 'Bundle offline mínimo' 2 0 'Bold' $script:Cor.Titulo
 $null = CelulaDeVersao 'Bundle nesta máquina' 3 0 'Bold' $script:Cor.Titulo
-$opcoesCodigo = Join-Path $script:AQUI 'plugin-options.json'
-$pluginsCodigo = $null
-try {
-    $pluginsCodigo = ([IO.File]::ReadAllText($opcoesCodigo, [Text.Encoding]::UTF8) | ConvertFrom-Json).plugins
-} catch { Sessao 'Plugin compatibility catalog unavailable.' }
-function DadoDeVersaoPlugin($id, $chave) {
-    if ($pluginsCodigo -and $pluginsCodigo.PSObject.Properties[$id]) {
-        $p = $pluginsCodigo.$id
-        if ($p -and $p.PSObject.Properties[$chave]) { return [string]$p.$chave }
-    }
-    return ''
-}
 $script:LinhasVersao = @()
 foreach ($item in @(
         @{id='principal'; nome='Local Suite (principal)'; codigo=$script:VERSAO_INSTALADOR; minimo=$script:BUNDLE_MINIMO},
-        @{id='lung-rt'; nome='Rastreio Pulmonar'; codigo=(DadoDeVersaoPlugin 'lung-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'lung-rt' 'minimum_offline_bundle_version')},
-        @{id='neuro-rt'; nome='NEURO RT'; codigo=(DadoDeVersaoPlugin 'neuro-rt' 'code_version'); minimo=(DadoDeVersaoPlugin 'neuro-rt' 'minimum_offline_bundle_version')},
-        @{id='pelve'; nome='Drenagens pélvicas'; codigo='C19'; minimo='9.0 + C19'})) {
+        @{id='patch'; nome='Patch adicional #1'; codigo='#1'; minimo='9.0'})) {
     $linha = $script:LinhasVersao.Count + 1
     $null = CelulaDeVersao $item.nome 0 $linha 'Bold' $script:Cor.Texto
     $item.celCodigo = CelulaDeVersao '' 1 $linha 'Regular' $script:Cor.Texto
@@ -1028,9 +1009,9 @@ function AtualizarBundlesDaCapa {
     $script:RequisicaoBundles++
     if (-not $script:Instalado) {
         $estado = if ($script:DetectandoInstalacao) { 'pending' } elseif ($script:FalhaNaDeteccao) { 'unknown' } else { 'absent' }
-        $script:BundlesAtuais = @{principal=$estado; 'lung-rt'=$estado; 'neuro-rt'=$estado}
+        $script:BundlesAtuais = @{principal=$estado; patch=$estado}
     } else {
-        $script:BundlesAtuais = @{principal='pending'; 'lung-rt'='pending'; 'neuro-rt'='pending'}
+        $script:BundlesAtuais = @{principal='pending'; patch='pending'}
         $motor = [PowerShell]::Create()
         try {
             $fonte = Join-Path $script:AQUI 'BUNDLES_ESTACAO.ps1'
@@ -1054,15 +1035,12 @@ function PintarVersoes {
         $item.celCodigo.Text = if ($item.codigo) { $item.codigo } else { T 'Não informado' }
         $item.celMinimo.Text = if ($item.minimo) { $item.minimo } else { T 'Não informado' }
         $estado = [string]$script:BundlesAtuais[$item.id]
-        if ($item.id -eq 'pelve') {
-            $item.celEstacao.Text = T 'Configurações · 8'
-            continue
-        }
-        $item.celEstacao.Text = switch ($estado) {
-            'online'  { T 'Via internet' }
-            'unknown' { T 'Sem registro de versão' }
-            'absent'  { T 'Não instalado' }
-            'pending' { T 'Conferindo…' }
+        $item.celEstacao.Text = switch -Regex ($estado) {
+            '^(\d)/(\d)$' { if ($Matches[1] -eq $Matches[2]) { T 'Completo' } else { (T '{0} de {1}') -f $Matches[1],$Matches[2] }; break }
+            '^online$'  { T 'Via internet'; break }
+            '^unknown$' { T 'Sem registro de versão'; break }
+            '^absent$'  { T 'Não instalado'; break }
+            '^pending$' { T 'Conferindo…'; break }
             default   { if ($estado -match '^\d+(?:\.\d+)+$') { $estado } else { T 'Não foi possível verificar' } }
         }
     }
@@ -1145,8 +1123,8 @@ $form.Add_FormClosed({
 $script:LegendasDaPorta = @()
 foreach ($par in @(
         @($btModo1, 'Confere se o programa já está nesta máquina. Se está, atualiza o que precisa e mantém a sua configuração; se não está, baixa e instala tudo.'),
-        @($btModo3, 'Use o ZIP do app. Adicione plugins e patches no app em Configurações → 8.'),
-        @($btModo2, 'Escolha os pacotes que serão preparados para a estação offline.'))) {
+        @($btModo3, 'Aponte o pacote principal e, se você trouxe, o patch adicional.'),
+        @($btModo2, 'Monte o pacote principal, o patch adicional ou os dois.'))) {
     $b = $par[0]
     $leg = NovoRotulo $par[1] $b.Left ($b.Bottom + 2) $b.Width 30 8 'Regular' $script:Cor.Fraco
     $aba0.Controls.Add($leg)
@@ -1164,7 +1142,7 @@ function MarcarModo {
         if (-not $inst) { return }
     }
     $script:Modo = $Qual
-    $script:PlanoPlugins = $null
+    $script:PatchAdicional = @()
     $script:AtualizouSoCodigo = $null
     $script:PacoteFinal = ''
     $script:PerfilPreparo = $(if ($Qual -eq '7' -and $CompletarSuite) { 'full' } else { '' })
@@ -1187,7 +1165,7 @@ function MarcarModo {
     $abas.SelectedTab = $aba3
 }
 
-$script:PluginsParaLevar=@()
+$script:PatchParaLevar=$null
 . (Join-Path $script:AQUI 'PACOTES_PORTATEIS.ps1')
 
 function IniciarPacoteOffline {
@@ -1357,7 +1335,7 @@ function EsperarSemTravar {
 
 function BaixarSemTravar {
     param([string]$Url, [string]$Destino, [int]$LimiteMs = 0)
-    if (-not $script:ReciboIndividual -and -not $script:TransporteLiberado) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
+    if (-not $script:ReciboIndividual) { throw (T 'Os termos de uso precisam ser aceitos antes de continuar.') }
     $wc = New-Object System.Net.WebClient
     try {
         EsperarSemTravar ($wc.DownloadFileTaskAsync($Url, $Destino)) $LimiteMs
@@ -2208,8 +2186,8 @@ function NovaEscolhaPerfilCompacto {
     $d.ForeColor = $script:Cor.Texto
     if ((Idioma-Atual) -eq 'ar') { $d.RightToLeft = 'Yes'; $d.RightToLeftLayout = $true }
     $d.Text = (T 'Perfil da instalação')
-    $d.Controls.Add((NovoRotulo 'Esta instalação usa o perfil Rastreio Pulmonar.' 24 20 672 48 12 'Bold' $script:Cor.Titulo))
-    $d.Controls.Add((NovoRotulo 'Completar a Suite baixa os recursos que faltam. Atualizar mantém o perfil Rastreio Pulmonar. Plugins, dados e configurações são preservados.' 24 76 672 72 10 'Regular' $script:Cor.Texto))
+    $d.Controls.Add((NovoRotulo 'Esta instalação usa o perfil Pulmão.' 24 20 672 48 12 'Bold' $script:Cor.Titulo))
+    $d.Controls.Add((NovoRotulo 'Completar a Suite baixa os recursos que faltam. Atualizar mantém o perfil Pulmão. Plugins, dados e configurações são preservados.' 24 76 672 72 10 'Regular' $script:Cor.Texto))
     $completar = NovoBotao 'Completar a Suite' 24 160 672 44 $script:Cor.Ok
     $completar.DialogResult = [System.Windows.Forms.DialogResult]::Yes
     $atualizar = NovoBotao 'Atualizar somente o perfil existente' 24 214 672 44 $script:Cor.Titulo
@@ -2278,10 +2256,13 @@ function InstalarOuAtualizar {
         return 'sem_origem'
     }
     Sessao 'Instalar / Atualizar: nenhuma instalacao achada; sigo para instalar tudo'
+    $escolha = EscolherInstalacaoNova
+    if ($escolha -notin @('Yes','No')) { return 'cancelado' }
     MarcarModo '1'
-    # GUARDA: a instalação nova leva só o código e o bundle da Local Suite; NEURO e LUNG se ativam em Configurações.
-    $script:PlanoPlugins = $null
-    ContinuarComTermos 'preparar'
+    if ($escolha -eq 'Yes') {
+        $script:PatchAdicional = @('online')
+        ContinuarComTermos 'preparar' -Plugins @('neuro-rt')
+    } else { ContinuarComTermos 'preparar' }
     return 'instalar'
 }
 
@@ -3098,51 +3079,67 @@ try {
     $script:OpcoesPluginsCarregadas = $true
 } catch { Sessao ('Optional plugins unavailable: ' + $_.Exception.Message) }
 
-function OferecerPluginsOpcionais {
+function AplicarPatchEscolhido {
     $script:FalhaNosPlugins = $false
-    if (-not $script:PastaInstalada -or $script:PastaDaCascata -or
-        $script:Modo -eq '7' -or $env:RADAI_PREPARADOR_AUTOTESTE) { return }
+    $script:ResumoPlugins = ''
+    $nome = Nome-PatchAdicional
+    if (-not $script:PastaInstalada -or $script:PastaDaCascata -or $env:RADAI_PREPARADOR_AUTOTESTE) { return }
+    if (-not $script:PatchAdicional.Count) {
+        if ($script:Modo -ne '7') { $script:ResumoPlugins = (T '{0}: não incluído. Para instalar depois, abra Configurações → 8.') -f $nome }
+        return
+    }
     $abrirHabilitado = $btAbrirPrograma.Enabled
     $btAbrirPrograma.Enabled = $false
     try {
         if (-not $script:OpcoesPluginsCarregadas) {
             throw (T 'O preparo dos plugins não está disponível nesta instalação. A suíte pode ser aberta normalmente.')
         }
-        $plano = $script:PlanoPlugins
-        if (-not $plano) {
-            $script:ResumoPlugins = (T 'Plugins opcionais não selecionados. A suíte está pronta para abrir.')
-            Registrar $script:ResumoPlugins
-            return
-        }
         if (-not (GarantirAppFechado $script:PastaInstalada)) {
             $script:FalhaNosPlugins = $true
-            $script:ResumoPlugins = (T 'Feche a suíte antes de instalar os plugins. A instalação principal foi concluída.')
-            Registrar $script:ResumoPlugins 'alerta'
+            $script:ResumoPlugins = (T '{0}: feche a Local Suite antes de instalar. A instalação principal foi concluída.') -f $nome
+            Registrar 'The add-on patch was not installed because the app is still open.' 'alerta'
             return
         }
         Registrar ''
-        Registrar (T 'Preparando os plugins selecionados; acompanhe o progresso nesta janela.') 'titulo'
-        $rcPlugins = Instalar-PluginsSuite -SuiteRoot $script:PastaInstalada -Plano $plano
-        if ($rcPlugins -ne 0) {
-            $script:FalhaNosPlugins = $true
-            $script:ResumoPlugins = (T 'O preparo dos plugins não terminou. A suíte continua disponível; use Configurações para tentar novamente ou apontar um pacote offline.')
-            Registrar $script:ResumoPlugins 'alerta'
-        } else {
-            $script:ResumoPlugins = (T 'Plugins selecionados preparados. A suíte pode ser aberta.')
-            Registrar $script:ResumoPlugins 'ok'
+        Registrar 'Add-on patch #1: NEURO RT and the pelvic nodal regions' 'titulo'
+        Registrar '  Each item is checked and installed on its own. If one of them fails, the others stay installed.'
+        $rc = 0
+        foreach ($pacote in $script:PatchAdicional) {
+            Registrar ('  Source: ' + $(if ($pacote -eq 'online') { 'the authors'' pages (internet)' } else { NomeDoArquivo $pacote }))
+            if ((Instalar-PatchAdicional $script:PastaInstalada $pacote) -ne 0) { $rc = 1 }
         }
+        if ($rc -ne 0) { throw 'One or more items were not installed. The reason is in the lines above.' }
+        $script:ResumoPlugins = (T '{0}: instalado.') -f $nome
+        Registrar 'Add-on patch #1 installed.' 'ok'
+        $script:PatchAdicional = @()
     } catch {
         $script:FalhaNosPlugins = $true
-        $script:ResumoPlugins = ((T 'Os plugins opcionais não foram preparados. A instalação principal permanece disponível:') +
-            ' ' + $_.Exception.Message)
-        Registrar $script:ResumoPlugins 'alerta'
+        $script:ResumoPlugins = (T '{0}: não terminou. A Local Suite continua disponível; para tentar de novo, abra Configurações → 8.') -f $nome
+        Registrar ('Add-on patch #1: ' + $_.Exception.Message) 'alerta'
     } finally { $btAbrirPrograma.Enabled = $abrirHabilitado }
+}
+
+function AplicarSoOPatch($Inst) {
+    $script:Ocupado = $true
+    $script:BtRodar.Enabled = $false
+    try {
+        $script:PastaInstalada = ([string]$Inst.pasta).TrimEnd('\')
+        AplicarPatchEscolhido
+        if ($script:FalhaNosPlugins) { MostrarRetentativa; return }
+        AtualizarConclusao $script:PastaInstalada ''
+        $abas.SelectedTab = $aba4
+        try { AtualizarBundlesDaCapa } catch { }
+    } finally {
+        $script:Ocupado = $false
+        $script:BtRodar.Enabled = $true
+    }
 }
 
 function Preparar {
     if ($script:Ocupado -or -not $script:ReciboIndividual) { return }
     $script:Ocupado = $true
     $script:Cancelar = $false
+    $script:ResumoPlugins = ''
     if ($script:BtParar) { $script:BtParar.Enabled = $true }
     $btRodar.Enabled = $false
     try {
@@ -3197,7 +3194,10 @@ function Preparar {
         $livre = (Get-PSDrive $unidade).Free
         Registrar ('Free space on ' + $unidade + ': ' + [math]::Round($livre / 1GB, 1) + ' GB')
         $precisoGB = 0
-        if ($direto) { $precisoGB = GBnecessariosDireto $trab }
+        if ($direto) {
+            $precisoGB = GBnecessariosDireto $trab
+            if ($script:PatchAdicional.Count) { $precisoGB += [math]::Ceiling(2 * $script:GBDoPatch) }
+        }
         $metade = GBInteiro $script:PacoteGB
         if ($direto) {
             Registrar ('Space needed: ' + $precisoGB + ' GB')
@@ -3258,7 +3258,7 @@ function Preparar {
 
         if ($direto -and $script:PerfilPreparo -ne 'full' -and
                 (PerfilDaInstalacao $trab) -eq 'lung-rt') {
-            Registrar '  Lung screening profile kept: only the resources of this profile are prepared.'
+            Registrar '  Lung profile kept: only the resources of this profile are prepared.'
         } else {
             Registrar ('  COMPLETE package: Python and libraries, ' + $script:NTarefas +
                        ' TotalSegmentator tasks and ' + $script:NModelos +
@@ -3349,7 +3349,7 @@ function Preparar {
             }
             Registrar ''
             Registrar 'DONE.' 'ok'
-            OferecerPluginsOpcionais
+            AplicarPatchEscolhido
             AtualizarConclusao $trab '' -AbrirAoFinal:(-not $script:FalhaNosPlugins)
             $abas.SelectedTab = $aba4
             return
@@ -3365,8 +3365,16 @@ function Preparar {
         }
         if ($zip) {
             $script:PacoteFinal = $zip.FullName
-            if ($script:Modo -eq '2' -and $script:PluginsParaLevar.Count) {
-                Montar-PluginsPortateis $zip.DirectoryName $script:PluginsParaLevar
+            if ($script:Modo -eq '2' -and $script:PatchParaLevar) {
+                Registrar ''
+                Registrar 'Building the add-on patch #1 next to the main package' 'titulo'
+                try {
+                    Montar-PatchAdicional $zip.DirectoryName $script:PatchParaLevar
+                    $script:ResumoPlugins = Nome-PatchAdicional
+                } catch {
+                    $script:ResumoPlugins = (T 'O pacote principal ficou pronto, mas o {0} não foi montado. O motivo está no registro.') -f (Nome-PatchAdicional)
+                    Registrar ('The add-on patch was not built: ' + $_.Exception.Message) 'erro'
+                }
             }
         }
         else {
@@ -3387,7 +3395,7 @@ function Preparar {
             Registrar ''
             Registrar 'Installing on this computer (you said the app will be used here)' 'titulo'
             InstalarAqui $script:PacoteFinal
-            OferecerPluginsOpcionais
+            AplicarPatchEscolhido
         }
 
         AtualizarConclusao $trab $script:PacoteFinal -AbrirAoFinal:($script:EstacaoFinal -and $script:PacoteFinal -and -not $script:FalhaNosPlugins)
@@ -3486,34 +3494,44 @@ function OutroPacote {
 function InstalarDeArquivo {
     param([string]$Titulo)
     $script:ResultadoModo3 = ''
+    $escolha = @{ base = ''; patch = @() }
+    $plugins = @()
     while ($true) {
-        $dlg = New-Object System.Windows.Forms.OpenFileDialog
+        $escolha = Escolher-PacotesTrazidos $form $Titulo $escolha.base $escolha.patch
+        if (-not $escolha) {
+            Registrar ('  ' + (T 'Nenhum pacote escolhido. Nada foi instalado.'))
+            $abas.SelectedTab = $aba0
+            return
+        }
+        $zip = $escolha.base
+        $itens = @(); $aceitos = @()
         try {
-            $dlg.Title = $(if ($Titulo) { $Titulo } else { T 'Selecione um pacote da Local Suite e, se desejar, até dois pacotes dos plugins NEURO RT e Rastreio Pulmonar.' })
-            $dlg.Filter = (T 'Qualquer arquivo .zip') + ' (*.zip)|*.zip|' + (T 'Todos os arquivos') + ' (*.*)|*.*'
-            $dlg.CheckFileExists = $true
-            $dlg.Multiselect = $true
-            if ($dlg.ShowDialog($form) -ne [System.Windows.Forms.DialogResult]::OK) {
-                Registrar ('  ' + (T 'Nenhum pacote escolhido. Nada foi instalado.'))
-                $abas.SelectedTab = $aba0
-                return
-            }
-            $arquivos = @($dlg.FileNames)
-        } finally { $dlg.Dispose() }
-        $zip = $arquivos[0]
-        $pacotesPlugins = @()
-        if ($arquivos.Count -gt 1) {
-            try {
+            foreach ($pacote in $escolha.patch) {
                 if (-not $script:OpcoesPluginsCarregadas) {
                     throw (T 'O preparo dos plugins não está disponível nesta instalação. A suíte pode ser aberta normalmente.')
                 }
-                $pacotes = Ler-PacotesSuite -Caminhos $arquivos
-                $zip = $pacotes.Base
-                $pacotesPlugins = @($pacotes.Plugins)
-            } catch {
-                if (OutroPacote $_.Exception.Message (T 'Pacotes offline')) { continue }
-                return
+                $lidos = @(Itens-DoPatchTrazido $pacote)
+                if ($lidos -contains 'lung-rt') {
+                    $aviso = (T 'Este ZIP é do LUNG RT, o rastreio pulmonar, que saiu da Local Suite. Ele não será instalado; os outros pacotes escolhidos seguem normalmente.') + ' ' + (NomeDoArquivo $pacote)
+                    Registrar ('  ' + $aviso) 'alerta'
+                    [void][System.Windows.Forms.MessageBox]::Show($aviso, (Nome-PatchAdicional), 'OK', 'Information')
+                    continue
+                }
+                $itens += $lidos; $aceitos += $pacote
             }
+            $escolha.patch = $aceitos
+        } catch {
+            if (OutroPacote ($_.Exception.Message + ' ' + (NomeDoArquivo $pacote)) (Nome-PatchAdicional)) { continue }
+            return
+        }
+        $plugins = @($itens | Where-Object { $_ -ne 'pelve-c19' } | Select-Object -Unique)
+        if (-not $zip) {
+            if (-not $aceitos.Count) { continue }
+            $inst = GarantirInstalacao (T 'Aponte a pasta onde o programa esta instalado')
+            if (-not $inst) { continue }
+            $script:PatchAdicional = @($escolha.patch)
+            ContinuarComTermos 'soPatch' @{inst=$inst} -Plugins $plugins
+            return
         }
         AnotarPastaDoOperador (Split-Path -Parent $zip) '<pasta do .zip>'
         Registrar ('  ' + (T 'conferindo o pacote:') + ' ' + (NomeDoArquivo $zip))
@@ -3553,20 +3571,15 @@ function InstalarDeArquivo {
     Registrar ('  ' + ((T 'pacote conferido: v{0}, {1} itens. Agora os termos de uso; a instalação começa depois do aceite.') -f $vz.versao, $n)) 'ok'
     $script:UltimoBundleLocal = $zip
     $termos = Ler-TermosDoZip $zip
-    $dados = @{zip=$zip; vz=$vz; dec=$dec; n=$n; pacotesPlugins=$pacotesPlugins; termos=$termos}
+    $dados = @{zip=$zip; vz=$vz; dec=$dec; n=$n; termos=$termos}
+    $script:PatchAdicional = @($escolha.patch)
     try {
-        $plugins=@()
-        if ($pacotesPlugins.Count) {
-            $catalogo=Ler-CatalogoPluginsSuite (Join-Path $script:AQUI 'plugin-options.json')
-            $script:PlanoPlugins=PlanoDosZipsPlugins $catalogo $pacotesPlugins
-            $plugins=@($script:PlanoPlugins.plugins | ForEach-Object { $_.id })
-        }
         ContinuarComTermos 'arquivo' $dados $termos.arquivo $termos.perfil $termos.omitidos -Plugins $plugins
     } catch { LimparTermosDoPacote $dados; Falhar $_.Exception.Message }
 }
 
 function InstalarArquivoSelecionado {
-    param($Zip, $Vz, $Dec, $N, $PacotesPlugins, $Termos)
+    param($Zip, $Vz, $Dec, $N, $Termos)
     $raizEscolhida = ''
     try { $raizEscolhida = ([string]$cxPasta.Text).Trim().TrimEnd('\') } catch { }
     if (-not $raizEscolhida) { $raizEscolhida = $script:DESTINO_PADRAO }
@@ -3594,7 +3607,7 @@ function InstalarArquivoSelecionado {
         try { AnotarPastaDoOperador $raizEscolhida '<pasta de destino>' } catch { }
         InstalarAqui $zip $raizEscolhida
         if ($dec.acao -eq 'instala_e_atualiza') { ConfirmarCodigoDoPacote }
-        OferecerPluginsOpcionais
+        AplicarPatchEscolhido
         AtualizarConclusao $script:Trabalho $zip -AbrirAoFinal:(-not $script:FalhaNosPlugins)
         $abas.SelectedTab = $aba4
     } finally {
@@ -4119,6 +4132,45 @@ function _AutoMedir {
     }
 }
 
+function _AutoTextos {
+    param($Pai, [string]$Onde)
+    foreach ($c in $Pai.Controls) {
+        if (-not $c.Visible) { continue }
+        $folga = switch ($c.GetType().Name) { 'Label' { 0 } 'RadioButton' { 20 } 'CheckBox' { 20 } 'Button' { 8 } default { -1 } }
+        if ($folga -ge 0 -and $c.Text) {
+            $quebra = if ($folga -eq 0) { 'WordBreak' } else { 'SingleLine' }
+            $m = [Windows.Forms.TextRenderer]::MeasureText($c.Text, $c.Font, [Drawing.Size]::new($c.Width - $folga, 0), $quebra)
+            if ($m.Height -gt ($c.Height + 2) -or $m.Width -gt ($c.Width - $folga + 4)) {
+                [Console]::Out.WriteLine("FORA`tjanela`t" + $Onde + "`t" + (_AutoRotulo $c) + "`ttexto=" + $m.ToString() + " controle=" + $c.Size.ToString())
+            }
+        }
+        if ($c.Controls.Count) { _AutoTextos $c $Onde }
+    }
+}
+
+function _AutoJanelas {
+    $janelas = [ordered]@{
+        '06-escolha' = { Nova-EscolhaDeInstalacao }
+        '07-trazidos' = { Novo-FormPacotesTrazidos (T 'Sem internet: escolha o .zip de um pacote completo que você trouxe') '' @() }
+        '08-montar' = { Novo-FormPacotesPortateis }
+    }
+    foreach ($nome in $janelas.Keys) {
+        $janela = & $janelas[$nome]
+        try {
+            $janela.StartPosition = 'Manual'; $janela.Location = [Drawing.Point]::new(-4000, 0); $janela.Show(); Pump
+            $campos = @($null)
+            if ($janela.Tag -and $janela.Tag.ContainsKey('campos')) { $campos = @($janela.Tag.campos) }
+            foreach ($campo in $campos) {
+                $etapa = $nome
+                if ($campo) { $campo.Checked = $true; $etapa += '-' + $campo.Tag; Pump }
+                _AutoMedir $janela $etapa 'janela'
+                _AutoTextos $janela $etapa
+                CapturarTelaPreparador $janela $etapa
+            }
+        } finally { $janela.Dispose() }
+    }
+}
+
 function CapturarTelaPreparador($Janela, [string]$Nome) {
     if (-not $env:RADAI_PREPARADOR_CAPTURA) { return }
     $Janela.Refresh()
@@ -4196,12 +4248,13 @@ if ($env:RADAI_PREPARADOR_AUTOTESTE) {
                 [Console]::Out.WriteLine(("VERSAO_COMPONENTE	{0}	{1}	{2}	{3}" -f $item.nome,$item.celCodigo.Text,$item.celMinimo.Text,$item.celEstacao.Text))
             }
             foreach ($aba in $esperadas) { _AutoMedir $aba $aba.Text 'normal' }
+            _AutoJanelas
             if ($mMarca.Tag.Palavra + $mMarca.Tag.Sufixo -cne 'Local Suite') { throw 'Unexpected header' }
             if ($env:RADAI_PREPARADOR_CAPTURA) {
                 function script:DecisaoAnteriorSuite { param($Catalogo) return $null }
                 $abas.SelectedTab = $aba0
                 CapturarTelaPreparador $form '01-inicio'
-                $catalogosExemplo=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung')) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfil })
+                $catalogosExemplo=@(foreach ($perfil in @('full','plugin-neuro')) { Ler-CatalogoSuite $script:CatalogoDeTermos $perfil })
                 MostrarTermosNaAba $script:CatalogoDeTermos 'full' -Contextos @(ContextosDosTermos $catalogosExemplo)
                 CapturarTelaPreparador $form '02-termos'
                 $abas.SelectedTab = $aba0

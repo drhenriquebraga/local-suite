@@ -59,7 +59,7 @@ def inspect_local_source(folder):
 
 def inspect_local_zip(path, *, resources_only=False, suite_root=None):
     from zipfile import ZipFile
-    from radai_lung_install import archive_prefix
+    from radai_plugin_arquivos import archive_prefix
     from radai_plugin_bootstrap import _assets, _extract
     from radai_plugin_sources import SetupUploadError
 
@@ -76,7 +76,7 @@ def inspect_local_zip(path, *, resources_only=False, suite_root=None):
         if resources_only:
             inventory = state._read_json(expanded / 'release-manifest.json')
             code = {r['path']: r for r in inventory['files']}
-            for member in _assets(archive, prefix, code, 'neuro-rt'):
+            for member in _assets(archive, prefix, code):
                 if not state._path(expanded, member).is_file():
                     raise SetupUploadError('BUNDLE_INCOMPLETE', 'O ZIP está incompleto. Falta o recurso ' + member)
     description = inspect_local_source(expanded)

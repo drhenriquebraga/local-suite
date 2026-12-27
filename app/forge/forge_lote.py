@@ -44,6 +44,8 @@ from forge_servidor import nome_de_arquivo as nome_seguro  # noqa: E402
 ETAPA_MOOSE = dict(tipo="modelo", modelo="moose-cardiac", arquivo="guias/MOOSE_cardiaco.nii.gz")
 MOTORES = {"moose_cardiaco": dict(nome="MOOSE clin_ct_cardiac", licenca_modelo="CC BY 4.0", arquivo="MOOSE_cardiaco.nii.gz")}
 
+SCRIPT_MAX_S = 3600
+
 
 def sha(path):
     h = hashlib.sha256()
@@ -332,9 +334,12 @@ class Lote:
         self.marcar_partida(caso, destino)
 
     def rodar_script(self, nome, *args):
-        r = subprocess.run([sys.executable, "-B", str(APP / nome), *map(str, args)], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", cwd=str(APP),
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            r = subprocess.run([sys.executable, "-B", str(APP / nome), *map(str, args)], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", cwd=str(APP), timeout=SCRIPT_MAX_S,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"{nome}: passou de {SCRIPT_MAX_S // 60} minutos nesta TC e foi encerrado.") from None
         if r.returncode != 0:
             raise RuntimeError(f"{nome}: " + (r.stderr or r.stdout).strip().splitlines()[-1][:280])
         print(r.stdout.strip()[-400:], flush=True)

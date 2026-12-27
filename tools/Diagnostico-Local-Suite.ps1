@@ -884,7 +884,7 @@ try {
         try { $pythonVersion = Get-VersionValue ([Diagnostics.FileVersionInfo]::GetVersionInfo($python).ProductVersion) } catch {}
     }
     $files = [ordered]@{}
-    foreach ($leaf in 'engine.py','radai_web.py','radai_dicom.py','radai_plugin_seeds.py','radai_plugins.py','radai_records.py','radai_neuro_install.py','radai_lung_install.py','_requisitos.json') {
+    foreach ($leaf in 'engine.py','radai_web.py','radai_dicom.py','radai_plugin_seeds.py','radai_plugins.py','radai_records.py','radai_neuro_install.py','_requisitos.json') {
         $files[$leaf] = Test-PlainPath (Join-Path $InstallRoot $leaf)
     }
     $catalog = $null
@@ -902,7 +902,7 @@ try {
         disk=(Get-Drives); graphics=(Get-Graphics); suite_processes=(Get-Workers);
         installation=[ordered]@{suite_version=$version; minimum_bundle=$minimum; installed_bundle=(Get-BundleVersion); python_binary_version=$pythonVersion;
             files=$files; ts_dataset_directory_count=$catalog; packages=(Get-Packages);
-            forge=(Get-ForgeSummary); neuro=(Get-Plugin 'NEURO RT'); lung=(Get-Plugin 'LUNG RT')};
+            forge=(Get-ForgeSummary); neuro=(Get-Plugin 'NEURO RT')};
         feedback=(Get-FeedbackSummary); click_ai=(Get-ClickStats)
         incident_signals=(Get-Incidents); engine_phase_history=(Get-EngineHistory)
         opening_samples_ms=@(Get-OpeningSamples); delivery_samples=@(Get-DeliverySamples)

@@ -260,9 +260,19 @@ def teste_a_tabela():
                for x in anat))
     checar(u"o catálogo marca as estruturas do STUDY e o PRV_DA na TC",
            any(x["chave_anatomica"] == "prv_da" and x["no_study"] for x in anat)
-           and all(x["no_study"] == (x["chave_anatomica"] in RS.PERMITIDOS_NO_OAR or
-                                     x["chave_anatomica"] == "prv_da" or x["chave_anatomica"].startswith("Lvl_"))
+           and all(x["no_study"] == (x["chave_anatomica"] in RS.PERMITIDOS_NO_OAR | RS.NODULO_NO_STUDY or
+                                     x["chave_anatomica"] == "prv_da" or x["chave_anatomica"].startswith("Lvl_") or x["opcional"])
                for x in anat))
+    import radai_vertebras as RV
+    from radai_quiasma import DESTINOS
+    vert = [x["nome_padrao"] for x in t if x["chave_anatomica"] in RV.chaves(RV.CODIGOS[:-1])]
+    checar(u"cada vértebra, o quiasma e a hipófise são opções da montagem, na ordem do corpo",
+           {x["chave_anatomica"] for x in t if x["opcional"]} == set(RV.chaves(RV.CODIGOS[:-1])) | set(DESTINOS)
+           and [n for n in vert if "_T" in n] == ["Vertebrae_T%d_ai" % i for i in range(1, 13)], str(vert))
+    checar(u"  e o quiasma, a hipófise e a coronária dizem de quem são",
+           {x["chave_anatomica"] for x in t if x["fonte"] == "Braga"} == {*DESTINOS, "prv_da"})
+    checar(u"  na RM, só as vértebras",
+           {x["chave_anatomica"] for x in RS.estruturas_para_tabela("MR") if x["opcional"]} == set(RV.chaves(RV.CODIGOS[:-1])))
     disp, _b = RS._disponiveis("CT")
     faltam = sorted(k for k in RS.PERMITIDOS_NO_OAR
                     if k in disp and k not in set(x["chave_anatomica"]
@@ -286,6 +296,11 @@ def teste_a_tabela():
            ach and all(x["nome_padrao"].startswith(RS.PREFIXO_DO_ACHADO)
                        and not x["no_study"] for x in ach),
            str([x["nome_padrao"] for x in ach]))
+    checar(u"  e o nodulo pulmonar entra como estrutura do STUDY, com os vasos em volta dele",
+           [x["task"] for x in ach] == ["liver_lesions"]
+           and [por[k]["nome_padrao"] for k in ("lung_nodules", "lung_arteries", "lung_veins")]
+           == ["lung_nodules_ai", "LungArteries_ai", "LungVeins_ai"]
+           and all(por[k]["no_study"] and not por[k]["achado"] for k in RS.NODULO_NO_STUDY))
     mr = dict((x["chave_anatomica"], x) for x in RS.estruturas_para_tabela("MR"))
     checar(u"na RM: o encefalo sim; pele, parede, niveis e quiasma (so TC) nao",
            "brain" in mr and not any(k in mr for k in (
@@ -453,7 +468,10 @@ def teste_as_tasks_do_protocolo():
            RS.tasks_de_estruturas(["Parotid_L_ai"]) == ("cubero_hn",)
            and RS.motores_de_estruturas(["Parotid_L_ai"]) == ())
     checar(u"o achado entra pela task dele", RS.tasks_de_estruturas(
-        [RS.PREFIXO_DO_ACHADO + "lung_nodules"]) == ("lung_nodules",))
+        [RS.PREFIXO_DO_ACHADO + "liver_lesions"]) == ("liver_lesions",))
+    checar(u"  e o nodulo pulmonar, pelo nome de hoje ou pelo comando de antes",
+           all(RS.tasks_de_estruturas([n]) == ("lung_nodules",)
+               for n in ("lung_nodules_ai", RS.PREFIXO_DO_ACHADO + "lung_nodules")))
     checar(u"na RM nada de task da TC",
            RS.tasks_de_estruturas(["Heart_ai", "Bone_Mandible_ai"], "MR") == ())
     sel = RS.selecao_do_protocolo(_protocolo())
@@ -506,15 +524,51 @@ def teste_o_study_do_protocolo():
            lul not in num_x and "Coracao" in num_x, str(sorted(num_x)))
 
 
+def _o_nodulo_no_protocolo_proprio(L, R, p, s):
+    vasos = ["LungArteries_ai", "LungVeins_ai"]
+    com = dict(p, id="p_nod", nome=u"Com nódulo", estruturas=list(p["estruturas"]) + ["lung_nodules_ai"] + vasos)
+    velho = dict(p, id="p_velho", estruturas=list(p["estruturas"]) + [RS.PREFIXO_DO_ACHADO + "lung_nodules"])
+    unido = dict(com, id="p_unido", merges=[{"nome": "NodPulmao", "de": ["lung_nodules_ai", "Lung_L_ai"]}])
+    do_pulmao = ("lung_nodules", "lung_vessels")
+
+    def ve(ident, **k):
+        serie = dict(s, protocolos=[], protocolo_proprio=ident, **k)
+        prev = L.previa_da_entrega(serie)
+        lista = lambda qual: {x["chave"] for x in prev["oar"][qual]} & ({"lung_nodules"} | RS.NODULO_NO_STUDY)
+        return [t for t in prev["tasks"] if t in do_pulmao], lista("estruturas"), lista("fora"), prev["tasks_paradas"]
+
+    with Duble(protocolos=[p, com, velho, unido]):
+        checar(u"o nodulo do protocolo proprio roda sem declaracao, com os vasos em volta",
+               ve("p_nod") == (list(do_pulmao), set(RS.NODULO_NO_STUDY), set(), []), str(ve("p_nod")))
+        checar(u"  e o protocolo que guardou o comando de antes continua a busca",
+               ve("p_velho")[:2] == (["lung_nodules"], {"lung_nodules"}), str(ve("p_velho")))
+        checar(u"  e o protocolo sem o nodulo nao roda a busca", ve("p_torax")[:2] == ([], set()), str(ve("p_torax")))
+        checar(u"tirar o nodulo da entrega impede a busca e a dos vasos, e ele fica fora para poder voltar",
+               ve("p_nod", oar_fora=["lung_nodules"]) == ([], set(), {"lung_nodules"}, list(do_pulmao)),
+               str(ve("p_nod", oar_fora=["lung_nodules"])))
+        checar(u"  mas a uniao que usa o nodulo mantem a busca",
+               ve("p_unido", oar_fora=["lung_nodules"])[0] == list(do_pulmao)
+               and ve("p_unido", oar_fora=["lung_nodules", "uniao:NodPulmao"])[0] == [])
+        checar(u"  e tirar uma arteria nao mexe na busca",
+               ve("p_nod", oar_fora=["lung_arteries"])[0] == list(do_pulmao))
+        desligada = ve("p_nod", personalizado_derivado=True, origem_personalizada={"protocolo_proprio": "p_nod"},
+                       tasks={"lung_nodules": 0, "lung_vessels": 0})
+        checar(u"desligar as tarefas na segunda coluna tira as estruturas da lista", desligada == ([], set(), set(), []),
+               str(desligada))
+        checar(u"  e o nodulo nao aparece como achado a declarar",
+               not R.achados_declarados([dict(s, protocolo_proprio="p_nod", achado_declarado=True)])
+               and not any(x["tem_achado"] for x in L.protocolos_proprios_da_tela("CT")))
+
+
 def teste_o_rodar_agora_com_protocolo():
     secao(u"o PERSONALIZADO do «Rodar agora»: a chave, as tasks travadas e o "
           u"achado declarado")
     import radai_batch as L
     import radai_review as R
     p = _protocolo()
-    pa = dict(p, id="p_nod", nome=u"Com nódulo",
+    pa = dict(p, id="p_les", nome=u"Com lesão",
               estruturas=list(p["estruturas"])
-              + [RS.PREFIXO_DO_ACHADO + "lung_nodules"])
+              + [RS.PREFIXO_DO_ACHADO + "liver_lesions"])
     with Duble(nomes={"Heart_ai": "Coracao"},
                protocolos=[p, pa, dict(p, id="p_rm", modalidade="MR")]):
         s = {"modo": "perso", "modalidade": "CT", "uid": "1.2.3.4.5.6",
@@ -527,7 +581,7 @@ def teste_o_rodar_agora_com_protocolo():
         ts = L.tasks_do_perso(e, permitidas=perm, achados=ach)
         checar(u"as tasks que as estruturas exigem entram", "trunk_cavities"
                in ts, str(ts))
-        sn = dict(s, protocolo_proprio="p_nod")
+        sn = dict(s, protocolo_proprio="p_les")
         ts_sem = L.tasks_do_perso(L.escolha_da_serie(sn), permitidas=perm,
                                   achados=ach)
         ts_com = L.tasks_do_perso(L.escolha_da_serie(
@@ -535,15 +589,15 @@ def teste_o_rodar_agora_com_protocolo():
         ts_str = L.tasks_do_perso(L.escolha_da_serie(
             dict(sn, achado_declarado="true")), permitidas=perm, achados=ach)
         checar(u"o achado do protocolo roda so declarado nesta execucao",
-               "lung_nodules" not in ts_sem and "lung_nodules" in ts_com,
+               "liver_lesions" not in ts_sem and "liver_lesions" in ts_com,
                "%s | %s" % (ts_sem, ts_com))
         checar(u"  ISCA: o texto 'true' nao e declaracao (so o true literal)",
-               "lung_nodules" not in ts_str)
+               "liver_lesions" not in ts_str)
         tela = L.protocolos_proprios_da_tela("CT")
         checar(u"a tela recebe so os protocolos da modalidade, com o achado "
-               u"marcado", [x["id"] for x in tela] == ["p_torax", "p_nod"]
+               u"marcado", [x["id"] for x in tela] == ["p_torax", "p_les"]
                and [x["tem_achado"] for x in tela] == [False, True]
-               and tela[1]["achados"] == ["lung_nodules"]
+               and tela[1]["achados"] == ["liver_lesions"]
                and "trunk_cavities" in tela[0]["tasks"], str(tela))
         checar(u"  e na RM so o de RM",
                [x["id"] for x in L.protocolos_proprios_da_tela("MR")]
@@ -558,13 +612,13 @@ def teste_o_rodar_agora_com_protocolo():
                str(nomes))
         fila = L._com_escolhas_da_tela({"series": [dict(sn, achado_declarado=True)]})
         checar(u"o envio a fila leva o protocolo e a declaracao",
-               fila[0].get("protocolo_proprio") == "p_nod"
+               fila[0].get("protocolo_proprio") == "p_les"
                and fila[0].get("achado_declarado") is True, str(fila[0]))
         decl = R.achados_declarados([dict(sn, achado_declarado=True),
                                      dict(sn)])
         checar(u"o INICIAR mostra o achado declarado, e so o declarado",
-               len(decl) == 1 and decl[0]["tasks"] == ["lung_nodules"]
-               and decl[0]["protocolo"] == u"Com nódulo", str(decl))
+               len(decl) == 1 and decl[0]["tasks"] == ["liver_lesions"]
+               and decl[0]["protocolo"] == u"Com lesão", str(decl))
         mot = L.motores_do_perso(L.escolha_da_serie(dict(
             s, protocolo_proprio="p_par")))
     with Duble(protocolos=[dict(p, id="p_par", estruturas=["Parotid_L_ai"],
@@ -573,6 +627,7 @@ def teste_o_rodar_agora_com_protocolo():
             s, protocolo_proprio="p_par")))
     checar(u"o protocolo de parótida dispensa o motor dos níveis",
            mot.get("hnlnl") is False, str(mot))
+    _o_nodulo_no_protocolo_proprio(L, R, p, s)
     with Duble(protocolos=[]):
         e0 = L.escolha_da_serie(dict(s, protocolo_proprio="sumiu"))
         linhas = []
@@ -637,8 +692,8 @@ PROTS_DA_TELA = [
     {"id": "p1", "nome": u"Tórax próprio", "tasks": ["trunk_cavities"],
      "motores": [], "achados": [], "tem_achado": False, "n_estruturas": 3,
      "n_unioes": 1},
-    {"id": "p2", "nome": u"Com nódulo", "tasks": ["trunk_cavities"],
-     "motores": [], "achados": ["lung_nodules"], "tem_achado": True,
+    {"id": "p2", "nome": u"Com lesão", "tasks": ["trunk_cavities"],
+     "motores": [], "achados": ["liver_lesions"], "tem_achado": True,
      "n_estruturas": 4, "n_unioes": 0},
 ]
 
@@ -700,7 +755,7 @@ async def _navegar(exe, root, prints):
             }""")
             checar(u"[tela] a chave e o dropdown aparecem com protocolo da "
                    u"modalidade", est["ck"] == 1 and est["sel"]
-                   and est["desab"] is True and len(est["opts"]) == 2,
+                   and est["desab"] is False and len(est["opts"]) == 3,
                    json.dumps(est, ensure_ascii=False))
             checar(u"[tela]   e o dropdown marca o protocolo com achado",
                    any(u"ACHADO" in o for o in est["opts"][1:]),
@@ -708,21 +763,21 @@ async def _navegar(exe, root, prints):
             await pg.evaluate("""() => { const x = document.querySelector('tr.perso input.p4-prot-ck');
                x.checked = true; x.dispatchEvent(new Event('change', {bubbles:true})); }""")
             await pg.wait_for_timeout(200)
-            await pg.evaluate("""() => { const x = document.querySelector('tr.perso input.p4-pp-ck');
-               x.checked = true; x.dispatchEvent(new Event('change', {bubbles:true})); }""")
+            await pg.evaluate("""() => { const x = document.querySelector('tr.perso select.p4-pp-sel');
+               x.value = 'p1'; x.dispatchEvent(new Event('change', {bubbles:true})); }""")
             await pg.wait_for_timeout(500)
             est = await pg.evaluate("""() => {
               const p = document.querySelector('tr.perso .p4');
               const tc = p.querySelector('input.p4-task-ck[data-task=trunk_cavities]');
               return {prot: [...p.querySelectorAll('input.p4-prot-ck')].some(x => x.checked),
-                      livre: p.querySelector('input.p4-livre-ck').checked,
+                      livre: p.querySelector('select.p4-pp-sel').value === '',
                       pp: p.querySelector('input.p4-pp-ck').checked,
                       desab: p.querySelector('select.p4-pp-sel').disabled,
                       tc: tc ? {on: tc.checked, trava: tc.disabled} : null,
                       nota: !!p.querySelector('.p4-pp-nota')};
             }""")
-            checar(u"[tela] ligar a chave desliga os protocolos RT e a Seleção "
-                   u"livre", est["pp"] and not est["prot"] and not est["livre"]
+            checar(u"[tela] escolher na lista liga a chave e desliga os protocolos RT e o "
+                   u"Personalizado", est["pp"] and not est["prot"] and not est["livre"]
                    and est["desab"] is False, json.dumps(est))
             checar(u"[tela]   e a task exigida fica ligada e travada",
                    est["tc"] and est["tc"]["on"] and est["tc"]["trava"],
@@ -766,14 +821,14 @@ async def _navegar(exe, root, prints):
                                 x.get("achado_declarado")) for x in ss]))
             rev = await pg.evaluate("""() => {
               radaiRevAbrir({n_series: 1, series: [{pid: 'PAC_A', uid8: '00000001', cortes: 20}],
-                             tasks: ['total_v3', 'lung_nodules'], device: 'cpu', suavizar_mm: 1.5,
+                             tasks: ['total_v3', 'liver_lesions'], device: 'cpu', suavizar_mm: 1.5,
                              estimativa: '~5 min', conjuntos: [], estudos: [], problemas: [],
                              estacao: {}, achados_declarados: [{uid8: '00000001',
-                               protocolo: 'Com nódulo', tasks: ['lung_nodules']}]},
+                               protocolo: 'Com lesão', tasks: ['liver_lesions']}]},
                             function(){});
               const b = [...document.querySelectorAll('#radai_rev .rev-bl')]
-                .find(x => (x.textContent || '').indexOf('lung_nodules') >= 0
-                           && (x.textContent || '').indexOf('Com nódulo') >= 0);
+                .find(x => (x.textContent || '').indexOf('liver_lesions') >= 0
+                           && (x.textContent || '').indexOf('Com lesão') >= 0);
               return {bloco: !!b, alerta: b ? b.classList.contains('rev-alerta') : false,
                       fronteira: !!document.getElementById('radai_rev_fronteira')};
             }""")

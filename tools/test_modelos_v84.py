@@ -654,8 +654,8 @@ def teste_o_motor_sem_peso_ou_com_falha_entra_no_faltou():
            and set(MF.estruturas_no_full()[MF.COD_CRANIO]) <= set(nomes)
            and all(x["porque"].startswith(u"cranio_ct: sem_peso") for x in f),
            str(f))
-    checar(u"  e as do OAR vêm primeiro", nomes[:2] == sorted(
-        MF.estruturas_no_oar()[MF.COD_CRANIO]), str(nomes))
+    oar = MF.estruturas_no_oar()[MF.COD_CRANIO]
+    checar(u"  e as do OAR vêm primeiro", nomes[:len(oar)] == sorted(oar), str(nomes))
     e, linhas = _rodar_o_motor(MF, CR, peso=False, grande=False)
     checar(u"sem peso e SEM encéfalo no campo: não se aplica, silencioso",
            not e.get("falhas") and not _faltou_do_motor(MF, e),

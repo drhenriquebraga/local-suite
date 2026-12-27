@@ -27,21 +27,21 @@ class CatalogTests(unittest.TestCase):
         self.assertIn('/bridge/elastic', M.pagina("bridge"))
         self.assertNotIn('Elastic RT', M.pagina("bridge"))
         self.assertNotIn('est pesada', M.pagina("recon3d"))
-        for route in ('/lung/rastreio', '/lung/laudo', '/recon3d/toracica'):
+        for route in ('/lung/nodulos', '/lung/4d', '/recon3d/toracica'):
             self.assertIn(route, M.pagina("lung"))
         with patch('radai_install_profile.perfil', return_value='lung-rt'):
             nav = MENU.html("lung")
             self.assertNotIn('href="/autocontorno"', nav)
             self.assertIn('data-pagina="autocontorno"', nav)
             self.assertIn('aria-disabled="true"', nav)
-            self.assertIn('href="/lung/laudo"', nav)
+            self.assertIn('href="/lung/nodulos"', nav)
         with patch('radai_install_profile.perfil', return_value='full'):
             self.assertIn('href="/autocontorno"', MENU.html("lung"))
 
     def test_explicit_rows_have_twelve_languages(self):
         table = {F.normalizar(row[0]): row for row in F.TABELA}
         for key in ('Ver segmentações', 'Overnight Run · Vigia', 'AutoContorno Neuro',
-                    'Laudo sintético', 'Rastreio populacional', 'Segmentar novo caso',
+                    'Segmentar novo caso',
                     'A seleção expirou. Escolha a pasta novamente.',
                     'Escolher uma pasta substitui a lista. Adicionar outra pasta preserva as séries já listadas.',
                     'Resolução da projeção', 'A sugestão geométrica exige revisão.'):

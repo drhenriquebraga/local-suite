@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'app'))
 import radai_atualizar as update
+import radai_config
 import radai_pelve_patch as patch_pelve
 
 
@@ -34,6 +35,7 @@ class Config(unittest.TestCase):
              patch.object(update, '_impedimento_offline', return_value='') as busy, \
              patch.object(patch_pelve, 'compativel', return_value=True), \
              patch.object(patch_pelve, 'montar') as build, patch.object(patch_pelve, 'instalar') as install, \
+             patch.object(radai_config, 'envio_externo', return_value=None) as envio, \
              TestClient(app,base_url='http://localhost',client=('127.0.0.1',4321)) as client:
             update.montar(app)
             url='/api/setup-offline/pelve/baixar'
@@ -41,6 +43,9 @@ class Config(unittest.TestCase):
                      'x-radai-setup':'local-zip','x-radai-patch':'pelve-c19'}
             self.assertEqual(client.post(url).status_code,403)
             self.assertEqual(client.post(url,headers={**headers,'origin':'http://outro'}).status_code,403)
+            recusa=client.post(url,headers=headers)
+            self.assertEqual((recusa.status_code,recusa.json()['erro']),(409,radai_config.FRASE_ENVIO_DESLIGADO))
+            envio.return_value=True
             busy.return_value='ocupado'
             self.assertEqual(client.post(url,headers=headers).status_code,409)
             build.assert_not_called()
@@ -72,3 +77,7 @@ class Config(unittest.TestCase):
             rec._perfil_ativo.reset(token)
         task=profile['tasks']['breasts']
         self.assertEqual((task['gpu_samples'],task['gpu_free_min_mib'],task['torch_peak_mib']),(2,2000,3200))
+
+
+if __name__ == "__main__":
+    unittest.main()

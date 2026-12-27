@@ -73,8 +73,8 @@ class Integridade(unittest.TestCase):
         if ponto:
             arr[0] ^= 1
         return self.f.salvar(self.pid, self.cid, arr.tobytes(), status,
-                             dict(minutos=5, observacoes="nota", versao=ab["meta"]["versao"],
-                                  caixa=json.loads(json.dumps(ab["meta"]["caixa"]))))
+                             dict(minutos=5, observacoes="nota", sha256_tc=ab["meta"]["sha256_tc"], gravada=ab["meta"]["estruturas"][0]["gravada"]),
+                             caixa=json.loads(json.dumps(ab["meta"]["caixa"])))
 
     def exportar(self, cascata=False):
         exp = Exportacao(Obj(dados=self.d, projeto=self.pid, dataset=501, incluir_duvida=False, prv_da=cascata))
@@ -91,7 +91,8 @@ class Integridade(unittest.TestCase):
             m = np.zeros(len(ab["camadas"]) // 2, dtype="u1")
             m[0:4] = 1
             m[5+est["valor"]] = 1
-            self.f.salvar(pid, cid, m.tobytes(), "revisado", dict(versao=ab["meta"]["versao"]), est["id"])
+            gravada = next(x["gravada"] for x in ab["meta"]["estruturas"] if x["id"] == est["id"])
+            self.f.salvar(pid, cid, m.tobytes(), "revisado", dict(sha256_tc=ab["meta"]["sha256_tc"], gravada=gravada), est["id"])
         originais = {f: f.read_bytes() for f in projeto["_pasta"].rglob("*_revisada.nii.gz")}
         self.assertEqual(len([f for f in originais if f.parent.name == "revisao"]), 2)
         a = Obj(dados=self.d, projeto=pid, dataset=501, incluir_duvida=False)
@@ -299,6 +300,9 @@ class Integridade(unittest.TestCase):
         self.assertEqual(np.count_nonzero(nib.load(str(self.arq)).dataobj), 1)
         anterior = self.abrir()
         volume(self.pasta / "guias/nova.nii.gz", self.a)
+        self.salvar(anterior)
+        anterior = self.abrir()
+        volume(self.d / "A/um/imagem.nii.gz", self.a + 5)
         with self.assertRaises(Conflito):
             self.salvar(anterior)
 

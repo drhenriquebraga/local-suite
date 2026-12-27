@@ -982,7 +982,7 @@ JS = u"""
  };
  window.uiConfirmar = function(o){ return window.uiPainel(o) };
  window.uiLinkTermosDoPlugin = function(slug){
-  var nome = {'neuro-rt':'NEURO RT','lung-rt':'Rastreio Pulmonar'}[slug];
+  var nome = {'neuro-rt':'NEURO RT'}[slug];
   if(!nome) return null;
   var link=document.createElement('a');
   link.href='/aceite?ferramenta='+slug+'&contexto=processamento&de='+encodeURIComponent(location.pathname);
@@ -990,16 +990,6 @@ JS = u"""
   var modelo='Consultar e aceitar os termos de %s';
   link.textContent=(window.radaiFrase?window.radaiFrase(modelo):modelo).replace('%s',nome);
   return link;
- };
- window.uiConfirmarDoPlugin = function(slug, mensagem){
-  var link=window.uiLinkTermosDoPlugin(slug);
-  if(!link) return Promise.resolve(false);
-  var texto=document.createElement('p');
-  texto.textContent=mensagem;
-  return new Promise(function(resolver){
-   window.uiConfirmar({titulo:slug==='lung-rt'?'Rastreio Pulmonar':'NEURO RT', html:texto.outerHTML+link.outerHTML,
-    aoSim:function(){resolver(true)}, aoNao:function(){resolver(false)}});
-  });
  };
  document.addEventListener('keydown', function(e){
   if(e.key !== 'Tab') return;

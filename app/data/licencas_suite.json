@@ -360,157 +360,6 @@
       "sha256": "594705847df27e45ec0cfdcd1040dd8d783116bfcf8d0c5e6c35b95d4f03bb09"
     },
     {
-      "id": "lung-medgemma",
-      "titulo": "MedGemma 1.5 4B · pré-laudos em radiografia",
-      "finalidade": "Geração local de rascunho experimental para radiografias de tórax.",
-      "licenca_codigo": "Implementação do plugin Apache-2.0; runtime llama.cpp MIT",
-      "licenca_pesos": "Health AI Developer Foundations (HAI-DEF) Terms of Use; Terms of Use e Prohibited Use Policy aplicáveis à conversão GGUF",
-      "fontes": [
-        {
-          "rotulo": "Cartão do modelo",
-          "url": "https://huggingface.co/google/medgemma-1.5-4b-it"
-        },
-        {
-          "rotulo": "Termos HAI-DEF",
-          "url": "https://developers.google.com/health-ai-developer-foundations/terms"
-        },
-        {
-          "rotulo": "Conversão distribuída",
-          "url": "https://huggingface.co/unsloth/medgemma-1.5-4b-it-GGUF/tree/3855f948626b7ae42bccd082757f15078c53e758"
-        },
-        {
-          "rotulo": "llama.cpp",
-          "url": "https://github.com/ggml-org/llama.cpp/releases/tag/b12212"
-        }
-      ],
-      "autoria": "Google; Unsloth (conversão GGUF); ggml-org",
-      "integracao": "LUNG-RT · módulo opcional da Local Suite",
-      "origem": "Terceiros",
-      "ambientes": [
-        "Windows x64 · plugin opcional"
-      ],
-      "versoes": [
-        "MedGemma 1.5 4B",
-        "GGUF 3855f948626b7ae42bccd082757f15078c53e758",
-        "llama.cpp b12212"
-      ],
-      "observacoes": "O SETUP de código não contém estes pesos. Ao preparar o plugin completo, a receita RX acompanha a de laudo de TC e inclui modelo GGUF, projetor e runtime.",
-      "perfis": [
-        "plugin-lung"
-      ],
-      "ferramenta": "lung-rt",
-      "selecao_plugin": "laudo_rx",
-      "opcional": false,
-      "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "0c3068a4a498b0b58d42d2713256af5122656d9e49a61cd6541ba0d17bf8e290"
-    },
-    {
-      "id": "lung-nv-reason-ct",
-      "titulo": "NV-Reason-CT · pré-laudos em TC",
-      "finalidade": "Geração de rascunho experimental de laudo de TC em execução local.",
-      "licenca_codigo": "OpenMDW-1.1 (referência NVIDIA) e MIT (implementação web de jarrelscy)",
-      "licenca_pesos": "OpenMDW-1.1 (pesos NVIDIA e conversão ONNX int4)",
-      "fontes": [
-        {
-          "rotulo": "Modelo e licença NVIDIA",
-          "url": "https://huggingface.co/nvidia/NV-Reason-CT/blob/main/LICENSE"
-        },
-        {
-          "rotulo": "Implementação web",
-          "url": "https://github.com/jarrelscy/nv-reason-ct-web/tree/ce6bbe93cebc0ade5a6f1210ee8cef50fff4ead2"
-        },
-        {
-          "rotulo": "Pesos ONNX",
-          "url": "https://huggingface.co/jarrelscy/nv-reason-ct-onnx/tree/83b49f5557298933f71bc0db9c8cbc20653c6032"
-        }
-      ],
-      "autoria": "NVIDIA e afiliadas; implementação web e conversão por jarrelscy",
-      "integracao": "LUNG-RT · módulo opcional da Local Suite",
-      "origem": "Terceiros",
-      "ambientes": [
-        "Windows x64 · plugin opcional"
-      ],
-      "versoes": [
-        "83b49f5557298933f71bc0db9c8cbc20653c6032",
-        "ce6bbe93cebc0ade5a6f1210ee8cef50fff4ead2"
-      ],
-      "observacoes": "O SETUP de código não contém os pesos. A preparação completa do plugin após aceite inclui a receita de laudos. As saídas são rascunhos experimentais.",
-      "perfis": [
-        "plugin-lung"
-      ],
-      "ferramenta": "lung-rt",
-      "selecao_plugin": "laudo",
-      "opcional": false,
-      "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "dc394600db95cb49308ceeaf5e45e895cc0b0da90c2eeae6b521aa35c87763b2"
-    },
-    {
-      "id": "lung-rt-plugin",
-      "titulo": "LUNG RT",
-      "finalidade": "Rastreio e acompanhamento pulmonar, revisão de nódulos, séries 4D e pré-laudos experimentais.",
-      "licenca_codigo": "Apache-2.0",
-      "licenca_pesos": "Sem pesos próprios.",
-      "fontes": [
-        {
-          "rotulo": "Código e licença",
-          "url": "https://github.com/drhenriquebraga/local-suite"
-        }
-      ],
-      "autoria": "Dr. Henrique Braga",
-      "integracao": "LUNG-RT · módulo opcional da Local Suite",
-      "origem": "Local Suite",
-      "ambientes": [
-        "Windows x64 · plugin opcional"
-      ],
-      "versoes": [
-        "1.1.19"
-      ],
-      "observacoes": "As rotinas de rastreio usam os serviços do host. Recursos de laudo têm aceite e preparo próprios.",
-      "perfis": [
-        "plugin-lung"
-      ],
-      "ferramenta": "lung-rt",
-      "selecao_plugin": "base",
-      "opcional": false,
-      "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "7b124f6da04f93690b69e019273c18f6b5a59c53a51d47181cf9e19939ad5dde"
-    },
-    {
-      "id": "lung-runtime-web",
-      "titulo": "ONNX Runtime Web e Tokenizers.js",
-      "finalidade": "Inferência e tokenização locais para o fluxo experimental de laudos de TC.",
-      "licenca_codigo": "MIT (ONNX Runtime Web); Apache-2.0 (Hugging Face Tokenizers)",
-      "licenca_pesos": "Sem pesos próprios.",
-      "fontes": [
-        {
-          "rotulo": "ONNX Runtime",
-          "url": "https://github.com/microsoft/onnxruntime/blob/main/LICENSE"
-        },
-        {
-          "rotulo": "Tokenizers",
-          "url": "https://github.com/huggingface/tokenizers/blob/main/LICENSE"
-        }
-      ],
-      "autoria": "Microsoft e colaboradores; Hugging Face",
-      "integracao": "LUNG-RT · módulo opcional da Local Suite",
-      "origem": "Terceiros",
-      "ambientes": [
-        "Windows x64 · plugin opcional"
-      ],
-      "versoes": [
-        "Atrelados ao snapshot web ce6bbe93cebc0ade5a6f1210ee8cef50fff4ead2"
-      ],
-      "observacoes": "A distribuição do plugin preserva os textos de terceiros em web/vendor/nvreason.",
-      "perfis": [
-        "plugin-lung"
-      ],
-      "ferramenta": "lung-rt",
-      "selecao_plugin": "base",
-      "opcional": false,
-      "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "8934c4c20a59c5d72fa1e2b11be4ede5b0d7e0d2631f2ee6be5357357951b20d"
-    },
-    {
       "id": "moose",
       "titulo": "MOOSE · comparadores",
       "finalidade": "Inferência de modelos opcionais para comparação cardíaca e de composição corpórea.",
@@ -735,7 +584,7 @@
         },
         {
           "rotulo": "Referência científica",
-          "url": "https://doi.org/10.1073/pnas.2216399120"
+          "url": "https://doi.org/10.1016/j.media.2023.102789"
         }
       ],
       "autoria": "Benjamin Billot e colaboradores; DIPY",
@@ -755,7 +604,7 @@
       "selecao_plugin": "recursos-modelos",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "84bc502c81c2a1aed8f922182d18537ffb367f2aeffb1a0046371a1a5bcf484d"
+      "sha256": "3dce30efd5c2987298cb6f564684066e24044917e14a0980b263a6db8f475a2e"
     },
     {
       "id": "neuro-glioma-attention-unet3d",
@@ -9859,6 +9708,45 @@
       "evidencia_versao": "Metadados das distribuições presentes nos ambientes de referência discriminados em instalacoes.",
       "opcional": false,
       "sha256": "7d4309d13a2a1b6108008426eb7ba65147923a1f8645a28a01e402e80f7e93e7"
+    },
+    {
+      "id": "quiasma_hipofise",
+      "titulo": "Via óptica e hipófise (Braga)",
+      "finalidade": "Posiciona na TC o quiasma, o começo dos tratos ópticos, a hipófise e a haste hipofisária pela base do crânio, e completa os nervos ópticos até o quiasma, por código.",
+      "autoria": "Dr. Henrique Braga",
+      "licenca_codigo": "Apache-2.0",
+      "licenca_pesos": "Não se aplica: sem pesos treinados. O modelo ósseo da sela é a média de recortes do conjunto de TC do TotalSegmentator (CC BY 4.0). Os nervos e o tronco encefálico de partida vêm do CT Brain Segmentation Radiotherapy (MIT).",
+      "fontes": [
+        {
+          "rotulo": "Dados de TC publicados pelos autores",
+          "url": "https://doi.org/10.5281/zenodo.10047292"
+        },
+        {
+          "rotulo": "Licença dos dados",
+          "url": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "rotulo": "Modelo de partida",
+          "url": "https://huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Componente da Local Suite",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "1.0.0"
+      ],
+      "perfis": [
+        "full",
+        "lung-rt"
+      ],
+      "ferramenta": "quiasma_hipofise",
+      "observacoes": "Os recortes foram alinhados entre si, simetrizados e transformados em média; nenhum exame de pessoa vai no pacote. Tratos e haste não aparecem na TC: conferir na RM. Rascunho sujeito a revisão médica.",
+      "evidencia_versao": "Versão embutida no código da suíte.",
+      "opcional": false,
+      "sha256": "7b93638da1f6d653ad3637b92937293b319af1b469e90ff55a2ce5ea19548c69"
     },
     {
       "id": "sqlite",

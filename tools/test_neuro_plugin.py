@@ -12,6 +12,7 @@ os.environ["RADAI_REGISTRO_DIR"]=str(BASE/"registro")
 os.environ["RADAI_NAVEGADOR"]="0"
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+import radai_config
 import radai_plugins as P
 import radai_neuro_install as N
 import radai_plugin_bootstrap as BOOT
@@ -31,6 +32,7 @@ class NeuroHost(unittest.TestCase):
   p=patch.object(self.provider,"install",side_effect=install);p.start();self.addCleanup(p.stop)
   p=patch.object(self.provider,"request_plugin_update",side_effect=update);p.start();self.addCleanup(p.stop)
   p=patch.object(BOOT,"seed_for_install",return_value=self.root);p.start();self.addCleanup(p.stop)
+  p=patch.object(radai_config,"envio_externo",return_value=True);self.envio=p.start();self.addCleanup(p.stop)
   p=patch.object(N,"prepare_external_plan",side_effect=lambda payload,**kw:dict(payload,version='1.3.4'));p.start();self.addCleanup(p.stop)
   self.entry=P.montar(self.app,{"suite_root":self.root,"neuro_host_version":"8.11"})
   self.client=TestClient(self.app,base_url="http://localhost")
@@ -68,5 +70,12 @@ class NeuroHost(unittest.TestCase):
   self.assertEqual(self.client.post(route,json={"action":"interromper"},headers=self.headers).status_code,202)
   self.assertEqual(self.client.post(route,json={"action":"inventada"},headers=self.headers).status_code,400)
   self.assertEqual(self.events,["esperar","interromper"])
+
+ def test_conexoes_externas_desligadas_nao_baixam_pesos(self):
+  self.envio.return_value=False
+  for route,body in (("install",{"confirm":True,"consent":self.acknowledgement()}),("update",{"action":"comecar","consent":self.acknowledgement()})):
+   r=self.client.post("/api/plugins/neuro-rt/"+route,json=body,headers=self.headers)
+   self.assertEqual((r.status_code,r.json()["detail"]),(409,radai_config.FRASE_ENVIO_DESLIGADO))
+  self.assertEqual(self.events,[])
 
 if __name__=="__main__":unittest.main(verbosity=2)

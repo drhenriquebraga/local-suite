@@ -34,7 +34,7 @@ ERRO = u"erro"
 EM_ANDAMENTO = (ESPERANDO, BAIXANDO, PREPARANDO, FECHANDO)
 
 SEGURA_NEURO = u"O NEURO RT está processando. Caso a atualização interrompa, o item deve ser solicitado novamente."
-SEGURA_LUNG = u"O Rastreio Pulmonar está processando uma série. Encerre o rastreio antes de atualizar."
+SEGURA_LUNG = u"O módulo Pulmão está processando uma série. Aguarde o término antes de atualizar."
 SEGURA_VIGIA = u"A série do vigia está rodando."
 SEGURA_LOTE = u"O lote do «Rodar agora» está rodando."
 SEGURA_TURNO = u"O turno da noite está aberto."
@@ -89,7 +89,7 @@ def o_que_segura(status):
             return SEGURA_VIGIA
         if dono == "neuro":
             return SEGURA_NEURO
-        if dono in ("lung", "lung-report", "lung-screening", "lung-xray-report"):
+        if dono == "lung":
             return SEGURA_LUNG
     except ImportError:
         pass
@@ -831,6 +831,9 @@ def montar(app, ler_vigia=None, registrar=None):
         if (not offline.envio_local(request.scope, request.headers)
                 or request.headers.get("x-radai-patch") != "pelve-c19"):
             return JSONResponse({"erro": "Acesso local obrigatório."}, status_code=403)
+        import radai_config
+        if radai_config.envio_externo() is not True:
+            return JSONResponse({"erro": radai_config.FRASE_ENVIO_DESLIGADO}, status_code=409)
         programa = pasta_do_programa()
         with _TRAVA:
             motivo = "Aguarde a conclusão da atualização." if _offline_ativo() else _impedimento_offline(programa)
@@ -861,8 +864,7 @@ def montar(app, ler_vigia=None, registrar=None):
         except (ValueError, OSError, zipfile.BadZipFile) as exc:
 
             detalhe = str(exc) if isinstance(exc, ValueError) else ""
-            if detalhe not in ("Reserve 2,6 GB para preparar o patch.", "Espaço insuficiente para o patch.",
-                                "A cópia local é divergente. Foi preservada."):
+            if detalhe not in ("Reserve 2,6 GB para preparar o patch.", "Espaço insuficiente para o patch."):
                 detalhe = "Não foi possível preparar o patch. Tente de novo ou traga o ZIP pelo instalador."
             return JSONResponse({"erro": detalhe}, status_code=422)
         finally:

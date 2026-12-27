@@ -28,6 +28,12 @@ def autorizado(ac):
         f.get(k) == ac.get(k) for k in ("licenca", "classe_licenca", "formato", "fonte"))
 
 
+def passo(n, texto):
+    """Uma linha a cada tanto. GUARDA: o servidor encerra o pacote que passa horas sem escrever nada; etapa longa e calada seria morta."""
+    if n % 200 == 0:
+        print(f"{texto}: {n}", flush=True)
+
+
 def copiar_caso(raiz, alvo, f, item):
     cid = validar_id(item["id"])
     if not atlas_ok(f["id"], cid) or item.get("licenca") != f["licenca"]:
@@ -91,6 +97,7 @@ def _montar(dados, destino, pasta):
             if copiar_caso(raiz, alvo, f, item):
                 itens.append(item)
                 selecionados.add((aid, i["id"]))
+                print(f"Casos copiados: {len(selecionados)}", flush=True)
         if not itens:
             continue
         if f["formato"] == "nnunet":
@@ -111,7 +118,11 @@ def _montar(dados, destino, pasta):
         a["raiz"] = "acervos/" + a["id"]
     gravar_json(pasta / "indice.json", indice)
     gravar_json(pasta / "acervos_bundle.json", dict(acervos=lista))
-    hashes = {p.relative_to(pasta).as_posix(): sha(p) for p in pasta.rglob("*") if p.is_file()}
+    hashes = {}
+    for p in pasta.rglob("*"):
+        if p.is_file():
+            hashes[p.relative_to(pasta).as_posix()] = sha(p)
+            passo(len(hashes), "Arquivos somados")
     gravar_json(pasta / "manifesto.json", dict(acervos=[a["id"] for a in lista], sha256=hashes, casos=indice["total"]))
     shutil.copyfile(APP / "Forge-Offline.ps1", pasta / "Forge-Offline.ps1")
     fim = destino / datetime.now().strftime("TheForge_Offline_%Y%m%d_%H%M%S_%f")
@@ -144,7 +155,8 @@ def _instalar(dados, bundle, criadas):
         vistos.add(rel.casefold())
     if not {"acervos_bundle.json", "indice.json"}.issubset(hashes):
         raise ValueError("Manifesto de transporte incompleto.")
-    for rel, digest in hashes.items():
+    for n, (rel, digest) in enumerate(hashes.items(), 1):
+        passo(n, "Arquivos conferidos")
         if sha(dentro(bundle, rel)) != digest:
             raise ValueError("Bundle alterado ou incompleto.")
     novos = ler_json(bundle / "acervos_bundle.json")["acervos"]
@@ -169,7 +181,8 @@ def _instalar(dados, bundle, criadas):
         ac.update({k: FONTES[aid][k] for k in CAMPOS if k in FONTES[aid]}, origem="bundle offline da The Forge")
         alvo = Path(tempfile.mkdtemp(prefix=aid + "_", dir=imagens))
         criadas.append(alvo)
-        for rel, digest in hashes.items():
+        for n, (rel, digest) in enumerate(hashes.items(), 1):
+            passo(n, "Arquivos copiados")
             if not rel.startswith("acervos/" + aid + "/"):
                 continue
             caminho = dentro(alvo, rel.split("/", 2)[2])
@@ -220,4 +233,5 @@ if __name__ == "__main__":
     ap.add_argument("dados", type=Path)
     ap.add_argument("pasta", type=Path)
     args = ap.parse_args()
-    print((montar if args.modo == "montar" else instalar)(args.dados, args.pasta))
+    with trava(pasta_local(args.dados) / "acervo", "transporte", espera=0):
+        print((montar if args.modo == "montar" else instalar)(args.dados, args.pasta))

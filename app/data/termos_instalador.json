@@ -61,31 +61,6 @@
       "en": "For research purposes. Not for clinical use.",
       "sha_item_830": "e10233bf69fc8b34640eabc7363fceb1e034b10f0c7190c9e690774689c66331",
       "condicao_830": "d0d01eb4463dcee3e34e3bde85ab7dc127c8c8d43b91f271ca7383e2693bccce"
-    },
-    "lung-medgemma": {
-      "produto": "LUNG RT · MedGemma 1.5 4B",
-      "licenca": "Health AI Developer Foundations (HAI-DEF) Terms of Use",
-      "trad": {
-        "pt-BR": "Os termos HAI-DEF e a política de usos proibidos aplicam-se aos pesos.",
-        "en": "HAI-DEF Terms of Use and Prohibited Use Policy apply to these weights.",
-        "es": "A estos pesos se aplican las condiciones de uso de HAI-DEF y la política de usos prohibidos.",
-        "de": "Für diese Gewichte gelten die HAI-DEF-Nutzungsbedingungen und die Richtlinie zu unzulässigen Nutzungen.",
-        "fr": "Les conditions HAI-DEF et la politique relative aux usages interdits s’appliquent à ces poids.",
-        "it": "A questi pesi si applicano i termini HAI-DEF e la politica sugli usi vietati.",
-        "pl": "Do tych wag mają zastosowanie warunki HAI-DEF i zasady dotyczące zabronionych zastosowań.",
-        "ja": "これらの重みには HAI-DEF の利用規約と禁止用途ポリシーが適用されます。",
-        "zh-CN": "这些权重适用 HAI-DEF 使用条款和禁止用途政策。",
-        "ar": "تنطبق شروط استخدام HAI-DEF وسياسة الاستخدام المحظور على هذه الأوزان.",
-        "ko": "이 가중치에는 HAI-DEF 이용 약관과 금지된 사용 정책이 적용됩니다.",
-        "bn": "এই ওজনগুলির ক্ষেত্রে HAI-DEF ব্যবহারের শর্তাবলি ও নিষিদ্ধ ব্যবহারের নীতি প্রযোজ্য।"
-      },
-      "grupo": "plugins",
-      "revisao": "1",
-      "url": "https://developers.google.com/health-ai-developer-foundations/terms",
-      "pt": "Os termos HAI-DEF e a política de usos proibidos aplicam-se aos pesos.",
-      "en": "HAI-DEF Terms of Use and Prohibited Use Policy apply to these weights.",
-      "sha_item_830": "4732e7c393e098335194e240036d46e789dc27867537ecd7843d75140650f7b3",
-      "condicao_830": "88c071015a544cf7badf4b0f542cf93265118ec99b940c53c1093e1123893ade"
     }
   },
   "ui": {

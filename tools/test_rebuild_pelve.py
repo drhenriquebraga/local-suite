@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -37,10 +38,23 @@ class RebuildPelve(unittest.TestCase):
             base=c.instalar(z,self.estacao)
             self.assertEqual((base/self.nome).read_bytes(),b"ensaio")
             self.assertEqual(c.instalar(z,self.estacao),base)
-            (base/self.nome).write_bytes(b"outros")
-            with self.assertRaises(ValueError):
-                c.instalar(z,self.estacao)
-            self.assertEqual((base/self.nome).read_bytes(),b"outros")
+
+    def test_pasta_incompleta_se_completa(self):
+        """O peso que falta ou não confere é trocado pelo conferido; o que está certo e o que não é do patch ficam."""
+        outro="umtv/plans.json"
+        self.rec[outro]=[4,hashlib.sha256(b"plan").hexdigest(),"https://example.invalid"]
+        (self.origem/outro).write_bytes(b"plan")
+        z=c.montar(self.saida,self.origem,log=lambda *_:None)
+        base=c.instalar(z,self.estacao)
+        (base/"leia.txt").write_bytes(b"da pessoa")
+        for estrago in (lambda p:p.write_bytes(b"outros"),lambda p:p.write_bytes(b"curto"),lambda p:p.unlink(),
+                        lambda p:shutil.rmtree(p.parent)):
+            estrago(base/self.nome)
+            self.assertFalse(c._verificado(base/self.nome,*self.rec[self.nome][:2]))
+            self.assertEqual(c.instalar(z,self.estacao),base)
+            self.assertEqual(((base/self.nome).read_bytes(),(base/outro).read_bytes()),(b"ensaio",b"plan"))
+            self.assertEqual((base/"leia.txt").read_bytes(),b"da pessoa")
+        self.assertEqual([p.name for p in base.parent.iterdir()],["pelve_c19"])
 
     def test_troca_de_conteudo(self):
         self.arq.write_bytes(b"falhou")

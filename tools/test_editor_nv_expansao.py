@@ -500,6 +500,17 @@ class Expansion(unittest.TestCase):
         self.assertEqual(exc.exception.code, "RESOURCE_LIMIT")
         self.assertFalse(self.calls)
 
+    def test_falta_de_memoria_da_estacao_tem_motivo_proprio(self):
+        import radai_cleaner
+        from radai_contour_edit_i18n import ERRORS
+        livre = dict(livre_mb=2000, commit_livre_mb=3000)
+        with patch.object(nv, "memory", return_value=(1, 8 * 1024 ** 3)), \
+             patch.object(radai_cleaner, "memoria_da_estacao", return_value=livre), \
+             self.assertRaises(editor.EditError) as exc:
+            self.session._memory()
+        self.assertEqual(exc.exception.code, "LOW_MEMORY")
+        self.assertEqual(set(ERRORS["LOW_MEMORY"]), set(ERRORS["RESOURCE_LIMIT"]))
+
 
 if __name__ == "__main__":
     unittest.main()

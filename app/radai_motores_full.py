@@ -17,15 +17,20 @@ def modelos_do_entregue():
 
 def estruturas_no_full():
     import radai_cranio_engine as CR
-    return {COD_CRANIO: tuple(sorted(CR.PARA_O_FULL.values()))}
+    from radai_quiasma import DESTINOS
+    return {COD_CRANIO: tuple(sorted(set(CR.PARA_O_FULL.values()).union(DESTINOS)))}
 
 
 def estruturas_no_oar():
     import radai_cranio_engine as CR
-    return {COD_CRANIO: tuple(sorted(CR.NO_OAR))}
+    from radai_quiasma import DESTINOS
+    return {COD_CRANIO: tuple(sorted(CR.NO_OAR.union(DESTINOS)))}
 
 
 def estruturas_do_motor(cod):
+    from radai_quiasma import CHAVE, SO_DAQUI
+    if cod == CHAVE:
+        return sorted(SO_DAQUI)
     try:
         oar = list(estruturas_no_oar().get(cod) or ())
         full = list(estruturas_no_full().get(cod) or ())
@@ -98,8 +103,43 @@ def dizer_tempos(nome, tempos, log, inicio=None):
         pass
 
 
+def quiasma_na_serie(ref, cruas, fora, log=None):
+    """Via óptica e hipófise pela base do crânio, a partir dos nervos do encéfalo em TC. O quiasma da rede fica de reserva."""
+    import radai_quiasma as Q
+    _log = _registrador(log)
+    reservas = fora.setdefault("reservas", {})
+    t0 = time.time()
+    try:
+        from engine import FONTE_PADRAO
+        fontes = {FONTE_PADRAO: (cruas or {}).get("head_glands_cavities"),
+                  "cubero_hn": (cruas or {}).get("cubero_hn"), "cads_558": (cruas or {}).get("cads_558")}
+        r = Q.na_serie(ref, [reservas.get(k) for k in Q.NERVOS], {k: v for k, v in fontes.items() if v},
+                       tronco=fora["orgaos"].get("brain_brainstem"), reserva=fora["orgaos"].get("optic_chiasm"), partida=COD_CRANIO)
+    except Q.SemPartida as e:
+        _log(u"quiasma e hipófise (Braga): não saem nesta série — %s; fica o quiasma do encéfalo em TC" % e)
+        return False
+    reservas.update(r["nervos"])
+    fora["elos_opticos"], fora["sobras_opticas"] = r["elos"], r["sobras"]
+    fora["elos_ate"] = COD_CRANIO if r["motivo"] else Q.CHAVE
+    if r["motivo"]:
+        _log(u"quiasma e hipófise (Braga): não saem nesta série — %s; fica o quiasma do encéfalo em TC, com os nervos ligados a ele" % r["motivo"])
+        return False
+    if "optic_chiasm" in fora["orgaos"]:
+        reservas["optic_chiasm"] = fora["orgaos"].pop("optic_chiasm")
+    for k, m in r["orgaos"].items():
+        fora["orgaos"][k] = m
+        fora["origem"][k] = Q.CHAVE
+        fora["observacoes"][k] = Q.descricao(k, r["ficha"])
+    fora["tempos"].append((u"quiasma e hipófise", time.time() - t0))
+    giro = r["ficha"]["giro"]
+    _log(u"quiasma e hipófise (Braga): encaixe %.2f, simetria %.2f, flexão da cabeça %s; quiasma %.2f mL, hipófise %.2f mL; %.1f s"
+         % (r["ficha"]["concordancia"], r["ficha"]["simetria"], u"não medida" if giro is None else u"%+.0f°" % giro,
+            r["ficha"]["quiasma_ml"], r["ficha"]["hipofise_ml"], time.time() - t0))
+    return True
+
+
 def motores_na_serie(ref, cruas, motores, device="cpu", log=None,
-                   modalidade="CT", python_exe=None):
+                   modalidade="CT", python_exe=None, quiasma=True, progresso=None):
     import traceback
     _log = _registrador(log)
     fora = Extras()
@@ -136,6 +176,18 @@ def motores_na_serie(ref, cruas, motores, device="cpu", log=None,
                     fora["orgaos"][k] = v
                     fora["origem"][k] = cod
                     fora["observacoes"][k] = CR.descricao(k)
+                if quiasma and m:
+                    from radai_quiasma import CHAVE
+                    if progresso:
+                        progresso([CHAVE], "running")
+                    try:
+                        feito = quiasma_na_serie(ref, cruas, fora, log)
+                    except Exception as e:
+                        feito = None
+                        _log(u"quiasma e hipófise (Braga): falhou (%s: %s); fica o quiasma do encéfalo em TC" % (type(e).__name__, str(e)[:160]))
+                        _registrar_falha(fora, CHAVE, FALHOU, u"%s: %s" % (type(e).__name__, str(e)[:160]))
+                    if progresso:
+                        progresso([CHAVE], "failed" if feito is None else "completed" if feito else "empty")
         except Exception as e:
             ausente = getattr(sys.modules.get("radai_cranio_engine"),
                               "PesoAusente", None)

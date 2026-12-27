@@ -822,7 +822,18 @@ def _rodar_tela(js_extra, prefixo="radai_ac_bridge_js_"):
     return json.loads(linha[-1][5:]), u""
 
 
-_IMAGEM_JS = u"""
+_VER_MPR_JS = u"""
+function verMpr(estado){
+ if(!IM.atual || typeof imMprUrl !== 'function') return;
+ ['linha', 'coluna'].forEach(function(c){
+  IM.mpr[c] = {url: imMprUrl(IM.atual, imGuardar(), c), estado: estado || 'pronto'} });
+}
+"""
+
+REVER_O_ACEITE = (u"if(e && e.escala && e.conferida !== imGeometriaConferida(s, e)) "
+                  u"e.escala = false;")
+
+_IMAGEM_JS = _VER_MPR_JS + u"""
 var TREMEU = [];
 window.uiTremer = function(el){ TREMEU.push(el.id) };
 DC.series = [{uid: 'x1', descricao: 'CT TORAX', modalidade: 'CT', cortes: 20,
@@ -847,7 +858,8 @@ dcConverter();
 saida.sem_esp = pedidos().length;
 saida.tremeu_esp = TREMEU.slice();
 imEstado(DC.series[1]).im_esp = '5';
-imEstado(DC.series[1]).escala = true;
+verMpr();
+imConfirmarEscala();
 dcConverter();
 var p = pedidos();
 saida.pedido = p.length ? p[0].corpo : null;
@@ -889,7 +901,7 @@ def teste_a_imagem_no_pipeline_so_converte_ajustada():
            isca is not None and isca["sem_confirmar"] == 1, str(isca)[:160])
 
 
-_INVERTER_JS = u"""
+_INVERTER_JS = _VER_MPR_JS + u"""
 var TREMEU = [];
 window.uiTremer = function(el){ TREMEU.push(el.id) };
 DC.series = [{imagem: true, bilhete: 'b_img', descricao: 'RM T2 AXIAL',
@@ -903,7 +915,8 @@ function pedidos(){ return CORPOS.filter(function(c){ return c.url === '/api/bri
 var saida = {};
 dcAbrir(0);
 var e = imEstado(DC.series[0]);
-e.escala = true;
+verMpr();
+imConfirmarEscala();
 e.decidiveis = ['ordem alfabetica'];
 saida.aceitos_confirmada = imAceitosDe(e);
 imInverter();
@@ -913,7 +926,8 @@ dcConverter();
 saida.pedidos_invertida = pedidos().length;
 saida.tremeu = TREMEU.slice();
 saida.aviso = (ELS['im_aviso'] || {}).textContent || '';
-e.escala = true;
+verMpr();
+imConfirmarEscala();
 dcConverter();
 var p = pedidos();
 saida.ordem_no_pedido = p.length ? p[0].corpo.series[0].imagem.geometria.ordem_invertida : null;
@@ -945,12 +959,126 @@ def teste_a_ordem_trocada_pede_nova_confirmacao():
         i = original.find(u"function imInverter(")
         j = original.find(u"}", i)
         B.JS = original[:i] + original[i:j].replace(u"e.escala = false;", u"") + original[j:]
+        B.JS = B.JS.replace(REVER_O_ACEITE, u"")
         isca, _e = _rodar_tela(_INVERTER_JS)
     finally:
         B.JS = original
     checar(u"  (isca) a inversão que não desfaz a confirmação deixaria converter",
-           isca is not None and i <= B.JS.find(u"e.escala = false;", i) < j
+           isca is not None and i <= original.find(u"e.escala = false;", i) < j
            and isca["pedidos_invertida"] == 1, str(isca)[:160])
+
+
+_ACEITE_JS = _VER_MPR_JS + u"""
+function serie(b, n){ return {imagem: true, bilhete: b, descricao: 'RM T2 AXIAL',
+ modalidade: 'JPEG/PNG', cortes: n, n: n, matriz: '64x64',
+ sugestoes: {modalidade: 'MR', orientacao: 'axial', espessura_mm: 5, espacamento_mm: 0.8, fov_mm: 240}} }
+var ROTA = '/api/bridge/etapa/converter';
+function pedidos(){ return CORPOS.filter(function(c){ return c.url === ROTA }) }
+function converte(){ var n = pedidos().length; dcConverter(); return pedidos().length - n }
+function comecar(n){
+ imEsquecer(); DC.etapa = 3; DC.conversao = '';
+ DC.series = [serie('b_a', n || 6), serie('b_b', 6)]; DC.marcadas = {0: true};
+ dcAbrir(0);
+ imEstado(DC.series[0]).decidiveis = ['ordem alfabetica'];
+}
+function confirmar(){ verMpr(); imConfirmarEscala() }
+DC.fonte = 'pasta'; BG.destinos = ['destino'];
+var MUDAM = {
+ espessura: ['im_esp', '4', function(){ imMudou(true) }],
+ entre: ['im_entre', '6', function(){ imMudou(true) }],
+ orientacao: ['im_ori', 'coronal', imOrientacaoMudou],
+ descricao: ['im_desc', 'RM T2 CORONAL', imDescricaoMudou],
+ escala: ['im_esc', '0,9', imEscalaMudou],
+ ordem: ['', '', imInverter]};
+var NAO_MUDAM = {
+ espessura_igual: ['im_esp', '5,0', function(){ imMudou(true) }],
+ entre_igual: ['im_entre', '5', function(){ imMudou(true) }],
+ descricao: ['im_desc', 'RM T2 AXIAL FS', imDescricaoMudou],
+ modalidade: ['im_mod', 'CT', function(){ imMudou() }],
+ como: ['im_como', 'modalidade', function(){ imMudou() }]};
+function mudar(m){ if(m[0]) bgEl(m[0]).value = m[1]; m[2]() }
+var saida = {mudam: {}, nao_mudam: {}};
+(async function(){
+ Object.keys(MUDAM).forEach(function(k){
+  comecar(); confirmar();
+  var r = [converte()];
+  mudar(MUDAM[k]);
+  r.push(converte(), imAceitosDe(imEstado(DC.series[0])).length);
+  confirmar();
+  r.push(converte());
+  saida.mudam[k] = r;
+ });
+ Object.keys(NAO_MUDAM).forEach(function(k){
+  comecar(); confirmar(); mudar(NAO_MUDAM[k]);
+  saida.nao_mudam[k] = converte();
+ });
+ comecar(); confirmar(); dcAbrir(1);
+ var g = bgEl('im_conf_escala').getAttribute('aria-pressed');
+ DC.marcadas = {0: true, 1: true};
+ saida.outra_serie = [g, converte(), IM.atual.bilhete];
+ dcAbrir(0); DC.marcadas = {0: true};
+ saida.de_volta = [bgEl('im_conf_escala').getAttribute('aria-pressed'), converte()];
+ DC.series[0] = serie('b_a', 7);
+ saida.mais_cortes = converte();
+ comecar(); verMpr('falhou'); imConfirmarEscala();
+ saida.falhou = [converte(), bgEl('im_aviso').textContent, bgEl('im_conf_estado').textContent];
+ comecar(); imConfirmarEscala();
+ saida.sem_mpr_pronto = converte();
+ confirmar();
+ saida.nova_tentativa = [converte(), bgEl('im_conf_estado').textContent];
+ comecar(1); imConfirmarEscala();
+ saida.uma_imagem = converte();
+ comecar(); confirmar();
+ RESPOSTAS[ROTA] = {status: 200, json: {conversao: 'velha', exportadas: []}};
+ dcConverter(); mudar(MUDAM.espessura);
+ for(var k = 0; k < 6; k++) await esperar();
+ saida.no_meio = [DC.conversao, DC.etapa, CORPOS.filter(function(c){
+  return c.url === '/api/bridge/etapa/descartar' && c.corpo.conversao === 'velha' }).length];
+ confirmar(); dcConverter();
+ for(k = 0; k < 6; k++) await esperar();
+ saida.sem_mudar = [DC.conversao, DC.etapa];
+ console.log('JSON:' + JSON.stringify(saida));
+ process.exit(0);
+})();
+"""
+
+
+def teste_o_aceite_vale_so_para_a_geometria_conferida():
+    secao(u"o aceite da imagem vale só para a série e a geometria conferidas no MPR")
+    import radai_bridge as B
+    res, erro = _rodar_tela(_ACEITE_JS)
+    checar(u"a tela executa com o DOM dublado", res is not None, erro)
+    if res is None:
+        return
+    for campo, r in sorted(res["mudam"].items()):
+        checar(u"mudar %s: não converte, os aceites caem, e conferir de novo libera" % campo,
+               r == [1, 0, 0, 1], str(r))
+    for campo, r in sorted(res["nao_mudam"].items()):
+        checar(u"%s não muda a geometria: converte sem clique a mais" % campo, r == 1, str(r))
+    checar(u"o aceite de uma série não serve para a outra",
+           res["outra_serie"] == [u"false", 0, u"b_b"], str(res["outra_serie"]))
+    checar(u"  e voltar à primeira, sem mudar nada, converte sem clique a mais",
+           res["de_volta"] == [u"true", 1], str(res["de_volta"]))
+    checar(u"  com outro número de cortes, pede conferir de novo", res["mais_cortes"] == 0)
+    checar(u"MPR que falhou não vale como conferido, e a tela diz por quê",
+           res["falhou"] == [0] + [u"não consegui reconstruir o MPR"] * 2, str(res["falhou"]))
+    checar(u"MPR que ainda não chegou também não vale", res["sem_mpr_pronto"] == 0)
+    checar(u"  e, quando chega, confirmar libera", res["nova_tentativa"] == [1, u"confirmada"],
+           str(res["nova_tentativa"]))
+    checar(u"uma imagem só, sem MPR, converte com a confirmação", res["uma_imagem"] == 1)
+    checar(u"mudar a geometria com a conversão em andamento descarta a que chega",
+           res["no_meio"] == [u"", 3, 1], str(res["no_meio"]))
+    checar(u"  e sem mudar nada a conversão segue para a entrega",
+           res["sem_mudar"] == [u"velha", 5], str(res["sem_mudar"]))
+    original = B.JS
+    try:
+        B.JS = original.replace(REVER_O_ACEITE, u"")
+        isca, _e = _rodar_tela(_ACEITE_JS)
+    finally:
+        B.JS = original
+    checar(u"  (isca) sem comparar a geometria, a espessura trocada converteria",
+           REVER_O_ACEITE in original and isca is not None and isca["mudam"]["espessura"][1] == 1,
+           str(isca)[:160])
 
 
 def _versao_errada(modulo, funcao, de, para):
@@ -2352,6 +2480,7 @@ def main():
               teste_204_e_404_nao_viram_laco,
               teste_a_entrega_vai_pelo_bilhete,
               teste_a_imagem_no_pipeline_so_converte_ajustada,
+              teste_o_aceite_vale_so_para_a_geometria_conferida,
               teste_a_ordem_trocada_pede_nova_confirmacao,
               teste_o_cd_le_so_o_drive_de_cd,
               teste_nenhuma_tela_pergunta_sobre_o_texto_no_pixel,

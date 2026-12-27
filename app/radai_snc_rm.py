@@ -20,7 +20,7 @@ NOMES_TPS = {
     'thalamus_right': 'Thalamus_R', 'amygdala_left': 'Amygdala_L',
     'amygdala_right': 'Amygdala_R', 'globus_pallidus': 'GlobusPallidus',
 }
-# IDs are native anatomical labels, not positions in a model output tensor.
+
 GRUPOS = {
     SYNTHSEG: ((16,), (17,), (53,), (7, 8, 46, 47), (4, 5, 14, 15, 43, 44),
                (10,), (49,), (18,), (54,), (13, 52)),
@@ -31,6 +31,10 @@ _CAMPOS = ('Modality', 'SeriesDescription', 'ProtocolName', 'SequenceName',
            'AcquisitionContrast', 'ScanningSequence', 'SequenceVariant',
            'MRAcquisitionType', 'EchoTime', 'InversionTime', 'FlipAngle',
            'ImageType', 'SOPClassUID', 'SeriesInstanceUID')
+
+
+TETO_DO_MOTOR_S = 7200
+INTERROMPIDO = 'O processo da anatomia SNC foi interrompido.'
 
 
 def _raiz(raiz_suite):
@@ -47,8 +51,8 @@ def _eh_t1(ds):
         return False
     if re.search(r'\b(?:T1(?:W|C|CE)?|MPRAGE|MP[\s-]?RAGE|BRAVO|SPGR)\b', text):
         return True
-    # Inversion-prepared 3D gradient echo. Deidentification may remove the
-    # sequence name but preserve these acquisition parameters.
+
+
     try:
         return (ds.get('MRAcquisitionType') == '3D' and 'GR' in ds.get('ScanningSequence', ())
                 and 'IR' in ds.get('ScanningSequence', ())
@@ -127,13 +131,17 @@ def segmentar(stage, uid, log=None, *, modelo=SYNTHSEG, raiz_suite=None, pasta_t
         if log:
             log('NEURO RT: ' + modelo)
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        # GUARDA: o teto de fora é maior; se vencesse primeiro, o motor filho ficaria rodando sem dono.
         with (job / 'processo.log').open('wb') as stream:
-            result = subprocess.run([str(executable), '-I', '-B', str(Path(__file__).resolve()), str(job)],
-                                    stdout=stream, stderr=subprocess.STDOUT, creationflags=flags)
-        if result.returncode:
+            try:
+                codigo = subprocess.run([str(executable), '-I', '-B', str(Path(__file__).resolve()), str(job)],
+                                        stdout=stream, stderr=subprocess.STDOUT, creationflags=flags,
+                                        timeout=TETO_DO_MOTOR_S + 900).returncode
+            except subprocess.TimeoutExpired:
+                codigo = -1
+        if codigo:
             motivo = job / 'erro.txt'
-            raise RuntimeError(motivo.read_text(encoding='utf-8') if motivo.is_file()
-                               else 'O processo da anatomia SNC foi interrompido.')
+            raise RuntimeError(motivo.read_text(encoding='utf-8') if motivo.is_file() else INTERROMPIDO)
         meta.update(json.loads((job / 'resultado.json').read_text(encoding='utf-8')))
         masks = {key: np.load(job / (key + '.npy'), allow_pickle=False)
                  for key in destinos if key not in meta['faltantes']}
@@ -189,8 +197,11 @@ def _executar(job, pedido):
                                       runtime_id=spec['runtime_id'])
     started = time.monotonic()
     with (job / 'modelo.log').open('wb') as out:
-        status = subprocess.run(command, cwd=code, stdout=out, stderr=subprocess.STDOUT,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        try:
+            status = subprocess.run(command, cwd=code, stdout=out, stderr=subprocess.STDOUT,
+                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=TETO_DO_MOTOR_S)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(INTERROMPIDO) from None
     if status.returncode:
         tail = (job / 'modelo.log').read_text(encoding='utf-8', errors='replace').splitlines()
         raise RuntimeError('Falha no motor de anatomia SNC. ' + (tail[-1][:220] if tail else ''))

@@ -19,10 +19,6 @@ OFFLINE_BUNDLE_COMPATIBILITY = {
     'neuro-rt': ('1.3.0', {
         'resource_recipe.json': '649081c3aba1f188851ed6e3133413f3f0bef40f5c85b5b4f974bc2417a8c413',
     }),
-    'lung-rt': ('1.1.2', {
-        'resource_recipe.json': '3508facae3c8f4a2166924574218129b0bccf558ff4dba845800b4cd410de03d',
-        'xray_resources.json': 'f62f755f734a16e81a22ff5a7389ea7be5b99318e3f98baa0d2d902bf31df945',
-    }),
 }
 
 
@@ -56,7 +52,7 @@ def collect(path, plugin_id):
         buffer.seek(0)
         path = buffer
     with zipfile.ZipFile(path) as package, tempfile.TemporaryDirectory(prefix='suite-seed-check-') as temporary:
-        from radai_lung_install import archive_prefix
+        from radai_plugin_arquivos import archive_prefix
         prefix = archive_prefix(package)
         bootstrap._extract(package, Path(temporary), plugin_id, code_only=True)
         manifest = json.loads(package.read(prefix+'release-manifest.json'))
@@ -66,13 +62,9 @@ def collect(path, plugin_id):
                 info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
                 output.writestr(info, package.read(prefix+name), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     raw = stream.getvalue()
-    if plugin_id == 'neuro-rt':
-        import radai_neuro_install as sdk
-        sdk._load_private_installer()
-        policy = sys.modules['_radai_neuro_bootstrap.plugin_consent'].policy()
-    else:
-        import radai_lung_install as sdk
-        policy = sdk.CONSENT_POLICY
+    import radai_neuro_install as sdk
+    sdk._load_private_installer()
+    policy = sys.modules['_radai_neuro_bootstrap.plugin_consent'].policy()
     return {'version': manifest['version'], 'sha256': hashlib.sha256(raw).hexdigest(),
             'policy': policy, 'archive': base64.b64encode(zlib.compress(raw, 9)).decode('ascii')}
 
@@ -80,16 +72,13 @@ def collect(path, plugin_id):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--neuro', type=Path, default=ROOT / 'modulos/NEURO_RT')
-    parser.add_argument('--lung', type=Path, default=ROOT / 'modulos/LUNG_RT')
     args = parser.parse_args()
-    seeds = {key: collect(path, key) for key, path in [('neuro-rt', args.neuro), ('lung-rt', args.lung)]}
+    seeds = {'neuro-rt': collect(args.neuro, 'neuro-rt')}
     (ROOT / 'app/radai_plugin_seeds.py').write_text('SEEDS = ' + repr(seeds) + '\n', encoding='utf8')
     catalog = {'schema': 'local-suite/plugin-options/1', 'plugins': {}}
     details = {
         'neuro-rt': {'models': ['Glioma – Attention U-Net 3D', 'Glioblastoma pós-operatório (3 sequências)', 'Anatomia – SynthSeg', 'Anatomia – CerebrA / ANTs', 'Máscara cerebral auxiliar (MRI_Brain)', 'Glioblastoma pré-operatório (MRI_GBM)', 'Glioblastoma pós-operatório (1 sequência)', 'Glioma de baixo grau pré-operatório', 'Meningioma pré-operatório', 'Metástase pré-operatório'],
-                     'disk_bytes_max': 1543736488, 'payload_bytes': 823872930, 'cache_bytes': 719863558},
-        'lung-rt': {'models': ['NV-Reason-CT int4 (TC)', 'MedGemma 1.5 4B Q4_K_M (RX)'],
-                    'disk_bytes_max': 6376654748, 'payload_bytes': 6376654748, 'cache_bytes': 0}}
+                     'disk_bytes_max': 1543736488, 'payload_bytes': 823872930, 'cache_bytes': 719863558}}
     for key, seed in seeds.items():
         catalog['plugins'][key] = dict(seed['policy'], code_version=seed['version'],
                                        minimum_offline_bundle_version=minimum_offline_bundle_version(key, seed),

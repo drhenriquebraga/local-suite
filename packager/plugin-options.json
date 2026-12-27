@@ -51,28 +51,6 @@
       "disk_bytes_max": 1543736488,
       "payload_bytes": 823872930,
       "cache_bytes": 719863558
-    },
-    "lung-rt": {
-      "schema": "lung-rt/consent-policy/1",
-      "version": "1.1",
-      "title": "LUNG RT — fase de testes",
-      "clauses": [
-        "LUNG RT está em fase de testes. As estruturas são sugestões UNAPPROVED e exigem revisão médica.",
-        "Pré-laudos experimentais podem omitir ou inventar achados e não constituem laudo final. O PDF é identificado como rascunho não verificado; o SR é PRELIMINARY/UNVERIFIED.",
-        "O processamento é local. NV-Reason-CT int4 requer GPU de pelo menos 6 GB e WebGPU; pode falhar ou ser truncado, com limite de uma hora.",
-        "O código usa Apache-2.0 e os pesos NV-Reason-CT OpenMDW 1.1; cada recurso mantém sua licença. Sem serviço pago, nuvem ou fallback CPU.",
-        "Backup e sincronização são opcionais e devem usar uma pasta autorizada pelo serviço."
-      ],
-      "digest": "fe935ba66fff14b9cd98c3652bd9c4a7d26bd9d5a59b74b2d0dc8ae7d01f0c8c",
-      "code_version": "1.1.19",
-      "minimum_offline_bundle_version": "1.1.2",
-      "models": [
-        "NV-Reason-CT int4 (TC)",
-        "MedGemma 1.5 4B Q4_K_M (RX)"
-      ],
-      "disk_bytes_max": 6376654748,
-      "payload_bytes": 6376654748,
-      "cache_bytes": 0
     }
   }
 }

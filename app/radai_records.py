@@ -1663,12 +1663,14 @@ def etapas_do_done(etapas):
 
 
 def motores_que_desenharam(niveis=None, extras=None):
+    from radai_quiasma import CHAVE as SEM_REDE
     fora = set()
     if niveis:
         fora.add(u"hnlnl")
     try:
         for c in dict((extras or {}).get("origem") or {}).values():
-            if c:
+            # GUARDA: o quiasma por regras não tem rede nem cache; é refeito a cada passagem.
+            if c and c != SEM_REDE:
                 fora.add(u"%s" % c)
     except Exception:
         pass
@@ -1748,8 +1750,8 @@ def faltou_da_serie(tasks_falharam=(), nao_sairam=(),
     for f in falhas:
         t = u"%s" % f["task"]
         porque = u"%s: %s" % (t, f.get("classe") or u"falhou")
-        nomes = []
-        if estruturas_da_task is not None:
+        nomes = list(f.get("estruturas") or ())
+        if not nomes and estruturas_da_task is not None:
             try:
                 nomes = list(estruturas_da_task(t) or ())
             except Exception:

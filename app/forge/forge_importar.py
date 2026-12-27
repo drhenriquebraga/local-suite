@@ -33,7 +33,7 @@ import nibabel as nib
 import numpy as np
 
 from forge_integridade import copia_tecnica, pasta_local, trava
-from forge_baixar import gravar_json, ler_json, tamanho_em_disco
+from forge_baixar import gravar_json, indexar_acervos, ler_json, tamanho_em_disco
 from forge_dicom import casar, converter_caso, nome_de_arquivo, varrer
 
 IMAGENS = ("imagem.nii.gz", "ct.nii.gz", "image.nii.gz", "mr.nii.gz", "CT.nii.gz", "IMAGES/CT.nii.gz", "imagem.nii", "ct.nii",
@@ -159,8 +159,7 @@ def importar(a, dados):
             reg["acervos"] = [x for x in reg["acervos"] if x["id"] != acervo] + [novo]
             gravar_json(arq, reg)
         andamento.gravar(estado="indexando")
-        subprocess.run([sys.executable, "-B", str(APP / "forge_acervo.py"), "--dados", str(dados), "--acervo", acervo],
-                       check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        indexar_acervos(dados, [acervo])
         indice = ler_json(arq.parent / "indice.json", {})
         indexados = {i["id"] for i in indice.get("imagens", []) if i["acervo"] == acervo}
         andamento.gravar(importados=len(importados), recusados=andamento.d["total"] - len(importados),

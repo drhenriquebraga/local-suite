@@ -168,6 +168,20 @@ def modelos():
     row["evidencia_versao"] = "Versão do PRV LAD Coronary embutida no código da suíte."
     row["opcional"] = False
     rows.append(row)
+    row = item("quiasma_hipofise","Via óptica e hipófise (Braga)",
+               "Posiciona na TC o quiasma, o começo dos tratos ópticos, a hipófise e a haste hipofisária pela base do crânio, "
+               "e completa os nervos ópticos até o quiasma, por código.",
+               "Dr. Henrique Braga","Apache-2.0",
+               "Não se aplica: sem pesos treinados. O modelo ósseo da sela é a média de recortes do conjunto de TC do "
+               "TotalSegmentator (CC BY 4.0). Os nervos e o tronco encefálico de partida vêm do CT Brain Segmentation Radiotherapy (MIT).",
+               [("Dados de TC publicados pelos autores","https://doi.org/10.5281/zenodo.10047292"),("Licença dos dados","https://creativecommons.org/licenses/by/4.0/"),
+                ("Modelo de partida",BUTI)],
+               ["Modelos da suíte"],["1.0.0"],list(PERFIS),"quiasma_hipofise",
+               "Os recortes foram alinhados entre si, simetrizados e transformados em média; nenhum exame de pessoa vai no pacote. "
+               "Tratos e haste não aparecem na TC: conferir na RM. Rascunho sujeito a revisão médica.", source="Componente da Local Suite")
+    row["evidencia_versao"] = "Versão embutida no código da suíte."
+    row["opcional"] = False
+    rows.append(row)
     for task in radai_tasks.CATALOGO:
         key = task["task"]
         ds = list(radai_tasks.datasets_necessarios(key))

@@ -5,7 +5,7 @@
 }
 
 function Ler-CatalogoSuite([string]$Arquivo,[string]$Perfil='full',[string[]]$Omitidos=@(),[string[]]$Recursos=@()) {
-    if ($Perfil -notin @('full','lung-rt','plugin-neuro','plugin-lung')) { throw 'Perfil de instalação inválido.' }
+    if ($Perfil -notin @('full','lung-rt','plugin-neuro')) { throw 'Perfil de instalação inválido.' }
     $doc=[IO.File]::ReadAllText($Arquivo,[Text.Encoding]::UTF8) | ConvertFrom-Json
     $arqPolitica=Join-Path (Split-Path -Parent $Arquivo) 'termos_instalador.json'
     if (-not [IO.File]::Exists($arqPolitica)) {
@@ -280,21 +280,6 @@ function Desenhar-TermosSuite($Painel) {
                 $link.Margin=[Windows.Forms.Padding]::new(32,1,8,4); $link.LinkColor=[Drawing.Color]::LightSkyBlue
                 $link.add_LinkClicked({param($sender,$ev) Start-Process -FilePath $sender.Tag.AbsoluteUri})
                 $lista.Controls.Add($link)
-                if ($id -eq 'lung-medgemma') {
-                    $arquivos=@('HAI-DEF-Terms.html','HAI-DEF-Prohibited-Use-Policy.html')
-                    foreach ($arquivo in $arquivos) {
-                        $pastas=@((Join-Path (Split-Path -Parent $PSScriptRoot) 'app/data/licencas_lung'),
-                                  (Join-Path (Split-Path -Parent $PSScriptRoot) 'data/licencas_lung'))
-                        $doc=@($pastas | ForEach-Object {Join-Path $_ $arquivo} | Where-Object {[IO.File]::Exists($_)} | Select-Object -First 1)
-                        if (-not $doc.Count) { continue }
-                        $local=[Windows.Forms.LinkLabel]::new(); $local.AutoSize=$true
-                        $local.Text=($arquivo -replace '\.html$','')+' (offline)'; $local.Tag=[Uri]::new($doc[0])
-                        $local.AccessibleDescription=$local.Tag.LocalPath
-                        $local.Margin=[Windows.Forms.Padding]::new(32,0,8,4); $local.LinkColor=[Drawing.Color]::LightSkyBlue
-                        $local.add_LinkClicked({param($sender,$ev) Start-Process -FilePath $sender.Tag.LocalPath})
-                        $lista.Controls.Add($local)
-                    }
-                }
             }
         }
     } finally { $lista.ResumeLayout($true) }

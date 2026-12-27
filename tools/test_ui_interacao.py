@@ -545,7 +545,7 @@ async def _rodar(pg, root):
     await pg.wait_for_timeout(300)
     pl = await pg.evaluate("payloadDaSerie(SERIES[%d])" % b)
     marcada = await pg.evaluate(
-        "!!document.querySelector('#perso_%d input.p4-livre-ck:checked')" % b)
+        "!!document.querySelector('#perso_%d input.p4-pp-ck:checked')" % b)
     checar(u"mexer à mão numa task desliga o protocolo e liga a Seleção livre",
            (pl.get("tasks") or {}).get(u"breasts") == 0
            and (pl.get("tasks") or {}).get(u"trunk_cavities") == 1

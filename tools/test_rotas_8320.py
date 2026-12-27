@@ -38,7 +38,7 @@ class Rotas(unittest.TestCase):
         self.ref = sitk.GetImageFromArray(np.arange(125, dtype=np.int16).reshape(5,5,5))
 
     def abrir(self, uid, task="total", planos=None):
-        return self.livro.admitir(uid,task,rt.caminhos([placa()] if planos is None else planos),MEM,900)
+        return self.livro.admitir(uid,task,rt.caminhos([placa()] if planos is None else planos),MEM,900,desde=None)
 
     def rastros(self):
         with self.livro.transacao() as db:
@@ -67,7 +67,8 @@ class Rotas(unittest.TestCase):
         self.assertEqual(calculos[1][2],calculos[2][2])
         np.testing.assert_array_equal(entrega["breasts"],fantoma>8)
 
-    def test_runner_real_dois_processos_e_retomada(self):
+    def rodar_de_verdade(self, falha, placas, vezes=1):
+        """Executor real com um motor de mentira: `falha` é o trecho que decide se o processo cai."""
         import contextlib
         import radai_cache_tasks as cache
         raiz = Path(self.temp.name)
@@ -78,9 +79,7 @@ from pathlib import Path
 log=Path(__file__).with_name('chamadas.txt')
 with log.open('a') as f:
     f.write('%s/%s\\n'%(os.environ.get('CUDA_VISIBLE_DEVICES'),os.environ.get('RADAI_RESULTADOS_NA_CPU')))
-if os.environ.get('RADAI_RESULTADOS_NA_CPU') != '1':
-    print('CUDA out of memory',flush=True)
-    sys.exit(1)
+""" + falha + """
 ref=sitk.ReadImage(sys.argv[sys.argv.index('-i')+1])
 sitk.WriteImage(sitk.Cast(ref>9,sitk.sitkUInt8),sys.argv[sys.argv.index('-o')+1])
 """,encoding="utf-8")
@@ -88,30 +87,115 @@ sitk.WriteImage(sitk.Cast(ref>9,sitk.sitkUInt8),sys.argv[sys.argv.index('-o')+1]
             for chave,valor in dict(TS_CMD=[sys.executable, str(fake)],
                                     TS_CLASS_MAP={"breasts":{1:"breast_left"}}).items():
                 s.enter_context(patch.object(engine,chave,valor))
-            for chave,valor in dict(_vram_por_placa={"placas":[{"indice":0,"nome":"teste",
-                                          "total_mb":20000,"livre_mb":19000,"uuid":"id","driver":"a",
-                                          "capacidade":"8.6"}]},
+            for chave,valor in dict(_vram_por_placa={"placas":placas},
                                      memoria_e_commit=MEM, conferir_tasks=None,
                                      conferir_volume_contornavel=None,
                                      _contexto_do_cache=None,_plano_de_ram=None).items():
                 s.enter_context(patch.object(engine,chave,return_value=valor))
             s.enter_context(patch.object(cache,"conferir_pasta",return_value=(True,"")))
             s.enter_context(patch.object(cache,"impressao_dos_pesos",return_value="fixture"))
-            def rodar(raw):
+            saidas = []
+            for _ in range(vezes):
                 j=engine._job_new()
+                saidas.append({})
                 try:
                     engine.registrar_serie(j,"1.2.99")
-                    engine.run_ts_task(self.ref,"breasts","gpu",j,timeout_s=20,cruas=raw,
+                    engine.run_ts_task(self.ref,"breasts","gpu",j,timeout_s=20,cruas=saidas[-1],
                                        suavizar=False,recorte_no_corpo=False)
                 finally:
                     engine._job_del(j)
-            original,retomada={},{}
-            rodar(original)
-            rodar(retomada)
-            self.assertEqual((raiz/"chamadas.txt").read_text().splitlines(),["0/None","0/1"])
-            np.testing.assert_array_equal(original["breasts"]["breast_left"],retomada["breasts"]["breast_left"])
-            np.testing.assert_array_equal(original["breasts"]["breast_left"],sitk.GetArrayFromImage(self.ref)>9)
-            self.assertEqual([x["motivo"] for x in self.rastros()],["oom_gpu","concluida"])
+        for s in saidas:
+            np.testing.assert_array_equal(s["breasts"]["breast_left"],sitk.GetArrayFromImage(self.ref)>9)
+        return (raiz/"chamadas.txt").read_text().splitlines(), [x["motivo"] for x in self.rastros()]
+
+    def test_runner_real_dois_processos_e_retomada(self):
+        chamadas, motivos = self.rodar_de_verdade("""if os.environ.get('RADAI_RESULTADOS_NA_CPU') != '1':
+    print('CUDA out of memory',flush=True)
+    sys.exit(1)""", [{"indice":0,"nome":"teste","total_mb":20000,"livre_mb":19000,"uuid":"id","driver":"a",
+                      "capacidade":"8.6"}], vezes=2)
+        self.assertEqual(chamadas, ["0/None","0/1"])
+        self.assertEqual(motivos, ["oom_gpu","concluida"])
+
+    @unittest.skipUnless(os.name == "nt", "código de saída do Windows")
+    def test_runner_real_sem_placa_cai_uma_vez_e_termina(self):
+        chamadas, motivos = self.rodar_de_verdade("""if len(log.read_text().splitlines()) == 1:
+    os._exit(-1073741819)""", [])
+        self.assertEqual(len(chamadas), 2)
+        self.assertEqual(motivos, ["filho","concluida"])
+
+    def test_sem_placa_a_cpu_repete_uma_vez_e_a_serie_nao_fica_condenada(self):
+        import itertools
+        relogio = itertools.count(1000.0)
+        self.livro.agora = lambda: next(relogio)
+        sem_placa = lambda desde: self.livro.admitir("1.2.91", "total_v3", rt.caminhos([]), MEM, 900, desde=desde)
+        for motivo, vezes in (("filho", 2), ("oom_ram", 2), ("timeout", 1), ("trava", 1)):
+            with self.subTest(motivo=motivo):
+                agora = next(relogio)
+                for _ in range(vezes):
+                    ident, plano = sem_placa(agora)
+                    self.assertEqual(plano["degrau"], "D4")
+                    self.livro.terminar(ident, motivo)
+                with self.assertRaises(rt.SemRota):
+                    sem_placa(agora)
+        ident, plano = sem_placa(next(relogio))
+        self.assertEqual(plano["degrau"], "D4", "pôr a série de novo na fila tenta outra vez")
+        self.livro.terminar(ident, "concluida")
+
+    def test_duas_quedas_iguais_na_cpu_nao_voltam_a_fila(self):
+        import itertools
+        relogio = itertools.count(1000.0)
+        self.livro.agora = lambda: next(relogio)
+
+        def cair(uid, task, motivo="motor", planos=()):
+            ident, plano = self.livro.admitir(uid, task, rt.caminhos(list(planos)), MEM, 900, desde=next(relogio))
+            self.livro.terminar(ident, motivo)
+            return plano["modo"]
+        self.assertEqual(cair("1.2.95", "total"), "cpu")
+        self.assertTrue(self.livro.retomar("1.2.95"), "uma queda só volta à fila")
+        cair("1.2.95", "total")
+        self.assertFalse(self.livro.retomar("1.2.95"), "a mesma queda outra vez derrubaria o programa a cada abertura")
+        cair("1.2.95", "total", "concluida")
+        self.assertTrue(self.livro.retomar("1.2.95"), "posta de novo na fila à mão, a que termina volta a valer")
+
+        for uid, quedas in (("1.2.96", [("total",), ("body",)]), ("1.2.97", [("total",), ("total", "reinicio")]),
+                            ("1.2.98", [("total", "motor", [placa()]), ("total",)])):
+            with self.subTest(uid=uid):
+                for queda in quedas:
+                    cair(uid, *queda)
+                self.assertTrue(self.livro.retomar(uid))
+
+    def test_o_ciclo_para_mesmo_com_outra_tarefa_no_meio(self):
+        import itertools
+        relogio = itertools.count(1000.0)
+        self.livro.agora = lambda: next(relogio)
+
+        def rodar(uid, *tarefas):
+            for task, motivo in tarefas:
+                ident, _ = self.livro.admitir(uid, task, rt.caminhos([]), MEM, 900, desde=next(relogio))
+                self.livro.terminar(ident, motivo)
+            return self.livro.retomar(uid)
+        volta = (("A", "concluida"), ("T", "motor"))
+        self.assertTrue(rodar("1.2.71", *volta))
+        self.assertFalse(rodar("1.2.71", *volta), "a mesma tarefa caiu duas vezes seguidas")
+
+        self.assertEqual([rodar("1.2.72", ("A", "concluida")) for _ in range(5)], [True, True, True, False, True])
+        self.livro.entregue("1.2.72")
+        self.assertEqual([rodar("1.2.72", ("A", "concluida")) for _ in range(4)], [True, True, True, False])
+
+        self.assertTrue(all(rodar("1.2.74", ("T%d" % i, "concluida"), ("U", "interrompido")) for i in range(8)))
+        self.assertEqual([self.livro.retomar("1.2.73"), self.livro.retomar("")], [False, False])
+
+    def test_admitir_exige_o_inicio_da_execucao(self):
+        with self.assertRaises(TypeError):
+            self.livro.admitir("1.2.93", "total_v3", rt.caminhos([]), MEM, 900)
+        self.assertFalse(self.path.exists())
+
+    def test_a_falha_na_placa_continua_valendo_na_execucao_seguinte(self):
+        ident, plano = self.abrir("1.2.92")
+        self.assertEqual(plano["degrau"], "D1")
+        self.livro.terminar(ident, "oom_gpu")
+        _, plano = self.livro.admitir("1.2.92", "total", rt.caminhos([placa()]), MEM, 900, desde=self.livro.agora() + 60)
+        self.assertEqual(plano["degrau"], "D2")
 
     def test_r2_reabertura_e_caminho_fisico(self):
         a,p = self.abrir("1.2.2")
@@ -182,13 +266,13 @@ sitk.WriteImage(sitk.Cast(ref>9,sitk.sitkUInt8),sys.argv[sys.argv.index('-o')+1]
                     commit_livre_mb=3000, commit_livre_no_teto_mb=20000)
         rt.pressao.bloqueada = True
         self.addCleanup(setattr, rt.pressao, "bloqueada", False)
-        _, p = self.livro.admitir("1.2.81", "total_v3", rt.caminhos([]), oito, 5200)
+        _, p = self.livro.admitir("1.2.81", "total_v3", rt.caminhos([]), oito, 5200, desde=None)
         self.assertEqual(p["modo"], "cpu")
         with self.assertRaisesRegex(rt.Ocupada, "Commit livre"):
             self.livro.admitir("1.2.82", "total_v3", rt.caminhos([]),
-                               dict(oito, commit_livre_no_teto_mb=None), 5200)
+                               dict(oito, commit_livre_no_teto_mb=None), 5200, desde=None)
         with self.assertRaisesRegex(rt.Ocupada, "pressão|reservados|insuficiente"):
-            self.livro.admitir("1.2.83", "total_v3", rt.caminhos([]), oito, 5200)
+            self.livro.admitir("1.2.83", "total_v3", rt.caminhos([]), oito, 5200, desde=None)
 
     def test_r6_segunda_placa_vitrea_commit(self):
         self.abrir("1.2.61")
@@ -196,22 +280,22 @@ sitk.WriteImage(sitk.Cast(ref>9,sitk.sitkUInt8),sys.argv[sys.argv.index('-o')+1]
             self.abrir("1.2.62",planos=[placa(),placa(1,livre=2000)])
         with self.assertRaises(rt.Ocupada):
             self.livro.admitir("1.2.62","total",rt.caminhos([placa(1)]),
-                              dict(MEM,commit_livre_mb=1500),900)
+                              dict(MEM,commit_livre_mb=1500),900,desde=None)
         _,p=self.abrir("1.2.62",planos=[placa(),placa(1)])
         self.assertEqual(p["indice"],1)
         self.assertEqual([r["na_maquina"] for r in self.rastros()],[1,2])
 
     def test_piloto_d0_falha_enquanto_outra_serie_termina(self):
         primeira, p0 = self.livro.admitir("1.2.71", "total",
-            rt.caminhos([placa(0), placa(1)], piloto=0), MEM, 900)
+            rt.caminhos([placa(0), placa(1)], piloto=0), MEM, 900, desde=None)
         segunda, p1 = self.livro.admitir("1.2.72", "total",
-            rt.caminhos([placa(0), placa(1)], piloto=1), MEM, 900)
+            rt.caminhos([placa(0), placa(1)], piloto=1), MEM, 900, desde=None)
         self.assertEqual((p0["degrau"], p0["indice"], p1["degrau"], p1["indice"]), ("D0",0,"D0",1))
         self.livro.terminar(segunda, "oom_gpu")
         with self.assertRaises(rt.AguardarSozinha):
-            self.livro.admitir("1.2.72", "total", rt.caminhos([placa(0),placa(1)],piloto=1),MEM,900)
+            self.livro.admitir("1.2.72", "total", rt.caminhos([placa(0),placa(1)],piloto=1),MEM,900,desde=None)
         self.livro.terminar(primeira, "concluida")
-        _, retoma=self.livro.admitir("1.2.72","total", rt.caminhos([placa(0),placa(1)],piloto=1),MEM,900)
+        _, retoma=self.livro.admitir("1.2.72","total", rt.caminhos([placa(0),placa(1)],piloto=1),MEM,900,desde=None)
         self.assertEqual((retoma["degrau"], retoma["indice"]), ("D1", 1))
 
     def test_r7_promocao_perdeu_dono(self):

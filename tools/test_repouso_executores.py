@@ -35,7 +35,7 @@ class Repouso(TestCase):
             "RADAI_FILA_DIR":str(self.base/"fila"),"RADAI_TMP":str(self.base/"tmp")}))
         for k, v in {"_CARDS": [], "_PERSISTIR":{"ligada":False,"gravacoes":0,"erro":""},
                 "_RECUPERACAO_ADIADA":False, "_GANCHOS":{}, "_VEZ":{"dono":None,"desde":0,"lote_quer":False},
-                "_NEURO_PAUSA":False,"_RASTREIO_CARD":{},"_VIGIA_NA_FILA":{"total":0}}.items():
+                "_NEURO_PAUSA":False,"_VIGIA_NA_FILA":{"total":0}}.items():
             self.stack.enter_context(patch.object(fila,k,v))
 
     def test_lote_prepara_motor_so_para_primeira_serie_real(self):
@@ -68,7 +68,7 @@ class Repouso(TestCase):
             self.assertEqual(cont, [])
             self.assertEqual(writes.call_count,0)
             rodar(["first","second"])
-        # A sonda de VRAM é feita dentro de run_ts_task ao admitir a task.
+
         self.assertEqual(cont,["preparo","first","second"])
         self.assertFalse(b._JOB.get("erro"),b._JOB.get("erro"))
 
@@ -76,7 +76,7 @@ class Repouso(TestCase):
         with patch.object(pulso,"notificar_mudanca") as sinal:
             for _ in range(100):
                 fila.estado_publico(); fila.resumo(); fila.quem_tem_a_vez()
-                fila.vigia_na_fila([]); fila.rastreio_status("idle")
+                fila.vigia_na_fila([])
             sinal.assert_not_called()
             fila.vigia_na_fila([dict(uid="1.2.3",rotulo="fixture")])
             self.assertEqual(sinal.call_count,1)
@@ -117,55 +117,6 @@ class Repouso(TestCase):
             self.assertFalse(t.is_alive())
             if w._LOG_FH:
                 w._LOG_FH.close(); w._LOG_FH=None
-
-    def test_rastreio_da_seed_pausa_no_meio_reabre_e_encerra_enquanto_pausado(self):
-        import radai_plugin_bootstrap as boot
-        from radai_lung_plugin import LeiturasDoRastreio
-        from types import SimpleNamespace
-        pasta = self.stack.enter_context(boot.seed_source("lung-rt"))
-        diretorio = str(next(pasta.rglob("screening.py")).parent.parent)
-        self.stack.enter_context(patch.object(sys,"path",[diretorio,*sys.path]))
-        from lung_rt.screening import Screening
-        from lung_rt.store import Store
-        db = Store(self.base/"db")
-        leituras = []
-        terminou = threading.Event()
-        def varrer(path,cfg,*,parar):
-            try:
-                for i in range(180):
-                    if parar():
-                        break
-                    leituras.append(i); time.sleep(.002)
-                return []
-            finally:
-                terminou.set()
-        core = LeiturasDoRastreio(SimpleNamespace(varrer=varrer,pasta_valida=lambda path,cfg:path))
-        fila.ligar_ganchos(pausa_rastreio=core.pausa)
-        scan=Screening(db,core,{},None,lambda:False,lambda:None,core.estado)
-        scan.resume()
-        self.assertIsNone(scan.thread)
-        scan.start([str(self.base)],interval=1)
-        try:
-            self.assertTrue(esperar(lambda:len(leituras)>6))
-            fila.pausar_neuro(True)
-            self.assertTrue(terminou.wait(.6))
-            parada=len(leituras)
-            self.assertLess(parada,180)
-            time.sleep(1.25)
-            self.assertEqual(len(leituras),parada)
-            self.assertTrue(scan.state["active"])
-            terminou.clear()
-            fila.pausar_neuro(False)
-            self.assertTrue(esperar(lambda:len(leituras)>parada+5))
-            fila.pausar_neuro(True)
-            self.assertTrue(terminou.wait(.6))
-            time.sleep(1.1)
-            scan.cancel()
-            scan.thread.join(1)
-            self.assertFalse(scan.thread.is_alive())
-            self.assertFalse(scan.options()["enabled"])
-        finally:
-            scan.cancel(); scan.thread.join(2)
 
     def test_pausa_nativa_sem_heartbeat_e_excecao_reutiliza_lista_de_pids(self):
         import radai_cleaner as cleaner

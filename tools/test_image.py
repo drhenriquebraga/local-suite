@@ -961,13 +961,10 @@ def teste_a_tela_esta_costurada():
            and u"escala e a ordem" in ajuda, ajuda[:200])
     ligados = dict((m.group(1), m.group(2)) for m in re.finditer(
         r'id="(im_esp|im_entre)"[^>]*oninput="([^"]*)"', bloco))
-    checar(u"  e a espessura e a distância entre cortes não a desfazem",
-           len(ligados) == 2 and not any(u"imEscalaMudou" in v
-                                         for v in ligados.values()), str(ligados))
-    checar(u"  (isca) a ligação antiga da espessura seria acusada",
-           u"imEscalaMudou" in re.search(
-               r'id="im_esp"[^>]*oninput="([^"]*)"',
-               u'<input type="text" id="im_esp" oninput="imEscalaMudou()">').group(1))
+    checar(u"  e a espessura e a distância entre cortes fazem rever o aceite",
+           len(ligados) == 2 and all(v == u"imMudou(true)" for v in ligados.values())
+           and u"imReverAceite(IM.atual)" in _corpo_js(T.JS, u"imMudou")
+           and u"imReverAceite(s)" in falta, str(ligados))
     checar(u"a distância entre cortes mora ao lado da espessura, fora de «mais ajustes»",
            u'id="im_entre"' in bloco and u'id="im_entre"' not in bloco[
                bloco.find(u"<details"):bloco.find(u"</details>")]

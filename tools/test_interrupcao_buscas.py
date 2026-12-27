@@ -184,6 +184,36 @@ class Buscas(unittest.TestCase):
             asyncio.run(ativa.executar(Desconectado(),lento))
         self.assertTrue(fim.wait(1))
 
+    def test_todo_pedido_recebe_resposta_em_qualquer_instante_do_fim(self):
+
+        from fastapi import FastAPI, Request
+        app = FastAPI()
+        async def passar(request, seguir): return await seguir(request)
+        for _ in range(5): app.middleware("http")(passar)
+        @app.get("/x")
+        async def leitura(request: Request, voltas: int):
+            async with ativa.desconexao_do_pedido(request):
+                for _ in range(voltas): await asyncio.sleep(0)
+                return {}
+        async def pedir(voltas):
+            corpo, aberto, saiu = [{"type":"http.request","body":b"","more_body":False}], asyncio.Event(), []
+            async def receber():
+                if corpo: return corpo.pop()
+                await aberto.wait()
+                return {"type":"http.disconnect"}
+            async def enviar(mensagem): saiu.append(mensagem["type"])
+            pedido = asyncio.create_task(app({"type":"http","asgi":{"version":"3.0"},"http_version":"1.1","method":"GET",
+                "path":"/x","raw_path":b"/x","query_string":b"voltas=%d" % voltas,"headers":[],"scheme":"http",
+                "client":("127.0.0.1",1),"server":("127.0.0.1",80),"root_path":""}, receber, enviar))
+            await asyncio.wait([pedido], timeout=3)
+            certo = "http.response.body" in saiu
+            aberto.set()
+            await asyncio.wait([pedido], timeout=3)
+            return certo
+        async def todos():
+            return [v for v, certo in enumerate(await asyncio.gather(*map(pedir, range(24)))) if not certo]
+        self.assertEqual(asyncio.run(todos()), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

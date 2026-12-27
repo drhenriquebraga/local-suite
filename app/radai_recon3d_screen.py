@@ -2490,12 +2490,12 @@ AJUDA_DA_TELA = {
 ALERTA_DA_TELA = (u"Visualização de estudo &mdash; <b>não exporta malha nem "
                   u"estrutura</b>")
 
-AVISO_DA_GRAVACAO = (u"O vídeo pode mostrar o rosto do paciente: é dado de "
+AVISO_DA_GRAVACAO = (u"O vídeo pode mostrar o rosto: trate como dado de "
                      u"paciente. Ele vai para a pasta de downloads do "
                      u"navegador, que pode estar numa pasta que sincroniza "
                      u"com a nuvem.")
-AVISO_CURTO_DA_GRAVACAO = u"pode conter o rosto; é dado de paciente"
-ATO_DA_GRAVACAO = (u"Entendo que este vídeo é dado de paciente e declaro esta "
+AVISO_CURTO_DA_GRAVACAO = u"pode conter o rosto; trate como dado de paciente"
+ATO_DA_GRAVACAO = (u"Vou tratar este vídeo como dado de paciente e declaro esta "
                    u"gravação.")
 ARQUIVO_ATOS_DO_VIDEO = "radai_recon3d_atos.log"
 

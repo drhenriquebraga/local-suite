@@ -280,7 +280,8 @@ def _remendar_localizador(pasta, chave, modulo=None):
             identificador = hashlib.sha256(receita.encode("utf-8")).hexdigest()
         except (TypeError, ValueError):
             return original(*args, **kwargs)
-        destino = os.path.join(pasta, "radai_loc_" + identificador + ".npy")
+
+        destino = os.path.join(pasta, "radai_loc_%d_%s_%s.npy" % (tarefa, str(chave)[:16], identificador))
         if not gravar_entrega:
             try:
                 dados = np.load(destino, mmap_mode="r", allow_pickle=False)
@@ -571,7 +572,10 @@ def _regua_da_conferencia():
     return {"limiar": float(d.LIMIAR_CONCORDANCIA),
             "estruturas": int(d.ESTRUTURAS_MINIMAS_NO_PATCH),
             "fracao": float(d.FRACAO_MINIMA_DE_ESTRUTURA_NO_PATCH),
-            "patches": int(d.PATCHES_MAXIMOS_PARA_CONFERIR)}
+            "patches": int(d.PATCHES_MAXIMOS_PARA_CONFERIR),
+            "logit": float(d.LOGIT_MAXIMO_SEM_ESTRUTURA),
+            "dispensar": int(d.PATCHES_SEM_ESTRUTURA_ATE_DISPENSAR),
+            "por_estrutura": float(d.CONCORDANCIA_MINIMA_POR_ESTRUTURA)}
 
 
 def _argmax_concorda(a, b):
@@ -579,38 +583,48 @@ def _argmax_concorda(a, b):
     return m["concordancia"], m["max_dif"]
 
 
-def _medir_patch(a, b):
+def _matriz_e_rotulos(a):
     import numpy as np
     x = a.detach().float().cpu().numpy() if hasattr(a, "detach") else np.asarray(a)
-    y = b.detach().float().cpu().numpy() if hasattr(b, "detach") else np.asarray(b)
-    ruim = {"concordancia": 0.0, "concordancia_estrutura": 0.0,
-            "max_dif": float("inf"), "estruturas": 0, "fracao": 0.0,
-            "voxels": 0}
-    if x.shape != y.shape:
-        return ruim
-    if not (np.isfinite(x).all() and np.isfinite(y).all()):
-        return ruim
-    ax = np.argmax(x[0], axis=0)
-    ay = np.argmax(y[0], axis=0)
+    return x, (np.argmax(x, axis=1) if np.isfinite(x).all() else None)
+
+
+def _medir_patch(a, b):
+    """`a` é a placa e `b` a referência. As estruturas e a fração contam a união das duas."""
+    import numpy as np
+    x, ax = _matriz_e_rotulos(a)
+    y, ay = _matriz_e_rotulos(b)
+    if x.shape != y.shape or ax is None or ay is None:
+        return {"concordancia": 0.0, "concordancia_estrutura": 0.0,
+                "pior_estrutura": 0.0, "max_dif": float("inf"),
+                "estruturas": 0, "fracao": 0.0, "voxels": 0,
+                "referencia_finita": ay is not None}
     igual = ax == ay
     onde = (ax != 0) | (ay != 0)
-    n_onde = int(onde.sum())
-    classes = np.unique(ay)
+    n = x.shape[1]
+    certos = np.bincount(ay[igual], minlength=n)[1:]
+    uniao = (np.bincount(ax.ravel(), minlength=n)
+             + np.bincount(ay.ravel(), minlength=n))[1:] - certos
+    ha = uniao > 0
     return {"concordancia": float(igual.mean()),
-            "concordancia_estrutura": (float(igual[onde].mean()) if n_onde
+            "concordancia_estrutura": (float(igual[onde].mean()) if ha.any()
                                        else 0.0),
+            "pior_estrutura": (float((certos[ha] / uniao[ha]).min())
+                               if ha.any() else 0.0),
             "max_dif": float(np.max(np.abs(x.astype(np.float64) - y))),
-            "estruturas": int((classes != 0).sum()),
-            "fracao": float((ay != 0).mean()),
-            "voxels": int(ay.size)}
+            "estruturas": int(ha.sum()),
+            "fracao": float(onde.mean()),
+            "voxels": int(ay.size),
+            "referencia_finita": True}
 
 
 class _RedeOpenVINO(object):
 
     def __init__(self, rede, executor, dataset="?", precisao=None,
                  conferir=True, pasta_cache=None, ov=None, chave_pesos=None,
-                 torch_mod=None, regua=None):
+                 torch_mod=None, regua=None, depois=None):
         self._rede = rede
+        self._depois = depois
         self._torch = torch_mod
         self._executor = executor
         self._disp = "GPU" if executor == "openvino_gpu" else "CPU"
@@ -619,6 +633,7 @@ class _RedeOpenVINO(object):
         self._conferido = False
         self._regua = regua
         self._tentativas = 0
+        self._sem_estrutura = 0
         self._so_pytorch = False
         self._compilados = {}
         self._dataset = dataset
@@ -632,6 +647,7 @@ class _RedeOpenVINO(object):
         self._compilados.clear()
         self._conferido = False
         self._tentativas = 0
+        self._sem_estrutura = 0
         self._so_pytorch = False
         self._versao_pesos += 1
         return r
@@ -660,13 +676,16 @@ class _RedeOpenVINO(object):
             self._ov = ov
         t0 = _t.time()
         core = ov.Core()
+        xml = self._caminho_do_ir(forma)
         if self._cache:
             try:
-                core.set_property({"CACHE_DIR": os.path.join(self._cache,
-                                                             "kernels")})
+                # GUARDA: a pasta é da rede, para a rede recusada poder levar a dela embora.
+                core.set_property({"CACHE_DIR": (
+                    xml[:-4] + "_kernels" if xml
+                    else os.path.join(self._cache, "kernels"))})
             except Exception:
                 pass
-        modelo, origem = self._modelo(ov, core, x, forma)
+        modelo, origem = self._modelo(ov, core, x, forma, xml)
         t1 = _t.time()
         conf = {"INFERENCE_PRECISION_HINT": self._prec}
         if self._disp == "CPU":
@@ -683,15 +702,67 @@ class _RedeOpenVINO(object):
         self._compilados[forma] = c
         return c
 
-    def _modelo(self, ov, core, x, forma):
+    def _no_cache(self, nome, *partes):
+        if not (self._cache and self._chave_pesos):
+            return None
         import hashlib
-        xml = None
-        if self._cache and self._chave_pesos:
-            chave = hashlib.sha1(("%s|%s|%d|%s|%s" % (
-                self._chave_pesos, forma, self._versao_pesos,
-                versao_do_pacote("openvino", ov), 1)).encode("utf-8")
-            ).hexdigest()[:20]
-            xml = os.path.join(self._cache, "ir_%s.xml" % chave)
+        texto = "|".join(str(p) for p in (self._chave_pesos,) + partes)
+        return os.path.join(self._cache, nome % hashlib.sha1(
+            texto.encode("utf-8")).hexdigest()[:20])
+
+    def _caminho_do_ir(self, forma):
+        return self._no_cache("ir_%s.xml", forma, self._versao_pesos,
+                              versao_do_pacote("openvino", self._ov), 2)
+
+    def _ficha_de_recusa(self):
+        return self._no_cache("recusada_%s.txt",
+                              versao_do_pacote("openvino", self._ov),
+                              self._executor, self._prec)
+
+    def _ja_recusada(self, x):
+        ficha = self._ficha_de_recusa()
+        if not ficha or not os.path.isfile(ficha):
+            return False
+        self._so_pytorch = True
+        self._apagar_ir(x)
+        _linha(MARCA + "aviso|executor %s: a rede %s ja discordou do PyTorch "
+               "nesta estacao e fica no PyTorch CPU (apagar %s tenta de novo)"
+               % (self._executor, self._dataset, ficha))
+        return True
+
+    def _recusar(self, x, motivo):
+        ficha = self._ficha_de_recusa()
+        if not ficha:
+            return
+        try:
+            os.makedirs(self._cache, exist_ok=True)
+            with open(ficha, "w", encoding="utf-8") as f:
+                f.write("%s\n%s\n" % (self._dataset, motivo))
+        except OSError:
+            pass
+        self._apagar_ir(x)
+
+    def _apagar_ir(self, x):
+        import glob
+        # GUARDA: o Windows não apaga arquivo mapeado, então a rede compilada sai
+        # antes; e o OpenVINO grava o blob só para leitura.
+        self._compilados.clear()
+        xml = self._caminho_do_ir(tuple(int(s) for s in x.shape))
+        kernels = xml[:-4] + "_kernels"
+        for p in [xml, xml[:-4] + ".bin"] + glob.glob(
+                os.path.join(glob.escape(kernels), "*")):
+            try:
+                os.chmod(p, 0o600)
+                os.remove(p)
+            except OSError:
+                pass
+        try:
+            os.rmdir(kernels)
+        except OSError:
+            pass
+
+    def _modelo(self, ov, core, x, forma, xml):
+        if xml:
             if os.path.isfile(xml):
                 try:
                     return core.read_model(xml), "cache"
@@ -703,16 +774,32 @@ class _RedeOpenVINO(object):
                             os.remove(p)
                         except OSError:
                             pass
-        modelo = ov.convert_model(self._rede, example_input=x)
+        # GUARDA: com forma aberta a placa recompila a rede inteira na primeira
+        # inferencia de cada processo, mesmo com cache; a forma fixa evita isso.
+        modelo = ov.convert_model(self._rede, example_input=x,
+                                  input=[list(forma)])
         if xml:
+            tmp = xml[:-4] + ".tmp%d.xml" % os.getpid()
             try:
                 os.makedirs(self._cache, exist_ok=True)
-                tmp = xml[:-4] + ".tmp%d.xml" % os.getpid()
                 ov.save_model(modelo, tmp, compress_to_fp16=False)
                 os.replace(tmp[:-4] + ".bin", xml[:-4] + ".bin")
                 os.replace(tmp, xml)
             except Exception:
                 pass
+            for p in (tmp, tmp[:-4] + ".bin"):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+            # GUARDA: o modelo em memória e o mesmo lido do arquivo têm chaves
+            # diferentes no cache da placa; compilar o da memória deixaria um
+            # blob que nenhum processo volta a usar.
+            if os.path.isfile(xml):
+                try:
+                    return core.read_model(xml), "convertido"
+                except Exception:
+                    pass
         return modelo, "convertido"
 
     def _torch_de_verdade(self):
@@ -730,22 +817,34 @@ class _RedeOpenVINO(object):
     def _passada(self, x):
         import numpy as np
         c = self._compilado(x)
-        xn = (x.detach().cpu().numpy() if hasattr(x, "detach")
-              else np.asarray(x))
+        # GUARDA: o motor pode mandar o bloco em channels_last; a placa le em
+        # ordem C.
+        xn = np.ascontiguousarray(x.detach().cpu().numpy()
+                                  if hasattr(x, "detach") else x)
         return self._torch_de_verdade().from_numpy(
             np.array(c(xn)[0], dtype=np.float32, copy=True))
 
+    def _pytorch(self, x):
+        # GUARDA: o acabamento da rede para a CPU troca o forward por contas no
+        # lugar; ele so entra depois da conversao.
+        if self._depois is not None:
+            self._depois(self._rede)
+            self._depois = None
+        return self._rede(x)
+
     def __call__(self, x):
         if _EXECUTOR.get("desligado") or self._so_pytorch:
-            return self._rede(x)
+            return self._pytorch(x)
         import time as _t
+        if self._conferir and not self._conferido and self._ja_recusada(x):
+            return self._pytorch(x)
         try:
             t0 = _t.time()
             y = self._passada(x)
             s_ov = _t.time() - t0
         except Exception as e:
             self._cair("%s: %s" % (type(e).__name__, str(e)[:200]))
-            return self._rede(x)
+            return self._pytorch(x)
         if self._conferir and not self._conferido:
             try:
                 regua = self._regua or _regua_da_conferencia()
@@ -753,39 +852,60 @@ class _RedeOpenVINO(object):
             except Exception as e:
                 self._cair("a regua da conferencia (radai_devices) nao "
                            "carregou: %s: %s" % (type(e).__name__, str(e)[:120]))
-                return self._rede(x)
+                return self._pytorch(x)
+            if self._sem_estrutura >= regua.get("dispensar", float("inf")):
+                rotulos = _matriz_e_rotulos(y)[1]
+                if rotulos is not None and (rotulos != 0).mean() < regua["fracao"]:
+                    return y
             self._tentativas += 1
             try:
                 t0 = _t.time()
-                ref = self._rede(x)
+                ref = self._pytorch(x)
                 s_torch = _t.time() - t0
                 m = _medir_patch(y, ref)
             except Exception as e:
                 self._cair("a conferencia levantou %s: %s"
                            % (type(e).__name__, str(e)[:160]))
-                return self._rede(x)
+                return self._pytorch(x)
             conc, dif = m["concordancia"], m["max_dif"]
             medivel = dif != float("inf")
-            if medivel and (m["estruturas"] < regua["estruturas"]
-                            or m["fracao"] < regua["fracao"]):
-                if self._tentativas >= regua["patches"]:
+            sem_estrutura = medivel and (m["estruturas"] < regua["estruturas"]
+                                         or m["fracao"] < regua["fracao"])
+            # GUARDA: o bloco sem estrutura suficiente vale so para ele mesmo; quem
+            # confere a rede e um bloco com estrutura.
+            if (sem_estrutura and conc == 1.0 and dif <= regua.get("logit", 0.0)
+                    and float(x.std()) > .05):
+                self._sem_estrutura += 1
+                if self._sem_estrutura == regua.get("dispensar"):
+                    _linha(MARCA + "executor|dataset=%s|sem_estrutura=%d|"
+                           "max_dif_logit=%.3g" % (self._dataset,
+                                                  self._sem_estrutura, dif))
+                return y
+            discorda = not sem_estrutura and (
+                conc < regua["limiar"]
+                or m["concordancia_estrutura"] < regua["limiar"])
+            if sem_estrutura or (not discorda and m["pior_estrutura"]
+                                 < regua.get("por_estrutura", 0.0)):
+                if self._tentativas - self._sem_estrutura >= regua["patches"]:
                     self._so_pytorch = True
-                    _linha(MARCA + "aviso|executor %s na rede %s: nenhum dos "
-                           "%d primeiros patches tinha estrutura para conferir "
-                           "(a referencia pede %d classe(s) de estrutura em "
-                           "%.0f%% do patch) - ESTA rede fica no PyTorch CPU; "
+                    _linha(MARCA + "aviso|executor %s na rede %s: %d patches "
+                           "sem conclusao (a conferencia pede %d classe(s) de "
+                           "estrutura em %.0f%% do patch, e nenhuma estrutura "
+                           "perdida) - ESTA rede fica no PyTorch CPU; "
                            "o executor segue para as outras"
-                           % (self._executor, self._dataset, self._tentativas,
+                           % (self._executor, self._dataset, regua["patches"],
                               regua["estruturas"], regua["fracao"] * 100.0))
                 return ref
             self._conferido = True
-            if (conc < regua["limiar"]
-                    or m["concordancia_estrutura"] < regua["limiar"]):
-                self._cair("patch conferido discorda do PyTorch: argmax "
-                           "%.4f%% (%.4f%% onde ha estrutura), maior "
-                           "diferenca de logit %.3g"
-                           % (conc * 100.0, m["concordancia_estrutura"] * 100.0,
-                              dif))
+            if discorda:
+                motivo = ("patch conferido discorda do PyTorch: argmax "
+                          "%.4f%% (%.4f%% onde ha estrutura), maior "
+                          "diferenca de logit %.3g"
+                          % (conc * 100.0, m["concordancia_estrutura"] * 100.0,
+                             dif))
+                self._cair(motivo)
+                if m["referencia_finita"]:
+                    self._recusar(x, motivo)
                 return ref
             _linha(MARCA + "executor|dataset=%s|conferido=1|concordancia=%.5f"
                    "|concordancia_estrutura=%.5f|estruturas=%d|fracao=%.3f"
@@ -938,6 +1058,43 @@ def _executor_pedido(ambiente=None):
                 "conferir": conferir, "regua": regua,
                 "pasta_cache": cache, "ov": ov,
                 "versao": versao_do_pacote("openvino", ov).split("-")[0]}
+
+
+def ligar_executor(modulo=None, pedido=None):
+    """Liga o executor pedido no ambiente em qualquer motor que crie um nnUNetPredictor."""
+    nome, op = pedido or _executor_pedido()
+    if not nome:
+        return None
+    if modulo is None:
+        import nnunetv2.inference.predict_from_raw_data as modulo
+    op = dict(op or {})
+    _remendar_executor(modulo, nome, precisao=op.get("precisao"),
+                       conferir=op.get("conferir", True),
+                       pasta_cache=op.get("pasta_cache"),
+                       ov=op.get("ov"), regua=op.get("regua"))
+    _linha(MARCA + "remendo|executor=%s|versao=%s|precisao=%s|conferir=%d"
+           % (nome, op.get("versao", "?"), op.get("precisao", "f32"),
+              1 if op.get("conferir", True) else 0))
+    return nome
+
+
+def embrulhar(rede, nome, arquivo_dos_pesos, depois=None):
+    """O mesmo executor para motor que carrega a rede sem o nnUNetPredictor.
+
+    `depois` acaba a rede para rodar no PyTorch, no proprio objeto."""
+    ex, op = _executor_pedido()
+    if not ex or _EXECUTOR.get("desligado") or ex == "xpu":
+        if depois is not None:
+            depois(rede)
+        if ex != "xpu" or _EXECUTOR.get("desligado"):
+            return rede
+        return _RedeXPU(rede, ex, dataset=nome, conferir=op["conferir"],
+                        regua=op["regua"])
+    st = os.stat(arquivo_dos_pesos)
+    return _RedeOpenVINO(rede, ex, dataset=nome, precisao=op["precisao"],
+                         conferir=op["conferir"], pasta_cache=op["pasta_cache"],
+                         ov=op["ov"], regua=op["regua"], depois=depois,
+                         chave_pesos="%s:%d:%d" % (os.path.abspath(str(arquivo_dos_pesos)), st.st_size, int(st.st_mtime)))
 
 
 LIMIAR_EXPORTACAO_NO_PROCESSO_MB = 2048
@@ -1194,16 +1351,8 @@ def aplicar_remendos(resultados_na_cpu=None, sem_autocast=None, modulo=None,
                    % (type(e).__name__, e))
     if ex_nome:
         try:
-            op = dict(ex_op or {})
-            _remendar_executor(modulo, ex_nome, precisao=op.get("precisao"),
-                               conferir=op.get("conferir", True),
-                               pasta_cache=op.get("pasta_cache"),
-                               ov=op.get("ov"), regua=op.get("regua"))
+            ligar_executor(modulo, (ex_nome, ex_op))
             feitos.append("executor")
-            _linha(MARCA + "remendo|executor=%s|versao=%s|precisao=%s|"
-                   "conferir=%d" % (ex_nome, op.get("versao", "?"),
-                                    op.get("precisao", "f32"),
-                                    1 if op.get("conferir", True) else 0))
         except Exception as e:
             _linha(MARCA + "aviso|remendo executor %s FALHOU (%s: %s) - a rede "
                    "e a do PyTorch" % (ex_nome, type(e).__name__, e))
@@ -1293,7 +1442,7 @@ def _campo_externo(tarefa=None, caixa=False, p1=False):
     if not (nome or rede):
         yield
         return
-    if nome and nome not in ("head_glands_cavities", "headneck_bones_vessels"):
+    if nome and nome not in ("head_glands_cavities", "headneck_bones_vessels", "lung_vessels"):
         raise ValueError("Nenhuma dispensa do localizador foi qualificada para " + nome)
     if rede and rede != "headneck_muscles":
         raise ValueError("A seleção do Dataset778 é exclusiva de headneck_muscles.")

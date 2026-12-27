@@ -847,6 +847,43 @@ def _limpar_protocolo(bruto):
     return migrar_protocolo(protocolo)
 
 
+_PRONTOS = (
+    ("exemplo_mama_direita", "Mama Direita", """
+        Breast_L_ai Breast_R_ai Esophagus_ai GreatArteries_ai GreatVeins_ai Heart_ai Liver_ai
+        Lung_L_ai Lung_R_ai Lungs_ai PRV_DA_ai SpinalCord_ai Stomach_ai Trachea_ai Vertebrae_T_ai"""),
+    ("exemplo_mama_esquerda", "Mama Esquerda", """
+        Breast_L_ai Breast_R_ai Esophagus_ai GreatArteries_ai GreatVeins_ai Heart_ai
+        Lung_L_ai Lung_R_ai Lungs_ai PRV_DA_ai SpinalCord_ai Spleen_ai Stomach_ai Trachea_ai
+        Vertebrae_T_ai Ventricle_L_ai Ventricle_R_ai"""),
+    ("exemplo_neuro_eixo", "Neuro-Eixo", """
+        Bag_Bowel_OAR_ai Bladder_ai Bone_Pelvic_ai Brain_ai Brainstem_ai
+        CaudaEquina_ai Esophagus_ai Eye_L_ai Femur_OAR_L_ai Eye_R_ai Femur_OAR_R_ai
+        Heart_ai PRV_DA_ai Kidney_L_ai Kidney_R_ai Larynx_ai Lens_L_ai Lens_R_ai Liver_ai
+        Lung_L_ai Lung_R_ai Lungs_ai OpticChiasm_ai OpticNrv_L_ai OpticNrv_R_ai Pituitary_ai Rectum_ai
+        SpinalCord_ai Spleen_ai Stomach_ai Trachea_ai Femur_L_ai Femur_R_ai
+        Ribs_L_ai Ribs_R_ai Vertebrae_C_ai Vertebrae_L_ai Vertebrae_T_ai
+        Parotid_L_ai Parotid_R_ai"""),
+)
+
+
+def protocolos_prontos():
+    return [{"id": cod, "nome": nome, "modalidade": "CT", "estruturas": nomes.split(),
+             "merges": [], "tem_achado": False} for cod, nome, nomes in _PRONTOS]
+
+
+def _com_os_prontos(documento, lista):
+    """Os prontos entram enquanto a estação não gravou a lista dela; depois vale só o gravado, inclusive o que ela apagou."""
+    if isinstance(documento, dict) and documento.get("prontos"):
+        return lista
+    ids, chaves = {p["id"] for p in lista}, {_chave_protocolo(p) for p in lista}
+    return lista + [p for p in protocolos_prontos()
+                    if p["id"] not in ids and _chave_protocolo(p) not in chaves]
+
+
+def _documento_de_protocolos(lista):
+    return {"versao": 1, "prontos": True, "protocolos": lista}
+
+
 def ler_protocolos(caminho_cfg=None):
     d = _ler_personalizada(NOME_DOS_PROTOCOLOS, caminho_cfg)
     lista = d.get("protocolos") if isinstance(d, dict) else None
@@ -855,21 +892,13 @@ def ler_protocolos(caminho_cfg=None):
         q = _limpar_protocolo(p)
         if q and q["id"] and q["modalidade"]:
             saida.append(q)
-    return saida
+    return _com_os_prontos(d, saida)
 
 
 def protocolos_proprios(modalidade=None, caminho_cfg=None):
     m = modalidade_canonica(modalidade) if modalidade else None
     return [p for p in ler_protocolos(caminho_cfg)
             if m is None or p["modalidade"] == m]
-
-
-def exemplos_de_protocolo(modalidade=None):
-    """Atalhos de fábrica. O prefixo reservado fica fora dos IDs graváveis da estação."""
-    if modalidade and modalidade_canonica(modalidade) != "CT":
-        return []
-    return [dict(p, id="@suite:" + p["cod"]) for p in protocolos_padrao_como_proprios()
-            if p.get("exemplo") and p["modalidade"] == "CT"]
 
 
 def protocolos_padrao_como_proprios():
@@ -899,44 +928,27 @@ def protocolos_padrao_como_proprios():
                               "da_com_coracao": "PRV_DA_ai" in estruturas,
                               "merges": []})
                 if p["cod"] == "mama":
-
-                    for lado, nome, excluir in (
-                        ("direita", "Mama Direita", {"spleen", "heart_ventricle_left", "heart_ventricle_right"}),
-                        ("esquerda", "Mama Esquerda", {"liver"}),
-                    ):
-                        alvos = chaves - excluir
-                        saida.append({"cod": "exemplo_mama_" + lado, "nome": nome, "modalidade": mod,
-                                      "exemplo": True, "da_com_coracao": True,
-                                      "estruturas": list(dict.fromkeys(l["nome_padrao"] for l in validas
-                                                                       if l["chave_anatomica"] in alvos)),
-                                      "merges": []})
-                    saida.append({"cod": "exemplo_neuro_eixo", "nome": "Neuro-Eixo",
-                                  "modalidade": "CT", "exemplo": True, "da_com_coracao": True,
-                                  "estruturas": """
-                                    Bag_Bowel_OAR_ai Bladder_ai Bone_Pelvic_ai Brain_ai Brainstem_ai
-                                    CaudaEquina_ai Esophagus_ai Eye_L_ai Femur_OAR_L_ai Eye_R_ai Femur_OAR_R_ai
-                                    Heart_ai PRV_DA_ai Kidney_L_ai Kidney_R_ai Larynx_ai Lens_L_ai Lens_R_ai Liver_ai
-                                    Lung_L_ai Lung_R_ai Lungs_ai OpticNrv_L_ai OpticNrv_R_ai Rectum_ai
-                                    SpinalCord_ai Spleen_ai Stomach_ai Trachea_ai Femur_L_ai Femur_R_ai
-                                    Ribs_L_ai Ribs_R_ai Vertebrae_C_ai Vertebrae_L_ai Vertebrae_T_ai
-                                    Parotid_L_ai Parotid_R_ai
-                                  """.split(), "merges": []})
+                    saida += [{"cod": q["id"], "nome": q["nome"], "modalidade": mod, "exemplo": True,
+                               "da_com_coracao": True, "estruturas": q["estruturas"], "merges": []}
+                              for q in protocolos_prontos()]
                 if p["cod"] in ("prostata", "pelve"):
                     import radai_pelve
                     for perfil, (base, titulo, _, _, primario) in radai_pelve.PERFIS.items():
                         if p["cod"] == base:
                             saida.append({"cod": perfil, "nome": titulo, "modalidade": "CT",
                                           "estruturas": [n for n in estruturas if base != "pelve" or n != "ProstaticArea_ai"]
-                                                        + list(radai_pelve.SAIDAS_PESSOAIS[perfil].values()),
+                                                        + radai_pelve.saidas_da_copia(perfil),
                                           "merges": []})
     return saida
 
 
 def tasks_de_achado():
+    """As detecções que o protocolo próprio precisa declarar a cada envio."""
     try:
+        import radai_modes
         import radai_sets
         return frozenset(p["task"] for p in radai_sets.PLUGINS
-                         if p.get("achado"))
+                         if p.get("achado")) - radai_modes.ACHADOS_SEM_DECLARAR
     except Exception:
         return frozenset()
 
@@ -1086,7 +1098,7 @@ def _gravar_protocolo_sem_trava(bruto, linhas, caminho_cfg=None, achados=None):
     pos = next((i for i, o in enumerate(lista) if o["id"] == p["id"]), len(nova))
     nova.insert(pos, p)
     ok, erro = _gravar_json(ao_lado_do_config(NOME_DOS_PROTOCOLOS, caminho_cfg),
-                            {"versao": 1, "protocolos": nova})
+                            _documento_de_protocolos(nova))
     if not ok:
         return False, {"ok": False, "erro": erro, "erros": {}}
     return True, {"ok": True, "protocolo": p, "erros": {}}
@@ -1106,7 +1118,7 @@ def _apagar_protocolo_sem_trava(ident, caminho_cfg=None):
     if len(nova) == len(lista):
         return False, u"protocolo que nao existe"
     return _gravar_json(ao_lado_do_config(NOME_DOS_PROTOCOLOS, caminho_cfg),
-                        {"versao": 1, "protocolos": nova})
+                        _documento_de_protocolos(nova))
 
 
 def linhas_da_tabela(modalidade="CT"):
@@ -1129,6 +1141,7 @@ def linhas_da_tabela(modalidade="CT"):
                        "nome_padrao": u"%s" % l["nome_padrao"],
                        "chave_anatomica": u"%s" % (l.get("chave_anatomica") or u""),
                        "bloqueio": l.get("bloqueio", ""),
+                       "opcional": bool(l.get("opcional")), "fonte": l.get("fonte", ""),
                        "no_study": bool(l.get("no_study")),
                        "achado": bool(l.get("achado")),
                        "protocolo": l.get("protocolo") is not False})
@@ -1158,13 +1171,6 @@ def nomes_anatomicos():
 
 
 def nome_anatomico(chave, idioma=IDIOMA_BASE):
-    import radai_pelve
-    if chave in radai_pelve.CHAVES_PESSOAIS:
-        cod = radai_pelve.CHAVES_PESSOAIS[chave]
-        descricao = ("Drenagens pélvicas" if chave.startswith("LNL_") else
-                     "União pélvica" if chave.startswith("PelvisUnion") else
-                     "Próstata e vesículas" if chave == "ProstateSV" else "Referência uterina")
-        return descricao + " · " + ("Masculino" if cod == "prostata_pelve" else "Feminino")
     tabela = nomes_anatomicos()
     if chave and chave not in tabela:
         from radai_task_help import catalogo_publicado
@@ -1374,7 +1380,7 @@ def _importar_sem_trava(dados, secoes, caminho_cfg, chaves, estruturas, modelo, 
     documentos = {}
     if "protocolos" in marcadas:
         validos = previa["protocolos"]["validos"]
-        documentos[NOME_DOS_PROTOCOLOS] = {"versao": 1, "protocolos": validos}
+        documentos[NOME_DOS_PROTOCOLOS] = _documento_de_protocolos(validos)
         feito["gravado"]["protocolos"] = len(validos)
     if "nomes" in marcadas:
         validos = previa["nomes"]["validos"]
@@ -1481,7 +1487,7 @@ def _estado_personalizado(caminho_cfg):
     ids = {p["id"] for p in protocolos}
     if "" in ids or len(ids) != len(protocolos):
         raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
-    return perfil, protocolos
+    return perfil, _com_os_prontos(documento, protocolos)
 
 
 def exportar_personalizadas(caminho_cfg, versao=""):
@@ -1577,7 +1583,7 @@ def transferir_personalizadas(pedido, caminho_cfg, estruturas, *, aplicar=False,
         if usar_entrada:
             documentos[NOME_DOS_NOMES] = {"versao": 1, **perfil}
         if finais != atuais:
-            documentos[NOME_DOS_PROTOCOLOS] = {"versao": 1, "protocolos": finais}
+            documentos[NOME_DOS_PROTOCOLOS] = _documento_de_protocolos(finais)
         _salvar_personalizadas(jornal, documentos)
         return {"ok": True, "adicionados": len(novos), "substituidos": len(conflitos) if substituir else 0,
                 "mantidos": len(iguais) + (0 if substituir else len(conflitos)), "nomes_aplicados": usar_entrada}

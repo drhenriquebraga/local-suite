@@ -141,7 +141,7 @@ def _recibo():
     campos = [("Versão aceita:", registro["versao"]), ("Data do aceite", registro.get("quando"))]
     if "ferramentas_opcionais" in registro:
 
-        nomes = {"cads_open": "CADS open", "lung-rt": "Rastreio Pulmonar", "moose": "MOOSE",
+        nomes = {"cads_open": "CADS open", "moose": "MOOSE",
                  "neuro-rt": "NEURO RT", "nv_segment_ct": "NV-Segment-CT"}
         grupos = sorted(nomes.get(g, g) for g in registro["ferramentas_opcionais"] or ())
         if grupos:

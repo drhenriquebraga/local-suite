@@ -31,8 +31,8 @@ class CatalogoPessoal(unittest.TestCase):
         cls.copias = {p["cod"]: p for p in cfg.protocolos_padrao_como_proprios()}
 
     def test_copias_completas(self):
-        for cod, n in dict(cabeca_pescoco=61, cabeca_pescoco_simples=49, sbrt_figado=41,
-                           abdome=36, coluna_rm=30, mama=18, exemplo_neuro_eixo=38,
+        for cod, n in dict(cabeca_pescoco=65, cabeca_pescoco_simples=53, cranio=17, sbrt_figado=41,
+                           abdome=36, coluna_rm=27, mama=18, exemplo_neuro_eixo=40,
                            exemplo_mama_esquerda=17, exemplo_mama_direita=15).items():
             with self.subTest(cod=cod):
                 p = self.copias[cod]
@@ -124,7 +124,7 @@ class CatalogoPessoal(unittest.TestCase):
                 nomes = doc["secoes"]["nomes"]
                 self.assertEqual(nomes["cores"], {"Lvl_II_L_ai":[12,78,102]})
                 self.assertEqual(nomes["nomes"], {"Lvl_II_L_ai":"NivelIIe"})
-                q, = doc["secoes"]["protocolos"]
+                q = doc["secoes"]["protocolos"][-1]
                 self.assertEqual(q["estruturas"], [*hn.NOMES_STUDY,"ProstateSV_ai","UterusRef_ai"])
                 self.assertEqual(sets.selecao_do_protocolo(q)["unioes"][0]["de"],list(hn.NIVEIS_STUDY))
 
@@ -147,15 +147,17 @@ class CatalogoPessoal(unittest.TestCase):
 
     def test_pelve_dupla_e_ausente(self):
         nomes = [k+"_ai" for k in pelve.CHAVES_PESSOAIS]
-        self.assertEqual(len(set(nomes)), 6)
+        self.assertEqual(len(set(nomes)), 19)
         self.assertTrue(all(len(k)<=16 for k in nomes))
         p = pessoal(*nomes, "Brain_ai")
-        self.assertEqual(len(pelve.pedidos_pessoais(p)),2)
+
+        self.assertEqual([x["perfil"] for x in pelve.pedidos_pessoais(p)], list(pelve.PERFIS))
+        self.assertTrue(set(pelve.CADEIAS) <= set(pelve.pedidos_pessoais(p)[0]["destinos"]))
         with patch.object(sets,"protocolo_proprio",return_value=p),patch.object(pelve,"disponivel",return_value=False):
             r = batch.previa_da_entrega(dict(modo="perso",modalidade="CT",protocolo_proprio="meu"))
             self.assertTrue(r["avisos_protocolo"])
             self.assertEqual([x["chave"] for x in r["oar"]["estruturas"]],["brain"])
-            self.assertEqual(len([l for l in cfg.linhas_da_tabela("CT")[0] if l.get("bloqueio") and l["nome_padrao"] in nomes]),6)
+            self.assertEqual(len([l for l in cfg.linhas_da_tabela("CT")[0] if l.get("bloqueio") and l["nome_padrao"] in nomes]),19)
         self.assertEqual(set(cfg.conferir_protocolo(p, self.linhas["CT"])[0]["estruturas"]),set(p["estruturas"]))
 
     def test_dicom_copia_e_selecao(self):
@@ -177,7 +179,7 @@ class CatalogoPessoal(unittest.TestCase):
         nomes = [k+"_ai" for k in pelve.CHAVES_PESSOAIS]
         extras = None
         for j,n in enumerate(nomes):
-            extras=pelve.juntar(extras,{n:np.asarray(sintetico.cube(5, 15+j*4, 26),dtype=bool)})
+            extras=pelve.juntar(extras,{n:np.asarray(sintetico.cube(5, 15+j%8*4, 18+j//8*8),dtype=bool)})
         self.assertEqual(gravar(pessoal(*nomes),extras),set(nomes))
         self.assertEqual(gravar(pessoal("LNL_PELVIS_M_ai"),extras),{"LNL_PELVIS_M_ai"})
 

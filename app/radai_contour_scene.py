@@ -4,6 +4,24 @@ import numpy as np
 MAX_CROP_VOXELS = 12_000_000
 MAX_ROI_FACES = 250_000
 MAX_SCENE_FACES = 500_000
+STUDIO_FACES = 2_000_000
+NEW_ROI_FACES = 30_000
+
+
+def _studio_target(session, shown):
+    """Triângulos por estrutura: a pequena usa os que a forma pede e as grandes dividem o resto da cena."""
+    import radai_recon3d as recon
+    g = session.geo
+    for number in shown:
+        roi = session.rois[number]
+        if 'shape_faces' in roi:
+            continue
+        rings = [np.asarray(c.get('ContourData', []), dtype=float)
+                 for c in (roi.get('contours') or {}).get('ContourSequence', [])]
+        rings = [(p.reshape(-1, 3) @ g['direction'])[:, :2] for p in rings if p.size >= 9 and p.size % 3 == 0]
+        roi['shape_faces'] = recon.triangulos_da_forma([(0, rings)], g['spacing'][0]) if rings else NEW_ROI_FACES
+    share = recon.teto_por_estrutura([session.rois[n]['shape_faces'] for n in shown], STUDIO_FACES)
+    return int(min(MAX_ROI_FACES / 1.15, share))
 
 
 def _original_surface(session, number, roi, target):
@@ -92,9 +110,10 @@ def _studio_surface(session, mask, lo, hi, target):
     return vertices,faces
 
 
-def scene(session,known=None,rois=None,studio_count=None):
+def scene(session,known=None,rois=None,studio=None):
     from radai_contour_edit import EditError, fail, check_preview
-    if studio_count is not None and (type(studio_count) is not int or not 1<=studio_count<=1024 or not isinstance(rois,list) or len(rois)!=1):
+    if studio is not None and (not isinstance(studio,list) or not 1<=len(studio)<=1024 or not isinstance(rois,list) or len(rois)!=1
+                               or any(type(i) is not int or i not in session.rois for i in studio)):
         fail('INVALID_INPUT','Pedido de reconstrução inválido.')
     if known is None:known={}
     if not isinstance(known,dict) or len(known)>1024 or any(not isinstance(k,str) or type(v) is not int or v<0 for k,v in known.items()):
@@ -126,7 +145,7 @@ def scene(session,known=None,rois=None,studio_count=None):
 
     for number,roi in sorted(candidates,key=lambda pair:(pair[0] not in session.dirty,pair[0])):
         check_preview()
-        edge = studio_count and roi.get('reason') == 'FOV_EDGE' and roi.get('rings')
+        edge = studio and roi.get('reason') == 'FOV_EDGE' and roi.get('rings')
         if roi.get('rings') and not edge:
             add_original_lines(number,roi)
             continue
@@ -134,10 +153,10 @@ def scene(session,known=None,rois=None,studio_count=None):
             skipped.append(dict(roi=number,reason='UNSUPPORTED_CONTOUR'));continue
         was_loaded=number in session.masks
         try:
-            cached=None if studio_count else session.mesh_cache.get(number)
+            cached=None if studio else session.mesh_cache.get(number)
             if cached is None:
-                target=min(80000,max(5000,400000//studio_count)) if studio_count else None
-                surface=_original_surface(session,number,roi,target) if studio_count else None
+                target=_studio_target(session,studio) if studio else None
+                surface=_original_surface(session,number,roi,target) if studio else None
                 if surface is None and edge:
                     add_original_lines(number,roi)
                     continue
@@ -150,7 +169,7 @@ def scene(session,known=None,rois=None,studio_count=None):
                     if surface is None:
                         lo=np.array([v[0] for v in occupied]);hi=np.array([v[-1]+1 for v in occupied]);shape=hi-lo
                         voxels=int(np.prod(shape+2))
-                        if studio_count:
+                        if studio:
                             surface = _studio_surface(session,m,lo,hi,target)
                     if surface is not None:
                         lps,faces=surface
@@ -170,7 +189,7 @@ def scene(session,known=None,rois=None,studio_count=None):
             if total+len(cached['faces'])>MAX_SCENE_FACES:
                 skipped.append(dict(roi=number,reason='RESOURCE_LIMIT'));continue
             check_preview()
-            if not studio_count:session.mesh_cache[number]=cached
+            if not studio:session.mesh_cache[number]=cached
             total+=len(cached['faces'])
             if known.get(str(number))==cached['geometry_revision']:
                 meshes.append(dict(roi=number,name=roi['name'],color=roi['color'],unchanged=True,

@@ -69,8 +69,9 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
             self.assertFalse(set(lote.COMPLEMENTOS_CT) & {t["task"] for t in rm["tasks"]})
             tarefas = [ct["base_item"]["task"], *(t["task"] for t in ct["tasks"])]
             self.assertEqual(len(tarefas), len(set(tarefas)))
-            self.assertTrue({"lnl_pelvis_m", "lnl_pelvis_f"} <= set(tarefas))
-            self.assertEqual(len(set(tarefas) - {"lnl_pelvis_m", "lnl_pelvis_f"}), 27)
+            pelvicas = {"lnl_pelvis_m", "lnl_pelvis_f", "lnl_pelvis_reto", "lnl_pelvis_loja"}
+            self.assertTrue(pelvicas <= set(tarefas))
+            self.assertEqual(len(set(tarefas) - pelvicas), 28)
             self.assertEqual(sum(it["task"] == "prv_da" for it in ct["tasks"]), 1)
             for t in ct["tasks"]:
                 if t.get("complemento"):
@@ -122,6 +123,27 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
             self.assertTrue(resultados["full_automatico"])
             self.assertEqual(resultados["full_manual"]["tasks_marcadas"], ["moose_ribs", "jhu_rectum"])
             self._verificar_comparadores(resultados)
+            self._verificar_quiasma(resultados["quiasma"])
+
+    def _verificar_quiasma(self, r):
+        """Acompanha o encéfalo em TC do Buti nos protocolos de crânio e de cabeça e pescoço, e a chave dele só o desliga."""
+        liga = lambda caso: (r[caso]["buti"], r[caso]["braga"])
+        for caso in ("cranio", "cabeca_pescoco", "cabeca_pescoco_simples"):
+            self.assertEqual(liga(caso), (True, True), caso)
+        self.assertEqual(liga("torax"), (False, False))
+        self.assertEqual(liga("so_braga_fora"), (True, False))
+        self.assertEqual(liga("sem_buti"), (False, False))
+        self.assertEqual(liga("buti_de_volta"), (True, True))
+        self.assertEqual(liga("torax_com_braga"), (True, True))
+        self.assertEqual(liga("sem_peso"), (True, False))
+        for caso, pede, hipofise in (("cranio", True, True), ("so_braga_fora", False, False),
+                                     ("buti_de_volta", True, True), ("torax_com_braga", True, True)):
+            escolha = lote.escolha_da_serie(lote._com_escolhas_da_tela({"series": [r[caso]["pedido"]]})[0])
+            self.assertEqual(lote.quiasma_solicitado(escolha), pede, caso)
+            self.assertTrue(lote.motores_do_perso(escolha)["cranio_ct"], caso)
+            chaves = {it["chave"] for it in lote.previa_da_entrega(r[caso]["pedido"])["oar"]["estruturas"]}
+            self.assertIn("optic_chiasm", chaves, caso)
+            self.assertEqual("pituitary" in chaves, hipofise, caso)
 
     def _verificar_comparadores(self, resultados):
         import radai_moose_engine as moose
@@ -145,8 +167,8 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
     @staticmethod
     def _escolher(ct):
 
-        nomes = ("_ppsDaSerie", "_ppDaSerie", "_travadasPeloPp", "_porTask", "_arrastavel",
-                 "complementoLigado", "tasksLigadas", "_soAsDele", "ligarProtocolo",
+        nomes = ("_ppsDaSerie", "_ppDaSerie", "vertebrasDaSerie", "_protocoloDasVertebras", "_travadasPeloPp", "_porTask", "_arrastavel",
+                 "complementoLigado", "tasksLigadas", "_acompanhantes", "_soAsDele", "ligarProtocolo",
                  "ligarProtocoloProprio", "ligarSelecaoLivre", "chaveDaTask", "tasksDeFabrica",
                  "protocolosLigados", "protocolos3dLigados", "chavesDeFabrica", "chavesFinais", "_compBloqueada",
                  "comparacaoDe", "mudarComparador", "reiniciarProtocolo", "payloadDaSerie", "_tirarDoOar")
@@ -199,6 +221,14 @@ mudarComparador(s,e,'mse_cardiac',false,'mse');
 resultado.comparadores.corpo=payloadDaSerie(s);
 mudarComparador(s,e,'mse',false,null);
 resultado.comparadores.nenhum=payloadDaSerie(s);
+const quiasma=resultado.quiasma={}, doQuiasma=opt.tasks.find(t=>t.task==='quiasma_hipofise');
+function anotar(caso){const on=tasksLigadas(s,e); quiasma[caso]={buti:!!on.cranio_ct,braga:!!on.quiasma_hipofise,pedido:payloadDaSerie(s)}}
+for(const cod of ['cabeca_pescoco','cabeca_pescoco_simples','torax','cranio']){e=inicio(); ligarProtocolo(s,e,cod,true); anotar(cod)}
+doQuiasma.instalado=false; anotar('sem_peso'); doQuiasma.instalado=true;
+chaveDaTask(s,e,'quiasma_hipofise',false); anotar('so_braga_fora');
+chaveDaTask(s,e,'cranio_ct',false); anotar('sem_buti');
+chaveDaTask(s,e,'cranio_ct',true); anotar('buti_de_volta');
+e=inicio(); ligarProtocolo(s,e,'torax',true); chaveDaTask(s,e,'quiasma_hipofise',true); anotar('torax_com_braga');
 console.log(JSON.stringify(resultado));"""
 
     def test_coronaria_so_acompanha_destino_cardiaco(self):
@@ -285,7 +315,8 @@ console.log(JSON.stringify(resultado));"""
             resumo = xfer.transferir(pedido, *args)
             self.assertEqual(len(resumo["personalizadas"]["conflitos"]), 1)
             xfer.transferir(dict(pedido, revisao=resumo["revisao"]), *args, aplicar=True)
-            self.assertIs(config.ler_protocolos(destino)[0]["da_com_coracao"], False)
+            guardado, = [p for p in config.ler_protocolos(destino) if p["id"] == "cardio"]
+            self.assertIs(guardado["da_com_coracao"], False)
         uniao = {"nome":"DA_ai", "de":["Heart_ai","DA_ai"]}
         _, erros = config.conferir_protocolo(dict(outros, merges=[uniao]), linhas)
         self.assertIn("uniao:0", erros)

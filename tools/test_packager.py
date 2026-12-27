@@ -766,7 +766,7 @@ def teste_esperar_a_rede_nao_prende_a_janela():
                 u"$script:Espera = $null\n"
                 u"$script:Fonte = $null\n"
                 u"$script:PulsouAberta = 0\n"
-                u"$script:ReciboIndividual = $null; $script:TransporteLiberado = $false\n"
+                u"$script:ReciboIndividual = $null\n"
                 u"function Pump { $script:Pumps++\n"
                 u"    if ($script:Espera -and -not $script:Espera.IsCompleted) {\n"
                 u"        $script:PulsouAberta++ }\n"
@@ -792,7 +792,7 @@ def teste_esperar_a_rede_nao_prende_a_janela():
              u"'PRAZO:nao levantou' } catch { 'PRAZO:' + $_.Exception.Message }\n"
              u"try { BaixarSemTravar 'file:///ausente' 'sem-termos'; 'TERMOS:erro' } "
              u"catch { 'TERMOS:' + $_.Exception.Message }\n"
-             u"$script:TransporteLiberado = $true\n"
+             u"$script:ReciboIndividual = 'aceito'\n"
              u"BaixarSemTravar '%s' '%s'\n"
              u"'BAIXOU:' + (Get-Item -LiteralPath '%s').Length\n"
              u"try { BaixarSemTravar '%s' '%s'; 'AUSENTE:nao levantou' } catch { "
@@ -801,7 +801,7 @@ def teste_esperar_a_rede_nao_prende_a_janela():
                 os.path.join(tmp, "d2.bin")))
         out, _rc = _rodar_harness(h, timeout=60)
         m = _marcas(out)
-        checar(u"sem aceite nem transporte autorizado, o download para antes de ler o arquivo",
+        checar(u"sem aceite, o download para antes de ler o arquivo",
                u"termos de uso" in m.get(u"TERMOS", u""), m.get(u"TERMOS"))
         checar(u"a espera devolve a vez a janela ANTES de terminar",
                (m.get(u"PULSOU") or u"0") != u"0",
@@ -2802,12 +2802,13 @@ def teste_autoteste_percorre_a_tela():
     if "PASS: Native installer flow and layout" in marc:
         rows = marc.get("VERSAO_COMPONENTE", [])
         checar("o autoteste nativo chega ao fim", p.returncode == 0, saida[-240:])
-        checar("quatro componentes com código, pacote e estado",
-               len(rows) == 4 and all(len(row) == 4 and all(row) for row in rows), rows)
-        checar("a abertura lista os quatro componentes", [r[0] for r in rows if r] ==
-               ["Local Suite (principal)", "Rastreio Pulmonar", "NEURO RT", "Drenagens pélvicas"], rows)
-        checar("a orientação do patch aponta para o item 8",
-               bool(rows) and rows[-1][1:] == ["C19", "9.0 + C19", "Configurações · 8"], rows)
+        checar("dois componentes com código, pacote e estado",
+               len(rows) == 2 and all(len(row) == 4 and all(row) for row in rows), rows)
+        checar("a abertura lista o pacote principal e o patch adicional", [r[0] for r in rows if r] ==
+               ["Local Suite (principal)", "Patch adicional #1"], rows)
+        checar("o patch mostra quantos dos dois itens a estação tem",
+               bool(rows) and rows[-1][1:3] == ["#1", "9.0"] and re.match(r"Completo$|1 de 2$|Não ", rows[-1][3]), rows)
+        checar("nenhum clicável fica fora da aba ou da janela", not marc.get("FORA"), marc.get("FORA"))
         return
     if u"FIM" not in marc:
         if any(m in saida for m in ("ShowDialog", "STA", "no display")):
@@ -3000,13 +3001,10 @@ def teste_autoteste_percorre_a_tela():
            marca.get(u"ordem") == u"ok", marca.get(u"ordem"))
 
     _ent = _entrega()
-    plugins = json.loads(io.open(os.path.join(RAIZ, "packager", "plugin-options.json"), encoding="utf-8").read())["plugins"]
-    expected = [("Local Suite (principal)", _ent.get("VERSAO"), _ent.get("BUNDLE_MINIMO"))]
-    for label, plugin in (("Rastreio Pulmonar", "lung-rt"), ("NEURO RT", "neuro-rt")):
-        expected.append((label, plugins[plugin]["code_version"], plugins[plugin]["minimum_offline_bundle_version"]))
-    expected.append(("Drenagens pélvicas", "C19", "9.0 + C19"))
+    expected = [("Local Suite (principal)", _ent.get("VERSAO"), _ent.get("BUNDLE_MINIMO")),
+                ("Patch adicional #1", "#1", "9.0")]
     actual = [tuple(row[:3]) for row in marc.get("VERSAO_COMPONENTE", []) if len(row) == 4 and row[3]]
-    checar("a capa mostra o código e o bundle mínimo das quatro linhas", actual == expected, actual)
+    checar("a capa mostra o código e o bundle mínimo das duas linhas", actual == expected, actual)
 
     fora = marc.get(u"FORA", [])
     checar(u"nenhum clicavel caiu fora da aba", not fora,

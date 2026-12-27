@@ -26,6 +26,7 @@ _queues = {}
 _guard = threading.RLock()
 QUEUE_MAX = 32
 GROUP_MAX = 6
+AGAIN_WAIT = 20
 # GUARDA: cada bloco do composto pede apenas as classes das partes autorizadas.
 CLICK_COMPOUNDS = ("lung_right", "lung_left", "lungs", "bone_pelvic", "vertebrae_cervical")
 # GUARDA: o NV-Segment-CT só roda estas classes com o ponto dentro do modelo
@@ -759,7 +760,7 @@ def _suggest(session, worker, check, progress, item, points, labels, mm, first, 
         try:
             check(estimate)
         except EditError as exc:
-            if exc.code != "RESOURCE_LIMIT":
+            if exc.code not in ("RESOURCE_LIMIT", "LOW_MEMORY"):
                 raise
             partial = True
             break
@@ -888,7 +889,7 @@ def infer(session, data, parar=None):
                               geometry[1], session.geo["volume"].shape)
                 return dict(preview_id=token, seconds=elapsed, **_details(preview))
         except MemoryError:
-            fail("RESOURCE_LIMIT", "Memória insuficiente para o rascunho.", 409)
+            fail("LOW_MEMORY", "Memória insuficiente para o rascunho.", 409)
         finally:
             with session.lock:
                 if getattr(session, "nv_progress", None) is progress:
@@ -1109,7 +1110,7 @@ def crop_size(session):
 def group_jobs(session, pending):
     """Junta os cliques que cabem numa caixa so, com folga de 20% em cada lado."""
     # GUARDA: classe que exige ponto roda sozinha; em grupo, o modelo recebe só as classes.
-    if pending[0]["item"].get("point"):
+    if pending[0]["item"].get("point") or pending[0].get("again"):
         return [pending[0]]
     reach = crop_size(session)*.6
     group = [pending[0]]
@@ -1117,13 +1118,23 @@ def group_jobs(session, pending):
     for job in pending[1:]:
         if len(group) >= GROUP_MAX:
             break
-        if job["item"].get("point"):
+        if job["item"].get("point") or job.get("again"):
             continue
         nlo, nhi = np.minimum(lo,job["point"]), np.maximum(hi,job["point"])
         if np.all(nhi-nlo <= reach):
             group.append(job)
             lo, hi = nlo, nhi
     return group
+
+
+def _again(q, job, error):
+    """Falta de memória passa: a estrutura volta uma vez, sozinha, para o fim da fila. Chame com q.lock."""
+    if error not in ("LOW_MEMORY", "RESOURCE_LIMIT") or job.get("again"):
+        return False
+    job.update(state="queued", group=None, blocks=0, again=True)
+    q.jobs.remove(job)
+    q.jobs.append(job)
+    return True
 
 
 def _serve_queue(session, q):
@@ -1144,14 +1155,14 @@ def _serve_queue(session, q):
         except EditError as exc:
             error = exc.code
         except MemoryError:
-            error = "RESOURCE_LIMIT"
+            error = "LOW_MEMORY"
         except Exception:
             logging.getLogger(__name__).exception("NV-Segment-CT: fila de cliques")
         finally:
             with q.lock:
                 q.execution = None
                 for job in group:
-                    if job["state"] == "running":
+                    if job["state"] == "running" and not _again(q, job, error):
                         job.update(state="failed", error_code=error)
                 q.jobs = [j for j in q.jobs if j["state"] != "cancelled"]
 
@@ -1175,7 +1186,16 @@ def _run_group(session, q, group):
     center = np.rint((points.min(0) + points.max(0)) / 2).astype(int)
     first = crop_geometry(session, center)
     volume = session.geo["volume"][first[1]]
-    check(volume.size * 16 + LIMIT**3 * 12)
+    need = volume.size * 16 + LIMIT**3 * 12
+    deadline = time.monotonic() + (AGAIN_WAIT if group[0].get("again") else 0)
+    while True:
+        try:
+            check(need)
+            break
+        except EditError as exc:
+            if exc.code != "LOW_MEMORY" or time.monotonic() >= deadline:
+                raise
+        time.sleep(.5)
     with _lease(session, execution, check, wait=True) as worker:
         single = len(group) == 1 and _uses_points(group[0]["item"])
         wanted = sorted({c for j in group for c in (j["item"].get("parts") or [j["label"]])})
@@ -1212,9 +1232,10 @@ def _run_group(session, q, group):
                                    **_details(preview))
                     measured.append(preview["initial_contact"])
             except (EditError, MemoryError) as exc:
+                error = getattr(exc, "code", "LOW_MEMORY")
                 with q.lock:
-                    if job["state"] == "running":
-                        job.update(state="failed", error_code=getattr(exc, "code", "RESOURCE_LIMIT"))
+                    if job["state"] == "running" and not _again(q, job, error):
+                        job.update(state="failed", error_code=error)
                 measured.append(False)
         elapsed = round(time.monotonic() - start_time, 2)
         logging.getLogger(__name__).info("NV-Segment-CT fila: %d estrutura(s), %s, %.2f s",

@@ -1,0 +1,56 @@
+{
+  "schema": "local-suite/plugin-options/1",
+  "plugins": {
+    "neuro-rt": {
+      "schema": "neuro-rt/consent-policy/1",
+      "plugin_id": "neuro-rt",
+      "version": "1.3",
+      "language": "pt-BR",
+      "title": "Termo do plugin NEURO RT",
+      "clauses": [
+        {
+          "id": "scope",
+          "text": "NEURO RT é um plugin de estudo e pesquisa da Local Suite."
+        },
+        {
+          "id": "nidus",
+          "text": "Nidus RT realiza construção geométrica a partir das entradas escolhidas pelo usuário. Não detecta lesões. O consenso ajustável entre união e interseção das projeções é uma sugestão geométrica; sua exportação para RTSTRUCT exige ação explícita, permanece UNAPPROVED e não cria CTV."
+        },
+        {
+          "id": "clinical",
+          "text": "Não é software médico registrado e não substitui o fluxo clínico do serviço. Resultados são sugestões não aprovadas (UNAPPROVED). Nenhuma tela aprova contornos. Revisão e aprovação para tratamento são atos do profissional responsável no TPS."
+        },
+        {
+          "id": "licenses",
+          "text": "A integração NEURO RT, o Nidus e o núcleo compartilhado usam a licença Apache-2.0. Componentes, modelos, pesos e atlas preservam suas licenças próprias, avisos e atribuições distribuídos em LICENSE, NOTICE, licenses e catalog. Este aceite não concede uma licença geral aos pesos nem altera licenças originais."
+        },
+        {
+          "id": "local",
+          "text": "O processamento usa arquivos e recursos locais escolhidos pelo usuário. Instalação e atualização consultam o GitHub e baixam componentes autorizados. Essas rotinas não enviam exames. O usuário deve respeitar as permissões de acesso às pastas e proteger seus dados."
+        },
+        {
+          "id": "suite",
+          "text": "Este documento complementa os Termos, a Política e os Créditos da Local Suite. O aceite permite instalar e conhecer a ferramenta; não constitui validação clínica nem aprovação de qualquer resultado."
+        }
+      ],
+      "digest": "bf83b07856cef6ae76a0d2360a5eb93b7b8d5fb71fb554905adaf34a1626a7fa",
+      "code_version": "1.3.23",
+      "minimum_offline_bundle_version": "1.3.0",
+      "models": [
+        "Glioma – Attention U-Net 3D",
+        "Glioblastoma pós-operatório (3 sequências)",
+        "Anatomia – SynthSeg",
+        "Anatomia – CerebrA / ANTs",
+        "Máscara cerebral auxiliar (MRI_Brain)",
+        "Glioblastoma pré-operatório (MRI_GBM)",
+        "Glioblastoma pós-operatório (1 sequência)",
+        "Glioma de baixo grau pré-operatório",
+        "Meningioma pré-operatório",
+        "Metástase pré-operatório"
+      ],
+      "disk_bytes_max": 1543736488,
+      "payload_bytes": 823872930,
+      "cache_bytes": 719863558
+    }
+  }
+}

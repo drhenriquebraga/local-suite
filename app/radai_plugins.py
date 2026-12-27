@@ -11,16 +11,13 @@ from pathlib import Path, PureWindowsPath
 
 PLUGIN_ID = 'neuro-rt'
 HOST_CONTRACT = 'local-suite/plugins/1'
-PLUGIN_PATHS = {'neuro-rt': 'Plugins/NEURO RT', 'lung-rt': 'Plugins/LUNG RT'}
+PLUGIN_PATHS = {'neuro-rt': 'Plugins/NEURO RT'}
 CODE_UPDATE_VIA_SUITE = 'O código dos plugins é atualizado pelo instalador principal da Local Suite.'
 _MOUNT_LOCK = threading.RLock()
 _UPDATE_PROVIDER = None
 
 
 def preparo_em_andamento():
-    import radai_lung_plugin
-    if radai_lung_plugin.preparing():
-        return True
     provider = _UPDATE_PROVIDER
     if provider is None:
         return False
@@ -117,16 +114,7 @@ def discover_plugin(suite_root, plugin_id=PLUGIN_ID, host_info=None, *, cancelle
             return result
         version = state.get('active_version')
         _version(version)
-        code_relative = state.get('code_path', 'versions/' + version) if plugin_id == 'lung-rt' else 'versions/' + version
-        if plugin_id == 'lung-rt' and not (code_relative == 'versions/' + version or code_relative.startswith('versions/' + version + '/')):
-            raise ValueError('Código não corresponde à versão ativa.')
-        code = _inside(plugin, code_relative)
-        if plugin_id == 'lung-rt':
-            import radai_lung_install as lung_sdk
-            raw_inventory = (code / 'release-manifest.json').read_bytes()
-            inventory_sha = hashlib.sha256(raw_inventory).hexdigest()
-            if inventory_sha not in lung_sdk.TRUSTED_CODE_INVENTORIES or state.get('inventory_sha256') != inventory_sha:
-                raise ValueError('Inventário LUNG RT não corresponde à release autorizada pelo host.')
+        code = _inside(plugin, 'versions/' + version)
         manifest = _json(code / 'module.json')
         if (manifest.get('schema') != plugin_id + '/plugin-manifest/1'
                 or manifest.get('id') != plugin_id or manifest.get('version') != version
@@ -243,8 +231,7 @@ def _mount_plugin(app, installation, host_services):
     plugin_id = installation.get('plugin_id', PLUGIN_ID)
     if plugin_id not in PLUGIN_PATHS:
         raise ValueError('Plugin não autorizado.')
-    mount_key = 'neuro_plugin_mount' if plugin_id == PLUGIN_ID else 'lung_plugin_mount'
-    previous = getattr(app.state, mount_key, None)
+    previous = getattr(app.state, 'neuro_plugin_mount', None)
     if previous is not None:
         if previous['version'] != installation['active_version']:
             raise RuntimeError('Reabra o Local Suite para ativar a nova versão do plugin.')
@@ -261,9 +248,7 @@ def _mount_plugin(app, installation, host_services):
     spec.loader.exec_module(adapter)
     service = getattr(adapter, installation['adapter_function'])(app, code, host_services=host_services)
     receipt = {'mounted': True, 'version': installation['active_version'], 'service': service}
-    setattr(app.state, mount_key, receipt)
-    if plugin_id == PLUGIN_ID:
-        app.state.neuro_plugin_mount = receipt
+    app.state.neuro_plugin_mount = receipt
     return receipt
 
 
@@ -513,7 +498,7 @@ def montar(app, cfg=None):
     def landing(request: Request):
         local(request)
         import radai_plugin_setup_ui
-        return HTMLResponse(radai_plugin_setup_ui.landing('neuro'), headers={'Cache-Control': 'no-store'})
+        return HTMLResponse(radai_plugin_setup_ui.landing(), headers={'Cache-Control': 'no-store'})
 
     def mini_sem_recursos(*, nidus):
         import radai_menu
@@ -586,7 +571,10 @@ def montar(app, cfg=None):
         return plan
 
     async def automatic_weights_plan(operation):
+        import radai_config
         import radai_plugin_bootstrap
+        if radai_config.envio_externo() is not True:
+            raise HTTPException(409, radai_config.FRASE_ENVIO_DESLIGADO)
         folder = await run_in_threadpool(radai_plugin_bootstrap.seed_for_install,suite_root,PLUGIN_ID)
         return await run_in_threadpool(radai_neuro_install.prepare_external_plan,
             {'mode':'local','local_source_accepted':True,'action':operation,'resources_only':True},

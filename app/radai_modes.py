@@ -75,6 +75,12 @@ TASKS_POR_TOPOGRAFIA = {
     MEMBROS: (),
 }
 
+# GUARDA: estas duas ficam fora da tabela acima. A tabela é conferida contra a lista de detecções, e o Vigia
+# para quando ela traz uma; o nódulo no tórax entra por `tasks_do_nodulo`, que só responde por ele.
+TASKS_DO_NODULO = ("lung_nodules", "lung_vessels")
+
+ACHADOS_SEM_DECLARAR = frozenset(("lung_nodules",))
+
 CORACAO_MINIMO_CM3 = 100.0
 TASKS_DO_CORACAO_SEM_TORAX = ("trunk_cavities",)
 
@@ -251,6 +257,21 @@ def _coracao_fora_do_torax(regioes, coracao_cm3, mod):
     return TASKS_DO_CORACAO_SEM_TORAX if cm3 >= CORACAO_MINIMO_CM3 else ()
 
 
+def tasks_do_nodulo(regioes, modalidade="CT", permitidas=None, catalogo=None, espessura_mm=None):
+    """A busca de nódulos e os vasos em volta deles, em toda TC com tórax reconhecido. Os vasos pedem corte fino."""
+    mod = _modalidade(modalidade)
+    if mod != "CT" or TORAX not in set(regioes or ()):
+        return ()
+    fora = tuple(_filtrar(TASKS_DO_NODULO, mod, permitidas, catalogo))
+    if TASKS_DO_NODULO[0] not in fora:
+        return ()
+    if espessura_mm is not None:
+        from radai_triage import ESPESSURA_RECUSA_MM
+        if not 0 < espessura_mm <= ESPESSURA_RECUSA_MM:
+            return TASKS_DO_NODULO[:1]
+    return fora
+
+
 def tasks_da_topografia(regioes, modalidade="CT", permitidas=None, achados=(),
                         catalogo=None, coracao_cm3=None):
     mod = _modalidade(modalidade)
@@ -302,7 +323,8 @@ def conferir_regra_a(origem, tasks, achados):
             u"a lista montada por %s trouxe %d task(s) de achado sem ninguem "
             u"ter pedido: %s. O que roda por omissao nao procura achado -- a "
             u"regra 6 (13/09/2026) permite deteccao POR ATO DECLARADO, que e "
-            u"a chave da task ligada no PERSONALIZADO do «Rodar agora». O "
+            u"a chave da task ligada no PERSONALIZADO do «Rodar agora» ou a "
+            u"escolha de um protocolo que a declara em `achados`. O "
             u"vigia nao le task do config. Nao e pela tabela por topografia "
             u"(TASKS_POR_TOPOGRAFIA), nem pela pre-marcacao de um estudo, nem "
             u"pelo que um protocolo arrasta."
@@ -346,9 +368,8 @@ def normalizar_modo(valor):
 
 PROTOCOLOS = (
     {"cod": "cranio", "rotulo": u"Crânio", "modalidade": "CT",
-     "ajuda": (u"Glândulas e cavidades da cabeça (olhos, cristalinos, nervos "
-               u"ópticos, conduto auditivo) e o "
-               u"encéfalo em TC (tronco e quiasma também no STUDY)."),
+     "ajuda": (u"Olhos, cristalinos, nervos, quiasma e tratos ópticos, hipófise e haste, "
+               u"condutos auditivos, encéfalo e tronco encefálico."),
      "tasks": ("head_glands_cavities",),
      "motores": ("cranio_ct",)},
     {"cod": "cabeca_pescoco_simples", "rotulo": u"Cabeça e Pescoço Simples",
@@ -361,31 +382,32 @@ PROTOCOLOS = (
      "tasks": TASKS_CP + ("headneck_muscles",),
      "motores": ("hnlnl", "cranio_ct")},
     {"cod": "torax", "rotulo": u"Tórax", "modalidade": "CT",
-     "ajuda": "Pulmões, coração, vias aéreas e vasos torácicos.",
-     "tasks": ("trunk_cavities", "pleural_pericard_effusion", "lung_vessels"),
-     "motores": ()},
+     "ajuda": (u"Pulmões, coração, traqueia, esôfago, grandes vasos e nódulos pulmonares, com as artérias e veias do pulmão "
+               u"num cubo de 10 cm em volta de cada nódulo."),
+     "tasks": ("trunk_cavities", "pleural_pericard_effusion", "lung_nodules", "lung_vessels"),
+     "motores": (), "achados": ("lung_nodules",)},
     {"cod": "mama", "rotulo": u"Mama", "modalidade": "CT",
-     "ajuda": "Ambas as mamas, tórax, estômago, fígado, baço, ventrículos e PRV da descendente anterior.",
-     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion",
-               "lung_vessels", "moose_lv"),
+     "ajuda": "Ambas as mamas, tórax, estômago, fígado, baço, ventrículos e coronária descendente anterior.",
+     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "moose_lv"),
      "motores": ()},
 
     {"cod": "torax_mama", "rotulo": u"Tórax / Mama", "modalidade": "CT", "legado": True,
-     "ajuda": 'Segmenta mamas, cavidades torácicas, vasos e vias aéreas.',
-     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion",
-               "lung_vessels"),
-     "motores": ()},
+     "ajuda": 'Segmenta mamas, cavidades torácicas, grandes vasos e nódulos pulmonares.',
+     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "lung_nodules", "lung_vessels"),
+     "motores": (), "achados": ("lung_nodules",)},
     {"cod": "sbrt", "rotulo": u"SBRT Pulmão / Fígado", "modalidade": "CT",
      "legado": True,
      "ajuda": (u"A cavidade do tronco, a glândula mamária, o derrame e os "
                u"segmentos hepáticos, estes num arquivo próprio."),
      "tasks": ("trunk_cavities", "breasts", "liver_segments",
-               "pleural_pericard_effusion", "lung_vessels"),
-     "motores": ()},
+               "pleural_pericard_effusion", "lung_nodules", "lung_vessels"),
+     "motores": (), "achados": ("lung_nodules",)},
     {"cod": "sbrt_pulmao", "rotulo": u"SBRT de tórax", "modalidade": "CT",
-     "ajuda": u"Cavidades torácicas, mamas, derrames, vasos e vias aéreas.",
-     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "lung_vessels"),
-     "motores": ()},
+     "ajuda": (u"Cavidades torácicas, mamas, derrames e nódulos pulmonares, com as artérias e veias do pulmão num cubo de "
+               u"10 cm em volta de cada nódulo. Sem nódulo encontrado, não saem vasos do pulmão."),
+     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "lung_nodules", "lung_vessels"),
+
+     "motores": (), "achados": ("lung_nodules",)},
     {"cod": "sbrt_figado", "rotulo": u"SBRT de fígado", "modalidade": "CT",
      "ajuda": u"Cavidade abdominal e os oito segmentos hepáticos suavizados no STUDY.",
      "tasks": ("trunk_cavities", "liver_segments"),
@@ -405,16 +427,19 @@ PROTOCOLOS = (
      "ajuda": AJUDA_PROSTATA_CADS,
      "tasks": ("trunk_cavities", "cads_556_prostate"), "motores": ()},
     {"cod": "coluna", "rotulo": u"Coluna", "modalidade": "CT",
-     "ajuda": 'Segmenta corpos vertebrais e discos.',
-     "tasks": ("vertebrae_body",),
-     "motores": ()},
+     "ajuda": (u"Cada vértebra do campo sai numa ROI própria. Marque as vértebras-alvo, como as metástases: elas saem em tons "
+               u"de vermelho, as demais em cor de osso. Saem também os corpos vertebrais, os discos, a medula, a cauda equina "
+               u"e os órgãos vizinhos da coluna."),
+     "tasks": ("trunk_cavities", "vertebrae_body"),
+     "motores": (), "expande": "vertebras"},
     {"cod": "snc_rm", "rotulo": u"Sistema Nervoso Central RM",
      "modalidade": "MR", "ajuda": u"Segmentação anatômica em T1 pelo NEURO RT.",
      "tasks": (), "motores": (), "especialista": "neuro_rt"},
     {"cod": "coluna_rm", "rotulo": u"Coluna", "modalidade": "MR",
-     "ajuda": 'Segmenta corpos vertebrais e discos.',
+     "ajuda": (u"Cada vértebra do campo sai numa ROI própria. Marque as vértebras-alvo: elas saem em tons de vermelho, "
+               u"as demais em cor de osso. Saem também a medula e a cauda equina."),
      "tasks": ("vertebrae_mr",),
-     "motores": ()},
+     "motores": (), "expande": "vertebras"},
     {"cod": "abdome_rm", "rotulo": u"Abdômen", "modalidade": "MR",
      "ajuda": 'Segmenta os oito segmentos hepáticos.',
      "tasks": ("liver_segments_mr",),
@@ -424,6 +449,15 @@ PROTOCOLOS = (
 PROT_POR_COD = dict((p["cod"], p) for p in PROTOCOLOS)
 
 DEPENDENCIAS_AO_LIGAR = {}
+
+
+
+SO_COM = {"lung_vessels": "lung_nodules"}
+
+
+def achados_declarados(cods, modalidade=None):
+    """Detecções que fazem parte do protocolo escolhido."""
+    return {t for c in normalizar_protocolos(cods, modalidade) for t in PROT_POR_COD[c].get("achados", ())}
 
 
 def ao_ligar(task):
@@ -518,7 +552,7 @@ def conferir_protocolos(catalogo=None, achados=()):
     if ruins:
         raise ValueError(u"protocolo inconsistente: %s" % u"; ".join(ruins))
     for p in PROTOCOLOS:
-        conferir_regra_a(PROTOCOLO, p.get("tasks") or (), achados)
+        conferir_regra_a(PROTOCOLO, set(p.get("tasks") or ()) - set(p.get("achados") or ()), achados)
     for t, deps in DEPENDENCIAS_AO_LIGAR.items():
         conferir_regra_a(PROTOCOLO, deps, achados)
 
@@ -545,9 +579,9 @@ def protocolos_de(modalidade="CT"):
                 ajuda = AVISO_CADS_TC_INTEIRA
         fora.append({
             "cod": p["cod"], "rotulo": p["rotulo"],
-            "ajuda": ajuda,
+            "ajuda": ajuda, "expande": p.get("expande") or "",
             "modalidade": _modalidade(p.get("modalidade")),
-            "tasks": list(tasks_do_preset(p)),
+            "tasks": list(tasks_do_preset(p)), "achados": list(p.get("achados") or ()),
             "motores": [m for m in (p.get("motores") or ())
                         if m in MOT_POR_COD
                         and _cabe_na_modalidade(MOT_POR_COD[m], mod)],
@@ -572,7 +606,7 @@ def tasks_dos_protocolos(cods, modalidade="CT", permitidas=None, achados=(),
         for t in tasks_do_preset(PROT_POR_COD[c]):
             if t not in arrastadas:
                 arrastadas.append(t)
-    conferir_regra_a(PROTOCOLO, arrastadas, achados)
+    conferir_regra_a(PROTOCOLO, set(arrastadas) - achados_declarados(cods, mod), achados)
     for t in arrastadas:
         if t not in fora:
             fora.append(t)
@@ -608,7 +642,7 @@ def normalizar_chaves(valor):
 
 
 def tasks_do_personalizado(protocolos=(), chaves=None, modalidade="CT",
-                           permitidas=None, achados=(), catalogo=None):
+                           permitidas=None, achados=(), catalogo=None, marcadas=()):
     mod = _modalidade(modalidade)
     base = base_de(mod)
     ch = normalizar_chaves(chaves)
@@ -618,11 +652,15 @@ def tasks_do_personalizado(protocolos=(), chaves=None, modalidade="CT",
             if t not in arrastadas:
                 arrastadas.append(t)
     de_fabrica = [t for t in ligadas_de_fabrica(mod, protocolos) if t not in arrastadas]
-    conferir_regra_a(PROTOCOLO, arrastadas + de_fabrica, achados)
+    conferir_regra_a(PROTOCOLO, set(arrastadas + de_fabrica) - achados_declarados(protocolos, mod), achados)
     fora = [base]
     for t in arrastadas + de_fabrica:
         if ch.get(t, 1) and t not in fora:
             fora.append(t)
+    for t, par in SO_COM.items():
+        if {t, par} <= set(arrastadas) and t in fora and par not in fora and t not in marcadas:
+            fora.remove(t)
+            ch.pop(t, None)
     for t, v in ch.items():
         if v and t != base and t not in fora:
             fora.append(t)

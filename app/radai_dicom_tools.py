@@ -4,40 +4,52 @@ import json
 LABELS = {
     'pt-BR': ['Navegar', 'Lápis', 'Pincel', 'Borracha', 'Arrastar', 'Medir distância',
               'Janela / nível', 'Aproximar', 'Afastar', 'Ajustar à tela', 'Interpolar contornos',
-              'Desfazer', 'Refazer', 'Click AI Studio', 'Diâmetro do pincel', 'Ferramentas DICOM'],
+              'Desfazer', 'Refazer', 'Click AI Studio', 'Diâmetro do pincel', 'Ferramentas DICOM',
+           'segure o botão direito e arraste'],
     'en': ['Navigate', 'Pencil', 'Brush', 'Eraser', 'Pan', 'Measure distance',
            'Window / level', 'Zoom in', 'Zoom out', 'Fit to view', 'Interpolate contours',
-           'Undo', 'Redo', 'Click AI Studio', 'Brush diameter', 'DICOM tools'],
+           'Undo', 'Redo', 'Click AI Studio', 'Brush diameter', 'DICOM tools',
+           'hold the right button and drag'],
     'es': ['Navegar', 'Lápiz', 'Pincel', 'Borrador', 'Desplazar', 'Medir distancia',
            'Ventana / nivel', 'Acercar', 'Alejar', 'Ajustar a la vista', 'Interpolar contornos',
-           'Deshacer', 'Rehacer', 'Click AI Studio', 'Diámetro del pincel', 'Herramientas DICOM'],
+           'Deshacer', 'Rehacer', 'Click AI Studio', 'Diámetro del pincel', 'Herramientas DICOM',
+           'mantén el botón derecho y arrastra'],
     'de': ['Navigieren', 'Stift', 'Pinsel', 'Radierer', 'Verschieben', 'Abstand messen',
            'Fenster / Niveau', 'Vergrößern', 'Verkleinern', 'Ansicht einpassen', 'Konturen interpolieren',
-           'Rückgängig', 'Wiederholen', 'Click AI Studio', 'Pinseldurchmesser', 'DICOM-Werkzeuge'],
+           'Rückgängig', 'Wiederholen', 'Click AI Studio', 'Pinseldurchmesser', 'DICOM-Werkzeuge',
+           'rechte Taste halten und ziehen'],
     'fr': ['Naviguer', 'Crayon', 'Pinceau', 'Gomme', 'Déplacer', 'Mesurer une distance',
            'Fenêtre / niveau', 'Agrandir', 'Réduire', 'Ajuster à la vue', 'Interpoler les contours',
-           'Annuler', 'Rétablir', 'Click AI Studio', 'Diamètre du pinceau', 'Outils DICOM'],
+           'Annuler', 'Rétablir', 'Click AI Studio', 'Diamètre du pinceau', 'Outils DICOM',
+           'maintenez le bouton droit et faites glisser'],
     'it': ['Naviga', 'Matita', 'Pennello', 'Gomma', 'Sposta', 'Misura distanza',
            'Finestra / livello', 'Ingrandisci', 'Riduci', 'Adatta alla vista', 'Interpola contorni',
-           'Annulla', 'Ripristina', 'Click AI Studio', 'Diametro del pennello', 'Strumenti DICOM'],
+           'Annulla', 'Ripristina', 'Click AI Studio', 'Diametro del pennello', 'Strumenti DICOM',
+           'tieni premuto il tasto destro e trascina'],
     'pl': ['Nawigacja', 'Ołówek', 'Pędzel', 'Gumka', 'Przesuń', 'Zmierz odległość',
            'Okno / poziom', 'Powiększ', 'Pomniejsz', 'Dopasuj widok', 'Interpoluj kontury',
-           'Cofnij', 'Ponów', 'Click AI Studio', 'Średnica pędzla', 'Narzędzia DICOM'],
+           'Cofnij', 'Ponów', 'Click AI Studio', 'Średnica pędzla', 'Narzędzia DICOM',
+           'przytrzymaj prawy przycisk i przeciągnij'],
     'ja': ['移動', '鉛筆', 'ブラシ', '消しゴム', 'パン', '距離を測定',
            'ウィンドウ / レベル', '拡大', '縮小', '画面に合わせる', '輪郭を補間',
-           '元に戻す', 'やり直す', 'Click AI Studio', 'ブラシ直径', 'DICOMツール'],
+           '元に戻す', 'やり直す', 'Click AI Studio', 'ブラシ直径', 'DICOMツール',
+           '右ボタンを押したままドラッグ'],
     'zh-CN': ['浏览', '铅笔', '画笔', '橡皮擦', '平移', '测量距离',
               '窗宽 / 窗位', '放大', '缩小', '适应视图', '轮廓插值',
-              '撤销', '重做', 'Click AI Studio', '画笔直径', 'DICOM工具'],
+              '撤销', '重做', 'Click AI Studio', '画笔直径', 'DICOM工具',
+           '按住右键拖动'],
     'ko': ['탐색', '연필', '브러시', '지우개', '이동', '거리 측정',
            '창 / 레벨', '확대', '축소', '화면에 맞춤', '윤곽 보간',
-           '실행 취소', '다시 실행', 'Click AI Studio', '브러시 지름', 'DICOM 도구'],
+           '실행 취소', '다시 실행', 'Click AI Studio', '브러시 지름', 'DICOM 도구',
+           '오른쪽 버튼을 누른 채 드래그'],
     'ar': ['تنقّل', 'قلم', 'فرشاة', 'ممحاة', 'تحريك', 'قياس المسافة',
            'النافذة / المستوى', 'تكبير', 'تصغير', 'ملاءمة العرض', 'استيفاء الحدود',
-           'تراجع', 'إعادة', 'Click AI Studio', 'قطر الفرشاة', 'أدوات DICOM'],
+           'تراجع', 'إعادة', 'Click AI Studio', 'قطر الفرشاة', 'أدوات DICOM',
+           'اضغط الزر الأيمن واسحب'],
     'bn': ['নেভিগেট', 'পেন্সিল', 'ব্রাশ', 'ইরেজার', 'সরান', 'দূরত্ব মাপুন',
            'উইন্ডো / লেভেল', 'বড় করুন', 'ছোট করুন', 'পর্দায় মানানসই', 'কনট্যুর ইন্টারপোলেশন',
-           'পূর্বাবস্থায় ফেরান', 'আবার করুন', 'Click AI Studio', 'ব্রাশের ব্যাস', 'DICOM সরঞ্জাম'],
+           'পূর্বাবস্থায় ফেরান', 'আবার করুন', 'Click AI Studio', 'ব্রাশের ব্যাস', 'DICOM সরঞ্জাম',
+           'ডান বোতাম চেপে ধরে টানুন'],
 }
 
 CSS = r'''
@@ -78,7 +90,7 @@ _JS = r'''
  redo:'M16 4l5 5-5 5M21 9H11a7 7 0 0 0 0 14',editor:'M3 4h18v16H3zM8 4v16M12 8h5M12 12h5M12 16h3'};
  var active=null;
  function language(){var l=document.documentElement.lang||'pt-BR';return labels[l]?l:'en';}
- function txt(key){var n=keys.indexOf(key);return labels[language()][n<0?({diameter:14,tools:15}[key]||0):n];}
+ function txt(key){var n=keys.indexOf(key);return labels[language()][n<0?({diameter:14,tools:15,drag:16}[key]||0):n];}
  function svg(key){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[key]||paths.pointer)+'"/></svg>';}
  function input(el){return !!(el&&el.closest&&el.closest('input,select,textarea,[contenteditable=true]'));}
  function mount(target,cfg){
@@ -105,13 +117,10 @@ _JS = r'''
   T.refresh=function(){if(T.destroyed)return;bar.setAttribute('aria-label',txt('tools'));
    Object.keys(buttons).forEach(function(k){var b=buttons[k],s=txt(k);b.title=s;b.setAttribute('aria-label',s);var tip=b.querySelector('.rdt-tip');if(tip.textContent!==s)tip.textContent=s;b.disabled=!can(k);
     if(keys.indexOf(k)<7)b.setAttribute('aria-pressed',String(k===T.tool));});
-   size.hidden=!(buttons.brush||buttons.eraser);diameter.title=txt('diameter')+' · Ctrl + scroll · , / .';diameter.setAttribute('aria-label',txt('diameter'));diameter.value=String(T.diameter);
+   size.hidden=!(buttons.brush||buttons.eraser);diameter.title=txt('diameter')+' · '+txt('drag')+' · , / .';diameter.setAttribute('aria-label',txt('diameter'));diameter.value=String(T.diameter);
    diameter.disabled=!can('brush')&&!can('eraser');};
-  T.handleWheel=function(e){if(!e.ctrlKey||!editing()||!can(T.tool)||!e.deltaY||input(e.target))return false;
-   e.preventDefault();e.stopImmediatePropagation();active=T;T.setDiameter(T.diameter+(e.deltaY<0?.5:-.5));return true;};
   function activate(){active=T;}
   listen(scope,'pointerenter',activate);listen(scope,'focusin',activate);listen(bar,'pointerenter',activate);listen(bar,'focusin',activate);
-  listen(scope,'wheel',T.handleWheel,{capture:true,passive:false});
   listen(diameter,'change',function(){T.setDiameter(this.value);});
   listen(document,'keydown',function(e){if(active!==T||input(e.target)||e.altKey||e.metaKey||e.ctrlKey||!editing()||!can(T.tool))return;
    var d=(e.code==='Comma'||e.key===','||e.key==='<')?-.5:(e.code==='Period'||e.key==='.'||e.key==='>')?.5:0;
@@ -124,6 +133,10 @@ _JS = r'''
   const menu=document.createElement('div'), hub=document.createElement('span'), size=172, radius=64;
   menu.className='rce-radial';menu.setAttribute('role','group');menu.setAttribute('aria-label',label);
   menu.style.setProperty('--s',size+'px');hub.className='rce-radial-hub';menu.append(hub);
+  // O miolo escreve o nome da ferramenta sob o cursor: só com ícones ninguém adivinha.
+  const name=b=>{hub.textContent=b?.getAttribute('aria-label')||'';};
+  menu.addEventListener('pointerover',e=>{const b=e.target.closest('button');if(b)name(b);});
+  menu.addEventListener('focusin',e=>name(e.target.closest('button')));
   choices.forEach((item,i)=>{
    const b=document.createElement('button'),angle=-Math.PI/2+i*2*Math.PI/choices.length;
    b.type='button';b.title=item.label;b.setAttribute('aria-label',item.label);b.innerHTML=item.icon;b.disabled=item.disabled;

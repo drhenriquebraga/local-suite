@@ -562,9 +562,12 @@ JS = r"""
   if(!todas && !l.no_study) return false;
   if(!filtro) return true;
   var t = semAcento(filtro);
-  return [l.nome_padrao, l.anatomico, l.task, EST.nomes[l.nome_padrao] || ''].some(function(x){
+  return [l.nome_padrao, l.anatomico, l.task, l.fonte, EST.nomes[l.nome_padrao] || ''].some(function(x){
    return semAcento(x).indexOf(t) >= 0 });
  }
+
+ var CHIP_OPCIONAL = '<span class="est-chip" data-radai-frase>Opcional</span>';
+ function fonteDaLinha(l){ return l.fonte ? '<span class="est-sub">' + esc(l.fonte) + '</span>' : '' }
 
  var ORDENS = {};
  function combinaTexto(valor, busca){
@@ -655,11 +658,11 @@ JS = r"""
    n++;
    var v = EST.nomes[l.nome_padrao] || '', err = EST.erros[l.nome_padrao] || '';
    h += '<tr' + (err ? ' class="com-erro"' : '') + '>'
-     + '<td class="est-mono" data-radai-t="1" translate="no">' + esc(l.task) + '</td>'
+     + '<td class="est-mono" data-radai-t="1" translate="no">' + esc(l.task) + fonteDaLinha(l) + '</td>'
      + '<td><span data-radai-t="1">' + esc(l.anatomico || '—') + '</span>'
      + (l.achado ? '<span class="est-chip achado" data-radai-frase>ACHADO</span>' : '') + '</td>'
      + '<td class="est-mono"><span id="est_n_' + i + '" data-radai-t="1" translate="no">' + esc(l.nome_padrao) + '</span>'
-     + (l.no_study ? '' : '<span class="est-chip" data-radai-frase>Opcional</span>') + '</td>'
+     + (l.no_study && !l.opcional ? '' : CHIP_OPCIONAL) + '</td>'
      + '<td class="est-proprio"><input type="text" maxlength="16" spellcheck="false" autocomplete="off" data-n="'
      + esc(l.nome_padrao) + '" value="' + esc(v) + '" aria-labelledby="est_h_proprio est_n_' + i + '"'
      + (propria ? '' : ' disabled') + (err ? ' aria-invalid="true"' : '') + '><div class="est-erro">'
@@ -945,6 +948,12 @@ JS = r"""
   if(n === 'PRV_DA_ai'){ PROT.ed.da_com_coracao = ligado; PROT.daJunto = false }
   if(ligado && i < 0) a.push(n);
   if(!ligado && i >= 0) a.splice(i, 1);
+  // GUARDA: com o nódulo, os vasos do pulmão saem só em volta dele. Sem ele sairia a árvore inteira, que pesa no TPS; quem a quiser marca de novo.
+  if(n === 'lung_nodules_ai') ['LungArteries_ai', 'LungVeins_ai'].forEach(function(v){
+   var k = a.indexOf(v);
+   if(ligado && k < 0) a.push(v);
+   if(!ligado && k >= 0) a.splice(k, 1);
+  });
   if(n !== 'Heart_ai') return;
   // GUARDA: o PRV_DA_ai entra com o Heart_ai em todo protocolo; só fica fora quando a pessoa o desmarca aqui.
   var da = a.indexOf('PRV_DA_ai');
@@ -966,12 +975,16 @@ JS = r"""
    var sel = selecionados.length > 0, id = sel ? 'prot_selecionadas' : 'prot_corpo';
    var chave = l.nome_padrao, tag = l.grupo ? 'I–VIII' : (tags[chave] || chave);
    var valores = {anatomico:l.anatomico || '', nome:[tag].concat(nomes).join(' '), task:l.task || ''};
-   var textoBusca = [valores.anatomico,valores.nome,valores.task,l.chave_anatomica,l.bloqueio || '',nomes.map(function(n){return tags[n]||''}).join(' ')].join(' ');
+   var textoBusca = [valores.anatomico,valores.nome,valores.task,l.fonte || '',l.chave_anatomica,l.bloqueio || '',nomes.map(function(n){return tags[n]||''}).join(' ')].join(' ');
    if(l.task === 'hnlnl') textoBusca += ' linfonodos drenagens cervicais pescoço niveis cervical LNL';
    if(l.chave_anatomica === 'heart_ventricle_left') textoBusca += ' VE coração';
    if(l.chave_anatomica === 'heart_ventricle_right') textoBusca += ' VD coração';
    if(l.chave_anatomica === 'prv_da') textoBusca += ' DA LAD coronária coração';
-   if(l.task.indexOf('lnl_pelvis') === 0) textoBusca += ' pelve drenagens pélvicas C19';
+   if(l.task === 'quiasma_hipofise') textoBusca += ' quiasma trato óptico hipófise haste infundíbulo sela crânio';
+   if(/^vertebrae_[CTL]\d+$/.test(l.chave_anatomica)) textoBusca += ' coluna vértebras individuais';
+   if(l.task.indexOf('lnl_pelvis') === 0) textoBusca += ' pelve drenagens pélvicas C19 linfonodos';
+   if(l.task === 'lnl_pelvis_reto') textoBusca += ' reto mesorreto';
+   if(l.task === 'lnl_pelvis_loja') textoBusca += ' loja prostática próstata operada prostatectomia';
    if(!combinaColunas(id,valores) || !combinaTexto(textoBusca,procura[id])) return;
    PROT.grupos[chave] = nomes;
    var bloqueada = !!l.bloqueio;
@@ -984,8 +997,9 @@ JS = r"""
      + (l.achado ? '<span class="est-chip achado" data-radai-frase>ACHADO</span>' : '')
      + (bloqueada ? '<span class="est-sub" data-radai-frase>'+esc(l.bloqueio)+'</span>' : '') + '</td>'
      + '<td class="est-mono"><span id="prot_n_' + i + '" data-radai-t="1" translate="no">' + esc(tag) + '</span>'
-     + (l.grupo ? '<span class="est-sub">'+selecionados.length+'/8</span>' : tag !== chave ? '<span class="est-sub" data-radai-t="1" translate="no">' + esc(chave) + '</span>' : '') + '</td>'
-     + '<td class="est-mono" data-radai-t="1" translate="no">' + esc(l.task) + '</td></tr>';
+     + (l.grupo ? '<span class="est-sub">'+selecionados.length+'/8</span>' : tag !== chave ? '<span class="est-sub" data-radai-t="1" translate="no">' + esc(chave) + '</span>' : '')
+     + (l.opcional ? CHIP_OPCIONAL : '') + '</td>'
+     + '<td class="est-mono" data-radai-t="1" translate="no">' + esc(l.task) + fonteDaLinha(l) + '</td></tr>';
    listas[id].push({html:linha, valores:valores, nomes:nomes, bloqueada:bloqueada, comando:chave.indexOf('ACHADO:')===0});
   });
   Object.keys(listas).forEach(function(id){
@@ -1381,7 +1395,8 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None, pad
             l["achado"] = bool(l.get("achado")) or l["task"] in achados
         import engine
         for l in linhas:
-            l["cor_padrao"] = list(engine._color(l["nome_padrao"]))
+            # GUARDA: o RTSTRUCT tira a cor da chave, e a do nome com sufixo sai outra.
+            l["cor_padrao"] = list(engine._color(l["chave_anatomica"]))
         n = radai_config.ler_nomes(caminho)
         return {"modalidade": mod, "linhas": linhas, "erro": erro,
                 "modo": n["modo"], "nomes": n["nomes"], "cores": n["cores"]}
@@ -1405,7 +1420,10 @@ def montar(app, caminho, chaves=(), modelo=u"", registrar=None, versao=None, pad
 
     @app.get("/api/config/protocolos/padrao")
     def _protocolos_padrao():
-        return {"protocolos": radai_config.protocolos_padrao_como_proprios()}
+
+        na_lista = {p["id"] for p in radai_config.ler_protocolos(caminho)}
+        return {"protocolos": [p for p in radai_config.protocolos_padrao_como_proprios()
+                               if not (p.get("exemplo") and p["cod"] in na_lista)]}
 
     @app.post("/api/config/protocolos")
     async def _gravar_protocolo(request: Request):

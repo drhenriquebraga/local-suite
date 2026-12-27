@@ -2001,10 +2001,10 @@ def montar(app, ler_vigia=None, config=None):
         _MONTAGEM["radai_plugins"] = "%s: %s" % (type(e).__name__, str(e)[:200])
 
     try:
-        import radai_lung_plugin
-        radai_lung_plugin.montar(app, cfg)
+        import radai_patch_tela
+        radai_patch_tela.montar(app, cfg)
     except Exception as e:
-        _MONTAGEM["radai_lung_plugin"] = "%s: %s" % (type(e).__name__, str(e)[:200])
+        _MONTAGEM["radai_patch_tela"] = "%s: %s" % (type(e).__name__, str(e)[:200])
 
     try:
         import radai_forge

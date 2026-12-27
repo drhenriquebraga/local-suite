@@ -44,6 +44,7 @@ from forge_integridade import licenca_publica, pasta_local, trava, validar_id
 import tempfile
 SEM_REDE = ("Sem acesso ao repositório. Rode a partir de um computador com Internet e livre acesso aos repositórios; "
             "numa estação offline, o acervo chega pelo bundle offline.")
+INDICE_MAX_S = 6 * 3600
 AGENTE = "TheForge/1.0 (download de acervo publico)"
 AUTOMATICOS = ("zenodo", "tcia", "http")
 NBIA = "https://services.cancerimagingarchive.net/nbia-api/services/v1"
@@ -328,6 +329,15 @@ def _registrar(dados, fonte, raiz):
     gravar_json(arq, reg)
 
 
+def indexar_acervos(dados, ids):
+    """Indexa num processo à parte. O limite é folgado: só existe para um disco que sumiu não prender o pedido para sempre."""
+    try:
+        subprocess.run([sys.executable, "-B", str(APP / "forge_acervo.py"), "--dados", str(dados), "--acervo", *ids],
+                       check=True, timeout=INDICE_MAX_S, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f"A indexação passou de {INDICE_MAX_S // 3600} horas e foi encerrada. Confira o disco e tente de novo.") from None
+
+
 def planejar(f):
     if f["tipo"] == "zenodo":
         arqs = arquivos_zenodo(f["registro"])
@@ -370,6 +380,11 @@ def main(a):
         return 0
     if livre < precisa:
         raise SystemExit("Espaço livre insuficiente no destino.")
+    with trava(Path(a.dados) / "acervo", "download", espera=0):
+        return baixar(a, planos, destino)
+
+
+def baixar(a, planos, destino):
     prog = Progresso(Path(a.dados) / "acervo" / "download.json", [f["id"] for f, _ in planos])
     indexar = []
     try:
@@ -406,8 +421,7 @@ def main(a):
             prog.fonte(f["id"], estado="indexando" if f["formato"] != "so_baixar" else "pronto", raiz=str(raiz),
                        baixado=p["total"], total=p["total"])
         if indexar and not a.sem_indice:
-            subprocess.run([sys.executable, "-B", str(APP / "forge_acervo.py"), "--dados", str(a.dados), "--acervo", *indexar],
-                           check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            indexar_acervos(a.dados, indexar)
         for fid in indexar:
             prog.fonte(fid, forcar=False, estado="pronto")
     except (RuntimeError, SystemExit, subprocess.CalledProcessError, OSError) as e:

@@ -254,8 +254,8 @@ class Coordenador:
                 radai_queue_state.avisar_ocupacao()
 
     def atualizar_medicao(self, dono):
-        # Só o monitor visível do operador pede métricas. Soltar a trava durante
-        # a consulta mantém as ações de fila e restauração independentes da GPU.
+
+
         with self.trava:
             if not self.publico["ativo"] or self.estacionado or not self.medir or self.dono != dono:
                 return
@@ -372,12 +372,12 @@ class Coordenador:
                     try:
                         anterior = ler_registro(self.registro)
                         if any(_automatico(a["item"]) for a in pendentes(anterior)):
-                            # O vigia conserva a posse da devolução anterior. A nova fila
-                            # pode iniciar com os recursos atuais, sem intervir na estação.
+
+
                             anterior = None
                             pode_gravar = False
                     except (OSError, ValueError, TypeError, KeyError):
-                        # Guarda íntegro o journal que a estação ainda precisa recuperar.
+
                         anterior = None
                         pode_gravar = False
                 sessao = secrets.token_hex(16)
@@ -386,7 +386,7 @@ class Coordenador:
                 self.reg = dict(sessao=sessao, terminou=False, acoes=[
                     {"id":k, "item":item, "estado":"prevista"} for k,item in selecionadas
                     if item["tipo"] not in ("memoria","prioridade") or item["id"] not in fechar])
-                # Outras janelas fechadas por escolhas anteriores continuam disponíveis para reabrir.
+
                 if anterior:
                     self.reg["acoes"].extend(a for a in pendentes(anterior) if not _automatico(a["item"]))
                 pulos_iniciais = 0
@@ -400,7 +400,7 @@ class Coordenador:
                         pass
                 if not self.journal_ativo:
                     self.reserva.soltar()
-                    # Sem intenção durável o lote só usa recursos da própria Suite.
+
                     for acao in self.reg["acoes"]:
                         if acao["estado"] == "prevista":
                             acao["estado"] = "pulada"
@@ -453,7 +453,7 @@ class Coordenador:
                     a["estado"]="pulada"
                     self._status(pulados=self.publico["pulados"]+1)
                     continue
-                # Sem supervisor disponível a fila prossegue com as aplicações abertas.
+
                 if self.proc is None or self.proc.poll() is not None:
                     a["estado"]="pulada"
                 else:
@@ -477,7 +477,7 @@ class Coordenador:
                 try:
                     gravar(self.registro,self.reg)
                 except OSError:
-                    # A intenção já estava gravada; a devolução tenta de novo.
+
                     pass
                 campo="aplicados" if a["estado"]=="aplicada" else "pulados"
                 self._status(**{campo:self.publico[campo]+1})
@@ -561,7 +561,7 @@ class Coordenador:
                     if getattr(self, "liberar_fila", None):
                         self.liberar_fila()
                     self.reserva.soltar()
-                    # A EOF também é entregue pelo SO se a estação perder este processo.
+
                     canal = getattr(self.proc, "stdin", None)
                     if canal:
                         canal.close()
@@ -578,7 +578,7 @@ class Coordenador:
                 except OSError:
                     return {"ok":False,"motivo":"sessao"}
                 try:
-                    # Relê depois da trava: o vigia pode ter concluído ações entre cliques.
+
                     try:
                         reg = ler_registro(self.registro)
                     except (OSError, ValueError):
@@ -607,8 +607,8 @@ def sinalizacao():
     c = _CONTROLADOR
     if c and c.publico["ativo"]:
         supervisor = c.proc.pid if c.proc and c.proc.poll() is None else None
-        # O Kit protege qualquer executável em um componente RADIOTERAPIA_AI.
-        # O supervisor usa o próprio sys.executable e o pipe acorda na queda do dono.
+
+
         caminho_protegido = "radioterapia_ai" in (p.casefold() for p in PureWindowsPath(sys.executable).parts[:-1])
         if c.estacionado and (caminho_protegido or supervisor is None or not any(
                 _automatico(a["item"]) and a["item"].get("reversao") is not False
@@ -632,7 +632,7 @@ def fechar():
         c.fim.wait(8)
 
 
-# O monitor público só recebe fragmentos técnicos extraídos do log local.
+
 _TRECHO_DO_LOG = re.compile(
     r"\b(?:predicting part [1-9]\d? of [1-9]\d?|parte? [1-9]\d?\s*/\s*[1-9]\d?|"
     r"device\s*[:=]\s*(?:cpu|cuda(?::[0-9])?|gpu)|dispositivo\s*[:=]\s*(?:cpu|cuda|gpu)|"
@@ -666,12 +666,10 @@ def _snapshot(f, estado_vigia):
     ativos = [c for c in cards if c.get("estado") in ("esperando","rodando")]
     turno = any(f.Q.e_turno(c) for c in ativos)
     permitidos = {c["id"]: assinatura_do_pedido(c) for c in ativos}
-    rastreio = any(c.get("tipo") == "lung_screening" for c in ativos)
-    continuo = bool(turno or rastreio or v.get("overnight"))
-    executores = {"lung-screening" if c.get("tipo") == "lung_screening" else f.Q.executor(c)
-                  for c in ativos}
+    continuo = bool(turno or v.get("overnight"))
+    executores = {f.Q.executor(c) for c in ativos}
     revisao = [(c["id"], c.get("estado"),f.Q.executor(c), c.get("carga"),c.get("iniciar_pedido")) for c in ativos]
-    # O conteúdo da fila fica só na RAM. A revisão é opaca e não integra o journal.
+
     assinatura = hashlib.sha256(json.dumps(revisao,sort_keys=True,default=str).encode()).hexdigest()
     rodando = bool(any(c.get("estado")=="rodando" and not f.Q.e_turno(c) for c in cards) or v.get("em_execucao"))
     fase = v.get("fase", "ready_wait")
@@ -719,7 +717,7 @@ def montar(app, cfg, iniciar_fila, pausar_fila):
             v["em_execucao"] = v.get("em_execucao") or bool(lote.get("rodando"))
             return v
         dados = _snapshot(fila,atividade)
-        dados["pausado"] = fila.rastreio_pausado()
+        dados["pausado"] = fila.fila_pausada()
         return dados
     def iniciar(s):
         if not s["total"]:
@@ -814,8 +812,8 @@ def montar(app, cfg, iniciar_fila, pausar_fila):
         except ConnectionAbortedError as exc:
             return resposta({"ok": False, **erro_da_consulta(exc)}, 503)
         except (OSError, ValueError):
-            # O inventário serve para oferecer ações opcionais no Windows.
-            # Um plano vazio mantém o navegador, os aplicativos e os serviços em uso.
+
+
             candidatos, resumo = [], {"inventario_indisponivel": True}
         plano = c.registrar_previa(dono, fila_anterior, candidatos, resumo)
         plano["inventario_indisponivel"] = bool(resumo.get("inventario_indisponivel"))
@@ -843,8 +841,8 @@ def montar(app, cfg, iniciar_fila, pausar_fila):
         with c.trava:
             if c.publico["ativo"] and c.dono != dono:
                 return negada()
-            # Somente a prévia estabelece o dono. Um GET tardio da tela não
-            # pode substituir o cookie que acabou de autorizar o início.
+
+
             return resposta(c.estado())
 
     async def devolver(req,reabrir):
@@ -872,7 +870,7 @@ def montar(app, cfg, iniciar_fila, pausar_fila):
             try:
                 recuperar(c.pasta,windows)
             except (OSError, ValueError, TypeError, KeyError):
-                # Um registro incompleto fica disponível para diagnóstico local.
+
                 pass
             finally:
                 with c.trava:

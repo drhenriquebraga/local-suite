@@ -1475,18 +1475,25 @@ def teste_os_modos_e_os_protocolos_da_v83():
         "cabeca_pescoco": ("CT", ("head_glands_cavities", "headneck_bones_vessels",
                                   "cubero_hn", "cads_558", "headneck_muscles"),
                            ("hnlnl", "cranio_ct")),
+        "torax": ("CT", ("trunk_cavities", "pleural_pericard_effusion",
+                         "lung_nodules", "lung_vessels"), ()),
+        "mama": ("CT", ("trunk_cavities", "breasts",
+                        "pleural_pericard_effusion", "moose_lv"), ()),
         "torax_mama": ("CT", ("trunk_cavities", "breasts",
-                              "pleural_pericard_effusion", "lung_vessels"), ()),
+                              "pleural_pericard_effusion", "lung_nodules",
+                              "lung_vessels"), ()),
         "sbrt": ("CT", ("trunk_cavities", "breasts", "liver_segments",
-                        "pleural_pericard_effusion", "lung_vessels"), ()),
+                        "pleural_pericard_effusion", "lung_nodules",
+                        "lung_vessels"), ()),
         "sbrt_pulmao": ("CT", ("trunk_cavities", "breasts",
-                               "pleural_pericard_effusion", "lung_vessels"), ()),
+                               "pleural_pericard_effusion", "lung_nodules",
+                               "lung_vessels"), ()),
         "sbrt_figado": ("CT", ("trunk_cavities", "liver_segments"), ()),
         "abdome": ("CT", ("trunk_cavities", "liver_segments",
                           "abdominal_muscles"), ()),
         "pelve": ("CT", ("trunk_cavities",), ()),
         "prostata": ("CT", ("trunk_cavities", "cads_556_prostate"), ()),
-        "coluna": ("CT", ("vertebrae_body",), ()),
+        "coluna": ("CT", ("trunk_cavities", "vertebrae_body"), ()),
         "snc_rm": ("MR", (), ()),
         "coluna_rm": ("MR", ("vertebrae_mr",), ()),
         "abdome_rm": ("MR", ("liver_segments_mr",), ()),
@@ -1496,8 +1503,8 @@ def teste_os_modos_e_os_protocolos_da_v83():
                  for p in M.PROTOCOLOS)
     checar("protocolos atuais: tasks, motores e ordem da TC sem o SBRT legado",
            reais == esperado and [p["cod"] for p in M.protocolos_de("CT")] == [
-               "cranio", "cabeca_pescoco_simples", "cabeca_pescoco", "torax_mama",
-               "sbrt_pulmao", "sbrt_figado", "abdome", "pelve", "prostata", "coluna"],
+               "cranio", "cabeca_pescoco_simples", "cabeca_pescoco", "torax",
+               "mama", "sbrt_pulmao", "sbrt_figado", "abdome", "pelve", "prostata", "coluna"],
            str(reais))
     checar("  próstata é protocolo personalizado exclusivo da TC",
            reais["prostata"][0] == "CT" and "cads_556_prostate" not in M.tasks_da_topografia(["pelve"]))
@@ -1579,7 +1586,10 @@ def teste_os_modos_e_os_protocolos_da_v83():
     checar("  o protocolo arrasta as dele",
            P(["torax_mama"], {}, "CT", achados=achados)
            == ("total_v3", "trunk_cavities", "breasts",
-               "pleural_pericard_effusion", "lung_vessels"))
+               "pleural_pericard_effusion", "lung_nodules", "lung_vessels"))
+    checar("  o nodulo desligado a mao sai do protocolo do torax",
+           "lung_nodules" not in P(["torax"], {"lung_nodules": 0}, "CT",
+                                   achados=achados))
     checar("  a chave da task VENCE o protocolo (mama em 0)",
            "breasts" not in P(["torax_mama"], {"breasts": 0}, "CT",
                               achados=achados))
@@ -1640,7 +1650,7 @@ def teste_os_modos_e_os_protocolos_da_v83():
             lev = True
         checar("a origem `%s` levanta com achado (omissao)" % origem, lev)
     velho = M.PROT_POR_COD["torax_mama"]["tasks"]
-    M.PROT_POR_COD["torax_mama"]["tasks"] = tuple(velho) + ("lung_nodules",)
+    M.PROT_POR_COD["torax_mama"]["tasks"] = tuple(velho) + ("liver_lesions",)
     try:
         try:
             P(["torax_mama"], {}, "CT", achados=achados)

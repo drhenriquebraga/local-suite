@@ -20,14 +20,14 @@ function CarregarFuncaoPreparador([string]$Nome) {
 $arquivo=Join-Path $base 'app/data/licencas_suite.json'
 try {
     $script:idioma='pt-BR'
-    $catalogos=@(foreach ($perfil in @('full','plugin-neuro','plugin-lung')) { Ler-CatalogoSuite $arquivo $perfil })
+    $catalogos=@(foreach ($perfil in @('full','plugin-neuro')) { Ler-CatalogoSuite $arquivo $perfil })
     $ctx=@(ContextosDosTermos $catalogos)
     Verificar (-not (RecibosDosContextos $ctx)) 'Aceite concedido antes da confirmação.'
     $p=Novo-PainelTermosSuite $catalogos[0] $ctx
     $f=[Windows.Forms.Form]::new(); $f.Size=[Drawing.Size]::new(900,620); $f.Controls.Add($p)
     try {
         $cb=$p.Tag.caixas
-        Verificar ($cb.Count -eq 5 -and $cb.ContainsKey('nv_segment_ct') -and $cb.ContainsKey('lung-medgemma') -and -not $cb.ContainsKey('prv_da')) 'Condições da seleção incompletas.'
+        Verificar ($cb.Count -eq 4 -and $cb.ContainsKey('nv_segment_ct') -and -not $cb.ContainsKey('prv_da')) 'Condições da seleção incompletas.'
         Verificar ($p.Tag.btn.Enabled -and -not @($cb.Values | Where-Object {-not $_.Checked}).Count) 'Termos devem iniciar marcados.'
         Verificar (@(Get-ChildItem -LiteralPath $temp -Force).Count -eq 0) 'O desenho da tela gravou aceite.'
         $cb['nv_segment_ct'].Checked=$false
@@ -35,46 +35,80 @@ try {
         foreach ($loc in $catalogos[0].politica.ui.PSObject.Properties.Name) {
             $script:idioma=$loc; Desenhar-TermosSuite $p
             Verificar (-not $p.Tag.caixas['nv_segment_ct'].Checked) 'A troca de idioma marcou um aceite recusado.'
-            Verificar (@($p.Tag.lista.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel] -and $_.Tag.Scheme -eq 'https'}).Count -eq 5) 'Link ausente.'
+            Verificar (@($p.Tag.lista.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel] -and $_.Tag.Scheme -eq 'https'}).Count -eq 4) 'Link ausente.'
             Verificar ($p.Tag.btn.Text -eq $catalogos[0].politica.ui.$loc.aceitar) 'Botão sem tradução.'
         }
         $p.Tag.caixas['nv_segment_ct'].Checked=$true
         $aceite=$p.Tag.btn.GetType().GetMethod('OnClick',[Reflection.BindingFlags]'NonPublic,Instance')
         $aceite.Invoke($p.Tag.btn,@([EventArgs]::Empty))
         Verificar ($p.Tag.concluido -and -not $p.Tag.btn.Enabled) 'Não encerrou após um clique.'
-        foreach ($i in @(0,2)) { Verificar (Testar-ReciboInstalador $ctx[$i].recibo $catalogos[$i]) 'Recibo inválido.' }
+        Verificar (Testar-ReciboInstalador $ctx[0].recibo $catalogos[0]) 'Recibo inválido.'
         Verificar (-not (Test-Path -LiteralPath (Caminho-ReciboInstalador $catalogos[1]))) 'Registrou aceite fictício do NEURO.'
         Verificar (RecibosDosContextos @(ContextosDosTermos $catalogos)) 'Reabriu condições inalteradas.'
         Verificar (RecibosDosContextos @(ContextosDosTermos @($catalogos[1]))) 'NEURO isolado abriu uma janela vazia.'
-        $soLung=Novo-PainelTermosSuite $catalogos[2]
-        try {
-            Verificar ($soLung.Tag.caixas.Count -eq 1 -and $soLung.Tag.caixas.ContainsKey('lung-medgemma')) 'LUNG isolado incluiu outras licenças.'
-            $links=@($soLung.Tag.lista.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel] -and $_.Tag.IsFile -and [IO.File]::Exists($_.Tag.LocalPath)})
-            Verificar ($links.Count -eq 2) 'Termos e política devem estar disponíveis mesmo offline.'
-        }
-        finally { $soLung.Dispose() }
         $semNv=Ler-CatalogoSuite $arquivo 'full' @('nv_segment_ct')
         $pSemNv=Novo-PainelTermosSuite $semNv
         try { Verificar (-not $pSemNv.Tag.caixas.ContainsKey('nv_segment_ct')) 'Incluiu comparador ausente do ZIP.' }
         finally { $pSemNv.Dispose() }
     } finally { $f.Dispose() }
-    $catalogoPlugins=Ler-CatalogoPluginsSuite (Join-Path $base 'packager/plugin-options.json')
-    $zipPath=Join-Path $temp 'transport-renamed.zip'
-    $zip=[IO.Compression.ZipFile]::Open($zipPath,'Create')
-    try {
-        $out=[IO.StreamWriter]::new($zip.CreateEntry('release-manifest.json').Open())
-        try { $out.Write('{"plugin_id":"lung-rt"}') } finally { $out.Dispose() }
-    } finally { $zip.Dispose() }
-    $plano=PlanoDosZipsPlugins $catalogoPlugins @($zipPath)
-    Verificar ($plano.plugins.Count -eq 1 -and $plano.plugins[0].id -eq 'lung-rt' -and $plano.terms_mode -eq 'installer-v2') 'ZIP renomeado não identificado pelo manifesto.'
+    function ZiparTeste([string]$Nome,[hashtable]$Membros) {
+        $caminho=Join-Path $temp $Nome
+        $zip=[IO.Compression.ZipFile]::Open($caminho,'Create')
+        try {
+            foreach ($membro in $Membros.Keys) {
+                $out=[IO.StreamWriter]::new($zip.CreateEntry($membro).Open())
+                try { $out.Write($Membros[$membro]) } finally { $out.Dispose() }
+            }
+        } finally { $zip.Dispose() }
+        return $caminho
+    }
+    $pelve=@{}
+    ([IO.File]::ReadAllText((Join-Path $base 'app/data/pelve-fontes.json')) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $pelve[$_.Name]='x' }
+    $casos=[ordered]@{
+        'renomeado.zip'=@(@{'release-manifest.json'='{"plugin_id":"lung-rt"}'},'lung-rt')
+        'em-pasta.zip'=@(@{'raiz/release-manifest.json'='{"plugin_id":"neuro-rt"}'},'neuro-rt')
+        'pelve.zip'=@($pelve,'pelve-c19')
+        'adicional.zip'=@(@{'patch-adicional.json'='{"itens":[{"id":"neuro-rt"},{"id":"pelve-c19"}]}'},'neuro-rt+pelve-c19')
+    }
+    foreach ($nome in $casos.Keys) {
+        $lidos=@(Itens-DoPatchTrazido (ZiparTeste $nome $casos[$nome][0])) -join '+'
+        Verificar ($lidos -ceq $casos[$nome][1]) ("$nome não foi reconhecido pelo conteúdo: $lidos")
+    }
+    $n=0
+    foreach ($ruim in @(@{'qualquer.txt'='x'},@{'release-manifest.json'='{"plugin_id":"outro"}'},@{'patch-adicional.json'='{"itens":[{"id":"novo-rt"}]}'},
+            @{'patch-adicional.json'='{"itens":[{"id":"lung-rt"}]}'})) {
+        $n++; $recusou=$false; $caminho=ZiparTeste "ruim$n.zip" $ruim
+        try { [void](Itens-DoPatchTrazido $caminho) } catch { $recusou=$_.Exception.Message -match 'patch da Local Suite' }
+        Verificar $recusou "Aceitou um ZIP que não é patch (caso $n)."
+    }
     $script:ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $base 'packager/prepare.ps1'),[ref]$null,[ref]$null)
     foreach ($nome in @('ContinuarComTermos','RetomarAcaoDosTermos','AtualizarRotuloDaPasta')) { CarregarFuncaoPreparador $nome }
+    & {
+        $fonte=$script:ast.Find({ param($no) $no -is [Management.Automation.Language.FunctionDefinitionAst] -and $no.Name -eq 'InstalarDeArquivo' },$true).Extent.Text
+        . ([scriptblock]::Create("class CaixaDeTeste { static [Collections.ArrayList]`$Avisos=@(); static [string] Show([string]`$Texto,[string]`$Titulo,[string]`$Botoes,[string]`$Icone) { [void][CaixaDeTeste]::Avisos.Add(`$Texto); return 'OK' } }`n" +
+            $fonte.Replace('[System.Windows.Forms.MessageBox]','[CaixaDeTeste]') + "`nfunction Avisos { return @([CaixaDeTeste]::Avisos) }"))
+        function Escolher-PacotesTrazidos { if ($script:rodadas.Count) { $vez=$script:rodadas[0]; $script:rodadas=@($script:rodadas | Select-Object -Skip 1); return @{base='';patch=@($vez)} }; return $null }
+        function Registrar { param($Texto,$Estilo) }
+        function NomeDoArquivo { param($Caminho) return (Split-Path -Leaf $Caminho) }
+        function Nome-PatchAdicional { return 'patch' }
+        function GarantirInstalacao { return @{pasta=$temp} }
+        function ContinuarComTermos { param($Acao,$Dados,[string[]]$Plugins) $script:seguiu=$Acao+':'+($Plugins -join '+') }
+        $script:OpcoesPluginsCarregadas=$true; $abas=@{SelectedTab=''}; $aba0='inicio'; $form=$null
+        $antigo=Join-Path $temp 'renomeado.zip'; $neuro=Join-Path $temp 'em-pasta.zip'
+        $script:rodadas=@(,@($antigo,$neuro)); $script:seguiu=''
+        InstalarDeArquivo 'teste'
+        Verificar ($script:seguiu -ceq 'soPatch:neuro-rt' -and "$script:PatchAdicional" -ceq $neuro) "O ZIP antigo do pulmão parou a instalação do resto: $script:seguiu"
+        Verificar (@(Avisos).Count -eq 1 -and (Avisos) -match 'saiu da Local Suite.*renomeado\.zip') 'O ZIP antigo do pulmão saiu sem aviso.'
+        $script:rodadas=@(,@($antigo)); $script:seguiu=''
+        InstalarDeArquivo 'teste'
+        Verificar (-not $script:seguiu -and @(Avisos).Count -eq 2) 'Só o ZIP antigo do pulmão não pode iniciar instalação.'
+    }
     function ModoDireto { return $false }
     function PerfilParaTermos { return 'full' }
     function LimparTermosDoPacote($Dados) {}
     function Falhar($Texto) { throw $Texto }
     function MostrarTermosNaAba { param($Arquivo,$Perfil,$Omitidos,$Contextos) $script:pendente=$Contextos }
-    function MontarSelecaoPortatil { param($Saida,$Plugins) $script:transportados=$Plugins }
+    function MontarSelecaoPortatil { param($Saida,$Versoes) $script:transportados=$Versoes }
     function VersaoDeixaPreparar { return $true }
     function Preparar { $script:iniciou=$true }
     $script:CatalogoDeTermos=$arquivo; $script:Ocupado=$false; $script:AcaoDosTermos=$null; $script:Modo='2'
@@ -82,16 +116,16 @@ try {
     $abas=@{SelectedTab='home'}; $aba3='progress'; $script:RotuloPasta=@{Text=''}
     AtualizarRotuloDaPasta
     Verificar ($script:RotuloPasta.Text -eq 'Pasta de destino') 'A montagem exibe espaço fixo antes de verificar o destino.'
-    ContinuarComTermos 'pluginsPortateis' @{saida=$temp;plugins=@('neuro-rt')} -Plugins @('neuro-rt')
-    Verificar (-not $script:pendente -and $script:transportados[0] -eq 'neuro-rt') 'A montagem do NEURO foi interrompida.'
+    ContinuarComTermos 'patchPortatil' @{saida=$temp;versoes=@{adicional=$true}} -Plugins @('neuro-rt')
+    Verificar (-not $script:pendente -and $script:transportados.adicional) 'A montagem do patch adicional foi interrompida.'
     $script:iniciou=$false
-    ContinuarComTermos 'preparar' -Plugins @('neuro-rt','lung-rt')
+    ContinuarComTermos 'preparar' -Plugins @('neuro-rt')
     Verificar (-not $script:pendente -and $script:iniciou) 'A montagem não prosseguiu com os aceites vigentes.'
-    $reciboTeste=[IO.Path]::GetFullPath($ctx[2].recibo)
+    $reciboTeste=[IO.Path]::GetFullPath($ctx[0].recibo)
     if (-not $reciboTeste.StartsWith(($temp+'\'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid fixture path.' }
     [IO.File]::Delete($reciboTeste)
     $script:iniciou=$false
-    ContinuarComTermos 'preparar' -Plugins @('lung-rt')
+    ContinuarComTermos 'preparar' -Plugins @('neuro-rt')
     Verificar (-not $script:iniciou -and $script:pendente.Count -eq 2) 'Uma condição inédita deve abrir uma única tela antes de montar.'
     $script:AQUI=Join-Path $temp 'package/packager'
     $pacote=Split-Path -Parent $script:AQUI
@@ -122,10 +156,10 @@ try {
     $argPython='-Python "'+$python+'"'
     $script:ReciboIndividual=''
     $rc=RodarAtualizador $destino @('-SoDecidir','-SemPerguntar',$argPython)
-    Verificar ($rc -eq 0 -and $script:saidaUpdate -match 'DECISAO=codigo') ('Consulta tentou usar o módulo de termos ou recibo: '+$script:saidaUpdate)
+    Verificar ($rc -eq 0 -and $script:saidaUpdate -match 'only\s+the\s+program\s+files\s+changed') ('Consulta tentou usar o módulo de termos ou recibo: '+$script:saidaUpdate)
     [IO.File]::WriteAllText($requisitos,'def comparar_estacao(p,i): return False, ["different"]')
     $rc=RodarAtualizador $destino @('-SoDecidir','-SemPerguntar',$argPython)
-    Verificar ($rc -eq 3 -and $script:saidaUpdate -match 'DECISAO=pacote') ('Consulta de pacote acessou termos: '+$script:saidaUpdate)
+    Verificar ($rc -eq 3 -and $script:saidaUpdate -match 'needs\s+components\s+that\s+are\s+not') ('Consulta de pacote acessou termos: '+$script:saidaUpdate)
     [IO.File]::WriteAllText($requisitos,'def comparar_estacao(p,i): return True, ["current"]')
     $biblioteca=Join-Path $script:AQUI 'TERMOS_SUITE.ps1'
     Copy-Item -LiteralPath (Join-Path $base 'packager/TERMOS_SUITE.ps1') -Destination $biblioteca
@@ -141,7 +175,7 @@ try {
     $rc=RodarAtualizador $destino @('-SemPerguntar',$argPython)
     Verificar ($rc -eq 2 -and -not (Test-Path -LiteralPath $marcador) -and $script:saidaUpdate -notmatch 'DUPLICATE FORM') 'Recibo de outro perfil aceito.'
     Write-Output 'PASS: UPDATE decision code/package without terms; apply reuses the explicit valid receipt, rejects a mismatched profile and never repeats consent.'
-    Write-Output 'PASS: 12 languages, unified explicit consent, scoped receipts, unchanged terms, NEURO alone, offline plugin identity, destination label and packaging entry point.'
+    Write-Output 'PASS: 12 languages, unified explicit consent, scoped receipts, unchanged terms, NEURO alone, offline patch identity, destination label and packaging entry point.'
 } finally {
     $expected=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')+'\'
     if ([IO.Path]::GetFullPath($temp).StartsWith($expected,[StringComparison]::OrdinalIgnoreCase) -and

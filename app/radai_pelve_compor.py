@@ -1934,4 +1934,5 @@ def compor19(q, ct, org, feminino, musculo, fim_musculo, cavidade, discos):
         nodes |= (q[n]&uniao) | (q[n+"17"]&m["consenso19"])
     if (nodes&~uniao).any() or (primario&~uniao).any() or not nodes.any():
         raise ValueError("Composição pélvica incompleta.")
+    q["marco_sacral"] = int(d["stop"])
     return uniao,nodes,primario

@@ -129,7 +129,7 @@ el('bo-skin-generate').onclick=function(){
  function cut(a){return Math.max(0,Math.min(BO.meta.forma[a]-1,Math.round((lo[a]+hi[a])/2/BO.meta.esp[a])))}
  BO.caixa=next;BO.idx={ax:cut(2),co:cut(1),sa:cut(0)};
  PLANOS.forEach(prepararPlano);desenharCaixas();desenharE(1);
- el(BO.peca==='aplicador'?'bo-ap-gerar':'bo-gerar').click();
+ el(pecaAtual()==='aplicador'?'bo-ap-gerar':'bo-gerar').click();
 };
 skinTranslate();new MutationObserver(skinTranslate).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 '''

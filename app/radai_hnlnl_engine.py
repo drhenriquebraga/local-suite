@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
 import os
-import pickle
 import time
 import re
 import sys
@@ -62,8 +61,10 @@ def pasta_dos_pesos(raiz_modelos=None, rede="3d_fullres"):
 
 
 def plano(base):
+    # GUARDA: pickle comum executa código do arquivo; aqui só passam numpy e tipos básicos.
+    from radai_cubero_restrito import Restrito
     with open(os.path.join(base, "plans.pkl"), "rb") as f:
-        p = pickle.load(f)
+        p = Restrito(f).load()
     est = p["plans_per_stage"][sorted(p["plans_per_stage"])[-1]]
     ip = (p["dataset_properties"].get("intensityproperties") or {}).get(0) or {}
     return {
@@ -222,7 +223,11 @@ def carregar(base, fold=0, device="cpu"):
     alvo = os.path.join(base, "fold_%d" % fold, "model_final_checkpoint.model")
     if not os.path.isfile(alvo):
         raise IOError("nao achei os pesos do fold %d em %s" % (fold, base))
-    ck = torch.load(alvo, map_location="cpu", weights_only=False)
+    import numpy as np
+    # GUARDA: weights_only recusa o arquivo que traga código; a lista é a dos pesos publicados.
+    tipos = [np.core.multiarray.scalar, np.dtype] + [type(np.dtype(t)) for t in ("f4", "f8", "i8")]
+    with torch.serialization.safe_globals(tipos):
+        ck = torch.load(alvo, map_location="cpu", weights_only=True)
     sd = ck["state_dict"]
     if int(sd["seg_outputs.0.weight"].shape[0]) != TETO_DE_CLASSES:
         raise ValueError(
@@ -235,6 +240,9 @@ def carregar(base, fold=0, device="cpu"):
     p["canais"] = int(sd["seg_outputs.0.weight"].shape[0])
     rede.eval()
     rede.to(device)
+    if device == "cpu" and os.environ.get("RADAI_EXECUTOR"):
+        from radai_ts_runner import embrulhar
+        rede = embrulhar(rede, "HNLNL", alvo)
     return rede, p
 
 
@@ -311,7 +319,7 @@ def _janela_em_lotes(rede, vol, janela, grade, g, canais, device, lote, na_placa
     if na_placa:
         if peso is not None:
             acum /= peso.masked_fill_(peso == 0, 1)[None]
-        # Uma única transferência por fold. A ordem de soma por voxel é z/y/x.
+
         return acum.cpu().numpy(), None
     return acum, peso
 
@@ -508,7 +516,7 @@ def _encerrar_arvore(proc):
 
 
 def inferir_em_processo_separado(base, vol, fold=0, device="cpu", log=None,
-                                 timeout_s=None, python_exe=None):
+                                 timeout_s=None, python_exe=None, placa=True):
     import shutil
     import subprocess
     import tempfile
@@ -528,6 +536,8 @@ def inferir_em_processo_separado(base, vol, fold=0, device="cpu", log=None,
            entrada, saida, device]
     ambiente = dict(os.environ)
     ambiente["PYTHONIOENCODING"] = "utf-8"
+    if not placa:
+        ambiente.pop("RADAI_EXECUTOR", None)
     t0 = time.time()
     lido = 0
     try:
@@ -561,6 +571,10 @@ def inferir_em_processo_separado(base, vol, fold=0, device="cpu", log=None,
                     if l.strip().startswith(_MARCA + "erro|")]
             if erro:
                 raise FalhaNoProcessoDaRede(erro[-1])
+            # GUARDA: o processo que cai com a placa ligada roda outra vez, só na CPU.
+            # Em CUDA o executor nem entra, e repetir não muda nada.
+            if device == "cpu" and ambiente.get("RADAI_EXECUTOR"):
+                return inferir_em_processo_separado(base, vol, fold, device, log, timeout_s, python_exe, placa=False)
             cauda = u" | ".join(l.strip() for l in texto.strip().splitlines()[-4:])
             raise FalhaNoProcessoDaRede(
                 u"SaidaSemMotivo: o processo da rede terminou com codigo %s sem "

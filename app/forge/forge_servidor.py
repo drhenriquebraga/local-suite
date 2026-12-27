@@ -10,17 +10,21 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8")
 
 import argparse
+import functools
 import getpass
 import hashlib
+import itertools
 import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import tempfile
 import threading
+import time
+import uuid
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,17 +34,19 @@ import nibabel as nib
 import numpy as np
 from scipy import ndimage as ndi
 
-VERSAO = "0.4.0"
+VERSAO = "0.5.0"
 APP = Path(__file__).resolve().parent
 # GUARDA: o Python embarcado da Local Suite usa ._pth e não põe a pasta do script no sys.path.
 if str(APP) not in sys.path:
     sys.path.insert(0, str(APP))
 from forge_integridade import (Conflito, atlas_ok, chave_caso, conferir_casos, dentro, licenca_publica,
-                               pasta_local, trava, validar_id)
+                               pasta_local, trava, validar_id, raiz_real)
 
 WEB = APP / "web"
 DOCS = APP / "docs"
 MARGEM_TRABALHO_MM = 25.0
+CORPO_MAX = 512 * 1024 * 1024
+FOLGA_DO_DESENHO_MM = 15.0
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
          ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8",
@@ -49,6 +55,7 @@ TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 
 
 
+import forge_bancada as bancada
 import forge_protocolo as protocolo
 
 
@@ -104,6 +111,25 @@ def carregar_config(caminho):
 
 
 
+class Recusa(ValueError):
+    """Pedido recusado com o código HTTP que a tela deve receber."""
+
+    def __init__(self, texto, codigo):
+        super().__init__(texto)
+        self.codigo = codigo
+
+
+def travada(pasta, nome):
+    """Se alguém segura a trava agora. Não cria nada quando ela nunca foi usada."""
+    if not (Path(pasta) / f".{nome}.lock").is_file():
+        return False
+    try:
+        with trava(pasta, nome, espera=0):
+            return False
+    except Conflito:
+        return True
+
+
 def sha(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -112,13 +138,44 @@ def sha(path):
     return h.hexdigest()
 
 
+_SHA = {}
+
+
+def sha_do_arquivo(path):
+    """O sha256 lembrado enquanto o arquivo não muda: a lista de casos pergunta o da mesma TC várias vezes."""
+    st = os.stat(path)
+    marca = (st.st_size, st.st_mtime_ns, st.st_ino)
+    guardado = _SHA.get(str(path))
+    if not guardado or guardado[0] != marca:
+        guardado = _SHA[str(path)] = (marca, sha(path))
+    return guardado[1]
+
+
+def sha_se_houver(path):
+    return sha_do_arquivo(path) if path.is_file() else None
+
+
+def trocar(novo, path, tentativas=10):
+    """os.replace com paciência: no Windows a troca falha enquanto o antivírus ou outra leitura segura um dos dois arquivos."""
+    for n in range(1, tentativas + 1):
+        try:
+            return os.replace(novo, path)
+        except PermissionError as erro:
+            if n == tentativas:
+                raise PermissionError(f"Outro programa está usando {Path(path).name}. Tente de novo em alguns segundos.") from erro
+            time.sleep(0.05)
+
+
+EM_ESCRITA = ".em_escrita_"
+
+
 def gravar_atomico(path, escrever, sufixo=""):
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=sufixo or path.suffix)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=EM_ESCRITA, suffix=sufixo or path.suffix)
     os.close(fd)
     try:
         escrever(Path(tmp))
-        os.replace(tmp, path)
+        trocar(tmp, path)
     finally:
         Path(tmp).unlink(missing_ok=True)
 
@@ -170,6 +227,7 @@ CORES = ["#ff9f43", "#5b8cff", "#ff6b81", "#feca57", "#a29bfe", "#48dbfb", "#e05
 
 
 _INDICE = {}
+_INDICE_LOCK = threading.Lock()
 
 
 def indice(dados):
@@ -180,12 +238,13 @@ def indice(dados):
         mtime = (stat.st_mtime_ns, stat.st_ino, stat.st_size)
     except OSError:
         return {"imagens": [], "acervos": {}}
-    if _INDICE.get("arq") != str(arq) or _INDICE.get("mtime") != mtime:
-        d = json.loads(arq.read_text(encoding="utf-8"))
-        d["reservados"] = sorted({i["grupo"] for i in d.get("imagens", []) if i.get("grupo") and
-                            str(i.get("divisao") or "").lower() not in ("", "treino", "train", "training", "tr")})
-        _INDICE.update(arq=str(arq), mtime=mtime, dados=d, mapa={(i["acervo"], i["id"]): i for i in d.get("imagens", [])})
-    return _INDICE["dados"]
+    with _INDICE_LOCK:
+        if _INDICE.get("arq") != str(arq) or _INDICE.get("mtime") != mtime:
+            d = json.loads(arq.read_text(encoding="utf-8"))
+            d["reservados"] = sorted({i["grupo"] for i in d.get("imagens", []) if i.get("grupo") and
+                                str(i.get("divisao") or "").lower() not in ("", "treino", "train", "training", "tr")})
+            _INDICE.update(arq=str(arq), mtime=mtime, dados=d, mapa={(i["acervo"], i["id"]): i for i in d.get("imagens", [])})
+        return _INDICE["dados"]
 
 
 def item_do_indice(dados, aid, cid):
@@ -207,6 +266,29 @@ def pasta_do_caso_no_acervo(ac, cid):
     if ac.get("formato") == "nnunet":
         return Path(ac["raiz"])
     return dentro(ac["raiz"], ac.get("pasta_caso", "{id}").format(id=validar_id(cid)))
+
+
+def relacoes(estruturas):
+    """(ancestrais de cada valor, pares que podem se cobrir), pelas declarações dentro_de e sobrepoe do projeto."""
+    valor = {e["id"]: int(e["valor"]) for e in estruturas}
+    pai = {valor[e["id"]]: valor[e["dentro_de"]] for e in estruturas if e.get("dentro_de") in valor}
+    ancestrais = {}
+    for v in valor.values():
+        cadeia, w = [], v
+        while w in pai:
+            w = pai[w]
+            if w == v or w in cadeia:
+                raise ValueError("As estruturas do projeto estão umas dentro das outras em círculo.")
+            cadeia.append(w)
+        ancestrais[v] = set(cadeia)
+    pares = {frozenset((v, w)) for v, a in ancestrais.items() for w in a}
+    pares |= {frozenset((valor[e["id"]], valor[o])) for e in estruturas for o in e.get("sobrepoe", []) if o in valor and o != e["id"]}
+    return ancestrais, pares
+
+
+def pasta_derivada(dados, aid, cid):
+    """O que a Forja calculou sobre uma TC de acervo: mapa de órgãos, guias e miniatura. Fica fora da pasta do acervo, que é de terceiro."""
+    return dentro(dados, Path("derivados") / validar_id(aid) / validar_id(cid))
 
 
 def mascara_do_acervo(dados, ac, cid, nome):
@@ -231,6 +313,11 @@ def referencia_caso(dados, ac, caso, referencia):
     cid = caso.get("original", caso["id"])
     if not referencia:
         return None, None
+    if isinstance(referencia, dict):
+
+        mapa = pasta_derivada(dados, ac["id"], cid) / "orgaos.nii.gz"
+        valores = [int(v) for v, o in (ler_json(dados / "derivados/orgaos.json", {}) or {}).items() if o["chave"] in referencia["orgaos"]]
+        return (mapa, valores) if mapa.is_file() and valores else (None, None)
     if ac.get("formato") == "nnunet":
         nome = Path(referencia).name.removesuffix(".nii.gz")
         return mascara_do_acervo(dados, ac, cid, nome) or (None, None)
@@ -268,16 +355,71 @@ def arquivo_segmentacao(tarefa, estrutura):
 
 def arquivos_da_estrutura(proj, est):
     if est.get("legado"):
-        return dict(revisao=arquivo_revisao(proj), rascunho="rascunho/mascara.nii.gz", ficha_rascunho="rascunho/ficha.json",
-                    ficha="revisao/ficha.json")
+        return dict(revisao=arquivo_revisao(proj), rascunho="rascunho/mascara.nii.gz", reserva="rascunho/nova.nii.gz", ficha_rascunho="rascunho/ficha.json",
+                    ficha="revisao/ficha.json", codigo_rascunho="rascunho/codigo.json", codigo="revisao/codigo.json")
     base = nome_de_arquivo(est["nome"])
-    return dict(revisao=f"revisao/{base}_revisada.nii.gz", rascunho=f"rascunho/{est['id']}/mascara.nii.gz",
-                ficha_rascunho=f"rascunho/{est['id']}/ficha.json", ficha=f"revisao/ficha_{est['id']}.json")
+    return dict(revisao=f"revisao/{base}_revisada.nii.gz", rascunho=f"rascunho/{est['id']}/mascara.nii.gz", reserva=f"rascunho/{est['id']}/nova.nii.gz",
+                ficha_rascunho=f"rascunho/{est['id']}/ficha.json", ficha=f"revisao/ficha_{est['id']}.json",
+                codigo_rascunho=f"rascunho/{est['id']}/codigo.json", codigo=f"revisao/codigo_{est['id']}.json")
 
 
+def marca_da_gravacao(pasta, arqs):
+    """Muda quando alguém grava a estrutura: por ela a tela sabe se o desenho que abriu ainda é o último."""
+    def de(rel):
+        try:
+            st = os.stat(pasta / rel)
+            return f"{st.st_size}.{st.st_mtime_ns}"
+        except OSError:
+            return ""
+    return de(arqs["ficha_rascunho"]) + "/" + de(arqs["ficha"])
+
+
+def gravado(pasta, est, arqs):
+    """O que está no disco de uma estrutura.
+
+    vivo: há rascunho que nenhuma revisão encerrou. rascunho e revisao: o arquivo da máscara que confere com a ficha, ou None.
+    """
+    # GUARDA: a gravação vale a partir da ficha, escrita quando a máscara nova já está inteira no disco: a do rascunho na reserva, a
+    # da revisão no histórico. Se o computador para antes da troca, o arquivo principal ainda é o que a ficha diz que ia sair, e a
+    # máscara certa é a da reserva. Principal com qualquer outro conteúdo foi alterado por fora, e a estrutura não abre.
+    ler = lambda rel: ler_json(dentro(pasta, rel), {}) if (pasta / rel).is_file() else {}
+    ficha, em_curso = ler(arqs["ficha"]), ler(arqs["ficha_rascunho"])
+
+    def conferida(f, principal, reserva):
+        tem = sha_se_houver(dentro(pasta, principal))
+        if tem and f.get("sha256") in (None, "", tem):
+            return pasta / principal
+        if reserva and f.get("sha256") and tem in (None, f.get("substitui")) and sha_se_houver(dentro(pasta, reserva)) == f["sha256"]:
+            return pasta / reserva
+        return None
+
+    marca = em_curso.get("id") or em_curso.get("sha256") or sha_se_houver(pasta / arqs["rascunho"])
+    vivo = bool(em_curso or marca) and (marca is None or marca != ficha.get("rascunho_encerrado"))
+    no_historico = f"historico/{est['id']}/{ficha['versao_revisao']}/{ficha['arquivo']}" if ficha.get("versao_revisao") and ficha.get("arquivo") else None
+    return dict(vivo=vivo, marca=marca, em_curso=em_curso if vivo else {}, ficha=ficha,
+                rascunho=conferida(em_curso, arqs["rascunho"], arqs["reserva"]) if vivo else None,
+                revisao=conferida(ficha, arqs["revisao"], no_historico))
+
+
+
+
+class Aberto(dict):
+    """O caso aberto. As camadas (bit 0: a estrutura em edição; os outros: as guias) só são montadas quando alguém pede."""
+
+    def __missing__(self, chave):
+        if chave != "camadas":
+            raise KeyError(chave)
+        bits = self["bits"]
+        if self["carregada"] is not None:
+            bits = bits | self["carregada"][self["corte"]].astype("<u2")
+        self[chave] = para_tela(bits)
+        return self[chave]
 
 
 class Forge:
+    PACOTE_PASSO_S = 30
+    PACOTE_PARADO_S = 2 * 3600
+
     def __init__(self, cfg):
         self.cfg = cfg
         self.dados = pasta_local(cfg["dados"])
@@ -288,6 +430,27 @@ class Forge:
         self.importar_proc = None
         self.exportar_proc = None
         self.transporte = dict(rodando=False)
+
+
+    # GUARDA: lote, exportação, importação, download e pacote offline seguem até o fim quando o servidor fecha, para não perder horas
+    # de trabalho. Por isso a saída deles vai para um arquivo, nunca para um cano do servidor, e cada um segura uma trava enquanto
+    # roda: é por ela que o servidor aberto depois sabe que ainda há trabalho em curso.
+    def rodando(self, atributo, pasta, nome):
+        proc = getattr(self, atributo)
+        return (proc is not None and proc.poll() is None) or travada(pasta, nome)
+
+    def lancar(self, atributo, pasta, nome, args, log, ocupado):
+        """Confere e abre sob a mesma trava: dois pedidos juntos não abrem dois processos."""
+        with self.lock:
+            if self.rodando(atributo, pasta, nome):
+                raise ValueError(ocupado)
+            if atributo in ("baixar_proc", "importar_proc") and self.transporte_estado()["rodando"]:
+                raise ValueError("Aguarde o pacote offline.")
+            with open(log, "a", encoding="utf-8") as saida:
+                proc = subprocess.Popen(args, stdout=saida, stderr=subprocess.STDOUT, cwd=str(APP),
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            setattr(self, atributo, proc)
+        return proc
 
 
     def acervos(self):
@@ -305,6 +468,8 @@ class Forge:
     def projeto(self, pid):
         for p in self.registro()["projetos"]:
             if p["id"] == pid:
+                if p.get("arquivado"):
+                    raise Recusa("Este projeto está arquivado. Os dados dele continuam na estação.", 404)
                 if p.get("editavel"):
                     pasta = dentro(self.dados, p["pasta"])
                     info = ler_json(pasta / "projeto.json")
@@ -402,7 +567,7 @@ class Forge:
                 or ficha.get("caso") != caso["id"] or ficha.get("acervo") != caso["acervo"] or ficha.get("projeto") != proj["id"]):
             return None
         _, _, imagem = self.imagem_caso(proj, caso)
-        if ficha.get("sha256_tc") != (imagem_sha or sha(imagem)):
+        if ficha.get("sha256_tc") != (imagem_sha or sha_do_arquivo(imagem)):
             return None
         itens = ficha.get("estruturas") or {}
         ausentes = set(ficha.get("ausentes") or [])
@@ -426,27 +591,30 @@ class Forge:
                 return None
         return ficha
 
-    def elegibilidade(self, proj, pasta, caso, est, imagem_sha=None):
+    def elegibilidade(self, proj, pasta, caso, est, imagem_sha=None, origem=None):
         arqs = arquivos_da_estrutura(proj, est)
-        if (pasta / arqs["rascunho"]).exists() or (pasta / arqs["ficha_rascunho"]).exists():
+        g = gravado(pasta, est, arqs)
+        if g["vivo"]:
             return None, "em_edicao", {}
         editavel = est.get("origem", "desenho") == "desenho" or est.get("revisar")
         fonte = fonte_de_modelo(est)
         if fonte:
             self.conferir_licenca_derivado(dict(fonte), proj, est["nome"])
-        ac, raiz, imagem = self.imagem_caso(proj, caso)
+        ac, raiz, imagem = origem() if origem else self.imagem_caso(proj, caso)
         if editavel:
-            ficha = ler_json(dentro(pasta, arqs["ficha"]), {})
-            arq = dentro(pasta, arqs["revisao"])
+            ficha, arq = g["ficha"], g["revisao"] or pasta / arqs["revisao"]
             if not ficha and not arq.exists():
                 return None, "rascunho_ia" if self.partida_da_estrutura(proj, pasta, caso, est) else "vazio", {}
             est_ref = dict(id=est["id"], nome=est["nome"], valor=est.get("valor", 1))
             if (not arq.is_file() or ficha.get("estrutura") != est_ref or ficha.get("caso") != caso["id"]
                     or ficha.get("projeto") != proj["id"] or ficha.get("acervo") != ac["id"]
-                    or not ficha.get("revisor") or ficha.get("sha256_tc") != (imagem_sha or sha(imagem))
-                    or ficha.get("sha256") != sha(self.conferir_origem(proj, arq, raiz))):
+                    or not ficha.get("revisor") or ficha.get("sha256_tc") != (imagem_sha or sha_do_arquivo(imagem))
+                    or ficha.get("sha256") != sha_do_arquivo(self.conferir_origem(proj, arq, raiz))):
                 return None, "invalido", {}
             status = ficha.get("status")
+            if ficha.get("voxels") == 0 and not ficha.get("vazio_confirmado"):
+                # GUARDA: máscara vazia ensina à rede que a estrutura não existe ali; só vale quando o médico confirmou.
+                return None, "vazia" if status == "revisado" else status, ficha
             return (arq if status in ("revisado", "duvida") else None), status, ficha
         ficha = self.segmentacao_valida(proj, caso, fonte["tarefa"], [fonte["estrutura"]], imagem_sha)
         if not ficha:
@@ -456,11 +624,11 @@ class Forge:
         arq = dentro(pasta, arquivo_segmentacao(fonte["tarefa"], fonte["estrutura"]))
         return self.conferir_origem(proj, arq, raiz), "automatico", ficha
 
-    def estado_estrutura(self, proj, pasta, caso, est):
+    def estado_estrutura(self, proj, pasta, caso, est, origem=None):
         try:
-            arq, estado, ficha = self.elegibilidade(proj, pasta, caso, est)
+            arq, estado, ficha = self.elegibilidade(proj, pasta, caso, est, origem=origem)
             return dict(estado=estado, revisor=ficha.get("revisor"), fim=ficha.get("fim"),
-                        exportavel=bool(arq and estado in ("revisado", "automatico")))
+                        exportavel=bool(arq and estado in ("revisado", "automatico")), exportavel_com_duvida=bool(arq))
         except (OSError, ValueError, KeyError) as erro:
             return dict(estado="invalido", motivo=str(erro), exportavel=False)
 
@@ -483,13 +651,14 @@ class Forge:
 
     def estado_caso(self, proj, caso):
         pasta = dentro(proj["_pasta"], Path("casos") / caso["id"])
-        por = {e["id"]: self.estado_estrutura(proj, pasta, caso, e) for e in estruturas_do_projeto(proj)}
+        origem = functools.lru_cache(maxsize=1)(lambda: self.imagem_caso(proj, caso))
+        por = {e["id"]: self.estado_estrutura(proj, pasta, caso, e, origem) for e in estruturas_do_projeto(proj)}
         estados = [v["estado"] for v in por.values()]
         pronto = bool(por) and all(v["exportavel"] for v in por.values())
         if pronto:
             estado = "automatico" if "automatico" in estados else "revisado"
         else:
-            estado = next((s for s in ("invalido", "descartado", "duvida", "em_edicao", "pendente", "ausente",
+            estado = next((s for s in ("invalido", "descartado", "duvida", "vazia", "em_edicao", "pendente", "ausente",
                                        "rascunho_ia", "vazio") if s in estados), "vazio")
         fichas = sorted((v for v in por.values() if v.get("fim")), key=lambda v: v["fim"])
         segmentado = []
@@ -500,7 +669,7 @@ class Forge:
             except (OSError, ValueError):
                 continue
         bloqueio = ""
-        com_duvida = bool(por) and all(v["exportavel"] or v["estado"] == "duvida" for v in por.values())
+        com_duvida = bool(por) and all(v.get("exportavel_com_duvida") for v in por.values())
         if com_duvida:
             try:
                 self.conferir_exportacao(proj, caso)
@@ -510,17 +679,32 @@ class Forge:
                     bloqueio=bloqueio, revisor=fichas[-1]["revisor"] if fichas else None,
                     fim=fichas[-1]["fim"] if fichas else None, estruturas=por, segmentado=segmentado)
 
+    def estados_dos_casos(self, proj, casos):
+        """O estado de cada caso, na ordem pedida. Quase todo o tempo é espera do disco, por isso vários de uma vez."""
+        with ThreadPoolExecutor(8) as fila:
+            return list(fila.map(lambda c: self.estado_caso(proj, c), casos))
+
     def resumo_projetos(self):
         saida = []
         for p in self.registro()["projetos"]:
+            if p.get("arquivado"):
+                continue
             try:
                 if p.get("editavel"):
                     proj = self.projeto(p["id"])
-                    estados = [self.estado_caso(proj, c)["estado"] for c in proj.get("casos", [])]
-                    saida.append(dict(id=p["id"], nome=proj["nome"], versao=proj.get("versao"), editavel=True,
+                    casos = proj.get("casos", [])
+                    todos = self.estados_dos_casos(proj, casos)
+                    estados = [t["estado"] for t in todos]
+                    editaveis = estruturas_editaveis(proj)
+                    por_estrutura = [dict(id=e["id"], nome=e["nome"], cor=e["cor"],
+                                         revisados=sum((t.get("estruturas") or {}).get(e["id"], {}).get("estado") == "revisado" for t in todos)) for e in editaveis]
+                    saida.append(dict(id=p["id"], nome=proj["nome"], versao=proj.get("versao"), editavel=True, por_estrutura=por_estrutura,
+                                      amostra=list(itertools.islice((c["id"] for c in casos if self.arquivo_miniatura(proj, c)), 4)), ordem=proj.get("ordem", 100),
                                       estrutura=proj.get("estrutura"), licenca_alvo=proj.get("licenca_alvo"),
                                       sala_limpa=proj.get("sala_limpa", False), meta=proj.get("meta_casos"),
                                       casos=len(estados), revisados=estados.count("revisado"),
+                                      vazias_a_confirmar=[dict(caso=c["id"], original=c.get("original", c["id"]), estrutura=e["nome"])
+                                                          for c, t in zip(casos, todos) for e in editaveis if t["estruturas"][e["id"]]["estado"] == "vazia"],
                                       rascunhos=sum(e in ("rascunho_ia", "em_edicao") for e in estados),
                                       descricao=proj.get("descricao", "")))
                 else:
@@ -703,7 +887,7 @@ class Forge:
             raise ValueError("Projeto somente leitura.")
         info = ler_json(proj["_pasta"] / "projeto.json")
         if "licenca_alvo" in corpo:
-            if self.exportar_proc is not None and self.exportar_proc.poll() is None:
+            if self.rodando("exportar_proc", proj["_pasta"], "exportacao"):
                 raise ValueError("Aguarde a exportação antes de alterar a licença.")
             info["licenca_alvo"] = protocolo.validar_licenca(corpo["licenca_alvo"])
             for est in info.get("estruturas", []):
@@ -790,8 +974,6 @@ class Forge:
         if not proj.get("editavel"):
             raise ValueError("Projeto somente leitura.")
         protocolo.validar_licenca(proj.get("licenca_alvo"), exportar=True)
-        if self.exportar_proc is not None and self.exportar_proc.poll() is None:
-            raise ValueError("Já há uma exportação rodando.")
         numero = int(corpo.get("dataset") or 501)
         if not 100 <= numero <= 999:
             raise ValueError("O número do Dataset vai de 100 a 999.")
@@ -806,15 +988,12 @@ class Forge:
             args.append("--prv-da")
         if corpo.get("incluir_duvida"):
             args.append("--incluir-duvida")
-        with open(proj["_pasta"] / "exportacao.log", "a", encoding="utf-8") as log:
-            self.exportar_proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=str(APP),
-                                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.lancar("exportar_proc", proj["_pasta"], "exportacao", args, proj["_pasta"] / "exportacao.log", "Já há uma exportação rodando.")
         return dict(ok=True)
 
     def exportacao_estado(self, pid):
         proj = self.projeto(pid)
-        rodando = self.exportar_proc is not None and self.exportar_proc.poll() is None
-        return dict(rodando=rodando, progresso=ler_json(proj["_pasta"] / "exportacao.json"))
+        return dict(rodando=self.rodando("exportar_proc", proj["_pasta"], "exportacao"), progresso=ler_json(proj["_pasta"] / "exportacao.json"))
 
     def etapas_pedidas(self, corpo, info):
         """Guias por modelos abertos, rascunho por um rótulo de modelo aberto e pesos de partida para o ajuste fino.
@@ -892,7 +1071,7 @@ class Forge:
         etapas = etapas_do_projeto(proj)
         fila = pendencias(proj, proj["_pasta"])
         casos_pendentes = len({c["id"] for c, _e in fila})
-        rodando = self.lote_proc is not None and self.lote_proc.poll() is None
+        rodando = self.rodando("lote_proc", proj["_pasta"], "lote")
         seg = pendencias(proj, proj["_pasta"], segmentar=True, forge=self) if proj.get("segmentacoes") else []
         return dict(motor=", ".join(nome_da_etapa(e) for e in etapas), etapas=[nome_da_etapa(e) for e in etapas],
                     segmentacao_pendente=len({c["id"] for c, _e in seg}),
@@ -905,18 +1084,15 @@ class Forge:
             raise ValueError("Projeto somente leitura.")
         if casos and (not isinstance(casos, list) or not set(casos).issubset({c["id"] for c in proj.get("casos", [])})):
             raise ValueError("Seleção de casos inválida.")
-        if self.lote_proc is not None and self.lote_proc.poll() is None:
-            raise ValueError("Já há um lote rodando.")
         ls = achar_local_suite()
         if ls is None:
             raise ValueError("Instale a Local Suite: o lote usa os modelos abertos dela.")
         python = ls / "python" / "python.exe"
-        log = open(proj["_pasta"] / "lote_guias.log", "a", encoding="utf-8")
         extra = (["--segmentar"] if segmentar else []) + (["--casos", *casos] if casos else [])
-        self.lote_proc = subprocess.Popen([str(python), "-B", str(APP / "forge_lote.py"), "--dados", str(self.dados), "--projeto", pid, *extra],
-                                          stdout=log, stderr=subprocess.STDOUT, cwd=str(APP),
-                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return dict(ok=True, pid=self.lote_proc.pid)
+        proc = self.lancar("lote_proc", proj["_pasta"], "lote",
+                           [str(python), "-B", str(APP / "forge_lote.py"), "--dados", str(self.dados), "--projeto", pid, *extra],
+                           proj["_pasta"] / "lote_guias.log", "Já há um lote rodando.")
+        return dict(ok=True, pid=proc.pid)
 
 
     def fontes(self):
@@ -958,15 +1134,12 @@ class Forge:
         fontes = ler_json(APP / "forge_fontes.json")
         return dict(locais=locais, livre_bytes=livre, dados=str(self.dados), fontes=self.fontes(),
                     excluidos=fontes.get("excluidos", []), leia_me=fontes.get("_leia_me"),
-                    transporte=self.transporte, download=self.download_estado(), importacao=self.importacao_estado(), indice_em=idx.get("gerado_em"))
+                    transporte=self.transporte_estado(), download=self.download_estado(), importacao=self.importacao_estado(), indice_em=idx.get("gerado_em"))
 
     def importacao_estado(self):
-        rodando = self.importar_proc is not None and self.importar_proc.poll() is None
-        return dict(rodando=rodando, progresso=ler_json(self.dados / "acervo" / "importacao.json"))
+        return dict(rodando=self.rodando("importar_proc", self.dados / "acervo", "importacao"), progresso=ler_json(self.dados / "acervo" / "importacao.json"))
 
     def importar_iniciar(self, corpo):
-        if self.importar_proc is not None and self.importar_proc.poll() is None:
-            raise ValueError("Já há uma importação rodando.")
         pasta = Path(str(corpo.get("pasta") or "")).expanduser()
         nome = str(corpo.get("nome") or "").strip()
         if not pasta.is_absolute() or not pasta.is_dir():
@@ -976,11 +1149,10 @@ class Forge:
         dados = self.dados.resolve()
         if pasta.resolve().is_relative_to(dados):
             raise ValueError("A pasta já está dentro da raiz de dados da The Forge.")
-        log = open(self.dados / "acervo" / "importacao.log", "a", encoding="utf-8")
-        self.importar_proc = subprocess.Popen([sys.executable, "-B", str(APP / "forge_importar.py"), "--dados", str(self.dados),
-                                               "--pasta", str(pasta), "--nome", nome, "--licenca", str(corpo.get("licenca") or "")],
-                                              stdout=log, stderr=subprocess.STDOUT, cwd=str(APP),
-                                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.lancar("importar_proc", self.dados / "acervo", "importacao",
+                    [sys.executable, "-B", str(APP / "forge_importar.py"), "--dados", str(self.dados),
+                     "--pasta", str(pasta), "--nome", nome, "--licenca", str(corpo.get("licenca") or "")],
+                    self.dados / "acervo" / "importacao.log", "Já há uma importação rodando.")
         return dict(ok=True)
 
     def escolher_pasta(self):
@@ -994,20 +1166,16 @@ class Forge:
         return dict(pasta=r.stdout.decode("utf-8", "replace").strip())
 
     def download_estado(self):
-        rodando = self.baixar_proc is not None and self.baixar_proc.poll() is None
-        return dict(rodando=rodando, progresso=ler_json(self.dados / "acervo" / "download.json"))
+        return dict(rodando=self.rodando("baixar_proc", self.dados / "acervo", "download"), progresso=ler_json(self.dados / "acervo" / "download.json"))
 
     def baixar_iniciar(self, corpo):
-        if self.baixar_proc is not None and self.baixar_proc.poll() is None:
-            raise ValueError("Já há um download rodando.")
         conhecidas = {f["id"]: f for f in ler_json(APP / "forge_fontes.json")["fontes"]}
         ids = [i for i in corpo.get("fontes", []) if i in conhecidas and conhecidas[i]["tipo"] in ("zenodo", "tcia", "http")]
         if not ids:
             raise ValueError("Escolha uma fonte de download automático.")
-        log = open(self.dados / "acervo" / "download.log", "a", encoding="utf-8")
-        self.baixar_proc = subprocess.Popen([sys.executable, "-B", str(APP / "forge_baixar.py"), "--dados", str(self.dados),
-                                             "--fontes", *ids], stdout=log, stderr=subprocess.STDOUT, cwd=str(APP),
-                                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.lancar("baixar_proc", self.dados / "acervo", "download",
+                    [sys.executable, "-B", str(APP / "forge_baixar.py"), "--dados", str(self.dados), "--fontes", *ids],
+                    self.dados / "acervo" / "download.log", "Já há um download rodando.")
         return dict(ok=True, fontes=ids)
 
     def bundle_offline(self, corpo):
@@ -1024,21 +1192,50 @@ class Forge:
             raise ValueError("Selecione a pasta TheForge_Offline que contém manifesto.json.")
         return self._transporte("instalar", pasta_local(pasta))
 
+    def transporte_estado(self):
+        if not self.transporte["rodando"] and travada(self.dados / "acervo", "transporte"):
+            return dict(rodando=True)
+        return self.transporte
+
+    def _rodar_pacote(self, modo, pasta):
+        """Roda o pacote até o fim e devolve a última linha que ele escreveu. O tempo total depende do acervo e do disco externo;
+        o que denuncia a parada é o registro deixar de crescer."""
+        log = self.dados / "acervo" / "transporte.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "w", encoding="utf-8") as saida:
+            proc = subprocess.Popen([sys.executable, "-B", "-u", str(APP / "forge_offline.py"), modo, str(self.dados), str(pasta)],
+                                    stdout=saida, stderr=subprocess.STDOUT, cwd=str(APP), env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        visto, parado = 0, 0
+        while True:
+            try:
+                codigo = proc.wait(timeout=self.PACOTE_PASSO_S)
+                break
+            except subprocess.TimeoutExpired:
+                # GUARDA: conta as voltas, e não o relógio, para a estação suspensa não passar por pacote parado.
+                tamanho = log.stat().st_size
+                visto, parado = tamanho, 0 if tamanho != visto else parado + self.PACOTE_PASSO_S
+                if parado >= self.PACOTE_PARADO_S:
+                    proc.kill()
+                    try:
+                        proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    raise ValueError("O pacote offline parou de responder e foi encerrado. Confira o disco e tente de novo.")
+        linhas = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        if codigo:
+            raise ValueError((linhas or ["Falha no pacote."])[-1][:500])
+        return linhas[-1]
+
     def _transporte(self, modo, pasta):
         def executar():
             try:
-                r = subprocess.run([sys.executable, "-B", str(APP / "forge_offline.py"), modo, str(self.dados), str(pasta)],
-                                   cwd=APP, capture_output=True, encoding="utf-8", errors="replace",
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                if r.returncode:
-                    raise ValueError((r.stderr or r.stdout or "Falha no pacote.").strip().splitlines()[-1][:500])
-                fim = r.stdout.strip().splitlines()[-1]
-                self.transporte = dict(rodando=False, modo=modo, resultado=fim)
+                self.transporte = dict(rodando=False, modo=modo, resultado=self._rodar_pacote(modo, pasta))
             except Exception as erro:
                 self.transporte = dict(rodando=False, modo=modo, erro=str(erro))
 
         with self.lock:
-            if self.transporte["rodando"] or self.download_estado()["rodando"] or self.importacao_estado()["rodando"]:
+            if self.transporte_estado()["rodando"] or self.download_estado()["rodando"] or self.importacao_estado()["rodando"]:
                 raise ValueError("Aguarde a transferência de acervos em andamento.")
             self.transporte = dict(rodando=True, modo=modo)
             threading.Thread(target=executar, daemon=True).start()
@@ -1049,29 +1246,44 @@ class Forge:
         """Sala limpa por código: só lê dentro da pasta do caso no projeto ou da pasta do caso no acervo."""
         real = Path(caminho).resolve()
         for proibida in proj.get("fontes_proibidas", []):
-            if real.is_relative_to((self.dados / proibida).resolve()):
+            if real.is_relative_to(raiz_real(self.dados / proibida)):
                 raise PermissionError(f"Fonte proibida pela sala limpa: {proibida}")
-        if not (real.is_relative_to(proj["_pasta"]) or real.is_relative_to(acervo_caso.resolve())):
+        if not any(real.is_relative_to(p) for p in (proj["_pasta"], raiz_real(acervo_caso), raiz_real(self.dados / "derivados"))):
             raise PermissionError(f"Arquivo fora do projeto e do acervo: {real.name}")
         return real
 
-    def versao_caso(self, proj, pasta, acervo, imagem):
-        arquivos = {imagem, proj["_pasta"] / "projeto.json", self.dados / "acervo/acervos.json"}
+    def partes_da_versao(self, proj, pasta, acervo, imagem):
+        """Tudo o que a abertura do caso leu, com uma marca de cada um. Quando alguma muda, o caso é lido de novo."""
+        arquivos = {imagem, self.dados / "derivados/orgaos.json"}
+        caso = next(c for c in proj["casos"] if c["id"] == pasta.name)
+        arquivos.update(pasta_derivada(self.dados, caso["acervo"], caso.get("original", caso["id"])).glob("*.nii.gz"))
         arquivos.update(p for p in pasta.rglob("*") if p.is_file() and "historico" not in p.relative_to(pasta).parts
                         and p.name.endswith((".nii.gz", ".nii", ".json")))
         for g in proj.get("guias", []):
-            if g.get("origem", "caso") != "caso":
+            if g.get("origem", "caso") not in ("caso", "derivado"):
                 arquivos.add(dentro(acervo, g["arquivo"]))
-        if proj.get("regiao_trabalho"):
+        if isinstance(proj.get("regiao_trabalho"), str) and proj["regiao_trabalho"]:
             arquivos.add(dentro(acervo, proj["regiao_trabalho"]))
-        h = hashlib.sha256()
-        for p in sorted(arquivos):
-            if p.is_file():
+        partes = {}
+        for p in arquivos:
+            if p.is_file() and not p.name.startswith(EM_ESCRITA):
                 st = p.stat()
-                h.update(str((p, st.st_size, st.st_mtime_ns, st.st_ino)).encode())
+                partes[str(p)] = (st.st_size, st.st_mtime_ns, st.st_ino)
+
+        proprio = {k: v for k, v in proj.items() if k != "casos" and not k.startswith("_")}
+        partes["projeto"] = (json.dumps([proprio, caso, self.acervo(caso["acervo"])], sort_keys=True, ensure_ascii=False, default=str),)
+        return partes
+
+    @staticmethod
+    def versao_de(partes):
+        h = hashlib.sha256()
+        for p, marca in sorted(partes.items()):
+            h.update(str((p, *marca)).encode())
         return h.hexdigest()
 
-    def abrir_caso(self, pid, cid, eid=None):
+    def abrir_caso(self, pid, cid, eid=None, caixa=None):
+        """O caso aberto, visto pela estrutura pedida. A TC, os órgãos e as guias são lidos uma vez para todas as estruturas.
+        caixa é a região de trabalho que a tela já tem; sem ela vale a do caso."""
         proj = self.projeto(pid)
         if not proj.get("editavel"):
             raise ValueError("Projeto somente leitura.")
@@ -1082,20 +1294,68 @@ class Forge:
         est = next((e for e in editaveis if e["id"] == eid), None) if eid else (editaveis[0] if editaveis else None)
         if est is None:
             raise ValueError("Estrutura fora do projeto ou sem desenho a fazer.")
-        chave = (pid, cid, est["id"])
-        arqs = arquivos_da_estrutura(proj, est)
         ac, pasta_acervo, ct_path = self.imagem_caso(proj, caso)
         pasta = dentro(proj["_pasta"], Path("casos") / cid)
-        versao = self.versao_caso(proj, pasta, pasta_acervo, ct_path)
+        versao = self.versao_de(self.partes_da_versao(proj, pasta, pasta_acervo, ct_path))
         with self.lock:
-            cache = self.abertos.get(chave)
-            if cache and cache["meta"]["versao"] == versao:
-                return cache
+            base = self.abertos.get((pid, cid))
+        # GUARDA: a região de trabalho cresce quando um desenho novo passa dela. Quem já está com o caso na tela manda a que tem, e a
+        # máscara é lida e gravada por essa: pela região nova ela cairia no lugar errado.
+        if not base or base["versao"] != versao or base["meta"]["caixa"] != (caixa or base["natural"]):
+            base = self._ler_caso(proj, caso, editaveis, ac, pasta_acervo, ct_path, pasta, versao, caixa)
+            if self.versao_de(self.partes_da_versao(self.projeto(pid), pasta, pasta_acervo, ct_path)) != versao:
+                raise Conflito("O caso mudou durante a abertura. Reabra a estrutura.")
+            with self.lock:
+                self.abertos = {(pid, cid): base}
+        if not eid:
+            est = next((e for e in editaveis if not base["estruturas"][e["id"]].get("erro")), est)
+        return self._ver_estrutura(base, est, proj)
+
+    def _ler_estrutura(self, proj, caso, pasta, est, ler_mascara, sha_tc):
+        """Partida, camada em curso e fichas de uma estrutura.
+        partida = referência da ficha e do DSC: revisão anterior > rascunho de IA > vazio.
+        A camada carregada é o rascunho em curso, quando existe; senão, a própria partida."""
+        arqs = arquivos_da_estrutura(proj, est)
+        gravada = marca_da_gravacao(pasta, arqs)
+        partida_rel = self.partida_da_estrutura(proj, pasta, caso, est)
+        g = gravado(pasta, est, arqs)
+        em_curso = g["em_curso"]
+        registro = em_curso or g["ficha"]
+        if registro.get("sha256_tc") and registro["sha256_tc"] != sha_tc:
+            raise Conflito("A imagem mudou desde a gravação. Confira a origem antes de editar.")
+        if registro.get("sha256") and not g["rascunho" if em_curso else "revisao"]:
+            raise Conflito("A máscara diverge da ficha. Recupere a versão conferida.")
+        partida, inicial = dict(tipo="vazio"), None
+
+        de_onde = (em_curso or {}).get("partida") or {}
+        do_zero = de_onde.get("tipo") == "vazio"
+        for tipo, arq, rel in (("revisao_anterior", g["revisao"] or pasta / arqs["revisao"], arqs["revisao"]),
+                               ("rascunho_ia", not do_zero and partida_rel and pasta / partida_rel, partida_rel)):
+            if arq and arq.is_file():
+                inicial = ler_mascara(arq)[0] > 0
+                partida = dict(tipo=tipo, arquivo=rel.replace("\\", "/"), sha256=sha_do_arquivo(arq))
+                if tipo == "rascunho_ia" == de_onde.get("tipo") and de_onde.get("sha256") not in (None, partida["sha256"]):
+                    partida, inicial = dict(de_onde, substituida=True), None
+                break
+        carregada = ler_mascara(g["rascunho"])[0] > 0 if g["rascunho"] else inicial
+        autoria = autoria_da_partida(pasta, partida_rel)
+        if autoria is None and partida_rel and partida_rel.startswith("segmentacao/"):
+            fs = ler_json(pasta / Path(partida_rel).parent / "ficha.json", {})
+            autoria = dict(desenho=f"{fs.get('motor') or Path(partida_rel).parent.name}, segmentação automática"
+                           + (" com acabamento da Local Suite" if fs.get("pos_processamento") else ""), revisao_medica="pendente")
+        codigo = (ler_json(pasta / arqs["codigo_rascunho"], {}) if g["vivo"] else {}) or ler_json(pasta / arqs["codigo"], {})
+        return dict(est=est, arqs=arqs, gravada=gravada, caixa=registro.get("caixa"), partida=partida, inicial=inicial, carregada=carregada, autoria=autoria,
+                    em_curso=em_curso, revisao_anterior=g["ficha"] or None, partida_rel=partida_rel,
+                    primeira_partida=codigo.get("primeira_partida") or codigo.get("partida") or partida,
+                    passos=codigo.get("passos") or [], comentarios=codigo.get("comentarios") or {})
+
+    def _ler_caso(self, proj, caso, editaveis, ac, pasta_acervo, ct_path, pasta, versao, caixa_da_tela=None):
         ct = nib.load(str(ct_path))
         para_ras = nib.orientations.io_orientation(ct.affine)
         inversa = nib.orientations.ornt_transform(nib.orientations.axcodes2ornt(("R", "A", "S")), para_ras)
         aff_ras = ct.affine @ nib.orientations.inv_ornt_aff(para_ras, ct.shape)
         esp = nib.affines.voxel_sizes(aff_ras)
+        sha_tc = sha_do_arquivo(ct_path)
 
         def ras(arr):
             return nib.orientations.apply_orientation(np.asarray(arr), para_ras)
@@ -1107,40 +1367,69 @@ class Forge:
                 raise ValueError(f"{real.name} fora da grade da TC.")
             return ras(np.asarray(img.dataobj)), real
 
-        guias, mapas = [], []
+        estruturas = {}
+        for e in editaveis:
+            try:
+                estruturas[e["id"]] = self._ler_estrutura(proj, caso, pasta, e, ler_mascara, sha_tc)
+            except (Conflito, ValueError, OSError) as erro:
+                estruturas[e["id"]] = dict(est=e, erro=erro, carregada=None)
+
+        orgaos, rotulos, inicio, marcos = [], None, None, {}
+        derivada = pasta_derivada(self.dados, ac["id"], caso.get("original", caso["id"]))
+        if (derivada / "orgaos.nii.gz").is_file():
+            rotulos = ler_mascara(derivada / "orgaos.nii.gz")[0].astype(np.uint8)
+            por_corte = np.array([np.bincount(rotulos[:, :, z].ravel(), minlength=256) for z in range(rotulos.shape[2])])
+            presentes = por_corte.sum(axis=0)
+            acesos, travados = set(proj.get("orgaos_visiveis") or []), set(proj.get("orgaos_travados") or [])
+            contexto, fora_do_3d = set(proj.get("orgaos_contexto_3d") or []), set(proj.get("orgaos_fora_do_3d") or [])
+            ocultos = set(proj.get("orgaos_ocultos") or [])
+            for valor, o in sorted((ler_json(self.dados / "derivados/orgaos.json", {}) or {}).items(), key=lambda kv: int(kv[0])):
+                if presentes[int(valor)] and o["chave"] not in ocultos:
+                    orgaos.append(dict(rotulo=int(valor), id=f"orgao:{o['chave']}", nome=o["nome"], cor=o["cor"], grupo=o.get("grupo", "Órgãos"),
+                                       visivel=o["chave"] in acesos, travado=o["chave"] in travados,
+                                       em_3d="contexto" if o["chave"] in contexto else "nao" if o["chave"] in fora_do_3d else "",
+                                       ml=round(float(presentes[int(valor)]) * float(np.prod(esp)) / 1000, 1)))
+
+            por_chave = {o["id"].partition(":")[2]: o["rotulo"] for o in orgaos}
+            for o in orgaos:
+                if o["id"].partition(":")[2] in (proj.get("marcos") or []):
+                    cortes = np.flatnonzero(por_corte[:, o["rotulo"]])
+                    marcos[o["nome"]] = (int(cortes[0]), int(cortes[-1]) + 1)
+            perto = next((por_chave[c] for c in proj.get("inicio_em") or [] if c in por_chave), None)
+            if perto is not None:
+                inicio = [int((f.start + f.stop) // 2) for f in bancada.caixa_de(rotulos == perto)]
+
+        guias, mapas, lidas = [], [], []
         bit = 1
         for g in proj.get("guias", []):
-            caminho = (pasta / g["arquivo"]) if g.get("origem", "caso") == "caso" else (pasta_acervo / g["arquivo"])
+            caminho = {"caso": pasta, "derivado": derivada}.get(g.get("origem", "caso"), pasta_acervo) / g["arquivo"]
             if not caminho.is_file():
                 continue
             arr, real = ler_mascara(caminho)
-            for valor, rot in g.get("rotulos", {"1": dict(nome=g["nome"], cor=g.get("cor", "#8fb3ff"))}).items():
+            for valor, rot in g.get("rotulos", {"1": dict(nome=g["nome"], cor=g.get("cor", "#8fb3ff"), visivel=g.get("visivel", True))}).items():
                 if bit > 15:
                     break
                 mapas.append((bit, arr == int(valor) if g.get("rotulos") else arr > 0))
                 guias.append(dict(bit=bit, id=f"{g['id']}:{valor}", nome=rot["nome"], cor=rot["cor"],
                                   fonte=g.get("fonte", g["id"]), visivel=rot.get("visivel", True)))
                 bit += 1
-            g["_sha256"] = sha(real)
+            lidas.append(dict(id=g["id"], sha256=sha_do_arquivo(real)))
 
 
-        mostrados = set()
+        mostrados = {e.get("partida_rel") for e in estruturas.values()}
         for outra in estruturas_do_projeto(proj):
-            if outra["id"] == est["id"] or bit > 15:
+            if outra["id"] in estruturas or bit > 15:
                 continue
-            oa = arquivos_da_estrutura(proj, outra)
-            rel = next((r for r in (oa["rascunho"], oa["revisao"], self.partida_da_estrutura(proj, pasta, caso, outra))
-                        if r and (pasta / r).is_file()), None)
-            if not rel:
+            g, rel = gravado(pasta, outra, arquivos_da_estrutura(proj, outra)), self.partida_da_estrutura(proj, pasta, caso, outra)
+            forma_dela, arq = next(((t, a) for t, a in (("em edição", g["rascunho"]), ("revisada", g["revisao"]), ("rascunho de IA", rel and pasta / rel)) if a), (None, None))
+            if not arq:
                 continue
-            arr, _real = ler_mascara(pasta / rel)
+            arr, _real = ler_mascara(arq)
             mapas.append((bit, arr > 0))
             mostrados.add(rel)
-            guias.append(dict(bit=bit, id=f"estrutura:{outra['id']}", nome=outra["nome"], cor=outra["cor"], visivel=True,
-                              fonte="estrutura do projeto, " + {"revisao": "revisada", "rascunho": "em edição"}.get(rel.split("/")[0], "rascunho de IA")))
+            guias.append(dict(bit=bit, id=f"estrutura:{outra['id']}", nome=outra["nome"], cor=outra["cor"], visivel=True, fonte="estrutura do projeto, " + forma_dela))
             bit += 1
 
-        partida_rel = self.partida_da_estrutura(proj, pasta, caso, est)
         segs = []
         for ficha_seg in sorted((pasta / "segmentacao").glob("*/ficha.json")):
             fs = ler_json(ficha_seg, {})
@@ -1151,96 +1440,357 @@ class Forge:
                 if not nome or not self.segmentacao_valida(proj, caso, fs["tarefa"], [nome]):
                     continue
                 rel = str(arq.relative_to(pasta)).replace("\\", "/")
-                if rel not in mostrados and rel != partida_rel:
+                if rel not in mostrados:
                     segs.append((arq, fs))
         for n, (arq, fs) in enumerate(segs):
             if bit > 15:
                 break
             arr, _real = ler_mascara(arq)
             mapas.append((bit, arr > 0))
-            base = arq.name[:-7]
-            info_est = (fs.get("estruturas") or {}).get(base) or {}
-            guias.append(dict(bit=bit, id=f"seg:{arq.parent.name}:{base}", nome=info_est.get("nome") or base, cor=CORES[n % len(CORES)],
+            nome_arq = arq.name[:-7]
+            info_est = (fs.get("estruturas") or {}).get(nome_arq) or {}
+            guias.append(dict(bit=bit, id=f"seg:{arq.parent.name}:{nome_arq}", nome=info_est.get("nome") or nome_arq, cor=CORES[n % len(CORES)],
                               fonte=f"{fs.get('motor') or arq.parent.name}, segmentação automática" + (" com acabamento" if fs.get("pos_por_estrutura", {}).get(info_est.get("nome"), fs.get("pos_processamento")) else ""),
                               visivel=len(segs) <= 6))
             bit += 1
 
 
+        ref, margens = None, [MARGEM_TRABALHO_MM] * 6
+        if isinstance(proj.get("regiao_trabalho"), dict):
 
-        partida = dict(tipo="vazio")
-        inicial = None
-        for tipo, rel in (("revisao_anterior", arqs["revisao"]), ("rascunho_ia", partida_rel)):
-            if rel and (pasta / rel).is_file():
-                inicial, real = ler_mascara(pasta / rel)
-                inicial = inicial > 0
-                partida = dict(tipo=tipo, arquivo=str(real.relative_to(pasta)).replace("\\", "/"), sha256=sha(real))
-                break
-        carregada, em_curso = inicial, ler_json(pasta / arqs["ficha_rascunho"], {})
-        if (pasta / arqs["rascunho"]).is_file():
-            carregada, _ = ler_mascara(pasta / arqs["rascunho"])
-            carregada = carregada > 0
-        registro = em_curso or ler_json(pasta / arqs["ficha"], {})
-        if registro.get("sha256_tc") and registro["sha256_tc"] != sha(ct_path):
-            raise Conflito("A imagem mudou desde a gravação. Confira a origem antes de editar.")
-        if registro.get("sha256"):
-            arquivo = pasta / arqs["rascunho" if em_curso else "revisao"]
-            if not arquivo.is_file() or sha(arquivo) != registro["sha256"]:
-                raise Conflito("A máscara diverge da ficha. Recupere a versão conferida.")
-        autoria = autoria_da_partida(pasta, partida_rel)
-        if autoria is None and partida_rel and partida_rel.startswith("segmentacao/"):
-            fs = ler_json(pasta / Path(partida_rel).parent / "ficha.json", {})
-            autoria = dict(desenho=f"{fs.get('motor') or Path(partida_rel).parent.name}, segmentação automática"
-                           + (" com acabamento da Local Suite" if fs.get("pos_processamento") else ""), revisao_medica="pendente")
-
-
-        ref = None
-        if proj.get("regiao_trabalho"):
+            quais = [o["rotulo"] for o in orgaos if o["id"].partition(":")[2] in proj["regiao_trabalho"]["orgaos"]]
+            if quais:
+                ref = np.isin(rotulos, quais)
+                por_lado = bancada.seis_lados(proj["regiao_trabalho"].get("margem_mm", MARGEM_TRABALHO_MM))
+                margens = [por_lado[lado] for lado in ("esquerda", "direita", "tras", "frente", "baixo", "cima")]
+        elif proj.get("regiao_trabalho"):
             caminho, valores = referencia_caso(self.dados, ac, caso, proj["regiao_trabalho"])
             if caminho and caminho.is_file():
                 ref, _ = ler_mascara(caminho)
                 ref = np.isin(ref, valores) if valores else ref > 0
         forma = np.asarray(para_ras_forma(ct.shape, para_ras))
+        caixa = [(0, int(n)) for n in forma]
         if ref is not None and ref.any():
-            m = np.ceil(MARGEM_TRABALHO_MM / esp).astype(int)
-            caixa = []
-            for d in range(3):
-                ix = np.flatnonzero(ref.any(axis=tuple(i for i in range(3) if i != d)))
-                caixa.append((max(int(ix[0]) - int(m[d]), 0), min(int(ix[-1]) + int(m[d]) + 1, int(forma[d]))))
-        else:
-            caixa = [(0, int(n)) for n in forma]
-        if carregada is not None and carregada.any():
-            for d, (a, b) in enumerate(caixa):
-                ix = np.flatnonzero(carregada.any(axis=tuple(i for i in range(3) if i != d)))
-                caixa[d] = (min(a, int(ix[0])), max(b, int(ix[-1]) + 1))
+            m = np.ceil(np.reshape(margens, (3, 2)) / esp[:, None]).astype(int).tolist()
+
+            pouco = np.ceil(40 / esp).astype(int)
+            nova = [(max(0, f.start - a), min(int(n), f.stop + b)) for f, (a, b), n in zip(bancada.caixa_de(ref), m, forma)]
+            caixa = [(a, b) if b - a >= k else inteira for (a, b), k, inteira in zip(nova, pouco, caixa)]
+        # GUARDA: a caixa é a mesma para todas as estruturas do caso; se dependesse da que está aberta, a máscara de uma
+        # seria gravada no lugar errado depois de trocar de estrutura sem reabrir a TC. E ela não encolhe: quem apagou o que
+        # passava da região ainda pode querer desenhar ali.
+        folga = np.ceil(FOLGA_DO_DESENHO_MM / esp).astype(int)
+        for e in estruturas.values():
+            limites = bancada.caixa_de(e["carregada"], folga) if e["carregada"] is not None else None
+            for outra in ([(f.start, f.stop) for f in limites] if limites else None, e.get("caixa")):
+                if outra:
+                    caixa = [(min(a, max(int(c), 0)), max(b, min(int(d), int(n)))) for (a, b), (c, d), n in zip(caixa, outra, forma)]
+        natural = [list(par) for par in caixa]
+        if caixa_da_tela:
+            if any(not 0 <= a < b <= n for (a, b), n in zip(caixa_da_tela, forma)):
+                raise Conflito("A grade desta TC mudou. Reabra a estrutura.")
+            caixa = [(int(a), int(b)) for a, b in caixa_da_tela]
         corte = tuple(slice(a, b) for a, b in caixa)
-        vol = ras(ct.dataobj)[corte]
-        vol = np.clip(np.asarray(vol, dtype=np.float32), -32768, 32767).astype("<i2")
+        vol = np.clip(np.asarray(ras(ct.dataobj)[corte], dtype=np.float32), -32768, 32767).astype("<i2")
         camadas = np.zeros(vol.shape, dtype="<u2")
-        if carregada is not None:
-            camadas |= carregada[corte].astype("<u2")
-        for b, mapa in mapas:
-            camadas |= (mapa[corte].astype("<u2") << b)
-        meta = dict(projeto=pid, caso=cid, versao=versao, acervo=ac["nome"], licenca_acervo=ac.get("licenca"),
+        for b, m in mapas:
+            camadas |= (m[corte].astype("<u2") << b)
+        meta = dict(projeto=proj["id"], nome_projeto=proj.get("nome", proj["id"]), caso=caso["id"], original=caso.get("original", caso["id"]), versao=versao,
+                    sha256_tc=sha_tc, inicio=inicio,
+                    acervo=ac["nome"], licenca_acervo=ac.get("licenca"),
                     forma=[int(s) for s in vol.shape], espacamento=[float(e) for e in esp],
-                    caixa=[list(par) for par in caixa], forma_total=[int(s) for s in forma], guias=guias,
-                    editavel=dict(nome=est["nome"], cor=est["cor"], id=est["id"]), estrutura=est["id"],
-                    estruturas=[dict(id=e["id"], nome=e["nome"], cor=e["cor"], **self.estado_estrutura(proj, pasta, caso, e)) for e in editaveis],
-                    partida=partida, autoria=autoria, sala_limpa=proj.get("sala_limpa", False),
-                    rascunho_em_curso=bool(em_curso), minutos_anteriores=float(em_curso.get("minutos_ativos", 0)),
-                    observacoes=em_curso.get("observacoes", ""),
-                    revisao_anterior=ler_json(pasta / arqs["ficha"]),
-                    janela=proj.get("janela_inicial", dict(largura=800, nivel=200)),
-                    revisor=self.cfg["revisor"])
-        aberto = dict(meta=meta, vol=np.ascontiguousarray(vol.transpose(2, 1, 0)).tobytes(),
-                      camadas=np.ascontiguousarray(camadas.transpose(2, 1, 0)).tobytes(),
-                      ct=ct, inversa=inversa, corte=corte, forma=tuple(int(s) for s in forma), pasta=pasta,
-                      carregada=carregada, imagem=ct_path, acervo=pasta_acervo, sha256_tc=sha(ct_path),
-                      inicial=inicial, proj=proj, est=est, arqs=arqs, guias_proj=[dict(id=g["id"], sha256=g.get("_sha256")) for g in proj.get("guias", []) if g.get("_sha256")])
-        if self.versao_caso(proj, pasta, pasta_acervo, ct_path) != versao:
-            raise Conflito("O caso mudou durante a abertura. Reabra a estrutura.")
+                    caixa=[list(par) for par in caixa], forma_total=[int(s) for s in forma], guias=guias, orgaos=orgaos,
+                    sala_limpa=proj.get("sala_limpa", False), janela=proj.get("janela_inicial", dict(largura=800, nivel=200)),
+                    reparte=[i for i in proj.get("reparte", []) if i in estruturas],
+                    revisor=self.cfg["revisor"], item=resumo_do_item(item_do_indice(self.dados, ac["id"], caso.get("original", caso["id"]))))
+
+        tela = para_tela(vol)
+        return dict(meta=meta, versao=versao, natural=natural, vol=tela, volume=np.frombuffer(tela, "<i2").reshape(vol.shape[::-1]).transpose(2, 1, 0),
+                    bits=camadas, mapa=rotulos, marcos=marcos, ler_mascara=ler_mascara, ct=ct, aff_ras=aff_ras, inversa=inversa, corte=corte, forma=tuple(int(s) for s in forma),
+                    pasta=pasta, imagem=ct_path, acervo=pasta_acervo, sha256_tc=sha_tc, caso=caso, estruturas=estruturas, guias_proj=lidas)
+
+    def _ver_estrutura(self, base, est, proj):
+        """O caso aberto com uma das estruturas em edição: o que o editor recebe e o que o salvar confere."""
+        e = base["estruturas"][est["id"]]
+        if e.get("erro"):
+            raise e["erro"]
+        lista = []
+        todas = [o["est"] for o in base["estruturas"].values()]
+        podem = relacoes(todas)[1]
+        for o in base["estruturas"].values():
+            if o.get("erro"):
+                lista.append(dict(id=o["est"]["id"], nome=o["est"]["nome"], cor=o["est"]["cor"], estado="invalido", erro=str(o["erro"])))
+                continue
+            c = o["em_curso"]
+            ultima = c or o["revisao_anterior"] or {}
+            lista.append(dict(id=o["est"]["id"], nome=o["est"]["nome"], cor=o["est"]["cor"], ajuda=o["est"].get("ajuda", ""), pincel_mm=o["est"].get("pincel_mm"), gravada=o["gravada"],
+                              relacionadas=[x["id"] for x in todas if frozenset((int(x["valor"]), int(o["est"]["valor"]))) in podem], livre_em=o["est"].get("livre_em") or [],
+                              **self.estado_estrutura(proj, base["pasta"], base["caso"], o["est"]), tem=o["carregada"] is not None and bool(o["carregada"].any()),
+                              partida=o["partida"], do_zero=o["primeira_partida"]["tipo"] == "vazio", autoria=o["autoria"], rascunho_em_curso=bool(c), minutos_anteriores=float(ultima.get("minutos_ativos") or 0),
+                              observacoes=ultima.get("observacoes") or "", revisao_anterior=o["revisao_anterior"], passos=o["passos"], comentarios=o["comentarios"]))
+        esta = next(x for x in lista if x["id"] == est["id"])
+        ids = [c["id"] for c in proj["casos"]]
+        n = ids.index(base["caso"]["id"])
+        vizinhos = dict(posicao=n + 1, total=len(ids), anterior=ids[n - 1] if n else None, proximo=ids[n + 1] if n + 1 < len(ids) else None)
+        meta = dict(base["meta"], casos=ids, vizinhos=vizinhos, editavel=dict(nome=est["nome"], cor=est["cor"], id=est["id"]), estrutura=est["id"], estruturas=lista,
+                    **{k: esta[k] for k in ("partida", "autoria", "rascunho_em_curso", "minutos_anteriores", "observacoes", "revisao_anterior")})
+        return Aberto(base, proj=proj, meta=meta, carregada=e["carregada"], inicial=e["inicial"], est=est, arqs=e["arqs"])
+
+    def camada_do_caso(self, aberto, nome, regiao=None):
+        """A máscara de um órgão, guia ou estrutura, pelo nome que vale em qualquer caso do projeto. None quando o caso não tem.
+        regiao são fatias da TC inteira, no lugar da região de trabalho; a guia só existe dentro desta."""
+        tipo, _, resto = str(nome or "").partition(":")
+        regiao = regiao or aberto["corte"]
+        if tipo == "orgao":
+            o = next((o for o in aberto["meta"]["orgaos"] if o["id"] == nome), None)
+            return aberto["mapa"][regiao] == o["rotulo"] if o else None
+        if tipo == "editavel":
+            e = aberto["estruturas"].get(resto)
+            return e["carregada"][regiao] if e and e.get("carregada") is not None else None
+        g = next((g for g in aberto["meta"]["guias"] if g["id"] == nome), None)
+        return bancada.levar((aberto["bits"] >> g["bit"]) & 1 > 0, aberto["corte"], regiao) if g else None
+
+    def camada_com_margem(self, aberto, nome, margem):
+        """A camada com a margem de uma operação, contada também do que fica logo fora da região de trabalho."""
+        sp, corte = aberto["meta"]["espacamento"], aberto["corte"]
+        maior = max(abs(v) for v in bancada.margens(margem).values())
+        folga = [int(np.ceil(maior / s)) + 2 for s in sp]
+        larga = tuple(slice(max(c.start - f, 0), min(c.stop + f, n)) for c, f, n in zip(corte, folga, aberto["forma"])) if maior else corte
+        m = self.camada_do_caso(aberto, nome, larga)
+        return None if m is None else bancada.levar(bancada.expandir(m, sp, margem), larga, corte)
+
+    def uniao_das_camadas(self, aberto, nomes):
+        """Várias camadas juntas, com os órgãos numa passada só. A que o caso não tem não conta."""
+        rotulo, nomes = {o["id"]: o["rotulo"] for o in aberto["meta"]["orgaos"]}, list(nomes)
+        tabela = np.zeros(256, bool)
+        tabela[[rotulo[n] for n in nomes if n in rotulo]] = True
+        total = tabela[aberto["mapa"][aberto["corte"]]] if aberto["mapa"] is not None else np.zeros(aberto["meta"]["forma"], bool)
+        for n in nomes:
+            m = None if str(n).startswith("orgao:") else self.camada_do_caso(aberto, n)
+            if m is not None:
+                total |= m
+        return total
+
+    def nome_da_camada(self, aberto, nome):
+        todas = aberto["meta"]["orgaos"] + aberto["meta"]["guias"] + [dict(id="editavel:" + e["id"], nome=e["nome"]) for e in aberto["meta"]["estruturas"]]
+        return next((c["nome"] for c in todas if c["id"] == nome), str(nome))
+
+    def camadas_do_estudo(self, aberto, regiao, menos=None):
+        """(nome, máscara) de cada órgão e guia do caso, um por vez: juntos não cabem na memória."""
+        for c in aberto["meta"]["orgaos"] + aberto["meta"]["guias"]:
+            yield c["nome"], self.camada_do_caso(aberto, c["id"], regiao)
+        for e in aberto["estruturas"].values():
+            if e["est"]["id"] != menos and e.get("carregada") is not None:
+                yield e["est"]["nome"], e["carregada"][regiao]
+
+    def inteira(self, aberto, local):
+        """A máscara da tela na grade da TC inteira. Fora da região de trabalho fica o que o médico já gravou. O rascunho automático que
+        chegou com a TC aberta não conta: a tela não o mostrou."""
+        e = aberto["estruturas"][aberto["est"]["id"]]
+        dele = aberto["carregada"] is not None and (e["em_curso"] or e["revisao_anterior"])
+        cheio = aberto["carregada"].astype(np.uint8, copy=True) if dele else np.zeros(aberto["forma"], np.uint8)
+        cheio[aberto["corte"]] = local
+        return cheio
+
+    def com_a_partida_da_tela(self, aberto, vista):
+        """O caso com a partida que a tela mostrou. O rascunho automático pode chegar, ou ser refeito, com a TC aberta: o desenho não
+        nasceu dele, e a ficha diz de onde nasceu."""
+        agora, eid = aberto["meta"]["partida"], aberto["est"]["id"]
+        if not isinstance(vista, dict) or vista.get("tipo") not in ("vazio", "rascunho_ia", "revisao_anterior") or vista.get("sha256") == agora.get("sha256"):
+            return aberto
+        partida, e = {k: str(vista[k]) for k in ("tipo", "arquivo", "sha256") if vista.get(k)}, aberto["estruturas"][eid]
+        do_zero = partida["tipo"] == "vazio"
+        if not do_zero:
+
+            partida["substituida"] = True
+        e = dict(e, partida=partida, primeira_partida=partida if e["primeira_partida"] == agora else e["primeira_partida"])
+        return Aberto(aberto, meta=dict(aberto["meta"], partida=partida, **(dict(autoria=None) if do_zero else {})),
+                      inicial=None, estruturas=dict(aberto["estruturas"], **{eid: e}))
+
+    def estudar(self, aberto, cheio):
+        """As medidas do desenho, com os vizinhos e os níveis contados na TC inteira. A comparação é com o rascunho automático, mesmo
+        quando se continua de uma revisão: o que interessa ao projeto é o que o médico muda no que o computador propôs."""
+        e, sp = aberto["estruturas"][aberto["est"]["id"]], aberto["meta"]["espacamento"]
+        partida = aberto["inicial"]
+        if e["partida"]["tipo"] == "revisao_anterior":
+            try:
+                partida = aberto["ler_mascara"](aberto["pasta"] / e["partida_rel"])[0] > 0 if e["partida_rel"] else None
+            except (ValueError, OSError):
+                partida = None
+        folga = np.ceil(bancada.VIZINHO_MAX_MM / np.asarray(sp)).astype(int)
+        regiao = bancada.caixa_de(cheio if partida is None else cheio | partida, folga) or aberto["corte"]
+        return bancada.estudar(cheio[regiao], None if partida is None else partida[regiao], bancada.levar(aberto["volume"], aberto["corte"], regiao), sp,
+                               lambda: self.camadas_do_estudo(aberto, regiao, aberto["est"]["id"]), aberto["marcos"], regiao[2].start)
+
+    def estudo_do_caso(self, pid, cid, bruto, eid=None, caixa=None):
+        aberto = self.abrir_caso(pid, cid, eid, caixa)
+        return self.estudar(aberto, self.inteira(aberto, self.mascara_recebida(aberto, bruto)) > 0)
+
+    def aplicar_passo(self, aberto, m, passo, z0=0):
+        return bancada.operar(m, passo, None, aberto["meta"]["espacamento"], z0, lambda nomes: self.uniao_das_camadas(aberto, nomes),
+                              lambda nome, margem: self.camada_com_margem(aberto, nome, margem))
+
+    def operar(self, pid, cid, bruto, eid=None, caixa=None):
+        """Um passo do código sobre a máscara que está na tela. Nada é gravado: quem grava é o salvar."""
+        aberto = self.abrir_caso(pid, cid, eid, caixa)
+        local, extra = self.separar_corpo(aberto, bruto)
+        return para_tela(self.aplicar_passo(aberto, local > 0, extra.get("passo") or {}, aberto["meta"]["caixa"][2][0]).astype(np.uint8))
+
+    def separar_corpo(self, aberto, bruto):
+        """O corpo do pedido: a máscara e, depois dela, um texto JSON com o resto."""
+        n = int(np.prod(aberto["meta"]["forma"]))
+        extra = json.loads(bruto[n:].decode("utf-8")) if len(bruto) > n else {}
+        return self.mascara_recebida(aberto, bruto[:n]), extra
+
+    def montar_codigo(self, aberto, cheio, extra, status, estudo=None):
+        """O desenho como código: os passos dados, o que entrou e o que saiu em relação à partida, corte a corte, e as medidas."""
+        ini = aberto["inicial"] if aberto["inicial"] is not None else np.zeros(aberto["forma"], bool)
+        novo, partida = cheio > 0, aberto["meta"]["partida"]
+        return dict(esquema=bancada.ESQUEMA, projeto=aberto["meta"]["projeto"], caso=aberto["meta"]["caso"], original=aberto["meta"]["original"],
+                    acervo=aberto["caso"]["acervo"], estrutura=dict(id=aberto["est"]["id"], nome=aberto["est"]["nome"]), status=status,
+                    revisor=self.cfg["revisor"], em=datetime.now().isoformat(timespec="seconds"), editor=f"The Forge {VERSAO}",
+                    sha256_tc=aberto["sha256_tc"], grade=dict(orientacao="RAS", forma=list(aberto["forma"]), espacamento_mm=aberto["meta"]["espacamento"],
+                                                             matriz=[[float(v) for v in linha] for linha in aberto["aff_ras"]]),
+                    partida=partida, primeira_partida=aberto["estruturas"][aberto["est"]["id"]]["primeira_partida"],
+                    passos=(extra.get("passos") or [])[-5000:], comentarios=extra.get("comentarios") or {},
+                    faixas="z: [[y, x, quantos], ...] na grade acima",
+                    diferencas=None if partida.get("substituida") else dict(incluir=bancada.faixas(novo & ~ini), retirar=bancada.faixas(ini & ~novo)),
+                    estudo=estudo)
+
+    def estudo_do_projeto(self, pid, eid):
+        """As medidas de todos os desenhos do médico numa estrutura, juntas."""
+        proj = self.projeto(pid)
+        est = next((e for e in estruturas_editaveis(proj) if e["id"] == eid), None)
+        if est is None:
+            raise ValueError("Estrutura fora do projeto.")
+        estudos, casos = [], []
+        for c in proj.get("casos", []):
+            pasta = dentro(proj["_pasta"], Path("casos") / c["id"])
+            arqs = arquivos_da_estrutura(proj, est)
+            codigo, ficha = ler_json(pasta / arqs["codigo"], {}), ler_json(pasta / arqs["ficha"], {})
+            if codigo.get("estudo") and codigo.get("status") == "revisado" and codigo.get("sha256_mascara") == ficha.get("sha256"):
+                estudos.append(codigo["estudo"])
+                casos.append(c.get("original", c["id"]))
+        return dict(projeto=pid, estrutura=dict(id=est["id"], nome=est["nome"]), originais=casos, **bancada.agregar(estudos))
+
+    def regiao_da_receita(self, aberto, cheio, passos):
+        """A região de trabalho da TC, alargada para caber o desenho de partida, o que a receita soma e as margens dela: ninguém está
+        olhando a tela para ver um corte reto no limite."""
+        inteira = tuple(slice(0, n) for n in aberto["forma"])
+        soma = np.sum([max(abs(v) for v in bancada.margens(p.get("margem_mm")).values()) for p in passos])
+        folga = np.ceil(soma / np.asarray(aberto["meta"]["espacamento"])).astype(int) + 2
+        caixa = aberto["meta"]["caixa"]
+        for m in [cheio] + [self.camada_do_caso(aberto, p.get("estrutura"), inteira) for p in passos if p.get("operacao") == "somar"]:
+            limites = bancada.caixa_de(m, folga) if m is not None else None
+            if limites:
+                caixa = [[min(a, f.start), max(b, f.stop)] for (a, b), f in zip(caixa, limites)]
+        return caixa
+
+    def aplicar_receita(self, pid, corpo):
+        with trava(self.dados, "projetos"):
+            return self._aplicar_receita(pid, corpo)
+
+    def _aplicar_receita(self, pid, corpo):
+        """Repete as operações de um caso nos outros, como rascunho. Cada TC parte do mesmo tipo de partida do caso de origem:
+        do próprio rascunho automático ou do zero. Onde já há desenho ou revisão, não mexe."""
+        eid, passos = corpo.get("estrutura"), [p for p in corpo.get("passos") or [] if p.get("operacao")]
+        if not passos:
+            raise ValueError("Este desenho não tem operação para repetir. Pincel e lápis valem só para a TC em que foram usados.")
+        proj = self.projeto(pid)
+        info = ler_json(proj["_pasta"] / "projeto.json")
+        origem, do_zero = corpo.get("origem"), corpo.get("do_zero")
+        if do_zero is None:
+            do_zero = not origem or self.abrir_caso(pid, origem, eid)["estruturas"][eid]["primeira_partida"]["tipo"] == "vazio"
+        quero, feitos, pulados = set(corpo.get("casos") or []), [], []
+        for c in info["casos"]:
+            if c["id"] == origem or quero and c["id"] not in quero:
+                continue
+            try:
+                aberto = self.abrir_caso(pid, c["id"], eid)
+                e = aberto["estruturas"][eid]
+                if e["em_curso"] or e["revisao_anterior"]:
+                    pulados.append(dict(caso=c["id"], motivo="já tem desenho"))
+                    continue
+                rel = f"automatico/{nome_de_arquivo(aberto['est']['nome'])}_receita.nii.gz"
+                rel_ficha = f"automatico/ficha_{eid}_receita.json"
+                atual = e["partida"].get("arquivo")
+
+                base = ler_json(aberto["pasta"] / rel_ficha, {}).get("partiu_de") if atual == rel else atual
+                cheio = np.zeros(aberto["forma"], bool)
+                if not do_zero:
+                    if not base:
+                        raise ValueError("sem rascunho de partida")
+                    cheio = aberto["ler_mascara"](aberto["pasta"] / base)[0] > 0
+                aberto = self.abrir_caso(pid, c["id"], eid, self.regiao_da_receita(aberto, cheio, passos))
+                m = cheio[aberto["corte"]]
+                for p in passos:
+
+                    m = self.aplicar_passo(aberto, m, {k: v for k, v in p.items() if k != "cortes"})
+                if not m.any():
+                    raise ValueError("a receita não deixou nenhum voxel")
+                cheio = cheio.astype(np.uint8)
+                cheio[aberto["corte"]] = m
+                self.gravar_nifti(aberto, cheio, aberto["pasta"] / rel)
+                gravar_json(aberto["pasta"] / rel_ficha,
+                            dict(arquivo=Path(rel).name, status="rascunho", passos=passos, copiada_de=origem, partiu_de=base, do_zero=bool(do_zero),
+                                 em=datetime.now().isoformat(timespec="seconds"),
+                                 autoria=dict(desenho=f"Receita de {self.cfg['revisor']} repetida pela The Forge {VERSAO}", revisao_medica="pendente")))
+                if aberto["est"].get("legado"):
+                    c["partida"] = rel
+                else:
+                    c.setdefault("partidas", {})[eid] = rel
+                feitos.append(c["id"])
+            except (ValueError, OSError, KeyError) as erro:
+                pulados.append(dict(caso=c["id"], motivo=str(erro)))
+        if feitos:
+            gravar_json(proj["_pasta"] / "projeto.json", info)
         with self.lock:
-            self.abertos = {chave: aberto}
-        return aberto
+            self.abertos.clear()
+        return dict(feitos=feitos, pulados=pulados)
+
+    def gravar_nifti(self, aberto, cheio, destino):
+        img = nib.Nifti1Image(nib.orientations.apply_orientation(cheio, aberto["inversa"]).astype(np.uint8), aberto["ct"].affine)
+        img.set_data_dtype(np.uint8)
+        gravar_atomico(destino, lambda p: nib.save(img, str(p)), ".nii.gz")
+
+    def pacote_do_caso(self, pid, cid):
+        """Os NIfTI e os códigos do caso num zip, na forma mais adiantada de cada estrutura."""
+        import io
+        import zipfile
+        proj = self.projeto(pid)
+        caso = next((c for c in proj.get("casos", []) if c["id"] == cid), None)
+        if caso is None:
+            raise ValueError("Caso fora do projeto.")
+        pasta = dentro(proj["_pasta"], Path("casos") / cid)
+        saida = io.BytesIO()
+        with zipfile.ZipFile(saida, "w", zipfile.ZIP_STORED) as z:
+            for est in estruturas_editaveis(proj):
+                arqs, nome = arquivos_da_estrutura(proj, est), nome_de_arquivo(est["nome"])
+                g, partida = gravado(pasta, est, arqs), self.partida_da_estrutura(proj, pasta, caso, est)
+                for estado, masc, cod in (("rascunho", g["rascunho"], arqs["codigo_rascunho"]), ("revisado", g["revisao"], arqs["codigo"]),
+                                          ("automatico", partida and pasta / partida, None)):
+                    if masc and masc.is_file():
+                        z.write(masc, f"{nome}_{estado}.nii.gz")
+                        if cod and (pasta / cod).is_file():
+                            z.write(pasta / cod, f"{nome}_{estado}_codigo.json")
+                        break
+            if not z.namelist():
+                raise ValueError("Este caso ainda não tem estrutura gravada.")
+        return saida.getvalue()
+
+    def arquivo_miniatura(self, proj, caso):
+        """A miniatura feita para o projeto, no corte do alvo dele, ou a que serve para todos."""
+        pasta = pasta_derivada(self.dados, caso["acervo"], caso.get("original", caso["id"]))
+        return next((a for a in (pasta / f"miniatura_{proj['id']}.png", pasta / "miniatura.png") if a.is_file()), None)
+
+    def miniatura(self, pid, cid):
+        proj = self.projeto(pid)
+        caso = next((c for c in proj.get("casos", []) if c["id"] == cid), None)
+        if caso is None:
+            raise ValueError("Caso fora do projeto.")
+        self.imagem_caso(proj, caso)
+        arq = self.arquivo_miniatura(proj, caso)
+        return arq.read_bytes() if arq else None
 
     def mascara_recebida(self, aberto, bruto):
         nz, ny, nx = (aberto["meta"]["forma"][2], aberto["meta"]["forma"][1], aberto["meta"]["forma"][0])
@@ -1249,48 +1799,58 @@ class Forge:
             raise ValueError("Máscara com tamanho ou valores inválidos.")
         return arr.reshape(nz, ny, nx).transpose(2, 1, 0)
 
-    def salvar(self, pid, cid, bruto, status, extra, eid=None):
+    def salvar(self, pid, cid, bruto, status, extra, eid=None, caixa=None, vazia=False):
         with trava(self.dados, "revisao"):
             try:
-                return self._salvar(pid, cid, bruto, status, extra, eid)
-            finally:
+                return self._salvar(pid, cid, bruto, status, extra, eid, caixa, vazia)
+            except BaseException:
                 with self.lock:
                     self.abertos.clear()
+                raise
 
-    def _salvar(self, pid, cid, bruto, status, extra, eid=None):
-        aberto = self.abrir_caso(pid, cid, eid)
-        arqs, est = aberto["arqs"], aberto["est"]
+    def _salvar(self, pid, cid, bruto, status, extra, eid=None, caixa=None, vazia=False):
+        """Grava o desenho da tela. Só o que toca o desenho impede: outra TC no lugar desta, ou a própria estrutura gravada em outra
+        janela. Órgãos, guias e outros casos podem mudar enquanto o médico desenha."""
+        aberto = self.com_a_partida_da_tela(self.abrir_caso(pid, cid, eid, caixa), extra.get("partida"))
+        arqs, est, proj, pasta, meta = aberto["arqs"], aberto["est"], aberto["proj"], aberto["pasta"], aberto["meta"]
         for rel in arqs.values():
-            dentro(aberto["pasta"], rel)
-        if extra.get("caixa", aberto["meta"]["caixa"]) != aberto["meta"]["caixa"]:
-            raise Conflito("A região de trabalho mudou. Reabra a estrutura.")
-        if extra.get("versao") != aberto["meta"]["versao"] or sha(aberto["imagem"]) != aberto["sha256_tc"]:
-            raise Conflito("O caso mudou em outra sessão. Reabra a estrutura antes de salvar.")
-        local = self.mascara_recebida(aberto, bruto)
-        cheio = (aberto["carregada"].astype(np.uint8, copy=True) if aberto["carregada"] is not None
-                 else np.zeros(aberto["forma"], np.uint8))
-        cheio[aberto["corte"]] = local
-        nativo = nib.orientations.apply_orientation(cheio, aberto["inversa"])
-        ct = aberto["ct"]
-        pasta = aberto["pasta"]
-
-        def gravar_mascara(path):
-            img = nib.Nifti1Image(nativo.astype(np.uint8), ct.affine)
-            img.set_data_dtype(np.uint8)
-            gravar_atomico(path, lambda p: nib.save(img, str(p)), ".nii.gz")
-
-        meta = aberto["meta"]
-        def versao_atual():
-            return self.versao_caso(aberto["proj"], pasta, aberto["acervo"], aberto["imagem"])
-
-        vinculo = dict(sha256_tc=aberto["sha256_tc"], acervo=next(c["acervo"] for c in aberto["proj"]["casos"] if c["id"] == cid))
-        if status == "rascunho":
-            gravar_mascara(pasta / arqs["rascunho"])
-            gravar_json(pasta / arqs["ficha_rascunho"], dict(**vinculo, sha256=sha(pasta / arqs["rascunho"]), minutos_ativos=extra.get("minutos", 0),
-                        observacoes=extra.get("observacoes", ""), partida=meta["partida"]))
-            return dict(ok=True, status="rascunho", versao=versao_atual())
-        if status not in ("revisado", "duvida", "descartado"):
+            dentro(pasta, rel)
+        if status not in ("rascunho", "revisado", "duvida", "descartado"):
             raise ValueError("Status inválido.")
+        if extra.get("sha256_tc") != aberto["sha256_tc"] or sha(aberto["imagem"]) != aberto["sha256_tc"]:
+            raise Conflito("A imagem desta TC mudou. Reabra a estrutura antes de salvar.")
+        atual = marca_da_gravacao(pasta, arqs)
+        if extra.get("gravada") != atual:
+            raise Conflito(f"«{est['nome']}» foi gravada em outra janela depois de aberta nesta.", gravada=atual)
+        local, corpo = self.separar_corpo(aberto, bruto)
+        cheio, g = self.inteira(aberto, local), gravado(pasta, est, arqs)
+        revisada_vazia = status == "revisado" and not cheio.any()
+        if revisada_vazia and not vazia:
+            raise Conflito(f"«{est['nome']}» está vazia. Para gravar como revisada, confirme que ela não existe nesta TC.", vazia=True)
+        antes = self.partes_da_versao(proj, pasta, aberto["acervo"], aberto["imagem"])
+        vinculo = dict(sha256_tc=aberto["sha256_tc"], acervo=aberto["caso"]["acervo"], caixa=meta["caixa"])
+        historico = dentro(pasta, Path("historico") / est["id"] / uuid.uuid4().hex)
+
+        def copiar(origens):
+            historico.mkdir(parents=True, exist_ok=True)
+            for arq, nome in origens:
+                if arq and arq.is_file():
+                    shutil.copyfile(arq, historico / ("anterior_" + nome))
+        if extra.get("por_cima") and g["vivo"]:
+            copiar([(g["rascunho"], "rascunho.nii.gz"), (pasta / arqs["ficha_rascunho"], "ficha_rascunho.json"), (pasta / arqs["codigo_rascunho"], "codigo_rascunho.json")])
+        if status == "rascunho":
+            codigo = self.montar_codigo(aberto, cheio, corpo, status)
+            principal, reserva = pasta / arqs["rascunho"], pasta / arqs["reserva"]
+            if g["rascunho"] == reserva:
+                trocar(reserva, principal)
+            self.gravar_nifti(aberto, cheio, reserva)
+            codigo["sha256_mascara"] = sha(reserva)
+            gravar_json(pasta / arqs["codigo_rascunho"], codigo)
+            gravar_json(pasta / arqs["ficha_rascunho"], dict(**vinculo, id=uuid.uuid4().hex, sha256=codigo["sha256_mascara"], substitui=sha_se_houver(principal), minutos_ativos=extra.get("minutos", 0),
+                        observacoes=extra.get("observacoes", ""), partida=meta["partida"]))
+            tentar(trocar, reserva, principal)
+            self._depois_de_salvar(aberto, antes)
+            return dict(ok=True, status="rascunho", gravada=marca_da_gravacao(pasta, arqs))
         ini = aberto["inicial"] if aberto["inicial"] is not None else np.zeros(aberto["forma"], bool)
         novo = cheio > 0
         a, b = int(ini.sum()), int(novo.sum())
@@ -1301,35 +1861,52 @@ class Forge:
                      observacoes=extra.get("observacoes", ""), editor=f"The Forge {VERSAO}",
                      partida=meta["partida"], autoria=dict(meta.get("autoria") or {}, revisao_medica=self.cfg["revisor"]),
                      guias=aberto["guias_proj"], sala_limpa=meta["sala_limpa"],
+                     **(dict(vazio_confirmado=True) if revisada_vazia else {}),
                      voxels=b, volume_ml=round(b * ml, 4), dsc_partida_final=round(2 * int((ini & novo).sum()) / (a + b), 4) if a + b else 1.0,
                      voxels_acrescentados=int((novo & ~ini).sum()), voxels_removidos=int((ini & ~novo).sum()))
+        if meta["partida"].get("substituida"):
+            ficha.update(dsc_partida_final=None, voxels_acrescentados=None, voxels_removidos=None)
+        codigo = self.montar_codigo(aberto, cheio, corpo, status, self.estudar(aberto, novo) if status != "descartado" else None)
         destino = pasta / arqs["revisao"]
-        import shutil
-        import uuid
-        historico = dentro(pasta, Path("historico") / est["id"] / uuid.uuid4().hex)
-        historico.mkdir(parents=True, exist_ok=False)
-        for tipo in ("revisao", "ficha"):
-            anterior = pasta / arqs[tipo]
-            if anterior.is_file():
-                shutil.copyfile(anterior, historico / ("anterior_" + anterior.name))
-        gravar_mascara(historico / destino.name)
-        gravar_atomico(destino, lambda p: shutil.copyfile(historico / destino.name, p))
-        ficha["versao_revisao"] = historico.name
-        ficha["arquivo"] = destino.name
-        ficha["sha256"] = sha(destino)
+        nova = historico / destino.name
+        copiar([(g["revisao"], destino.name), (pasta / arqs["ficha"], Path(arqs["ficha"]).name), (pasta / arqs["codigo"], Path(arqs["codigo"]).name)])
+        self.gravar_nifti(aberto, cheio, nova)
+        codigo["sha256_mascara"] = sha(nova)
+        ficha.update(versao_revisao=historico.name, arquivo=destino.name, sha256=codigo["sha256_mascara"], codigo=Path(arqs["codigo"]).name, rascunho_encerrado=g["marca"],
+                     substitui=sha_se_houver(destino))
+        gravar_json(historico / "codigo.json", codigo)
         gravar_json(historico / "ficha.json", ficha)
+        gravar_json(pasta / arqs["codigo"], codigo)
         gravar_json(pasta / arqs["ficha"], ficha)
-        for rel in (arqs["rascunho"], arqs["ficha_rascunho"]):
-            (pasta / rel).unlink(missing_ok=True)
-        with open(aberto["proj"]["_pasta"] / "indice_revisao.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(ficha, ensure_ascii=False) + "\n")
-        with self.lock:
-            self.abertos.pop((pid, cid, est["id"]), None)
-        return dict(ok=True, status=status, versao=versao_atual(), voxels=b, volume_ml=ficha["volume_ml"])
+        # GUARDA: daqui em diante a revisão já vale, e o que falhar abaixo não a desfaz: a máscara está no histórico. O rascunho
+        # encerrado não conta enquanto a ficha dele estiver no disco, por isso ela é a última a sair.
+        tentar(gravar_atomico, destino, lambda p: shutil.copyfile(nova, p))
+        tentar(apagar, *(pasta / arqs[k] for k in ("reserva", "rascunho", "codigo_rascunho", "ficha_rascunho")))
+        tentar(acrescentar_linha, proj["_pasta"] / "indice_revisao.jsonl", json.dumps(ficha, ensure_ascii=False))
+        self._depois_de_salvar(aberto, antes)
+        return dict(ok=True, status=status, gravada=marca_da_gravacao(pasta, arqs), voxels=b, volume_ml=ficha["volume_ml"],
+                    partida=dict(tipo="revisao_anterior", arquivo=arqs["revisao"].replace("\\", "/"), sha256=ficha["sha256"]))
 
-    def interpolar(self, pid, cid, bruto, eid=None):
+    def _depois_de_salvar(self, aberto, antes):
+        """Relê só a estrutura gravada. Se outra coisa do caso mudou no meio, esquece o caso aberto e lê tudo de novo no próximo pedido."""
+        proj, pasta, chave = self.projeto(aberto["meta"]["projeto"]), aberto["pasta"], (aberto["meta"]["projeto"], aberto["meta"]["caso"])
+        depois = self.partes_da_versao(proj, pasta, aberto["acervo"], aberto["imagem"])
+        mudou = {p for p in set(antes) | set(depois) if antes.get(p) != depois.get(p)}
+        with self.lock:
+            base = self.abertos.get(chave)
+            if not base or base["versao"] != self.versao_de(antes) or not mudou <= {str(pasta / rel) for rel in aberto["arqs"].values()}:
+                self.abertos.clear()
+                return
+        nova, versao = self._ler_estrutura(proj, aberto["caso"], pasta, aberto["est"], base["ler_mascara"], aberto["sha256_tc"]), self.versao_de(depois)
+        # GUARDA: o caso aberto é trocado por um novo, sem alterar o antigo: outra resposta em andamento ainda pode usá-lo.
+        natural = [[min(a, c), max(b, d)] for (a, b), (c, d) in zip(base["natural"], base["meta"]["caixa"])]
+        base = dict(base, versao=versao, natural=natural, meta=dict(base["meta"], versao=versao), estruturas=dict(base["estruturas"], **{aberto["est"]["id"]: nova}))
+        with self.lock:
+            self.abertos = {chave: base}
+
+    def interpolar(self, pid, cid, bruto, eid=None, caixa=None):
         """Preenche cortes axiais vazios entre dois cortes desenhados, por distância assinada."""
-        aberto = self.abrir_caso(pid, cid, eid)
+        aberto = self.abrir_caso(pid, cid, eid, caixa)
         m = self.mascara_recebida(aberto, bruto).astype(bool).copy()
         zs = [z for z in range(m.shape[2]) if m[:, :, z].any()]
         preenchidos = []
@@ -1343,6 +1920,45 @@ class Forge:
                 preenchidos.append(z)
         saida = np.ascontiguousarray(m.astype(np.uint8).transpose(2, 1, 0)).tobytes()
         return saida, preenchidos
+
+
+def tentar(fazer, *a, **k):
+    """Faz o que pode ficar para depois: se outro programa segura o arquivo, segue sem ele."""
+    try:
+        fazer(*a, **k)
+    except OSError:
+        pass
+
+
+def apagar(*arquivos):
+    """Um depois do outro, parando no primeiro que não sair."""
+    for arq in arquivos:
+        arq.unlink(missing_ok=True)
+
+
+def acrescentar_linha(arq, texto):
+    with open(arq, "a", encoding="utf-8") as f:
+        f.write(texto + "\n")
+
+
+def caixa_pedida(q):
+    """A região de trabalho que a tela tem: x0,x1,y0,y1,z0,z1 em índices da TC inteira. None quando ela ainda não abriu o caso."""
+    if not q.get("caixa"):
+        return None
+    v = [int(n) for n in q["caixa"][0].split(",")]
+    if len(v) != 6:
+        raise ValueError("Região de trabalho inválida.")
+    return [v[0:2], v[2:4], v[4:6]]
+
+
+def para_tela(arr):
+    """Os bytes na ordem em que o editor lê: x varia primeiro, depois y, depois z."""
+    return np.ascontiguousarray(arr.transpose(2, 1, 0)).tobytes()
+
+
+def resumo_do_item(item):
+    """O que a lista de casos e o editor mostram da TC, tirado do índice do acervo."""
+    return {k: item[k] for k in ("sexo", "idade", "exame", "espacamento_mm", "extensao_z_mm", "contraste", "patologia", "posicao", "nota") if item.get(k)} if item else {}
 
 
 def para_ras_forma(forma, ornt):
@@ -1371,6 +1987,13 @@ def _original():
             spec.loader.exec_module(modulo)
             return modulo
     return None
+
+
+class Servidor(ThreadingHTTPServer):
+
+    request_queue_size = 128
+    # GUARDA: no Windows o SO_REUSEADDR, ligado por padrão no HTTPServer, deixa dois servidores na mesma porta e os pedidos se dividem.
+    allow_reuse_address = os.name != "nt"
 
 
 def criar_handler(forge):
@@ -1405,12 +2028,20 @@ def criar_handler(forge):
             return host in ("127.0.0.1", "localhost")
 
         def corpo(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            return self.rfile.read(n) if n else b""
+            texto = self.headers.get("Content-Length") or "0"
+            invalido = not re.fullmatch("[0-9]{1,18}", texto) or self.headers.get("Transfer-Encoding")
+            if invalido or int(texto) > CORPO_MAX:
+                self.close_connection = True
+                raise Recusa("Tamanho do pedido inválido.", 400) if invalido else Recusa(f"O pedido passa de {CORPO_MAX >> 20} MB.", 413)
+            bruto = self.rfile.read(int(texto))
+            if len(bruto) != int(texto):
+                self.close_connection = True
+                raise Recusa("O pedido chegou incompleto.", 400)
+            return bruto
 
         def erro(self, e):
-            codigo = 409 if isinstance(e, Conflito) else 403 if isinstance(e, PermissionError) else 400
-            self.json(dict(erro=str(e)), codigo)
+            codigo = e.codigo if isinstance(e, Recusa) else 409 if isinstance(e, Conflito) else 403 if isinstance(e, PermissionError) else 400
+            self.json(dict(getattr(e, "dados", None) or {}, erro=str(e)), codigo)
 
         def do_GET(self):
             if not self.host_ok():
@@ -1448,9 +2079,13 @@ def criar_handler(forge):
                 return self.json(forge.exportacao_estado(p[1]))
             if p == ["segmentacao", "catalogo"]:
                 return self.json(forge.catalogo_segmentacao())
+            if len(p) == 4 and p[0] == "projeto" and p[2] == "estudo":
+                return self.json(forge.estudo_do_projeto(p[1], p[3]))
             if len(p) == 2 and p[0] == "projeto":
                 proj = forge.projeto(p[1])
-                casos = [dict(c, **forge.estado_caso(proj, c)) for c in proj.get("casos", [])] if proj.get("editavel") else []
+                lista = proj.get("casos", []) if proj.get("editavel") else []
+                casos = [dict(c, item=resumo_do_item(item_do_indice(forge.dados, c["acervo"], c.get("original", c["id"]))), **estado)
+                         for c, estado in zip(lista, forge.estados_dos_casos(proj, lista))]
                 return self.json(dict({k: v for k, v in proj.items() if not k.startswith("_")}, casos=casos,
                                       estruturas_lista=estruturas_do_projeto(proj) if proj.get("editavel") else []))
             if p == ["acervo", "versao"]:
@@ -1473,8 +2108,14 @@ def criar_handler(forge):
                 return self.json(forge_modelos.catalogo(achar_local_suite()))
             if p == ["docs", "gpu"]:
                 return self.responder(200, "text/markdown; charset=utf-8", (DOCS / "GPU_NA_NUVEM.md").read_bytes())
+            if len(p) == 4 and p[0] == "caso" and p[3] == "miniatura":
+                png = forge.miniatura(p[1], p[2])
+                return self.responder(200, "image/png", png) if png else self.responder(404, "text/plain", b"sem miniatura")
+            if len(p) == 4 and p[0] == "caso" and p[3] == "pacote":
+                nome = nome_de_arquivo(p[2])
+                return self.responder(200, "application/zip", forge.pacote_do_caso(p[1], p[2]), {"Content-Disposition": f'attachment; filename="{nome}.zip"'})
             if len(p) == 4 and p[0] == "caso":
-                aberto = forge.abrir_caso(p[1], p[2], (q.get("estrutura") or [None])[0])
+                aberto = forge.abrir_caso(p[1], p[2], (q.get("estrutura") or [None])[0], caixa_pedida(q))
                 if "versao" in q and q["versao"][0] != aberto["meta"]["versao"]:
                     raise Conflito("O caso mudou. Reabra a estrutura.")
                 if p[3] == "meta":
@@ -1483,6 +2124,11 @@ def criar_handler(forge):
                     return self.responder(200, "application/octet-stream", aberto["vol"])
                 if p[3] == "camadas":
                     return self.responder(200, "application/octet-stream", aberto["camadas"])
+                if p[3] == "orgaos":
+                    return self.responder(200, "application/octet-stream", para_tela(aberto["mapa"][aberto["corte"]]) if aberto["mapa"] is not None else b"")
+                if p[3] == "mascara":
+                    m = aberto["carregada"]
+                    return self.responder(200, "application/octet-stream", para_tela(m[aberto["corte"]].astype(np.uint8)) if m is not None else b"")
             raise ValueError("Rota desconhecida.")
 
         def api_post(self, p, q, corpo):
@@ -1491,8 +2137,6 @@ def criar_handler(forge):
                 # simples de formulário não leva cabeçalho personalizado sem preflight)
                 if self.headers.get("X-Forge-Acao") != "1":
                     raise PermissionError("Pedido sem o cabeçalho da The Forge.")
-                if p[-1] in ("baixar", "importar") and forge.transporte["rodando"]:
-                    raise ValueError("Aguarde o pacote offline.")
                 if p == ["acervo", "baixar"]:
                     return self.json(forge.baixar_iniciar(json.loads(corpo or b"{}")))
                 if p == ["acervo", "bundle_offline"]:
@@ -1509,6 +2153,8 @@ def criar_handler(forge):
                 return self.json(forge.adicionar_casos(p[1], json.loads(corpo or b"{}")))
             if len(p) == 3 and p[0] == "projeto" and p[2] == "lote":
                 return self.json(forge.lote_iniciar(p[1]))
+            if len(p) == 3 and p[0] == "projeto" and p[2] == "receita":
+                return self.json(forge.aplicar_receita(p[1], json.loads(corpo or b"{}")))
             if len(p) == 3 and p[0] == "projeto" and p[2] == "config":
                 return self.json(forge.configurar(p[1], json.loads(corpo or b"{}")))
             if len(p) == 4 and p[0] == "projeto" and p[2:] == ["segmentacao", "itens"]:
@@ -1522,9 +2168,14 @@ def criar_handler(forge):
                 return self.json(forge.segmentar_local(p[1], corpo_json) if p[2] == "segmentar" else forge.exportar(p[1], corpo_json))
             if len(p) == 4 and p[0] == "caso" and p[3] == "salvar":
                 extra = json.loads(unquote(self.headers.get("X-Forge-Ficha") or "%7B%7D"))
-                return self.json(forge.salvar(p[1], p[2], corpo, q.get("status", ["rascunho"])[0], extra, (q.get("estrutura") or [None])[0]))
+                return self.json(forge.salvar(p[1], p[2], corpo, q.get("status", ["rascunho"])[0], extra, (q.get("estrutura") or [None])[0], caixa_pedida(q),
+                                              q.get("vazia") == ["1"]))
+            if len(p) == 4 and p[0] == "caso" and p[3] == "operar":
+                return self.responder(200, "application/octet-stream", forge.operar(p[1], p[2], corpo, (q.get("estrutura") or [None])[0], caixa_pedida(q)))
+            if len(p) == 4 and p[0] == "caso" and p[3] == "estudo":
+                return self.json(forge.estudo_do_caso(p[1], p[2], corpo, (q.get("estrutura") or [None])[0], caixa_pedida(q)))
             if len(p) == 4 and p[0] == "caso" and p[3] == "interpolar":
-                saida, cortes = forge.interpolar(p[1], p[2], corpo, (q.get("estrutura") or [None])[0])
+                saida, cortes = forge.interpolar(p[1], p[2], corpo, (q.get("estrutura") or [None])[0], caixa_pedida(q))
                 return self.responder(200, "application/octet-stream", saida,
                                       {"X-Forge-Cortes": json.dumps(cortes)})
             raise ValueError("Rota desconhecida.")
@@ -1545,17 +2196,14 @@ def criar_handler(forge):
     return Handler
 
 
-def porta_livre(preferida):
-    if preferida:
-        with socket.socket() as s:
-            try:
-                s.bind(("127.0.0.1", preferida))
-                return preferida
-            except OSError:
-                pass
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def abrir_servidor(preferida, handler):
+    """O servidor na porta preferida ou, se ela estiver ocupada, em qualquer uma livre. A porta já sai aberta, sem intervalo para outro tomá-la."""
+    try:
+        return Servidor(("127.0.0.1", preferida or 0), handler)
+    except OSError:
+        if not preferida:
+            raise
+        return Servidor(("127.0.0.1", 0), handler)
 
 
 def main():
@@ -1570,9 +2218,8 @@ def main():
     if a.migrar_projeto:
         print("Casos migrados:", forge.migrar_casos(a.migrar_projeto))
         return
-    porta = porta_livre(a.porta if a.porta is not None else cfg["porta"])
-    srv = ThreadingHTTPServer(("127.0.0.1", porta), criar_handler(forge))
-    url = f"http://127.0.0.1:{porta}/"
+    srv = abrir_servidor(a.porta if a.porta is not None else cfg["porta"], criar_handler(forge))
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
     estado = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ForgeRT" / "forge-porta.txt"
     try:
         estado.parent.mkdir(parents=True, exist_ok=True)

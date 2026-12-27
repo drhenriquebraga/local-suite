@@ -46,6 +46,20 @@ def _mock_pred(ref, pred):
 
 
 class TesteCostelas(unittest.TestCase):
+    def test_a_rede_que_cai_com_o_executor_repete_uma_vez_e_so_na_cpu(self):
+        for pedido, usado, vezes in (("cpu", "cpu", 2), ("gpu", "cuda", 1)):
+            visto = []
+            def cair(cmd, env=None, **_):
+                visto.append((cmd[-1], "RADAI_EXECUTOR" in env, env["RADAI_MARCA_DO_TESTE"]))
+                return mock.Mock(returncode=5, stdout=b"caiu")
+            with self.subTest(pedido=pedido), \
+                    mock.patch.dict("os.environ", RADAI_EXECUTOR="openvino_gpu", RADAI_MARCA_DO_TESTE="1"), \
+                    mock.patch.object(inferencia, "localizar", return_value=Path("pesos")), \
+                    mock.patch.object(inferencia.subprocess, "run", side_effect=cair):
+                with self.assertRaisesRegex(RuntimeError, "caiu"):
+                    inferencia.predizer(sitk.Image(4, 4, 4, sitk.sitkInt16), pedido)
+            self.assertEqual(visto, [(usado, True, "1"), (usado, False, "1")][:vezes])
+
     def test_hu_na_ponta_preserva_base_e_nao_se_propaga_pela_vertebra(self):
         ref, masks, pred = _fixture()
         nome = "rib_left_7"
@@ -77,8 +91,8 @@ class TesteCostelas(unittest.TestCase):
         self.assertFalse(np.any(mod & veto))
 
     def test_veto_no_rtstruct_preserva_planos_e_uniao_com_vertebra(self):
-        # Série sintética e releitura por SOPInstanceUID, inclusive após a
-        # adaptação do TPS. Cria um conflito conhecido na ROI já gravada.
+
+
         from make_test_series import escreve_serie, ROWS, COLS, PIXEL_MM
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, "tempdir", tmp):
             pasta = Path(tmp)
@@ -113,8 +127,8 @@ class TesteCostelas(unittest.TestCase):
             np.testing.assert_array_equal(reler(pydicom.dcmread(salvo), n), antes & ~guarda)
             self.assertEqual(meta["acabamento_terminal"]["contato_costovertebral"][k],
                              int(np.count_nonzero(antes & guarda)))
-            # O protocolo antigo pode conter uma união vazia ou duplicada. O
-            # veto da costela deve respeitar o tecido solicitado pelo operador.
+
+
             prep, _ = engine.build_rtstruct(stage, dict(masks), suavizar_mm=0, adiar=True,
                                             vetos_costais=vetos)
             try:

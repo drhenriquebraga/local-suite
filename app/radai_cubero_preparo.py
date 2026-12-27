@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 
 TRAINER = "nnUNetTrainer__nnUNetPlans__3d_fullres"
+TETO_S = 7200
 ORIGEM = "models/nnUNet/3d_fullres/Task355_CTseg/nnUNetTrainerV2__nnUNetPlansv2.1/"
 
 
@@ -26,7 +27,7 @@ def converter(arquivo, destino):
                 with z.open(ORIGEM + nome) as src, alvo.open("wb") as dst:
                     shutil.copyfileobj(src, dst, 1 << 20)
         subprocess.run([str(python), "-I", str(Path(__file__).with_name("radai_cubero_converter.py")),
-                        str(v1), str(v2), "0"], check=True)
+                        str(v1), str(v2), "0"], check=True, timeout=TETO_S)
         for novo in v2.rglob("*"):
             if novo.is_file():
                 alvo = destino / novo.relative_to(scratch)

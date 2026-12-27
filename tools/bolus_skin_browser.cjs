@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/henri/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 (async()=>{
- const html=fs.readFileSync(process.argv[2],'utf8').replace(/\n\}\)\(\);\s*<\/script>/,'\nwindow.__skinTest={state:BO,skin:SKIN};\n})();</script>');
+ const html=fs.readFileSync(process.argv[2],'utf8').replace(/\n\}\)\(\);\s*<\/script>/,'\nwindow.__skinTest={state:BO,skin:SKIN,open:boAbrir};\n})();</script>');
  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],requests=[];
@@ -17,8 +17,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/henri/.cache/c
   if(u.pathname==='/api/bolus/gerar'||u.pathname==='/api/bolus/aplicador/gerar'){requests.push(req.postDataJSON());return route.fulfill({json:{erro:'TEST_GENERATION_CAPTURED'}})}
   return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
  });
+ await page.addInitScript(()=>{window.uiTabelaDaPasta=()=>{}});
  await page.goto('http://bolus.test/');
- await page.evaluate(()=>{const s=document.getElementById('bo-serie');s.innerHTML='<option value="phantom-A">A</option><option value="phantom-B">B</option>';document.getElementById('bo-abrir').disabled=false;document.getElementById('bo-abrir').click()});
+ await page.evaluate(()=>window.__skinTest.open('phantom-A'));
  await page.waitForFunction(()=>window.__skinTest?.skin.hit?.series==='phantom-A');
  const canvas=page.locator('#bo-c3d');await canvas.scrollIntoViewIfNeeded();
  const rect=await canvas.boundingBox();assert(rect);
@@ -44,13 +45,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Users/henri/.cache/c
  await page.locator('#bo-skin-generate').click();await page.waitForFunction(()=>document.getElementById('bo-estado').textContent.includes('TEST_GENERATION_CAPTURED'));
  assert.equal(requests.length,1);assert.equal(requests[0].b,'phantom-A');
  xyz.forEach(p=>['x','y','z'].forEach((k,a)=>{assert(requests[0].caixa[k+'0']<=p[a]);assert(requests[0].caixa[k+'1']>=p[a])}));
- assert(await page.locator('#bo-listar').isHidden(),'redundant folder scan button hidden');
+ await page.locator('input[name=bo-peca][value=aplicador]').check();
+ await page.locator('#bo-skin-generate').click();await page.waitForFunction(()=>document.getElementById('bo-estado').textContent.includes('TEST_GENERATION_CAPTURED'));
+ assert.equal(requests.length,2,'one request per click');assert('cateter' in requests[1],'painting with the applicator selected generates the applicator');
+ assert.deepEqual(requests[1].caixa,requests[0].caixa);
+ assert.equal(await page.getByText('TEST_GENERATION_CAPTURED').count(),1,'the refusal shows once');
+ await page.locator('input[name=bo-peca][value=bolus]').check();
  for(const language of ['pt-BR','en','es','fr','de','it','pl','ar','bn','ko','zh-CN','ja']){
   await page.evaluate(lang=>document.documentElement.lang=lang,language);
   await page.waitForTimeout(10);
   assert((await page.locator('[data-skin-tool="paint"]').getAttribute('aria-label')).length>2);
  }
- await page.evaluate(()=>{document.getElementById('bo-serie').value='phantom-B';document.getElementById('bo-abrir').disabled=false;document.getElementById('bo-abrir').click()});
+ await page.evaluate(()=>window.__skinTest.open('phantom-B'));
  await page.waitForFunction(()=>window.__skinTest?.skin.hit?.series==='phantom-B');
  assert.equal(await page.evaluate(()=>window.__skinTest.skin.points.size),0,'series change clears skin paint');
  assert.deepEqual(errors,[]);

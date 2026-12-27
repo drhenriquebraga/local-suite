@@ -2059,8 +2059,9 @@ class _OvFalso(object):
         self.falhar_em = falhar_em
         self.pedidos = []
 
-    def convert_model(self, rede, example_input=None):
+    def convert_model(self, rede, example_input=None, input=None):
         self.pedidos.append(("converter",))
+        self.formas = getattr(self, "formas", []) + [input]
         if self.falhar_em == "converter":
             raise RuntimeError("conversao falsa falhou")
         return {"modelo": "convertido"}
@@ -2083,6 +2084,13 @@ class _OvFalso(object):
 
             def compile_model(self, modelo, disp, conf):
                 ov.pedidos.append(("compilar", disp, dict(conf)))
+                pasta = [q[1][0]["CACHE_DIR"] for q in ov.pedidos if q[0] == "propriedade"]
+                if pasta:
+                    os.makedirs(pasta[-1], exist_ok=True)
+                    blob = os.path.join(pasta[-1], "1.blob")
+                    if not os.path.isfile(blob):
+                        io.open(blob, "wb").write(b"0")
+                        os.chmod(blob, 0o400)
                 if ov.falhar_em == "compilar":
                     raise RuntimeError("compilacao falsa falhou")
 
@@ -2289,6 +2297,10 @@ def teste_o_ir_convertido_e_guardado():
                ("converter",) in ov1.pedidos and salvos, ov1.pedidos)
         checar(u"  sem comprimir os pesos para fp16 (compress_to_fp16=False)",
                salvos and salvos[0][1] is False, salvos)
+        forma = [int(n) for n in _x().shape]
+        checar(u"  com a forma do bloco fixa, senao a placa recompila a rede "
+               u"na primeira inferencia de cada processo",
+               ov1.formas == [[forma]], ov1.formas)
         checar(u"  e a linha diz ir=convertido", "ir=convertido" in c1.texto,
                c1.texto[:200])
         ov2 = _OvFalso(_rede_ref)
@@ -2296,6 +2308,10 @@ def teste_o_ir_convertido_e_guardado():
         with _Calado() as c2:
             r2.load_state_dict({"w": 1})
             r2(_x())
+        checar(u"primeira vez: compila o modelo relido do arquivo, e nao o da "
+               u"memoria, senao o primeiro blob da placa nunca e reaproveitado",
+               [q[0] for q in ov1.pedidos if q[0] in ("salvar", "ler", "compilar")]
+               == ["salvar", "ler", "compilar"], ov1.pedidos)
         checar(u"segunda vez, mesmos pesos: le o IR guardado, sem converter",
                ("converter",) not in ov2.pedidos
                and any(q[0] == "ler" for q in ov2.pedidos), ov2.pedidos)
@@ -2315,6 +2331,43 @@ def teste_o_ir_convertido_e_guardado():
             r4(_x())
         checar(u"sem pasta de cache, nada e gravado",
                not [q for q in ov4.pedidos if q[0] == "salvar"], ov4.pedidos)
+        checar(u"nenhum .tmp fica no cache",
+               not [f for f in os.listdir(cache) if ".tmp" in f], os.listdir(cache))
+
+        recusa = os.path.join(tmp, "recusa")
+        trocada = lambda x: _rede_ref(x)[:, ::-1].copy()
+        for vez in (1, 2):
+            ov5 = _OvFalso(trocada)
+            _f, _p, r5, _t = _montar(ov5, cache=recusa, pasta=pasta)
+            with _Calado() as c5:
+                r5.load_state_dict({"w": 1})
+                y5 = r5(_x())
+            sobras = os.listdir(recusa)
+            checar(u"rede recusada, processo %d: sai o PyTorch, e do cache so "
+                   u"fica a ficha da recusa" % vez,
+                   (y5 == _rede_ref(_x())).all() and len(sobras) == 1
+                   and sobras[0].startswith("recusada_"), sobras)
+        checar(u"  e o segundo processo nem converte nem compila",
+               not ov5.pedidos and "ja discordou do PyTorch" in c5.texto,
+               (ov5.pedidos, c5.texto[:200]))
+        checar(u"  e so esta rede fica de fora, sem desligar o executor",
+               r5._so_pytorch and not R._EXECUTOR.get("desligado"))
+        ov6 = _OvFalso(_rede_ref)
+        _f, _p, r6, _t = _montar(ov6, cache=recusa, pasta=pasta, nome="openvino_gpu")
+        with _Calado():
+            r6.load_state_dict({"w": 1})
+            r6(_x())
+        checar(u"ISCA: a recusa de um executor nao vale para o outro",
+               r6._conferido, ov6.pedidos)
+        ov7 = _OvFalso(_rede_ref, falhar_em="inferir")
+        falha = os.path.join(tmp, "falha")
+        _f, _p, r7, _t = _montar(ov7, cache=falha, pasta=pasta)
+        with _Calado():
+            r7.load_state_dict({"w": 1})
+            r7(_x())
+        checar(u"ISCA: falha da placa que nao e discordancia nao grava recusa",
+               not [f for f in os.listdir(falha) if f.startswith("recusada_")],
+               os.listdir(falha))
     finally:
         R._EXECUTOR.update(desligado=None, redes=0)
         shutil.rmtree(tmp, ignore_errors=True)
@@ -2888,7 +2941,10 @@ def teste_a_regua_da_conferencia_e_a_do_canario():
            rg["limiar"] == RDV.LIMIAR_CONCORDANCIA
            and rg["estruturas"] == RDV.ESTRUTURAS_MINIMAS_NO_PATCH
            and rg["fracao"] == RDV.FRACAO_MINIMA_DE_ESTRUTURA_NO_PATCH
-           and rg["patches"] == RDV.PATCHES_MAXIMOS_PARA_CONFERIR, rg)
+           and rg["patches"] == RDV.PATCHES_MAXIMOS_PARA_CONFERIR
+           and rg["logit"] == RDV.LOGIT_MAXIMO_SEM_ESTRUTURA
+           and rg["dispensar"] == RDV.PATCHES_SEM_ESTRUTURA_ATE_DISPENSAR
+           and rg["por_estrutura"] == RDV.CONCORDANCIA_MINIMA_POR_ESTRUTURA, rg)
     import ast
     fonte = io.open(_componentes.fonte("app/radai_ts_runner.py"),
                     encoding="utf-8").read()
@@ -3009,6 +3065,90 @@ def teste_a_regua_da_conferencia_e_a_do_canario():
         p3.load_state_dict({})
     checar(u"  pesos novos: a rede volta a tentar conferir",
            not p3._so_pytorch and p3._tentativas == 0)
+    class _ExecutorQuaseIgual(R._RedeOpenVINO):
+        folga = 5e-3
+
+        def _passada(self, x):
+            return logits_de(fundo) + _np.float32(self.folga)
+    ruido = _np.random.default_rng(1).normal(size=x.shape).astype(_np.float32)
+    for nome, entrada, folga, vale in ((u"com textura e todos os logits iguais", ruido, 5e-3, True),
+                                       (u"ISCA: entrada constante", x, 5e-3, False),
+                                       (u"ISCA: logit afastado", ruido, 5e-2, False)):
+        R._EXECUTOR.update(desligado=None, redes=0)
+        pt = _ExecutorQuaseIgual(_RedeDeRotulos([fundo] * 4), "openvino_cpu", dataset="835")
+        pt.folga = folga
+        with _Calado() as ct:
+            yt = pt(entrada)
+        checar(u"bloco quase sem estrutura, %s: a placa vale para ele=%s, e a "
+               u"rede nao fica conferida" % (nome, vale),
+               _np.array_equal(yt, logits_de(fundo)) is not vale
+               and not pt._conferido and "conferido=1" not in ct.texto
+               and not R._EXECUTOR.get("desligado"), ct.texto[:300])
+
+    class _Placa(R._RedeOpenVINO):
+        """As duas redes respondem pela mesma posicao da lista."""
+        def _passada(self, x):
+            self.vez = getattr(self, "vez", 0) + 1
+            return self.placa[min(self.vez, len(self.placa)) - 1]
+
+    def rodar(refs, placa, vezes, entrada=ruido):
+        R._EXECUTOR.update(desligado=None, redes=0)
+        feitas = []
+        def rede(_x):
+            feitas.append(q.vez)
+            return refs[min(q.vez, len(refs)) - 1]
+        q = _Placa(rede, "openvino_gpu", dataset="836")
+        q.placa = placa
+        with _Calado() as c:
+            ys = [q(entrada) for _ in range(vezes)]
+        return q, ys, feitas, c.texto
+    ltz, lte = logits_de(tudo_fundo), logits_de(com_estrutura)
+    um = _np.zeros((1, 2, 10, 10, 10), _np.float32)
+    um[:, 0] = .003
+    um[0, 1, 0, 0, 0] = .007
+    sumiu = um.copy()
+    sumiu[0, 1, 0, 0, 0] = .001
+    q, ys, _f, _t = rodar([um], [sumiu], 1, _np.arange(1000, dtype=_np.float32).reshape(1, 1, 10, 10, 10) / 1000)
+    checar(u"a estrutura de um voxel some com todos os logits a menos de 0,01: "
+           u"sai a referencia, e a rede nao fica conferida",
+           _np.array_equal(ys[0], um) and not q._conferido)
+    q, ys, _f, txt = rodar([ltz, lte], [ltz, ltz], 2)
+    checar(u"1o bloco de fundo com logits iguais, 2o com estrutura divergente: recua",
+           _np.array_equal(ys[1], lte) and bool(R._EXECUTOR.get("desligado")), txt[-200:])
+    q, ys, feitas, txt = rodar([ltz] * 3 + [lte], [ltz] * 3 + [lte], 6)
+    checar(u"tres vazios e um informativo igual: conferida no 4o, e a referencia para",
+           q._conferido and feitas == [1, 2, 3, 4] and "patch=4" in txt, (feitas, txt[-200:]))
+    n_max = RDV.PATCHES_SEM_ESTRUTURA_ATE_DISPENSAR
+    q, ys, feitas, txt = rodar([ltz], [ltz], n_max + 20)
+    checar(u"so fundo com textura: %d passadas de referencia, e a placa segue" % n_max,
+           len(feitas) == n_max and not q._conferido and not q._so_pytorch
+           and txt.count("sem_estrutura=%d" % n_max) == 1, (feitas, txt[-200:]))
+    q, ys, feitas, txt = rodar([ltz] * 9 + [lte], [ltz] * 9 + [lte[:, [0, 2, 1]]], 10)
+    checar(u"  e o primeiro bloco com estrutura, mesmo depois disso, e comparado e reprova",
+           feitas == [1, 2, 3, 4, 10] and _np.array_equal(ys[9], lte)
+           and bool(R._EXECUTOR.get("desligado")), feitas)
+    com_nan = lte.copy()
+    com_nan[0, 0, 0, 0, 0] = _np.nan
+    for nome, ruim in ((u"NaN", com_nan), (u"forma incompativel", lte[:, :, :9])):
+        q, ys, _f, txt = rodar([lte], [ruim], 1)
+        checar(u"%s na placa: sai a referencia e o executor cai" % nome,
+               _np.array_equal(ys[0], lte) and bool(R._EXECUTOR.get("desligado")), txt[:200])
+    q, ys, feitas, txt = rodar([ltz] * 9 + [lte], [ltz] * 9 + [com_nan], 10)
+    checar(u"  NaN depois de dispensada a referencia tambem cai",
+           _np.array_equal(ys[9], lte) and bool(R._EXECUTOR.get("desligado")), feitas)
+    q, ys, _f, txt = rodar([ltz], [lte], 1)
+    checar(u"a placa inventa estrutura onde a referencia e so fundo: recua",
+           _np.array_equal(ys[0], ltz) and bool(R._EXECUTOR.get("desligado")), txt[:200])
+    grande = _np.zeros((40, 40, 40), _np.int64)
+    grande[:20] = 1
+    com_pequena = grande.copy()
+    com_pequena[30, 20, 10:34] = 2
+    lp, lg = logits_de(com_pequena), logits_de(grande)
+    q, ys, feitas, txt = rodar([lp], [lg], RDV.PATCHES_MAXIMOS_PARA_CONFERIR + 2)
+    checar(u"a estrutura pequena some ao lado de uma grande (conjunto a 99,9%): "
+           u"nenhum bloco sai da placa, e a rede acaba no PyTorch",
+           all(_np.array_equal(y, lp) for y in ys) and not q._conferido
+           and q._so_pytorch and not R._EXECUTOR.get("desligado"), txt[-200:])
     class _ExecutorIgual(R._RedeOpenVINO):
         def _passada(self, x):
             return logits_de(com_estrutura)

@@ -30,8 +30,11 @@ class ColunaDosProtocolos(unittest.TestCase):
         self.enterContext(patch("radai_prv_da.instalado", return_value=True))
         self.proprio = cfg.with_name(config.NOME_DOS_PROTOCOLOS)
         self.proprio.write_text(json.dumps({"protocolos": [{
-            "id": "estacao-antiga", "nome": "Da estação", "modalidade": "CT",
-            "estruturas": ["urinary_bladder"], "merges": []}]}), encoding="utf-8")
+            "id": "estacao-antiga", "nome": "Pelve da clínica", "modalidade": "CT",
+            "estruturas": ["urinary_bladder"], "merges": []}, {
+            "id": "com-nodulo", "nome": "Tórax da clínica", "modalidade": "CT",
+            "estruturas": ["Heart_ai", "lung_nodules_ai", "LungArteries_ai", "LungVeins_ai"], "merges": []}]}),
+            encoding="utf-8")
         self.antes = self.proprio.read_bytes()
         app = FastAPI()
         lote.montar(app)
@@ -115,6 +118,11 @@ class ColunaDosProtocolos(unittest.TestCase):
             self.assertEqual(restantes, 0)
         self.pronto()
 
+    def escolher(self, ident):
+        with self.page.expect_response(lambda r: r.url.endswith("/previa_da_entrega")):
+            self.page.locator("select.p4-pp-sel").select_option(ident)
+        self.pronto()
+
     def chaves(self, atributo="data-oar-x"):
         return set(self.page.locator("#p4e_0 [" + atributo + "]").evaluate_all(
             "(itens, attr) => itens.map(x=>x.getAttribute(attr))", atributo))
@@ -150,7 +158,7 @@ class ColunaDosProtocolos(unittest.TestCase):
         p.wait_for_selector("#prot_selecionadas [data-sel]",state="attached")
         def itens(id_):
             return p.locator("#"+id_+" [data-sel]").evaluate_all("els=>els.map(e=>e.dataset.sel)")
-        self.assertEqual(len(itens("prot_selecionadas")),61)
+        self.assertEqual(len(itens("prot_selecionadas")),65)
         buscar("#prot_busca_sel","niveis cervicais")
         self.assertEqual(len(itens("prot_selecionadas")),18)
         seletor = 'table:has(#prot_selecionadas) th:nth-child(4)'
@@ -168,14 +176,14 @@ class ColunaDosProtocolos(unittest.TestCase):
         clicar("#prot_corpo_lote")
         self.assertEqual(len(itens("prot_selecionadas")),18)
         buscar("table:has(#prot_corpo) th:last-child input","")
-        self.assertEqual(p.locator("#prot_corpo .prot-indisp input[data-sel]:disabled").count(),6)
+        self.assertEqual(p.locator("#prot_corpo .prot-indisp input[data-sel]:disabled").count(),19)
         self.assertEqual(p.locator('#prot_corpo [data-sel="hepaticos_1_8"]').count(),1)
         clicar('#prot_corpo [data-sel="hepaticos_1_8"]')
         with p.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/api/config/protocolos")) as resp:
             clicar("#prot_salvar")
         d = resp.value.json()
         self.assertTrue(d.get("ok"),d)
-        self.assertEqual(len(set(d["protocolo"]["estruturas"])),69)
+        self.assertEqual(len(set(d["protocolo"]["estruturas"])),73)
         self.assertFalse(erros)
 
     def test_todos_os_protocolos_tc_e_rm_e_anatomia_toracica(self):
@@ -187,7 +195,7 @@ class ColunaDosProtocolos(unittest.TestCase):
                 for cod in ids:
                     with self.subTest(modalidade=mod, protocolo=cod):
                         if self.page.locator(f'input[data-{grupo}="{cod}"]').is_disabled():
-                            self.assertIn(cod, {"prostata_pelve", "pelve_ginecologica"})
+                            self.assertIn(cod, {"prostata_pelve", "pelve_ginecologica", "reto_pelve", "loja_prostatica"})
                             continue
                         self.selecionar(f'input[data-{grupo}="{cod}"]')
                         pedido = self.requests[-1]
@@ -243,23 +251,39 @@ class ColunaDosProtocolos(unittest.TestCase):
         self.assertEqual(p.locator("#ps_geral #arq").count(), 1)
         self.assertEqual(p.locator(".rc-estacao .rc-frase").count(), 0)
 
-    def test_exemplos_de_fabrica_sem_alterar_os_da_estacao(self):
+    def test_uma_chave_e_os_prontos_na_lista_da_estacao(self):
+        p = self.page
         self.abrir_serie("CT")
-        self.assertEqual(self.page.locator(".p4-prot input[data-exemplo]").count(), 3)
-        for cod, tamanho in (("mama_direita", 15), ("mama_esquerda", 17), ("neuro_eixo", 38)):
-            self.selecionar(f'input[data-exemplo="@suite:exemplo_{cod}"]')
+        chave, lista = p.locator("input.p4-pp-ck"), p.locator("select.p4-pp-sel")
+        self.assertEqual(chave.count(), 1)
+        self.assertFalse(chave.is_checked())
+        self.assertEqual(lista.locator("option").all_inner_texts(),
+                         ["Personalizado", "Pelve da clínica", "Tórax da clínica", "Mama Direita", "Mama Esquerda", "Neuro-Eixo"])
+        self.assertEqual(lista.locator("optgroup").get_attribute("label"), "Da estação")
+        for cod, tamanho in (("mama_direita", 15), ("mama_esquerda", 17), ("neuro_eixo", 40)):
+            self.escolher("exemplo_" + cod)
+            self.assertTrue(chave.is_checked(), "escolher na lista liga a chave")
+            self.assertEqual(self.requests[-1]["protocolo_proprio"], "exemplo_" + cod)
             self.assertEqual(len(self.chaves()), tamanho, self.chaves())
             self.assertIn("prv_da", self.chaves(), "o PRV_DA acompanha o coração em todo protocolo")
-            self.assertEqual(self.page.locator("input.p4-exemplo-ck:checked").count(), 1)
-            self.assertFalse(self.page.locator("input.p4-pp-ck").is_checked())
             if cod.startswith("mama"):
                 self.assertEqual("liver" in self.chaves(), cod == "mama_direita")
                 self.assertEqual("spleen" in self.chaves(), cod == "mama_esquerda")
+        antes = self.chaves()
+        self.escolher("")
+        self.assertTrue(chave.is_checked())
+        self.assertEqual(self.requests[-1]["origem_personalizada"]["protocolo_proprio"], "exemplo_neuro_eixo")
+        self.assertEqual(self.chaves(), antes, "Personalizado parte do que estava ligado")
         self.selecionar("input.p4-pp-ck")
-        self.assertEqual(self.page.locator("input.p4-exemplo-ck:checked").count(), 0)
-        self.assertEqual(self.proprio.read_bytes(), self.antes)
+        self.assertFalse(chave.is_checked())
+        self.assertNotIn("personalizado_derivado", self.requests[-1])
+        self.selecionar('input[data-prot="mama"]')
+        self.assertFalse(chave.is_checked())
+        self.escolher("exemplo_mama_direita")
+        self.assertFalse(p.locator('input[data-prot="mama"]').is_checked())
+        self.assertEqual(self.proprio.read_bytes(), self.antes, "escolher não grava nada na estação")
         self.abrir_serie("MR")
-        self.assertEqual(self.page.locator("input[data-exemplo]").count(), 0)
+        self.assertEqual(lista.locator("option").all_inner_texts(), ["Personalizado"])
 
     def test_tres_colunas_em_desktop(self):
         self.abrir_serie("CT")
@@ -272,7 +296,7 @@ class ColunaDosProtocolos(unittest.TestCase):
                 return cols.length === 3 && cols.every(n=>n.offsetTop === cols[0].offsetTop);
             }""", timeout=2500)
             self.assertTrue(self.page.locator(".p4-comparar").is_visible())
-            self.assertEqual(len(self.chaves()),49)
+            self.assertEqual(len(self.chaves()),53)
             self.assertLessEqual(self.page.locator(".p4").evaluate("el=>el.scrollWidth-el.clientWidth"),2)
 
     def test_manual_rascunho_proprio_full_e_fila(self):
@@ -285,7 +309,8 @@ class ColunaDosProtocolos(unittest.TestCase):
         self.assertEqual(self.requests[-1]["oar_fora"], ["heart"])
         self.assertFalse(self.chaves("data-oar-volta") & {"bag_bowel_oar", "anus"})
         self.selecionar('input[data-task="breasts"]')
-        self.assertTrue(self.page.locator('input.p4-livre-ck').is_checked())
+        self.assertTrue(self.page.locator('input.p4-pp-ck').is_checked())
+        self.assertEqual(self.page.locator('select.p4-pp-sel').input_value(), "")
         atual = self.requests[-1]
         self.assertTrue(atual["personalizado_derivado"])
         self.assertEqual(atual["origem_personalizada"]["protocolos"], ["mama"])
@@ -309,13 +334,118 @@ class ColunaDosProtocolos(unittest.TestCase):
         self.assertEqual(self.chaves(), antes)
         self.selecionar('input.p4-full-ck')
         self.assertNotIn("bag_bowel_oar", self.chaves())
-        self.selecionar('input.p4-pp-ck')
+        self.escolher("estacao-antiga")
         self.assertEqual(self.chaves(), {"urinary_bladder"})
         self.assertEqual(self.requests[-1]["protocolo_proprio"], "estacao-antiga")
         with self.page.expect_response(lambda r:r.url.endswith("/api/lote/enfileirar")):
             self.page.evaluate("mandarParaAFila(SERIES)")
         self.assertEqual(self.queued, [self.requests[-1]])
         self.assertEqual(self.proprio.read_bytes(), self.antes)
+
+    def test_a_busca_de_nodulos_leva_os_vasos_do_recorte(self):
+        nod, vas = ('input[data-task="%s"]' % t for t in ("lung_nodules", "lung_vessels"))
+        estado = lambda: (*(self.page.locator(x).is_checked() for x in (nod, vas)),
+                          self.chaves() & {"lung_nodules", "lung_arteries", "lung_veins", "lung_airways"})
+        recorte = {"lung_nodules", "lung_arteries", "lung_veins"}
+        self.abrir_serie("CT")
+        self.selecionar('input[data-prot="mama"]')
+        self.assertEqual(estado(), (False, False, set()))
+        self.selecionar(nod)
+        self.assertEqual(estado(), (True, True, recorte), "ligada à mão, a busca traz os vasos em volta do nódulo")
+        for protocolo in ("torax", "sbrt_pulmao"):
+            self.selecionar('input[data-prot="%s"]' % protocolo)
+            self.assertEqual(estado(), (True, True, recorte), "o protocolo já nasce com a busca e o recorte")
+        self.selecionar(nod)
+        self.assertEqual(estado(), (False, False, set()), "sem nódulo não há onde centrar o cubo")
+        self.selecionar(nod)
+        self.assertEqual(estado(), (True, True, recorte))
+        self.selecionar(vas)
+        self.assertEqual(estado(), (True, False, {"lung_nodules"}))
+        self.selecionar(vas)
+        self.selecionar(nod)
+        self.assertEqual(estado()[:2], (False, True), "os vasos marcados à mão ficam")
+        self.assertEqual(self.requests[-1]["tasks"]["lung_vessels"], 1)
+        with self.page.expect_response(lambda r: r.url.endswith("/api/lote/enfileirar")):
+            self.page.evaluate("mandarParaAFila(SERIES)")
+        self.assertEqual(self.queued, [self.requests[-1]])
+
+    def test_tirar_o_nodulo_da_entrega_para_a_busca(self):
+        nod, vas = (self.page.locator('input[data-task="%s"]' % t) for t in ("lung_nodules", "lung_vessels"))
+        recorte = {"lung_nodules", "lung_arteries", "lung_veins"}
+        entrega = lambda: self.chaves() & recorte
+
+        def trocar(atributo):
+            with self.page.expect_response(lambda r: r.url.endswith("/previa_da_entrega")):
+                self.page.locator('[%s="lung_nodules"]' % atributo).evaluate("b => b.click()")
+            self.page.wait_for_function("document.querySelector('#p4e_0').getAttribute('aria-busy') === 'false'"
+                                        " && !document.querySelector('#p4e_0').classList.contains('carregando')")
+
+        self.abrir_serie("CT")
+        for escolher in (lambda: self.selecionar('input[data-prot="torax"]'), lambda: self.escolher("com-nodulo")):
+            escolher()
+            self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, True, recorte))
+            trocar("data-oar-x")
+            self.assertEqual(self.requests[-1]["oar_fora"], ["lung_nodules"])
+            self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (False, False, set()))
+            self.assertEqual(self.chaves("data-oar-volta") & recorte, {"lung_nodules"})
+            self.assertFalse(self.page.locator('[data-ln-task="lung_nodules"] .p4-trava').is_visible())
+            trocar("data-oar-volta")
+            self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, True, recorte))
+        self.assertTrue(self.page.locator('[data-ln-task="lung_nodules"] .p4-trava').is_visible())
+
+        self.selecionar('input[data-prot="torax"]')
+        trocar("data-oar-x")
+        self.selecionar('input[data-task="lung_nodules"]')
+        self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, True, recorte))
+        self.assertFalse(self.requests[-1]["oar_fora"])
+
+    def test_vertebras_alvo_escolhidas_na_tela(self):
+        p = self.page
+        self.abrir_serie("CT")
+        self.assertEqual(p.locator('input[data-prot="metastases_vertebrais"]').count(), 0)
+        self.assertFalse(p.locator(".p4-vert").is_visible())
+        self.selecionar('input[data-prot="coluna"]')
+        caixa = p.locator(".p4-vert")
+        self.assertTrue(caixa.is_visible())
+        self.assertEqual(caixa.locator(".p4-vt").count(), 25)
+        self.assertNotIn("vertebras_alvo", self.requests[-1])
+        nota = caixa.locator(".p4-vert-n").inner_text()
+        for v in ("T10", "L1", "T11"):
+            self.selecionar('[data-vert="%s"]' % v)
+        self.assertEqual(self.requests[-1]["vertebras_alvo"], ["T10", "T11", "L1"])
+        self.assertTrue({"vertebrae_T10", "vertebrae_T9", "vertebrae_L1"} <= self.chaves())
+        self.assertNotIn("vertebrae_thoracic", self.chaves())
+        nomes = [n for n in p.locator("#p4e_0 .oar-nome").all_inner_texts() if n.startswith("Vertebrae_T")]
+        self.assertEqual(nomes, ["Vertebrae_T%d_ai" % i for i in range(1, 13)])
+        self.assertNotEqual(caixa.locator(".p4-vert-n").inner_text(), nota)
+        cores = [caixa.locator('[data-vert="%s"]' % v).evaluate("b=>b.style.background") for v in ("T10", "T11", "L1", "L2")]
+        self.assertEqual(len(set(cores)), 4)
+        self.assertEqual(cores[3], "")
+        self.assertIn("T10 T11 L1", p.evaluate("resumoDoModo(SERIES[0])").__str__())
+
+        caixa.locator('[data-vert="T11"]').focus()
+        p.keyboard.press("ArrowRight")
+        self.assertEqual(p.evaluate("document.activeElement.dataset.vert"), "T12")
+        self.assertEqual(caixa.locator('.p4-vt[tabindex="0"]').count(), 1)
+        with p.expect_response(lambda r: r.url.endswith("/previa_da_entrega")):
+            p.keyboard.press("Space")
+        self.pronto()
+        self.assertEqual(self.requests[-1]["vertebras_alvo"], ["T10", "T11", "T12", "L1"])
+        antes = self.requests[-1]
+        p.evaluate("""() => {
+            el('pasta').value='fantoma'; guardarRascunhoLote();
+            LT_RASCUNHO=JSON.parse(sessionStorage.getItem('radai_lote_rascunho_v814'));
+            ESCOLHA={}; _ltFim(SERIES, {final:true}, LT_LER,7,'fantoma',{quieto:true});
+        }""")
+        self.pronto()
+        self.assertEqual(p.evaluate("payloadDaSerie(SERIES[0])"), antes)
+
+        self.selecionar('input[data-task="liver_segments"]')
+        self.assertTrue(p.locator("input.p4-pp-ck").is_checked())
+        self.assertEqual(self.requests[-1]["vertebras_alvo"], ["T10", "T11", "T12", "L1"])
+        with p.expect_response(lambda r: r.url.endswith("/api/lote/enfileirar")):
+            p.evaluate("mandarParaAFila(SERIES)")
+        self.assertEqual(self.queued[-1]["vertebras_alvo"], ["T10", "T11", "T12", "L1"])
 
 
 if __name__ == "__main__":

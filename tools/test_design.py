@@ -637,7 +637,7 @@ def teste_a_porta():
     n = len(re.findall(r'class="ls-card tool-card', m))
     checar(u"  com os seis módulos", n == 6, str(n))
     import radai_menu
-    checar(u"a porta inclui NEURO RT e Rastreio Pulmonar",
+    checar(u"a porta inclui NEURO RT e Pulmão",
            radai_menu.MODULOS_HOME == ("bridge", "autocontorno", "neuro", "lung", "bolus", "forge")
            and u'href="/neuro"' in m and u'href="/lung"' in m)
     t = u" ".join(_texto(p).split())
@@ -726,7 +726,7 @@ def teste_as_mini_paginas():
                            achou[0][2] == TAGS_DOS_CARTOES[(mod, nome)], repr(achou[0][2]))
         for nome in SAIRAM.get(chave, ()):
             checar(u"  o cartão «%s» saiu" % nome, nome not in nomes, repr(nomes))
-    checar(u"o ContourLab abre Reconstruções 3D e o Rastreio Pulmonar reúne nódulos e TC 4D",
+    checar(u"o ContourLab abre Reconstruções 3D e o Pulmão reúne nódulos e TC 4D",
            u"Reconstruções 3D" in [c[0] for c in _cartoes(_mini(u"autocontorno"))]
            and {u"Contorno de Nódulo Pulmonar", u"4D CT & ITV"} <= {c[0] for c in _cartoes(_mini(u"lung"))})
     checar(u"o primeiro cartão do DicomBridge é a conversão",
