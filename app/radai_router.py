@@ -250,7 +250,7 @@ def rastreio_saiu():
         + cabeca +
         u'<section class="ui-cx">'
         u'<p data-radai-frase>Os dados já gravados nesta estação continuam na pasta do plugin.</p>'
-        u'<p data-radai-frase>Os nódulos e os vasos pulmonares agora saem no contorno de tórax.</p>'
+        u'<p data-radai-frase>Os nódulos pulmonares agora saem no contorno de tórax.</p>'
         u'<p><a class="ui-bt pri" href="/lung" data-radai-frase>Abrir Pulmão</a></p>'
         u'</section></main></body></html>')
     return radai_menu.aplicar(pagina, "lung")

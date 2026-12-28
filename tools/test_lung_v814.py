@@ -32,7 +32,7 @@ class Lung814(unittest.TestCase):
         nome = lambda n: getattr(n, 'name', None) or (n.targets[0].id if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) else None)
         selected = ast.Module(body=[n for n in tree.body if nome(n) in names], type_ignores=[])
         ns = {'json': json, 're': re, 'wlog': lambda *a: None, 'tasks_pela_modalidade': lambda tasks, *a, **kw: tasks,
-              'espessura_da_serie': lambda ref: 3.0, 'soltar_trava_morta': lambda *a: None,
+              'soltar_trava_morta': lambda *a: None,
               'serie_da_varredura': lambda *a: (None, None)}
         exec(compile(selected, str(ROOT / 'app' / 'radai_watcher.py'), 'exec'), ns)
         ref = sitk.Image([4, 4, 4], sitk.sitkInt16)
@@ -41,12 +41,10 @@ class Lung814(unittest.TestCase):
             with patch.object(T, 'anatomia_da_base', return_value=anatomia), \
                  patch.object(T, 'tasks_da_anatomia', return_value=([], [], 'synthetic')):
                 return ns['_tasks_pela_anatomia'](Mock(TASKS_DE_ACHADO=set()), {}, {}, ref, {'modalidade': modalidade}, list(ja))
-        self.assertEqual(['lung_nodules', 'lung_vessels'], tarefas('torax'))
-        self.assertEqual(['lung_vessels'], tarefas('torax', ja=['lung_nodules']))
+        self.assertEqual(['lung_nodules'], tarefas('torax'))
+        self.assertEqual([], tarefas('torax', ja=['lung_nodules']))
         self.assertEqual([], tarefas('abdome'))
         self.assertEqual([], tarefas('torax', 'MR'))
-        ns['espessura_da_serie'] = lambda ref: 5.0
-        self.assertEqual(['lung_nodules'], tarefas('torax'))
         self.assertFalse(ns['conferir_temporarios']({'LUNG_NODULES': '1'})[2])
         self.assertIn('XPTO', ns['conferir_temporarios']({'LUNG_NODULES': '1', 'XPTO': '1'})[2])
         Q.carregar(conferir_origens=False)
@@ -135,7 +133,7 @@ filaOvernight(true,_ovValores());
             make_test_series.escreve_serie(str(folder), 'SYNTHETIC', datetime(2026, 11, 8), 12)
             markers = {k: Mock(return_value=True) for k in ('claim', 'renovar', 'unclaim')}
             markers['lock_e_meu'] = Mock(return_value=(True, 'synthetic'))
-            cfg = {'min_cortes': 5, 'marcadores': markers, 'vasos': False}
+            cfg = {'min_cortes': 5, 'marcadores': markers}
             s = L.varrer(str(folder), cfg)[0]
             mask = np.zeros((12, 128, 128), bool)
             mask[4:7, 40:45, 40:45] = True
@@ -219,7 +217,7 @@ filaOvernight(true,_ovValores());
             make_test_series.escreve_serie(folder, 'SYNTHETIC', datetime(2026, 11, 8), 12)
             markers = {k: Mock(return_value=True) for k in ('claim', 'renovar', 'unclaim')}
             markers['lock_e_meu'] = Mock(return_value=(True, 'synthetic'))
-            cfg = {'min_cortes': 5, 'marcadores': markers, 'device': 'cpu', 'vasos': False}
+            cfg = {'min_cortes': 5, 'marcadores': markers, 'device': 'cpu'}
             s = L.varrer(folder, cfg)[0]
             with patch.object(L, 'inferir', return_value=None) as infer:
                 result = L.processar_serie(s, cfg)

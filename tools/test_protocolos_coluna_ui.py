@@ -342,7 +342,7 @@ class ColunaDosProtocolos(unittest.TestCase):
         self.assertEqual(self.queued, [self.requests[-1]])
         self.assertEqual(self.proprio.read_bytes(), self.antes)
 
-    def test_a_busca_de_nodulos_leva_os_vasos_do_recorte(self):
+    def test_so_o_sbrt_traz_os_vasos_com_o_nodulo(self):
         nod, vas = ('input[data-task="%s"]' % t for t in ("lung_nodules", "lung_vessels"))
         estado = lambda: (*(self.page.locator(x).is_checked() for x in (nod, vas)),
                           self.chaves() & {"lung_nodules", "lung_arteries", "lung_veins", "lung_airways"})
@@ -351,10 +351,20 @@ class ColunaDosProtocolos(unittest.TestCase):
         self.selecionar('input[data-prot="mama"]')
         self.assertEqual(estado(), (False, False, set()))
         self.selecionar(nod)
-        self.assertEqual(estado(), (True, True, recorte), "ligada à mão, a busca traz os vasos em volta do nódulo")
-        for protocolo in ("torax", "sbrt_pulmao"):
-            self.selecionar('input[data-prot="%s"]' % protocolo)
-            self.assertEqual(estado(), (True, True, recorte), "o protocolo já nasce com a busca e o recorte")
+        self.assertEqual(estado(), (True, False, {"lung_nodules"}), "marcar o nódulo não marca os vasos")
+        self.selecionar(vas)
+        self.assertEqual(estado(), (True, True, recorte | {"lung_airways"}), "os vasos saem quando a pessoa os marca")
+        self.selecionar('input[data-prot="torax"]')
+        self.assertEqual(estado(), (True, False, {"lung_nodules"}), "o Tórax traz só a busca")
+        self.selecionar('input.p4-full-ck')
+        self.assertEqual(estado()[:2], (True, True), "o FULL leva a árvore inteira")
+        self.assertEqual(self.requests[-1]["tasks"]["lung_vessels"], 1)
+        self.selecionar('input[data-task="breasts"]')
+        self.assertEqual(estado()[:2], (True, True))
+        self.selecionar('input.p4-full-ck')
+        self.assertEqual(estado(), (True, False, {"lung_nodules"}), "sem o FULL, os vasos saem de novo")
+        self.selecionar('input[data-prot="sbrt_pulmao"]')
+        self.assertEqual(estado(), (True, True, recorte), "o SBRT de tórax já nasce com a busca e o recorte")
         self.selecionar(nod)
         self.assertEqual(estado(), (False, False, set()), "sem nódulo não há onde centrar o cubo")
         self.selecionar(nod)
@@ -374,14 +384,14 @@ class ColunaDosProtocolos(unittest.TestCase):
         recorte = {"lung_nodules", "lung_arteries", "lung_veins"}
         entrega = lambda: self.chaves() & recorte
 
-        def trocar(atributo):
+        def trocar(atributo, chave="lung_nodules"):
             with self.page.expect_response(lambda r: r.url.endswith("/previa_da_entrega")):
-                self.page.locator('[%s="lung_nodules"]' % atributo).evaluate("b => b.click()")
+                self.page.locator('[%s="%s"]' % (atributo, chave)).evaluate("b => b.click()")
             self.page.wait_for_function("document.querySelector('#p4e_0').getAttribute('aria-busy') === 'false'"
                                         " && !document.querySelector('#p4e_0').classList.contains('carregando')")
 
         self.abrir_serie("CT")
-        for escolher in (lambda: self.selecionar('input[data-prot="torax"]'), lambda: self.escolher("com-nodulo")):
+        for escolher in (lambda: self.selecionar('input[data-prot="sbrt_pulmao"]'), lambda: self.escolher("com-nodulo")):
             escolher()
             self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, True, recorte))
             trocar("data-oar-x")
@@ -391,13 +401,43 @@ class ColunaDosProtocolos(unittest.TestCase):
             self.assertFalse(self.page.locator('[data-ln-task="lung_nodules"] .p4-trava').is_visible())
             trocar("data-oar-volta")
             self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, True, recorte))
+
+            trocar("data-oar-x", "lung_arteries")
+            self.assertTrue(vas.is_checked())
+            trocar("data-oar-x", "lung_veins")
+            self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, False, {"lung_nodules"}))
+            self.assertEqual(self.chaves("data-oar-volta") & recorte, {"lung_arteries", "lung_veins"})
+            trocar("data-oar-volta", "lung_veins")
+            self.assertEqual((vas.is_checked(), entrega()), (True, {"lung_nodules", "lung_veins"}))
+            trocar("data-oar-volta", "lung_arteries")
         self.assertTrue(self.page.locator('[data-ln-task="lung_nodules"] .p4-trava').is_visible())
 
         self.selecionar('input[data-prot="torax"]')
         trocar("data-oar-x")
         self.selecionar('input[data-task="lung_nodules"]')
-        self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, True, recorte))
+        self.assertEqual((nod.is_checked(), vas.is_checked(), entrega()), (True, False, {"lung_nodules"}))
         self.assertFalse(self.requests[-1]["oar_fora"])
+        self.selecionar('input[data-prot="sbrt_pulmao"]')
+        trocar("data-oar-x", "lung_arteries")
+        trocar("data-oar-x", "lung_veins")
+        self.selecionar('input[data-task="lung_vessels"]')
+        self.assertTrue(vas.is_checked())
+        self.assertEqual(entrega(), recorte)
+        self.assertFalse(self.requests[-1]["oar_fora"])
+
+    def test_no_full_o_protocolo_proprio_com_nodulo_leva_a_arvore(self):
+        self.proprio.write_text(self.antes.decode("utf-8").replace(', "LungArteries_ai", "LungVeins_ai"', ""), encoding="utf-8")
+        self.page.goto("http://suite.test/lote")
+        self.page.wait_for_function("typeof OPC !== 'undefined' && OPC.CT && OPC.MR")
+        vas = self.page.locator('input[data-task="lung_vessels"]')
+        self.abrir_serie("CT")
+        self.escolher("com-nodulo")
+        self.assertFalse(vas.is_checked())
+        self.selecionar('input.p4-full-ck')
+        self.assertTrue(vas.is_checked())
+        self.assertEqual(self.requests[-1]["tasks"]["lung_vessels"], 1)
+        self.selecionar('input.p4-full-ck')
+        self.assertFalse(vas.is_checked())
 
     def test_vertebras_alvo_escolhidas_na_tela(self):
         p = self.page

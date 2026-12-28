@@ -50,9 +50,11 @@ class EscopoProtocolos(unittest.TestCase):
         cor = {"heart_ventricle_left", "heart_ventricle_right"}
         self.assertTrue({"breast_left", "breast_right", "heart", "prv_da"} <= antigos)
         self.assertFalse(antigos & (cor | {"liver"}))
-        nodulo = {"lung_nodules", "lung_arteries", "lung_veins"}
-        self.assertLessEqual(nodulo, antigos)
-        self.assertLessEqual(nodulo, previa("torax")[0])
+        nodulo, vasos = {"lung_nodules"}, {"lung_arteries", "lung_veins"}
+        torax = previa("torax")[0]
+        self.assertLessEqual(nodulo, antigos & torax)
+        self.assertFalse(vasos & (antigos | torax), "os vasos em volta do nódulo são do SBRT de tórax")
+        self.assertLessEqual(nodulo | vasos, previa("sbrt_pulmao")[0])
         self.assertEqual((antigos - {"esophagus_cervical"} - nodulo) | cor | {"liver", "spleen", "stomach"}, mama)
         self.assertNotIn("esophagus_cervical", previa("torax")[0])
         self.assertFalse(cor & previa("mama",tasks={"moose_lv": 0})[0])

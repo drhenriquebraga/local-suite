@@ -1401,10 +1401,10 @@ def teste_o_modo_da_tela_decide_e_nao_a_lista_do_config():
     checar(u"AUTO na pelve: a `trunk_cavities` (a Bag_Bowel, spec 1.3)",
            tuple(dep("auto", ("pelve",), None, "CT")) == ("trunk_cavities",))
     checar(u"AUTO no torax: a tabela por topografia (a do vigia) e a busca de "
-           u"nodulos com os vasos em volta",
+           u"nodulos, sem os vasos em volta",
            tuple(dep("auto", ("torax",), None, "CT"))
            == tuple(_md.tasks_da_topografia(("torax",), "CT")[1:])
-           + ("lung_nodules", "lung_vessels"))
+           + ("lung_nodules",))
     checar(u"PERSONALIZADO e lista: a anatomia nao acrescenta nada",
            tuple(dep("perso", ("torax",), None, "CT")) == ()
            and tuple(dep("lista", ("torax",), None, "CT")) == ())

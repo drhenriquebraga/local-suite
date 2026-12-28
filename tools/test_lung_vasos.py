@@ -86,6 +86,33 @@ class Geometria(unittest.TestCase):
         self.assertIs(V.sem_repetir(so_dentro, [grande]), so_dentro)
 
 
+class SoOndeHaVaso(unittest.TestCase):
+    """A conta pula o coração, o mediastino e a parede do tórax, e o resultado é o mesmo, número a número."""
+
+    def test_o_filtro_de_tubo_da_o_mesmo_nos_pontos_pedidos(self):
+        h = np.random.default_rng(3).normal(-600, 250, (37, 42, 45)).astype(np.float32)
+        quer = np.zeros(h.shape, bool)
+        quer[5:30, 8:21, 3:40] = quer[0, 0, 0] = quer[-1, -1, -1] = quer[36, 3, 20:22] = True
+        for cheio, so in zip(V.tubos(h, .75), V.tubos(h, .75, quer=quer)):
+            np.testing.assert_array_equal(cheio[quer], so[quer])
+
+    def test_o_tecido_claro_longe_das_linhas_fica_fora_da_medida(self):
+        hu, rede, nod = fantoma()
+        hu, pulmao = hu.copy(), np.ones(FORMA, bool)
+        hu[:, :, 90:], pulmao[:, :, 90:] = 40, False
+        rede = np.where(pulmao, rede, 0)
+        entrada = (hu, SP, rede == 3, rede == 4, (rede == 1) | (rede == 2), nod, pulmao)
+        so, tudo = V.medir(*entrada), V.medir(*entrada)
+        a = V.refinar(*entrada, medida=so)
+        with patch.object(V.ndi, "maximum_filter1d", lambda m, *_, **__: np.ones_like(m)):
+            b = V.refinar(*entrada, medida=tudo)
+        self.assertGreater(len(a["eixo"]), 50)
+        self.assertLess(len(so["claro"]), .7 * len(tudo["claro"]), "a parede continua na busca")
+        np.testing.assert_array_equal(a["eixo"], b["eixo"])
+        for x, y in zip(a["masks"] + a["grossos"], b["masks"] + b["grossos"]):
+            np.testing.assert_array_equal(x, y)
+
+
 class NaSerie(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -173,6 +200,21 @@ class NaSerie(unittest.TestCase):
             self.assertEqual(y > 60.5, dentro, y)
             self.assertTrue((m[:, :58] == 4).any(), "fora do coração a veia continua")
 
+    def test_a_casca_em_volta_do_coracao_nao_vira_contorno(self):
+        """A rede passa dois pixels da borda do átrio e do tronco; cortada só ali, a sobra sairia como um vaso em lâmina."""
+        z, y, x = np.ogrid[tuple(map(slice, FORMA))]
+        bola = lambda mais: ((z - 24) / (12 + mais)) ** 2 + ((y - 76) / (16 + mais)) ** 2 + ((x - 67.5) / (13 + mais)) ** 2 <= 1
+        coracao, pulmao = bola(0), ~bola(5)
+        rede = self.rede.copy()
+        rede[bola(2)] = 4
+        cubo = V.cubo(np.argwhere(self.nod).mean(0), FORMA, SP)
+        m, aneis, _ = V.refinar_na_serie(self.hu, SP, rede, self.nod, pulmao, V.nodulos_da_mascara(self.nod), [cubo],
+                                         coracao=coracao)
+        pontos = np.concatenate([np.c_[xy, np.full(len(xy), z)] for z, xy, _ in V.desempacotar(aneis["lung_veins"])])
+        self.assertEqual((np.abs(pontos[:, 0] - 67.5) > 6).sum(), 0, pontos[np.abs(pontos[:, 0] - 67.5) > 6][:5])
+        self.assertFalse((np.abs(np.nonzero(m == 4)[2] - 67.5) > 6).any())
+        self.assertTrue((m[24, 57:61, 65:71] == 4).any(), "a veia que sai dali continua")
+
     def test_o_coracao_da_serie_chega_ao_recorte(self):
         coracao = np.zeros(FORMA, np.uint8)
         coracao[:, 60:, 58:78] = 1
@@ -208,7 +250,7 @@ class NaSerie(unittest.TestCase):
             make_test_series.escreve_serie(pasta, "SYNTHETIC", datetime(2026, 11, 8), 12)
             marcas = {k: Mock(return_value=True) for k in ("claim", "renovar", "unclaim")}
             marcas["lock_e_meu"] = Mock(return_value=(True, "synthetic"))
-            cfg = {"min_cortes": 5, "marcadores": marcas}
+            cfg = {"min_cortes": 5, "marcadores": marcas, "vasos": True}
             serie = lung.varrer(pasta, cfg)[0]
             nod = np.zeros((12, 128, 128), bool)
             nod[4:8, 60:68, 60:68] = True
@@ -291,12 +333,27 @@ class NoEstudo(unittest.TestCase):
         self.assertNotIn("GreatArteries_ai", rois)
         self.assertEqual([len(c) for c in rois["LungArteries_ai"]], [4] * 6, "sem as grandes artérias, o pedaço fica")
 
-    def test_nodulos_ligados_a_mao_no_torax(self):
-        self.conferir(self.entregar(protocolos=["torax"], tasks_marcadas=["lung_nodules"], tasks_explicitas=["lung_nodules"]))
+    def test_nodulos_e_vasos_ligados_a_mao_no_torax(self):
+        os_dois = ["lung_nodules", "lung_vessels"]
+        self.conferir(self.entregar(protocolos=["torax"], tasks_marcadas=os_dois, tasks_explicitas=os_dois))
+
+    def test_a_via_aerea_do_cubo_avisa_que_e_so_do_cubo(self):
+        os_dois = ["lung_nodules", "lung_vessels"]
+        with patch.object(engine, "build_rtstruct", wraps=engine.build_rtstruct) as grava:
+            self.entregar(protocolos=["torax"], tasks_marcadas=os_dois, tasks_explicitas=os_dois)
+        notas = [c.kwargs["observacoes"] for c in grava.call_args_list if "lung_airways" in (c.kwargs.get("observacoes") or {})]
+        self.assertTrue(notas)
+        for chave, nome in (("lung_airways", "Vias aéreas"), ("lung_airways_wall", "Parede das vias aéreas"), ("lung_veins", "Veias")):
+            self.assertTrue(notas[0][chave].startswith(nome + " do pulmão em volta do nódulo, num cubo de 10 cm"))
+            self.assertIn("Fora do cubo não há contorno.", notas[0][chave])
+            self.assertEqual(V.AVISO_DA_PAREDE in notas[0][chave], chave == "lung_veins")
 
     def test_nodulos_ligados_a_mao_sobre_um_protocolo_proprio(self):
         proprio = dict(id="p1", nome="Da estação", modalidade="CT", estruturas=["Esophagus_ai"], merges=[], derivadas=[], vazias=[], tem_achado=False)
-        marcado = dict(protocolo=proprio, tasks_marcadas=["lung_nodules"], tasks_explicitas=["lung_nodules"])
+        os_dois = ["lung_nodules", "lung_vessels"]
+        so_nodulo = dict(protocolo=proprio, tasks_marcadas=["lung_nodules"], tasks_explicitas=["lung_nodules"])
+        self.assertEqual(set(self.entregar(**so_nodulo)), {"Esophagus_ai", "lung_nodules_ai"})
+        marcado = dict(protocolo=proprio, tasks_marcadas=os_dois, tasks_explicitas=os_dois)
         self.conferir(self.entregar(**marcado))
         self.assertEqual(set(self.entregar(**marcado, oar_fora=["lung_veins"])), {"Esophagus_ai", "lung_nodules_ai", "LungArteries_ai"})
         self.assertEqual(set(self.entregar(protocolo=proprio, tasks_explicitas=[])), {"Esophagus_ai"})
@@ -304,7 +361,8 @@ class NoEstudo(unittest.TestCase):
                       tasks={"lung_nodules": 1, "lung_vessels": 1}, tasks_marcadas=["lung_nodules"])
         with patch.object(lote, "protocolo_proprio_da_escolha", return_value=proprio):
             previa = lambda **k: {x["nome"] for x in lote.previa_da_entrega(dict(pedido, **k))["oar"]["estruturas"]}
-            self.assertEqual(previa(), {"Esophagus_ai", "lung_nodules_ai", "LungArteries_ai", "LungVeins_ai"})
+            self.assertEqual(previa(), {"Esophagus_ai", "lung_nodules_ai"})
+            self.assertLessEqual({"Esophagus_ai", "lung_nodules_ai", "LungArteries_ai", "LungVeins_ai"}, previa(tasks_marcadas=os_dois))
             self.assertEqual(previa(tasks={"lung_nodules": 1, "lung_vessels": 0}), {"Esophagus_ai", "lung_nodules_ai"})
 
     def test_excluir_a_arteria_na_tela(self):
@@ -335,6 +393,7 @@ class NaRotinaDeNodulos(unittest.TestCase):
 
     def test_falha_nos_vasos_nao_perde_o_nodulo_e_a_proxima_vez_completa(self):
         serie, cfg, nod = self.serie()
+        cfg["vasos"] = True
         with patch.object(lung, "inferir", return_value=nod) as rede, patch.object(lung, "vasos_em_volta", return_value=None):
             r = lung.processar_serie(serie, cfg)
             self.assertEqual((r["estado"], r["vasos"], len(r["outputs"])), ("positivo", "falha", 1))
@@ -347,6 +406,22 @@ class NaRotinaDeNodulos(unittest.TestCase):
             self.assertEqual((r["vasos"], r["reutilizado"]), ("ok", False))
             self.assertTrue(lung.processar_serie(serie, cfg)["reutilizado"])
             self.assertEqual(vasos.call_count, 1)
+
+    def test_o_arquivo_com_vasos_nao_atende_quem_nao_os_pede(self):
+        import pydicom
+        serie, cfg, nod = self.serie()
+        cruas = engine.MasksCruas(np.where(np.roll(nod, 12, 2), 3, 0).astype(np.uint8), ROTULOS)
+        cruas.no_nodulo = {"aneis": {}, "nodulos": []}
+        with patch.object(lung, "inferir", return_value=nod), patch.object(lung, "vasos_em_volta", return_value=cruas):
+            antigo = lung.processar_serie(serie, dict(cfg, vasos=True))
+        with patch.object(lung, "inferir", side_effect=AssertionError("a rede de nódulos já rodou")), \
+                patch.object(lung, "vasos_em_volta", side_effect=AssertionError("ninguém pediu vasos")):
+            novo = lung.processar_serie(serie, cfg)
+            self.assertEqual((novo["estado"], novo["vasos"], novo["reutilizado"]), ("positivo", "nao_pedido", False))
+            nomes = [{str(x.ROIName) for x in pydicom.dcmread(Path(serie["pasta"]) / r["outputs"][0]["name"]).StructureSetROISequence}
+                     for r in (antigo, novo)]
+            self.assertEqual(nomes, [{"lung_nodules_nod", "LungArteries_nod"}, {"lung_nodules_nod"}])
+            self.assertTrue(lung.processar_serie(serie, cfg)["reutilizado"])
 
     def test_fase_4d_nao_roda_os_vasos(self):
         serie, cfg, nod = self.serie()
@@ -372,8 +447,9 @@ class NoProtocolo(unittest.TestCase):
         return [t for t in lote.tasks_do_perso(self.escolha(**k)) if t.startswith("lung")]
 
     def test_quem_pede_nodulos_e_vasos(self):
-        for p in ("sbrt_pulmao", "torax", "torax_mama"):
-            self.assertEqual(self.pulmao(protocolos=[p]), ["lung_nodules", "lung_vessels"], p)
+        self.assertEqual(self.pulmao(protocolos=["sbrt_pulmao"]), ["lung_nodules", "lung_vessels"])
+        for p in ("torax", "torax_mama"):
+            self.assertEqual(self.pulmao(protocolos=[p]), ["lung_nodules"], p)
         for p in ("mama", "sbrt_figado", "abdome", "coluna"):
             self.assertEqual(self.pulmao(protocolos=[p]), [], p)
         sem = dict(protocolos=["sbrt_pulmao"], tasks={"lung_nodules": 0}, tasks_marcadas=[])
@@ -384,7 +460,7 @@ class NoProtocolo(unittest.TestCase):
     def test_tirar_o_nodulo_da_entrega_para_a_busca(self):
         for p in ("sbrt_pulmao", "torax", "torax_mama"):
             self.assertEqual(self.pulmao(protocolos=[p], oar_fora=["lung_nodules"]), [], p)
-            self.assertEqual(self.pulmao(protocolos=[p], oar_fora=["lung_arteries"]), ["lung_nodules", "lung_vessels"], p)
+        self.assertEqual(self.pulmao(protocolos=["sbrt_pulmao"], oar_fora=["lung_arteries"]), ["lung_nodules", "lung_vessels"])
         a_mao = dict(protocolos=["torax"], oar_fora=["lung_nodules"], tasks={"lung_vessels": 1}, tasks_marcadas=["lung_vessels"])
         self.assertEqual(self.pulmao(**a_mao), ["lung_vessels"])
         estudo = dict(protocolos_3d=["anatomia_toracica"], modo="perso", modalidade="CT")
@@ -410,15 +486,12 @@ class NoProtocolo(unittest.TestCase):
 
     def test_no_auto_a_busca_acompanha_o_torax(self):
         depois = lambda *a, **k: [t for t in lote.tasks_depois_da_base("auto", *a, **k) if t.startswith("lung")]
-        self.assertEqual(depois(("torax",)), ["lung_nodules", "lung_vessels"])
-        self.assertEqual(depois(("abdome", "torax")), ["lung_nodules", "lung_vessels"])
+        self.assertEqual(depois(("torax",)), ["lung_nodules"])
+        self.assertEqual(depois(("abdome", "torax")), ["lung_nodules"])
         for regioes in (("pelve",), ("abdome",), ("cranio", "cabeca_pescoco"), ()):
             self.assertEqual(depois(regioes), [], regioes)
         self.assertEqual(depois(("torax",), modalidade="MR"), [])
-        self.assertEqual(depois(("torax",), espessura_mm=3.0), ["lung_nodules", "lung_vessels"])
-        for grossa in (3.75, 5.0, 0.0):
-            self.assertEqual(depois(("torax",), espessura_mm=grossa), ["lung_nodules"], grossa)
-        self.assertEqual(depois(("torax",), permitidas=("lung_vessels",)), [], "sem a busca não há onde centrar os vasos")
+        self.assertEqual(depois(("torax",), permitidas=("lung_vessels",)), [])
 
     def test_so_o_nodulo_do_torax_dispensa_a_declaracao(self):
         for p in ("sbrt_pulmao", "torax", "torax_mama"):
@@ -434,10 +507,10 @@ class NoProtocolo(unittest.TestCase):
         previa = lambda **k: {x["chave"] for x in lote.previa_da_entrega(dict(dict(modo="perso", modalidade="CT"), **k))["oar"]["estruturas"]}
         recorte = {"lung_nodules", "lung_arteries", "lung_veins"}
         for p in ("sbrt_pulmao", "torax", "torax_mama"):
-            self.assertLessEqual(recorte, previa(protocolos=[p]), p)
+            self.assertEqual(recorte & previa(protocolos=[p]), recorte if p == "sbrt_pulmao" else {"lung_nodules"}, p)
             self.assertNotIn("lung_airways", previa(protocolos=[p]), p)
         self.assertFalse(recorte & previa(protocolos=["mama"]))
-        com = previa(protocolos=["mama"], tasks={"lung_nodules": 1, "lung_vessels": 1}, tasks_marcadas=["lung_nodules"])
+        com = previa(protocolos=["mama"], tasks={"lung_nodules": 1, "lung_vessels": 1}, tasks_marcadas=["lung_nodules", "lung_vessels"])
         self.assertLessEqual(recorte, com)
 
     def rodar(self, tasks, achou=True, **k):

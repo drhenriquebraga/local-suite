@@ -1006,6 +1006,79 @@ def ceder_borda(anel, limites, passo_mm=0.5, teto_mm=2.0, recuo_mm=0.02,
     return p, maior
 
 
+def descontar_aneis(aneis, limites):
+    """Área dos anéis menos a dos limites, no mesmo plano, pela regra par-ímpar.
+
+    Devolve (índices dos anéis que não tocam os limites, anéis novos). O anel cortado conserva os próprios vértices do
+    lado de fora e segue a borda do limite no trecho cortado; o que está inteiro dentro não volta em nenhuma das listas.
+    """
+    a = [np.asarray(x, dtype=np.float64)[:, :2] for x in aneis]
+    b = [np.asarray(x, dtype=np.float64)[:, :2] for x in limites]
+    lo, hi = (f(np.vstack(b), axis=0) for f in (np.min, np.max)) if b else (np.inf, -np.inf)
+    perto = [n for n, x in enumerate(a) if (x.max(0) >= lo).all() and (x.min(0) <= hi).all()]
+    longe = [n for n in range(len(a)) if n not in perto]
+    if not perto:
+        return longe, []
+    a = [a[n] for n in perto]
+    pa, pb0 = np.vstack(a), np.vstack(b)
+    seguinte = lambda partes: np.concatenate([np.roll(np.arange(len(p)), -1) + i for p, i in zip(
+        partes, np.cumsum([0] + [len(p) for p in partes[:-1]]))])
+    na, nb = seguinte(a), seguinte(b)
+    vetorial = lambda v, w: v[..., 0] * w[..., 1] - v[..., 1] * w[..., 0]
+    for k in range(1, 6):
+        # GUARDA: lados iguais e vértice sobre lado não têm cruzamento definido; um passo de milionésimos de mm os desfaz.
+        passo = k * 1e-6 * np.array([np.cos(k + .4), np.sin(k + .4)])
+        pb = pb0 + passo
+        va, vb = pa[na] - pa, pb[nb] - pb
+        de_b, de_a = pb[None] - pa[:, None], pa[:, None] - pb[None]
+        d, f = vetorial(va[:, None], de_b), vetorial(vb[None], de_a)
+        e, g = d[:, nb], f[na]
+        i, j = np.nonzero(((d > 0) != (e > 0)) & ((f > 0) != (g > 0)))
+        dentro_a = _dentro_dos_aneis(pa, [x + passo for x in b])
+        dentro_b = _dentro_dos_aneis(pb, a)
+        if (np.array_equal(dentro_a ^ (np.bincount(i, minlength=len(pa)) % 2 > 0), dentro_a[na])
+                and np.array_equal(dentro_b ^ (np.bincount(j, minlength=len(pb)) % 2 > 0), dentro_b[nb])):
+            break
+    else:
+        # GUARDA: sem cruzamento coerente não há corte confiável. O anel que toca a caixa do limite sai, e a gravação segue.
+        return longe, []
+    pontos = np.vstack([pa, pb, pa[i] + (f[i, j] / (f[i, j] - g[i, j]))[:, None] * va[i]])
+    intactos, novos, vizinhos = [], [], {}
+    for partes, inicio, lado, t, dentro, fica in ((a, 0, i, f[i, j] / (f[i, j] - g[i, j]), dentro_a, False),
+                                                  (b, len(pa), j, d[i, j] / (d[i, j] - e[i, j]), dentro_b, True)):
+        cortes = {}
+        for c in np.argsort(t):
+            cortes.setdefault(int(lado[c]), []).append(len(pa) + len(pb) + int(c))
+        v = 0
+        for n, anel in enumerate(partes):
+            estado = bool(dentro[v])
+            if not any(q in cortes for q in range(v, v + len(anel))):
+                if fica and estado:
+                    novos.append(anel)
+                elif not fica and not estado:
+                    intactos.append(perto[n])
+            else:
+                volta = [p for q in range(v, v + len(anel)) for p in (inicio + q, *cortes.get(q, ()))]
+                for p, q in zip(volta, volta[1:] + volta[:1]):
+                    estado ^= p >= len(pa) + len(pb)
+                    if estado == fica:
+                        vizinhos.setdefault(p, []).append(q)
+                        vizinhos.setdefault(q, []).append(p)
+            v += len(anel)
+    while vizinhos:
+        p, volta = next(iter(vizinhos)), []
+        while vizinhos.get(p):
+            volta.append(p)
+            q = vizinhos[p].pop()
+            vizinhos[q].remove(p)
+            p = q
+        for q in volta:
+            vizinhos.pop(q, None)
+        anel = pontos[volta]
+        novos.append(anel[np.abs(anel - np.roll(anel, 1, axis=0)).max(axis=1) > 1e-3])
+    return sorted(longe + intactos), [x for x in novos if len(x) > 2]
+
+
 def aneis_em_contato(a, b=None):
     """Detecta interseções entre segmentos, inclusive contato e colinearidade."""
     proprio = b is None

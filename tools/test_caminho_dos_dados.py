@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import threading
+from unittest import mock
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1389,12 +1390,21 @@ def _impressao_dos_contornos(rs):
 IMPRESSAO_DO_AXIAL_DE_HOJE = {"eclipse": "58581229f1ca4b64",
                               "monaco": "02ba77897254b430"}
 
+IMPRESSAO_COM_A_AREA_DEVOLVIDA = {"eclipse": "95133707041a5774",
+                                  "monaco": "ea75f5ce937f0c43"}
+
 
 def teste_o_acabamento_axial_e_o_de_hoje():
     for tps in ("eclipse", "monaco"):
         c = _rtstruct_no_plano("axial", (1, 0, 0, 0, 1, 0), tps)
         obtida = _impressao_dos_contornos(c["rs"])
-        checar("%s: o ContourData axial coincide byte a byte com a 8.30.21" % tps,
+        checar("%s: o ContourData axial e o congelado" % tps,
+               obtida == IMPRESSAO_COM_A_AREA_DEVOLVIDA[tps], obtida)
+        with mock.patch.object(engine, "_devolver_area", lambda xy, *a, **k: xy), \
+                mock.patch.dict(_CENARIOS_DO_PLANO, clear=True):
+            c = _rtstruct_no_plano("axial", (1, 0, 0, 0, 1, 0), tps)
+        obtida = _impressao_dos_contornos(c["rs"])
+        checar("%s: fora os aneis pequenos, coincide byte a byte com a 8.30.21" % tps,
                obtida == IMPRESSAO_DO_AXIAL_DE_HOJE[tps], obtida)
     for iop in ((1, 0, 0, 0, 1, 0), (-1, 0, 0, 0, -1, 0), (-1, 0, 0, 0, 1, 0),
                 (1, 0, 0, 0, -1, 0), (0.98, 0.198997, 0, -0.198997, 0.98, 0)):

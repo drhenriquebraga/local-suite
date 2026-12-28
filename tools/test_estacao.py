@@ -631,9 +631,15 @@ _JS_TABELA = u"""async () => {
   const escolhida = (n) => !!document.querySelector('#prot_selecionadas input[data-sel="' + n + '"]:checked');
   marca('lung_nodules_ai');
   await espera(200);
-  const noduloTrazVasos = doNodulo.every(escolhida) && document.getElementById('prot_achado').hidden;
+  const noduloSozinho = doNodulo.map(escolhida).join() === 'true,false,false' && document.getElementById('prot_achado').hidden;
+  doNodulo.slice(1).filter((n) => !escolhida(n)).forEach((n) => marca(n));
+  await espera(200);
+  const comVasos = doNodulo.every(escolhida), recado = () => document.getElementById('prot_msg').textContent;
   clicar('lung_nodules_ai');
-  const noduloLevaVasos = !doNodulo.some(escolhida);
+  const noduloLevaVasos = comVasos && !doNodulo.some(escolhida) && recado().startsWith('Os vasos do pulmão saíram com o nódulo');
+  clicar('lung_nodules_ai');
+  const recadoSai = recado() === '';
+  clicar('lung_nodules_ai');
   marca('Liver_ai'); marca('ACHADO:liver_lesions');
   await espera(200);
   const achado = !document.getElementById('prot_achado').hidden;
@@ -651,7 +657,7 @@ _JS_TABELA = u"""async () => {
   const lista = document.querySelectorAll('#prot_lista .prot-item').length;
   const fav = document.getElementById('fav_procurar');
   const favAoLado = !!fav && fav.previousElementSibling === document.getElementById('f_PASTA_FAVORITA');
-  return {noduloTrazVasos, noduloLevaVasos, daAutomatica, daDesligada, escolhaMantida, corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
+  return {noduloSozinho, noduloLevaVasos, recadoSai, daAutomatica, daDesligada, escolhaMantida, corDesligada:corDesligada,corLigada:corLigada,fav: favAoLado, linhas: linhas, desligado: desligado, ligado: ligado, anat: anat, erro: erro,
           invalido: invalido, msg: msg, achado: achado, unioes: unioes, lista: lista,
           editor_fechou: document.getElementById('prot_editor').hidden,
           erros_js: window.__erros || []};
@@ -878,8 +884,10 @@ def teste_a_tela_no_navegador():
            m.get("corDesligada") is True and m.get("corLigada") is True)
     checar(u"a cor escolhida sobrevive ao salvar, exportar e importar",
            (m.get("nomes") or {}).get("cores", {}).get("Liver_ai") == [18,52,86], repr(m))
-    checar(u"marcar o nódulo traz os vasos em volta dele, sem aviso de achado, e desmarcar leva os três",
-           m.get("noduloTrazVasos") is True and m.get("noduloLevaVasos") is True, repr(m))
+    checar(u"marcar o nódulo não marca os vasos do pulmão, e não pede aviso de achado",
+           m.get("noduloSozinho") is True, repr(m))
+    checar(u"  desmarcar o nódulo leva os vasos marcados e diz por quê",
+           m.get("noduloLevaVasos") is True and m.get("recadoSai") is True, repr(m))
     checar(u"o editor avisa que o protocolo procura achado ao marcar o achado",
            m.get("achado") is True, repr(m))
     checar(u"a DA entra e sai com o coração, e desligá-la preserva a escolha no protocolo salvo",

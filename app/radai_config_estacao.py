@@ -949,11 +949,11 @@ JS = r"""
   if(ligado && i < 0) a.push(n);
   if(!ligado && i >= 0) a.splice(i, 1);
   // GUARDA: com o nódulo, os vasos do pulmão saem só em volta dele. Sem ele sairia a árvore inteira, que pesa no TPS; quem a quiser marca de novo.
-  if(n === 'lung_nodules_ai') ['LungArteries_ai', 'LungVeins_ai'].forEach(function(v){
-   var k = a.indexOf(v);
-   if(ligado && k < 0) a.push(v);
-   if(!ligado && k >= 0) a.splice(k, 1);
-  });
+  if(n === 'lung_nodules_ai'){
+   var vasos = ligado ? [] : ['LungArteries_ai', 'LungVeins_ai'].filter(function(v){ return a.includes(v) });
+   vasos.forEach(function(v){ a.splice(a.indexOf(v), 1) });
+   texto($('prot_msg'), vasos.length ? 'Os vasos do pulmão saíram com o nódulo, porque são contornados em volta dele. Para levar a árvore inteira, marque-os de novo.' : '');
+  }
   if(n !== 'Heart_ai') return;
   // GUARDA: o PRV_DA_ai entra com o Heart_ai em todo protocolo; só fica fora quando a pessoa o desmarca aqui.
   var da = a.indexOf('PRV_DA_ai');

@@ -32,7 +32,8 @@ class AcabamentoDA(unittest.TestCase):
                 novo = E._suavizar_anel_vascular(nativo, mascara.shape, np.asarray, centros_exatos=True,
                                                   nivel=nivel, acabamento_vaso_fino=True)
                 if nivel < 4:
-                    esperado = nativo if nivel == 0 else G.suavizar_anel_de_entrega(nativo, leve=True)
+                    esperado = nativo if nivel == 0 else E._devolver_area(
+                        G.suavizar_anel_de_entrega(nativo, leve=True), G.area_poligono(nativo))
                     np.testing.assert_allclose(novo, esperado, atol=1e-9)
                 else:
                     np.testing.assert_array_equal(centros_no_poligono(novo, 0, 41, 0, 29), mascara)

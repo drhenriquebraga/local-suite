@@ -749,6 +749,9 @@ def escolha_da_serie(serie):
             herdadas.update(item.get("motores", ()))
         herdadas.update(md.ligadas_de_fabrica(mod, e["protocolos"] if not e["protocolos_3d"] else ()))
         herdadas.add(md.base_de(mod))
+    # GUARDA: a fila antiga pode chegar sem dizer o que foi marcado. Nela o nódulo ligava os vasos, e isso não é marcação.
+    if "lung_nodules" in inscritas:
+        herdadas.add("lung_vessels")
     marcadas = md.normalizar_escolhidas(s.get("tasks_marcadas", sorted(inscritas - herdadas)))
 
 
@@ -757,6 +760,9 @@ def escolha_da_serie(serie):
             and e["tasks"].get("headneck_muscles") == 1):
         e["tasks"].pop("headneck_muscles")
     e["tasks_marcadas"] = tuple(sorted(inscritas & set(marcadas)))
+    # GUARDA: fila antiga liga os vasos do pulmão junto com o nódulo. Ligados sem marcação, eles valem só pelo protocolo.
+    if e["tasks"].get("lung_vessels") and "lung_vessels" not in marcadas:
+        e["tasks"].pop("lung_vessels")
     e["comparacao"] = normalizar_comparacao(s.get("comparacao"), mod)
     e["oar_fora"] = normalizar_oar_fora(s.get("oar_fora"))
     import radai_vertebras
@@ -766,7 +772,7 @@ def escolha_da_serie(serie):
 
 
 def escopo_da_escolha(escolha):
-    from radai_output import VASOS_DO_NODULO, escopo_de_fabrica
+    from radai_output import escopo_de_fabrica
     from radai_pelve import NAO_SAEM
     escopo = escopo_de_fabrica(escolha["modo"], escolha["modalidade"],
         escolha["protocolos"], escolha["protocolos_3d"], marcadas=escolha["tasks_marcadas"],
@@ -774,8 +780,6 @@ def escopo_da_escolha(escolha):
         full=escolha["anatomia_geral_full"], proprio=bool(escolha["protocolo_proprio"]))
     if escopo is None:
         return None
-    if all(escolha["tasks"].get(t) for t in ("lung_nodules", "lung_vessels")) and vasos_so_no_nodulo(escolha):
-        escopo |= VASOS_DO_NODULO
     return escopo - NAO_SAEM.get((escolha.get("pelve_c19") or {}).get("perfil"), frozenset())
 
 
@@ -851,7 +855,7 @@ def so_pericardio_na_serie(escolha, regioes, protocolo=None, marcadas=(), explic
 
 
 def vasos_so_no_nodulo(escolha):
-    """Com a busca de nódulos ligada, os vasos do pulmão saem em volta deles. O FULL e o estudo 3D levam a árvore inteira."""
+    """Pedidos junto com a busca de nódulos, os vasos do pulmão saem em volta deles. O FULL e o estudo 3D levam a árvore inteira."""
     return not escolha.get("anatomia_geral_full") and not escolha.get("protocolos_3d")
 
 
@@ -966,15 +970,21 @@ def insumos_das_unioes(escolha):
 
 
 def sem_o_nodulo_tirado(tasks, escolha):
-    """Quem tira o nódulo da lista de estruturas não espera a busca dele, nem a dos vasos que só saem em volta dele."""
-    if "lung_nodules" not in tasks or "lung_nodules" not in (escolha.get("oar_fora") or ()):
+    """Quem tira o nódulo da lista de estruturas não espera a busca dele, nem a dos vasos que só saem em volta dele.
+
+    Quem tira todos os vasos da lista também não espera a rede deles.
+    """
+    from radai_output import VASOS_DO_NODULO, rotulos_da_task_marcada
+    tiradas = set(escolha.get("oar_fora") or ())
+    if "lung_nodules" not in tasks or not tiradas & (VASOS_DO_NODULO | {"lung_nodules"}):
         return tuple(tasks)
-    from radai_output import VASOS_DO_NODULO
     usadas = insumos_das_unioes(escolha)
-    if "lung_nodules" in usadas:
-        return tuple(tasks)
-    fora = {"lung_nodules"}
-    if (vasos_so_no_nodulo(escolha) and not usadas & VASOS_DO_NODULO
+    fora = {"lung_nodules"} & tiradas - usadas
+    vasos, p = VASOS_DO_NODULO, protocolo_proprio_da_escolha(escolha)
+    if p is not None:
+        import radai_sets as _rs
+        vasos = rotulos_da_task_marcada("lung_vessels").intersection(_rs.selecao_do_protocolo(p)["chaves"])
+    if (vasos_so_no_nodulo(escolha) and not usadas & VASOS_DO_NODULO and (fora or vasos <= tiradas)
             and "lung_vessels" not in (escolha.get("tasks_marcadas") or ())):
         fora.add("lung_vessels")
     return tuple(t for t in tasks if t not in fora)
@@ -1000,6 +1010,10 @@ def tasks_do_perso(escolha, permitidas=None, achados=(), catalogo=None):
     for t in extra:
         if t not in fora:
             fora.append(t)
+    com_nodulo = {*fora, *md.achados_declarados(escolha.get("protocolos") or ())}
+    if escolha.get("anatomia_geral_full") and "lung_nodules" in com_nodulo and (escolha.get("tasks") or {}).get("lung_vessels", 1):
+        fora += [t for t in md._filtrar(("lung_vessels",), md._modalidade(
+            escolha.get("modalidade") or "CT"), permitidas, catalogo) if t not in fora]
     return sem_o_nodulo_tirado(fora, escolha)
 
 
@@ -1158,14 +1172,14 @@ def cruas_do_entregue(cruas, so_do_estudo):
 
 
 def tasks_depois_da_base(modo, regioes, coracao_cm3=None, modalidade="CT",
-                         permitidas=None, achados=(), catalogo=None, espessura_mm=None):
+                         permitidas=None, achados=(), catalogo=None):
     md = _md()
     if modo != "lista" and md.normalizar_modo(modo) == md.MODO_AUTO:
         lista = md.tasks_da_topografia(regioes, modalidade,
                                        permitidas=permitidas,
                                        achados=achados, catalogo=catalogo,
                                        coracao_cm3=coracao_cm3)
-        nodulo = md.tasks_do_nodulo(regioes, modalidade, permitidas, catalogo, espessura_mm)
+        nodulo = md.tasks_do_nodulo(regioes, modalidade, permitidas, catalogo)
         return tuple(lista[1:]) + tuple(t for t in nodulo if t not in lista)
     return ()
 
@@ -2129,9 +2143,11 @@ def previa_da_entrega(serie):
     tasks, _origem = tasks_iniciais(s, None)
     tasks = list(tasks)
     paradas = []
-    if "lung_nodules" in e["oar_fora"]:
-        com_nodulo = dict(s, oar_fora=[k for k in e["oar_fora"] if k != "lung_nodules"])
-        paradas = [t for t in tasks_iniciais(com_nodulo, None)[0] if t not in tasks]
+    from radai_output import VASOS_DO_NODULO
+    do_pulmao = VASOS_DO_NODULO | {"lung_nodules"}
+    if do_pulmao.intersection(e["oar_fora"]):
+        com_tudo = dict(s, oar_fora=[k for k in e["oar_fora"] if k not in do_pulmao])
+        paradas = [t for t in tasks_iniciais(com_tudo, None)[0] if t not in tasks]
     possiveis = []
     if e["modo"] == md.MODO_AUTO:
         possiveis = list(md.tasks_da_topografia(
@@ -2151,8 +2167,10 @@ def previa_da_entrega(serie):
 
     _niv = ([CHAVE_DOS_NIVEIS] if (mot.get(CHAVE_DOS_NIVEIS)
                                    and not niveis_so_do_estudo(s)) else [])
+
+    so_do_full = {"lung_vessels"} if e["anatomia_geral_full"] else set()
     ests, fora = estruturas_do_oar_possiveis(
-        e["modo"], [t for t in todas if t not in so_do_estudo] + _niv, mod,
+        e["modo"], [t for t in todas if t not in so_do_estudo | so_do_full] + _niv, mod,
         torax=torax_pedido(s), oar_fora=e["oar_fora"])
     _ja = set(x["chave"] for x in ests)
     from radai_quiasma import SO_DAQUI
@@ -2219,9 +2237,6 @@ def previa_da_entrega(serie):
                 inclusas.update(radai_output.rotulos_da_task_marcada(task))
         elif task in todas:
             inclusas.update(radai_output.rotulos_da_task_marcada(task))
-    if (_pp is not None and "lung_nodules" in e["tasks_marcadas"] and {"lung_nodules", "lung_vessels"} <= set(tasks)
-            and vasos_so_no_nodulo(e)):
-        inclusas |= radai_output.VASOS_DO_NODULO
     if e["protocolos_3d"]:
         for task in (set(tasks) & set(md.tasks_do_estudo_3d(e["protocolos_3d"], mod))) - {md.base_de(mod)}:
             inclusas.update(radai_output.rotulos_da_task_marcada(task))
@@ -2326,10 +2341,11 @@ def previa_da_entrega(serie):
                 it["condicao"] = condicao
     if paradas:
 
-        sem = {"lung_nodules"} | (radai_output.VASOS_DO_NODULO if "lung_vessels" in paradas else set())
+        sem = {"lung_nodules"} & {*paradas} | (VASOS_DO_NODULO if "lung_vessels" in paradas else set())
         ests = [it for it in ests if it["chave"] not in sem]
         fora = [it for it in fora if it["chave"] not in sem]
-        fora.append({"chave": "lung_nodules", "nome": engine.nome_clinico("lung_nodules")})
+        fora += [{"chave": k, "nome": engine.nome_clinico(k)}
+                 for k in (("lung_nodules",) if "lung_nodules" in paradas else sorted(VASOS_DO_NODULO.intersection(e["oar_fora"])))]
     ests, fora = _com_os_nomes_proprios(ests, fora)
     custo = custo_das_tasks_3d(tasks, _CFG.get("device")) if e.get("protocolos_3d") else None
     pelve_prevista = ("pelve" in e["protocolos"] or "pelve" in (s.get("regioes") or ())
@@ -4185,8 +4201,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 return hepaticas
             novas = list(tasks_depois_da_base(
                 _origem, reg, cor, modalidade, permitidas=permitidas_,
-                achados=achados_, catalogo=_catalogo_de_tasks(),
-                espessura_mm=_grade_b.spacing[0] if _grade_b is not None else None)) + hepaticas
+                achados=achados_, catalogo=_catalogo_de_tasks())) + hepaticas
             try:
                 novas = list(_rt.lista_para_rodar(novas, log=log))
             except Exception:
@@ -6853,20 +6868,23 @@ function tasksLigadas(s, e){
  (d.protocolos_3d||[]).forEach(function(p){if((e.p3d||{})[p.cod])
   (p.tasks||[]).concat(p.motores||[]).forEach(function(t){if(por[t]&&por[t].permitida!==false&&e.mao[t]!==0)on[t]=1;});});
  Object.keys(trava).forEach(function(t){ on[t] = 1 });
+ // GUARDA: igual a `tasks_do_perso`. No FULL, o nódulo leva a árvore de vasos do pulmão, salvo quando a pessoa os desliga.
+ if(e.anatomia_geral_full && on.lung_nodules && e.marcadas.lung_vessels !== false && _arrastavel(por.lung_vessels)) on.lung_vessels = 1;
  (d.tasks || []).forEach(function(t){if(t.complemento){
   if(complementoLigado(s,e,t,on)) on[t.task] = 1; else delete on[t.task];
  }});
  return on;
 }
-function _acompanhantes(s, e, t){
- // Os vasos do pulmão seguem a busca de nódulos, salvo quando a seleção de origem já os pedia sozinhos.
+function _acompanhantes(s, e, t, ligar){
+ // A busca de nódulos leva os vasos do pulmão ao sair, salvo quando a seleção de origem os pedia sozinhos. Ao voltar, só os traz se a origem os pede.
  var d = _opcDaSerie(s) || {}, o = e.origem_personalizada || {}, cods = (o.protocolos || []).concat(o.protocolos_3d || []);
  var origens = o.protocolo_proprio ? [_ppDaSerie(s, {pp:o.protocolo_proprio})]
   : (d.protocolos || []).concat(d.protocolos_3d || []).filter(function(p){return cods.includes(p.cod)});
+ var listas = origens.map(function(p){return (p && p.tasks) || []});
  return Object.keys(d.so_com || {}).filter(function(x){
-  return d.so_com[x] === t && !Object.hasOwn(e.marcadas, x) && !origens.some(function(p){
-   var ts = (p && p.tasks) || [];
-   return ts.includes(x) && !ts.includes(t) }) });
+  return d.so_com[x] === t && !Object.hasOwn(e.marcadas, x)
+   && !listas.some(function(ts){return ts.includes(x) && !ts.includes(t)})
+   && (!ligar || listas.some(function(ts){return ts.includes(x)})) });
 }
 function _soAsDele(s, e, lista){
  var d = _opcDaSerie(s) || {}, quer = {};
@@ -6889,7 +6907,7 @@ function ligarSelecaoLivre(s, e, ligar){
   reiniciarProtocolo(e); e.livre = false; e.mao = {}; e.prot = {}; e.pp = ''; e.p3d = {}; return;
  }
  e.herdadas = tasksDeFabrica(s,e);
- var d = _opcDaSerie(s) || {}, on = tasksLigadas(s, e);
+ var d = _opcDaSerie(s) || {}, on = tasksLigadas(s, Object.assign({}, e, {anatomia_geral_full:false}));
  e.origem_personalizada = {protocolos:protocolosLigados(s,e), protocolos_3d:protocolos3dLigados(s,e),
                            protocolo_proprio:e.pp || ''};
  e.mao = {};
@@ -6914,11 +6932,11 @@ function chaveDaTask(s, e, t, ligar){
  if(t === 'prv_da'){
   if(ligar) delete e.oar_fora[t]; else e.oar_fora[t] = true;
  }
- if(t === 'lung_nodules' && ligar) delete e.oar_fora[t];
+ if(ligar) ({lung_nodules:[t], lung_vessels:['lung_arteries', 'lung_veins']}[t] || []).forEach(function(k){ delete e.oar_fora[k] });
  if(item && item.complemento){(e.complementos || (e.complementos={}))[t] = !!ligar; return}
  if(Array.isArray(e.herdadas)) e.herdadas = e.herdadas.filter(function(origem){return origem !== t});
  e.mao[t] = ligar ? 1 : 0;
- _acompanhantes(s, e, t).forEach(function(x){ e.mao[x] = e.mao[t] });
+ _acompanhantes(s, e, t, ligar).forEach(function(x){ e.mao[x] = e.mao[t] });
 }
 function protocolos3dLigados(s, e){
  return ((_opcDaSerie(s) || {}).protocolos_3d || [])

@@ -60,7 +60,7 @@ MODULOS = {
     },
     "lung": {
         "icone": u"pulmoes", "titulo": u"Pulmão", "destaque": u"",
-        "frase": (u"Contorne nódulos pulmonares, com os vasos em volta, e estude o movimento "
+        "frase": (u"Contorne nódulos pulmonares e estude o movimento "
                   u"na TC 4D, com sugestão de ITV."),
         "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
     },

@@ -1476,12 +1476,11 @@ def teste_os_modos_e_os_protocolos_da_v83():
                                   "cubero_hn", "cads_558", "headneck_muscles"),
                            ("hnlnl", "cranio_ct")),
         "torax": ("CT", ("trunk_cavities", "pleural_pericard_effusion",
-                         "lung_nodules", "lung_vessels"), ()),
+                         "lung_nodules"), ()),
         "mama": ("CT", ("trunk_cavities", "breasts",
                         "pleural_pericard_effusion", "moose_lv"), ()),
         "torax_mama": ("CT", ("trunk_cavities", "breasts",
-                              "pleural_pericard_effusion", "lung_nodules",
-                              "lung_vessels"), ()),
+                              "pleural_pericard_effusion", "lung_nodules"), ()),
         "sbrt": ("CT", ("trunk_cavities", "breasts", "liver_segments",
                         "pleural_pericard_effusion", "lung_nodules",
                         "lung_vessels"), ()),
@@ -1586,7 +1585,7 @@ def teste_os_modos_e_os_protocolos_da_v83():
     checar("  o protocolo arrasta as dele",
            P(["torax_mama"], {}, "CT", achados=achados)
            == ("total_v3", "trunk_cavities", "breasts",
-               "pleural_pericard_effusion", "lung_nodules", "lung_vessels"))
+               "pleural_pericard_effusion", "lung_nodules"))
     checar("  o nodulo desligado a mao sai do protocolo do torax",
            "lung_nodules" not in P(["torax"], {"lung_nodules": 0}, "CT",
                                    achados=achados))

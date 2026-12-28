@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.13"
-DATA_DOCS = "2026-12-27"
+VERSAO_DOCS = "3.14"
+DATA_DOCS = "2026-12-28"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.14": "ac2714ba193578cfa4cb649ee4f9d0ca66e3c1efccaf804a77224633eb4e1a4c",
     "3.13": "f9d515ffb69214dd31dba61c5eba94cd8e8406e0af1f96b8d950af33ad43c964",
     "3.12": "b9c8a2f3c038b6ef2cbeee1824ac557c5f108c7e8102cb93e40ae906b6eaf704",
     "3.11": "9a4dc2fb79b11c6c3681605e81e34da5c195a358e466824fc1d78fa819fe3374",
@@ -53,7 +54,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0, "3.13": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0, "3.13": 0, "3.14": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -1485,7 +1486,7 @@ seção 4.1 diz como tirar essa busca.</p>
  <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita os dois ventrículos, o fígado e o baço. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
  <li><b>PRV_DA e estudo cardíaco.</b> Em TC, todo protocolo que entrega o <code>Heart_ai</code> entrega também a <code>PRV_DA_ai</code>. Só o protocolo próprio em que você desmarca a PRV_DA sai sem ela. Ela cobre a artéria descendente anterior e o tronco da coronária esquerda. Quando a raiz da aorta não aparece na série, sai sem o tronco, e a descrição da estrutura e o log dizem isso. Se o traçado falhar, a estrutura não sai e o log informa o motivo. A mesma série recebe o estudo cardíaco, um arquivo à parte que o Click AI Studio mostra em contornos ou em volumes. Ele não vai ao RTSTRUCT, e a <a href="/politica-privacidade">Política de Privacidade</a> diz o que ele guarda.</li>
  <li><b>Vias ópticas em TC.</b> Com o encéfalo no campo, os protocolos Crânio e de cabeça e pescoço entregam os nervos, o quiasma, os tratos, a hipófise e a haste ligados entre si. A suíte localiza o quiasma e a hipófise pelo osso da sela, completa o trecho do nervo que o modelo perdeu e desenha o começo de cada trato, cerca de 15 mm. A haste e os tratos raramente aparecem na TC: a posição deles é estimada pela anatomia vizinha e precisa ser conferida na RM. Quando o osso não confirma a posição, fica o quiasma do modelo de encéfalo, ligado aos nervos, e os tratos, a hipófise e a haste não saem.</li>
- <li><b>Nódulos e vasos do pulmão.</b> Nos protocolos de tórax, no AUTO e no Vigia, o entregue traz os nódulos pulmonares encontrados e, em volta de cada um, as artérias e as veias do pulmão num cubo de 10 cm. Fora do cubo não há contorno de vaso. No AUTO e no Vigia, os vasos pedem cortes de até 3 mm. Anatomia Torácica e o FULL levam a árvore inteira. Um resultado sem nódulo não exclui nódulo na imagem.</li>
+ <li><b>Nódulos e vasos do pulmão.</b> Nos protocolos de tórax, no AUTO e no Vigia, o entregue traz os nódulos pulmonares encontrados. O protocolo SBRT de tórax acrescenta, em volta de cada nódulo, as artérias e as veias do pulmão num cubo de 10 cm. Fora do cubo não há contorno de vaso. Nos outros pedidos com nódulo, os vasos em volta dele só saem quando você marca «Vasos e vias aéreas do pulmão» no PERSONALIZADO ou os inclui num protocolo próprio. Essa tarefa traz também as vias aéreas, no mesmo cubo. Anatomia Torácica e o FULL levam a árvore inteira. As artérias e as veias do pulmão param na borda do <code>Heart_ai</code>. Um resultado sem nódulo não exclui nódulo na imagem.</li>
  <li><b>Vasos completados na TC.</b> As artérias e veias do pescoço, do mediastino e ilíacas passam por um refinamento que preenche cortes vazios e corrige trechos estreitados entre partes que o modelo já encontrou. Ele não cria vaso onde o modelo não achou nenhum. Junto do músculo psoas, o voxel em disputa fica com o vaso ilíaco.</li>
  <li><b>Coluna.</b> O protocolo Coluna entrega cada vértebra do campo numa estrutura própria. As que você marca como alvo saem em tons de vermelho, com o osso inteiro e sem margem. A cor identifica a sua escolha e não indica doença.</li>
  <li><b>Drenagens pélvicas e alvos montados.</b> Com o patch Pelve C19 instalado, os protocolos Próstata com Pelve, Pelve Ginecológica, Reto e Loja Prostática entregam as cadeias linfonodais separadas e a união delas. O mesorreto do protocolo Reto e a loja do protocolo Loja Prostática são montados por regras sobre os órgãos vizinhos, sem rede própria. São volumes que se parecem com alvo: escolher o que entra no volume de tratamento, e com que limites, é decisão médica.</li>
@@ -1991,7 +1992,10 @@ estação de radioterapia.</p>
  <b>CC BY-SA 4.0</b>: uso comercial permitido, com <i>ShareAlike</i>. O
  ShareAlike alcança um <i>fine-tune</i> que você faça sobre esses pesos; não
  alcança o contorno que sai deles.</li>
- <li><b>Cubero e colaboradores</b> — pesos de segmentação de órgãos de risco de cabeça e pescoço publicados sob CC BY 4.0. A <a href="/creditos">bibliografia</a> reúne as referências dos modelos. Os autores da CADS descrevem rótulos de cabeça e pescoço provenientes de modelos treinados com HaN-Seg. O conjunto de dados <a href="https://doi.org/10.5281/zenodo.7442913">HaN-Seg</a> é publicado sob CC BY-NC-ND 4.0. A CADS identifica a variante open dos pesos como CC BY-SA 4.0. A distribuição dos pesos não autoriza distribuir as imagens de treino.</li>
+ <li><b>Cubero e colaboradores</b> — pesos de segmentação de órgãos de risco de cabeça e pescoço publicados sob CC BY 4.0. A <a href="/creditos">bibliografia</a> reúne as referências dos modelos. Segundo os autores da CADS, a variante open foi treinada só com fontes que permitem distribuir os pesos sob CC BY-SA 4.0. A distribuição dos pesos não autoriza distribuir as imagens de treino.</li>
+ <li><b>Drenagens pélvicas</b>, pacote à parte — Cervix-Cancer-CBCT-Segmentator e Choi e colaboradores, pesos sob
+ <b>CC BY 4.0</b>, com a atribuição no <code>NOTICE</code>. Os pesos do UMTVSeg e do DRAW são publicados sem licença declarada
+ nos arquivos. As condições de uso e redistribuição deles devem ser esclarecidas com os autores.</li>
  <li><b>JHU-MICA</b> — a licença MIT acompanha o código. O release dos pesos
  pélvicos não declara uma licença separada para os checkpoints. A ficha
  no catálogo aponta para o repositório e a publicação dos autores.</li>
@@ -2127,7 +2131,7 @@ crânio; e há o tórax (pulmão, clavícula e escápula), o abdome e a pelve. N
 TC, ele acrescenta as tarefas de anatomia de cada região — as que completam o
 conjunto completo e o entregue —, a cavidade do tronco quando o coração do
 modelo tem 100 cm³ ou mais sem o tórax identificado, e <b>nenhuma de
-achado</b> nessa tabela. Com o tórax identificado, a regra do nódulo acrescenta a busca de nódulos pulmonares e, em cortes de até 3 mm, a dos vasos em volta deles. Ela roda em toda TC de tórax do AUTO e do Vigia, sem pergunta no início do turno e sem chave para desligar. Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a segmentação dos segmentos e lesões hepáticas quando a base identifica fígado. No tórax, uma das tarefas de anatomia é a do derrame pleural e
+achado</b> nessa tabela. Com o tórax identificado, a regra do nódulo acrescenta a busca de nódulos pulmonares, sem os vasos em volta deles. Ela roda em toda TC de tórax do AUTO e do Vigia, sem pergunta no início do turno e sem chave para desligar. Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a segmentação dos segmentos e lesões hepáticas quando a base identifica fígado. No tórax, uma das tarefas de anatomia é a do derrame pleural e
 pericárdico, que é anatomia (abaixo). O texto do exame não acrescenta tarefa, e
 o arquivo de configuração também não: o vigia roda sempre o AUTO, e a fila também permite pedir as tarefas de cabeça e
 pescoço, quando você marca essa região para a série. A tarefa muscular do Avançado requer anatomia de pescoço no campo. O Cubero fornece as parótidas e os três
@@ -2137,7 +2141,7 @@ comparação de modelos se pedem série a série, no PERSONALIZADO do «Rodar
 agora».</p>
 
 <p><b>Pedidos explícitos no «Rodar agora».</b> No PERSONALIZADO do «Rodar agora», o primeiro é ligar a chave da tarefa no PERSONALIZADO — ela nasce
-desligada, com o selo ACHADO. O nódulo pulmonar já vem com os protocolos de tórax, e tirá-lo da entrega impede a busca e a dos vasos em volta dele. O
+desligada, com o selo ACHADO. O nódulo pulmonar já vem com os protocolos de tórax, e tirá-lo da entrega impede a busca. No SBRT de tórax, impede também a dos vasos em volta dele. O
 log anuncia a tarefa com a palavra <b data-radai-t="1">ACHADO</b>. Os resultados seguem a seleção da série, e a descrição da ROI identifica a origem. O registro do caso guarda quais rodaram, para que a resposta a "o que estava ligado naquela
 série?" não dependa da memória de ninguém. O segundo é escolher um
 protocolo próprio da estação que inclua lesão hepática (seção 1.6): a declaração é
@@ -2671,7 +2675,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.13 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.14 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2683,7 +2687,7 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.13</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.14</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data

@@ -75,9 +75,9 @@ TASKS_POR_TOPOGRAFIA = {
     MEMBROS: (),
 }
 
-# GUARDA: estas duas ficam fora da tabela acima. A tabela é conferida contra a lista de detecções, e o Vigia
+# GUARDA: esta fica fora da tabela acima. A tabela é conferida contra a lista de detecções, e o Vigia
 # para quando ela traz uma; o nódulo no tórax entra por `tasks_do_nodulo`, que só responde por ele.
-TASKS_DO_NODULO = ("lung_nodules", "lung_vessels")
+TASKS_DO_NODULO = ("lung_nodules",)
 
 ACHADOS_SEM_DECLARAR = frozenset(("lung_nodules",))
 
@@ -257,19 +257,12 @@ def _coracao_fora_do_torax(regioes, coracao_cm3, mod):
     return TASKS_DO_CORACAO_SEM_TORAX if cm3 >= CORACAO_MINIMO_CM3 else ()
 
 
-def tasks_do_nodulo(regioes, modalidade="CT", permitidas=None, catalogo=None, espessura_mm=None):
-    """A busca de nódulos e os vasos em volta deles, em toda TC com tórax reconhecido. Os vasos pedem corte fino."""
+def tasks_do_nodulo(regioes, modalidade="CT", permitidas=None, catalogo=None):
+    """A busca de nódulos, em toda TC com tórax reconhecido. Os vasos em volta deles saem só no SBRT de tórax."""
     mod = _modalidade(modalidade)
     if mod != "CT" or TORAX not in set(regioes or ()):
         return ()
-    fora = tuple(_filtrar(TASKS_DO_NODULO, mod, permitidas, catalogo))
-    if TASKS_DO_NODULO[0] not in fora:
-        return ()
-    if espessura_mm is not None:
-        from radai_triage import ESPESSURA_RECUSA_MM
-        if not 0 < espessura_mm <= ESPESSURA_RECUSA_MM:
-            return TASKS_DO_NODULO[:1]
-    return fora
+    return tuple(_filtrar(TASKS_DO_NODULO, mod, permitidas, catalogo))
 
 
 def tasks_da_topografia(regioes, modalidade="CT", permitidas=None, achados=(),
@@ -382,9 +375,8 @@ PROTOCOLOS = (
      "tasks": TASKS_CP + ("headneck_muscles",),
      "motores": ("hnlnl", "cranio_ct")},
     {"cod": "torax", "rotulo": u"Tórax", "modalidade": "CT",
-     "ajuda": (u"Pulmões, coração, traqueia, esôfago, grandes vasos e nódulos pulmonares, com as artérias e veias do pulmão "
-               u"num cubo de 10 cm em volta de cada nódulo."),
-     "tasks": ("trunk_cavities", "pleural_pericard_effusion", "lung_nodules", "lung_vessels"),
+     "ajuda": u"Pulmões, coração, traqueia, esôfago, grandes vasos e nódulos pulmonares.",
+     "tasks": ("trunk_cavities", "pleural_pericard_effusion", "lung_nodules"),
      "motores": (), "achados": ("lung_nodules",)},
     {"cod": "mama", "rotulo": u"Mama", "modalidade": "CT",
      "ajuda": "Ambas as mamas, tórax, estômago, fígado, baço, ventrículos e coronária descendente anterior.",
@@ -393,7 +385,7 @@ PROTOCOLOS = (
 
     {"cod": "torax_mama", "rotulo": u"Tórax / Mama", "modalidade": "CT", "legado": True,
      "ajuda": 'Segmenta mamas, cavidades torácicas, grandes vasos e nódulos pulmonares.',
-     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "lung_nodules", "lung_vessels"),
+     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "lung_nodules"),
      "motores": (), "achados": ("lung_nodules",)},
     {"cod": "sbrt", "rotulo": u"SBRT Pulmão / Fígado", "modalidade": "CT",
      "legado": True,

@@ -1875,6 +1875,175 @@
       "sha256": "9a6e723e09b4f0b51e3b240f1be7e9865c0403b87b8ceaf0d3acdce9fb254f6a"
     },
     {
+      "id": "pelve-cervix-cbct",
+      "titulo": "Cervix-Cancer-CBCT-Segmentator",
+      "finalidade": "Uma das cinco redes que apoiam as drenagens pélvicas na TC.",
+      "autoria": "Antoine Simon e Songyue Han, Université de Rennes",
+      "licenca_codigo": "nnU-Net (Apache-2.0)",
+      "licenca_pesos": "CC BY 4.0",
+      "fontes": [
+        {
+          "rotulo": "Projeto dos autores",
+          "url": "https://doi.org/10.5281/zenodo.19889617"
+        },
+        {
+          "rotulo": "Termos ou distribuição dos pesos",
+          "url": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Software de terceiros",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "v1.0.0"
+      ],
+      "perfis": [],
+      "ferramenta": "pelve_c19",
+      "observacoes": "Arquivos originais dos autores, sem alteração. Fazem parte do pacote Drenagens pélvicas, instalado à parte.",
+      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
+      "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
+      "opcional": false,
+      "sha256": "9fc42096968bac5d0f390ec8ada706757344208bde89e22bcf6835b94c9990c2"
+    },
+    {
+      "id": "pelve-choi-linfonodos",
+      "titulo": "Total lymph node segmentation",
+      "finalidade": "Uma das cinco redes que apoiam as drenagens pélvicas na TC.",
+      "autoria": "Hyeon Seok Choi, Hyun-Cheol Kang, Eui Kyu Chie, Ji Hyun Chang, Bum-Sup Jang",
+      "licenca_codigo": "nnU-Net (Apache-2.0)",
+      "licenca_pesos": "CC BY 4.0",
+      "fontes": [
+        {
+          "rotulo": "Projeto dos autores",
+          "url": "https://doi.org/10.5281/zenodo.7839889"
+        },
+        {
+          "rotulo": "Termos ou distribuição dos pesos",
+          "url": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "rotulo": "Artigo",
+          "url": "https://doi.org/10.1371/journal.pone.0299448"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Software de terceiros",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "Zenodo 7839889"
+      ],
+      "perfis": [],
+      "ferramenta": "pelve_c19",
+      "observacoes": "Arquivos originais dos autores, sem alteração. Fazem parte do pacote Drenagens pélvicas, instalado à parte.",
+      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
+      "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
+      "opcional": false,
+      "sha256": "8ab3116bf81194ead6bc161ca44a33196b8e8c24a36db9dba6c8247c11c8eda6"
+    },
+    {
+      "id": "pelve-draw-720",
+      "titulo": "DRAW 720 · TSPrime",
+      "finalidade": "Uma das cinco redes que apoiam as drenagens pélvicas na TC.",
+      "autoria": "DRAW Team, Tata Medical Center e IIT Kharagpur, iniciativa CHAVI",
+      "licenca_codigo": "nnU-Net (Apache-2.0)",
+      "licenca_pesos": "Apache-2.0 no catálogo dos autores. O repositório dos arquivos não declara licença.",
+      "fontes": [
+        {
+          "rotulo": "Projeto dos autores",
+          "url": "https://draw.chavi.ai/models/720/"
+        },
+        {
+          "rotulo": "Termos ou distribuição dos pesos",
+          "url": "https://huggingface.co/CHAVI-India/DRAW_Prime"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Software de terceiros",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "34f6746847b7"
+      ],
+      "perfis": [],
+      "ferramenta": "pelve_c19",
+      "observacoes": "Arquivos originais dos autores, sem alteração. Fazem parte do pacote Drenagens pélvicas, instalado à parte. As condições de uso e redistribuição dos pesos devem ser esclarecidas com os autores.",
+      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
+      "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
+      "opcional": false,
+      "sha256": "6aa625c15bf620feae3ab3a9632ba8808e42843f475b2d1b86789fc6d68e96b8"
+    },
+    {
+      "id": "pelve-draw-722",
+      "titulo": "DRAW 722 · TSPrimeCTVN",
+      "finalidade": "Uma das cinco redes que apoiam as drenagens pélvicas na TC.",
+      "autoria": "DRAW Team, Tata Medical Center e IIT Kharagpur, iniciativa CHAVI",
+      "licenca_codigo": "nnU-Net (Apache-2.0)",
+      "licenca_pesos": "Apache-2.0 no catálogo dos autores. O repositório dos arquivos não declara licença.",
+      "fontes": [
+        {
+          "rotulo": "Projeto dos autores",
+          "url": "https://draw.chavi.ai/models/722/"
+        },
+        {
+          "rotulo": "Termos ou distribuição dos pesos",
+          "url": "https://huggingface.co/CHAVI-India/DRAW_Prime"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Software de terceiros",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "34f6746847b7"
+      ],
+      "perfis": [],
+      "ferramenta": "pelve_c19",
+      "observacoes": "Arquivos originais dos autores, sem alteração. Fazem parte do pacote Drenagens pélvicas, instalado à parte. As condições de uso e redistribuição dos pesos devem ser esclarecidas com os autores.",
+      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
+      "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
+      "opcional": false,
+      "sha256": "06feb50dfab22cbcbf12fdbc1fc8ca19571d3be9341dd34450cb088b2f096d37"
+    },
+    {
+      "id": "pelve-umtvseg",
+      "titulo": "UMTVSeg",
+      "finalidade": "Uma das cinco redes que apoiam as drenagens pélvicas na TC.",
+      "autoria": "Bichun Xu e colaboradores, TJ-MedRT",
+      "licenca_codigo": "MIT",
+      "licenca_pesos": "Os autores publicam os pesos sem declarar uma licença própria.",
+      "fontes": [
+        {
+          "rotulo": "Projeto dos autores",
+          "url": "https://github.com/TJ-MedRT/UMTVSeg"
+        },
+        {
+          "rotulo": "Artigo",
+          "url": "https://doi.org/10.1016/j.radonc.2025.111212"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Software de terceiros",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "checkpoint_final · SHA-256 a6559545fb51"
+      ],
+      "perfis": [],
+      "ferramenta": "pelve_c19",
+      "observacoes": "Arquivos originais dos autores, sem alteração. Fazem parte do pacote Drenagens pélvicas, instalado à parte. As condições de uso e redistribuição dos pesos devem ser esclarecidas com os autores.",
+      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
+      "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
+      "opcional": false,
+      "sha256": "fcdc4af5ea8d5e7fe489f3fde74aeffe46a44a8d68301b8dad8e115a0f9e95b8"
+    },
+    {
       "id": "prv_da",
       "titulo": "PRV LAD Coronary · PRV da descendente anterior (Braga)",
       "finalidade": "Traça o PRV_DA na TC por regras anatômicas sobre as câmaras do MOOSE e o pericárdio, sem pesos treinados.",

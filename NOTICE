@@ -117,6 +117,8 @@ NV-Segment-CT (NVIDIA)
   Origem    https://huggingface.co/nvidia/NV-Segment-CT
             https://github.com/Project-MONAI/VISTA  (codigo de inferencia)
 
+  Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
+
   DECLARACAO DO PROPRIO AUTOR: destinado a fins de pesquisa, nao a uso clinico.
 
   A opcao NV-Segment-CT obtém os pesos na pagina oficial da NVIDIA indicada
@@ -256,6 +258,64 @@ JHU-MICA / TwoStepMalePelvicCTSeg
             encontra em data/LICENCA-JHU-MICA.txt na instalacao. Os autores
             publicam os checkpoints sem licenca especifica declarada para os
             pesos. Os quatro arquivos originais sao identificados no manifesto.
+
+--------------------------------------------------------------------------------
+Drenagens pelvicas (pacote Pelve C19, instalado a parte)
+--------------------------------------------------------------------------------
+  Cinco redes de outros autores, nos arquivos originais, sem alteracao. A
+  origem, o tamanho e a soma SHA-256 de cada arquivo estao em
+  app/data/pelve-fontes.json. A composicao das cadeias e das unioes e da suite.
+
+  Cervix-Cancer-CBCT-Segmentator 1.0.0 -- utero, bexiga e reto
+    Autoria   Simon A., Han S., Universite de Rennes
+    Licenca   CC BY 4.0 (PESOS)
+              https://creativecommons.org/licenses/by/4.0/
+    Origem    https://doi.org/10.5281/zenodo.19889617
+    Han S., Lebret D., Lafond C., et al. Evaluation of Training Strategies for
+    U-Net-Based Cervical Cancer CBCT Segmentation in a Multi-Institutional
+    Setting. Physics and Imaging in Radiation Oncology (em revisao).
+
+  Total lymph node segmentation -- cadeias linfonodais
+    Autoria   Choi H.S., Kang H.-C., Chie E.K., Chang J.H., Jang B.-S.
+    Licenca   CC BY 4.0 (PESOS)
+              https://creativecommons.org/licenses/by/4.0/
+    Origem    https://doi.org/10.5281/zenodo.7839889
+    Choi H.S., Kang H.C., Chie E.K., Shin K.H., Chang J.H., Jang B.S.
+    Assessment of lymph node area coverage with total marrow irradiation and
+    implementation of total marrow and lymphoid irradiation using automated
+    deep learning-based segmentation. PLoS One, 2024;19(3):e0299448.
+    doi:10.1371/journal.pone.0299448
+
+  UMTVSeg -- volumes uterinos e linfonodais
+    Autoria   Xu B., Liu J., Fang M., Zhu H., Zhang Y., Zhang H., Lu X., Luo J.
+    Licenca   MIT (CODIGO). Os autores publicam os pesos sem declarar licenca.
+    Origem    https://github.com/TJ-MedRT/UMTVSeg
+    Xu B., et al. Multicenter deep learning-based automatic delineation of CTV
+    and PTV in uterine malignancy CT imaging. doi:10.1016/j.radonc.2025.111212
+
+  DRAW 720 (TSPrime) e DRAW 722 (TSPrimeCTVN) -- orgaos e drenagem da pelve
+    Autoria   DRAW Team, Tata Medical Center (Kolkata) e IIT Kharagpur,
+              iniciativa CHAVI
+    Licenca   O catalogo dos autores indica Apache License 2.0. O repositorio
+              dos arquivos nao declara licenca.
+    Origem    https://draw.chavi.ai/models/720/
+              https://draw.chavi.ai/models/722/
+              https://huggingface.co/CHAVI-India/DRAW_Prime
+
+  As condicoes de uso e redistribuicao dos pesos UMTVSeg e DRAW devem ser
+  esclarecidas com os autores.
+
+--------------------------------------------------------------------------------
+Google DeepMind TCIA CT Scan Dataset (medidas)
+--------------------------------------------------------------------------------
+  Autoria   Nikolov S., Blackwell S., Mendes R., et al., DeepMind
+  Licenca   CC BY 4.0
+            https://creativecommons.org/licenses/by/4.0/
+  Origem    https://github.com/google-deepmind/tcia-ct-scan-dataset
+            https://arxiv.org/abs/1809.04430
+  O que vai app/data/caixas-hn-v9.json traz distancias medidas em 12 casos,
+            usadas nos recortes de cabeca e pescoco. Nenhuma imagem e nenhum
+            contorno do conjunto acompanham o programa.
 
 --------------------------------------------------------------------------------
 MOOSE (ENHANCE.PET)
@@ -406,6 +466,16 @@ Bibliotecas de apoio
   Python 3.10.11         PSF License         https://python.org
   pip 26.2.1             MIT                 https://pip.pypa.io
 
+  Dependencias com condicoes proprias. Vao nos arquivos originais das
+  distribuicoes, separados do codigo da suite e substituiveis; a versao de cada
+  uma esta no catalogo:
+
+  connected-components-3d    LGPL-3.0-or-later   https://github.com/seung-lab/connected-components-3d
+  FFmpeg, no opencv-python   LGPL-2.1-or-later   https://github.com/opencv/opencv-python#licensing
+  libquadmath, no NumPy      LGPL-2.1-or-later   https://gcc.gnu.org/onlinedocs/libquadmath/
+  certifi                    MPL-2.0             https://github.com/certifi/python-certifi
+  tqdm                       MPL-2.0 e MIT       https://github.com/tqdm/tqdm
+
   Nos pacotes montados a partir da v8.7, o PyTorch vai sem as bibliotecas de
   ligacao (.lib) da pasta torch\lib, que so servem para compilar extensao; o
   programa carrega as .dll, que ficam.
@@ -416,6 +486,9 @@ Bibliotecas de apoio
     MIT                 https://spdx.org/licenses/MIT.html
     PSF License         https://docs.python.org/3.10/license.html
     Matplotlib License  https://matplotlib.org/stable/project/license.html
+    LGPL-3.0            https://www.gnu.org/licenses/lgpl-3.0.html
+    LGPL-2.1            https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+    MPL-2.0             https://www.mozilla.org/MPL/2.0/
 
 --------------------------------------------------------------------------------
 A montagem da ROI do rt-utils, reproduzida no motor
@@ -629,7 +702,8 @@ Codigo portado do DeFace RT (do mesmo autor)
   nnInteractive (DKFZ) -- pesos CC BY-NC-SA 4.0, nao comercial. Fica fora: o
   preparador nao o baixa, nenhuma tela o chama, e o programa recusa roda-lo.
   Nenhum componente deste pacote e de uso nao comercial.
-  A release de pesos JHU-MICA nao declara termos separados para os checkpoints.
+  As publicacoes dos pesos JHU-MICA e UMTVSeg e o repositorio dos arquivos DRAW
+  nao declaram termos para os checkpoints.
 
 ================================================================================
   FINALIDADE E RESPONSABILIDADE

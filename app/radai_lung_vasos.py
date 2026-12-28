@@ -21,6 +21,7 @@ from skimage.graph import MCP_Geometric
 from skimage.measure import approximate_polygon, find_contours
 from skimage.morphology import skeletonize
 
+import radai_geom
 import radai_vasos
 
 LADO_MM = 100.0
@@ -45,6 +46,10 @@ CHEGA_MM = 8.0
 PERTO_MM = 30.0
 RAIO_LONGE = 0.85
 CONTATO_MM = 0.5
+SOLTO_DO_CORTE_MM = 3.0
+CORTE_VIZINHO_MM = 10.0
+PAREDE_MM = 3.2
+AVISO_DA_PAREDE = "A camada fina colada no coração sai como parede dele: conferir vaso que corra junto dele."
 FINO_MM = 0.35
 AREA_MIN_MM2 = 0.3
 FURO_MIN_MM2 = 4.0
@@ -54,8 +59,10 @@ TAREFA = "lung_vessels"
 
 def observacao(chave):
     """Texto da ROI no RTSTRUCT."""
-    return ("%s do pulmão em volta do nódulo, num cubo de %d cm centrado nele. Vasos finos completados por análise da TC. "
-            "Fora do cubo não há contorno." % ("Artérias" if chave == "lung_arteries" else "Veias", LADO_MM / 10))
+    nome = {"lung_arteries": "Artérias", "lung_veins": "Veias", "lung_airways": "Vias aéreas"}.get(chave, "Parede das vias aéreas")
+    finos = "Vasos finos completados por análise da TC. " if chave in ("lung_arteries", "lung_veins") else ""
+    return "%s do pulmão em volta do nódulo, num cubo de %d cm centrado nele. %sFora do cubo não há contorno.%s" % (
+        nome, LADO_MM / 10, finos, " " + AVISO_DA_PAREDE if finos else "")
 
 
 def nodulos_da_mascara(mascara):
@@ -153,27 +160,34 @@ def reamostrar(a, forma, cubica=False):
     return np.matmul(np.matmul(y, a), x.T)
 
 
-def _tubo_na_escala(h, s):
-    """Contraste de tubo na escala `s`, em voxels."""
+def _tubo_na_escala(h, s, onde):
+    """Contraste de tubo na escala `s`, em voxels, nos pontos de `onde`; no resto, zero."""
+    linhas = onde.any(2)
+    pontos = onde[linhas]
     g = [ndi.gaussian_filter1d(h, s, axis=0, order=o, truncate=3.0) for o in range(3)]
     d = []
     for oz, oy, ox in ((2, 0, 0), (1, 1, 0), (1, 0, 1), (0, 2, 0), (0, 1, 1), (0, 0, 2)):
-        a = ndi.gaussian_filter1d(g[oz], s, axis=1, order=oy, truncate=3.0)
-        d.append(ndi.gaussian_filter1d(a, s, axis=2, order=ox, truncate=3.0) * (s * s))
-    return np.maximum(0, -_autovalor_do_meio(d)).astype(np.float32)
+        a = ndi.gaussian_filter1d(g[oz], s, axis=1, order=oy, truncate=3.0)[linhas]
+        d.append((ndi.gaussian_filter1d(a, s, axis=1, order=ox, truncate=3.0) * (s * s))[pontos])
+    t = np.zeros(h.shape, np.float32)
+    t[onde] = np.maximum(0, -_autovalor_do_meio(d))
+    return t
 
 
-def tubos(h, passo, escalas=ESCALAS):
-    """Maior contraste de tubo entre as espessuras e a escala, em mm, em que ele aparece."""
+def tubos(h, passo, escalas=ESCALAS, quer=None):
+    """Maior contraste de tubo entre as espessuras e a escala, em mm, em que ele aparece. Só vale nos pontos de `quer`."""
     t, onde = np.zeros_like(h), np.full(h.shape, escalas[0], np.float32)
+    quer = np.ones(h.shape, bool) if quer is None else quer
 
     meia = reamostrar(ndi.gaussian_filter(h, 0.6), tuple(max(4, (n + 1) // 2) for n in h.shape))
+    # GUARDA: a volta à grade fina interpola entre vizinhos; sem a folga, a borda de `quer` receberia zeros
+    quer_meia = ndi.binary_dilation(reamostrar(quer, meia.shape) > 0, np.ones((3, 3, 3)), iterations=2)
 
     def uma(e):
         s = e / passo
         if s < 2.0:
-            return _tubo_na_escala(h, s)
-        return reamostrar(_tubo_na_escala(meia, math.sqrt(max((s / 2) ** 2 - 0.09, 0.5))), h.shape)
+            return _tubo_na_escala(h, s, quer)
+        return reamostrar(_tubo_na_escala(meia, math.sqrt(max((s / 2) ** 2 - 0.09, 0.5)), quer_meia), h.shape)
 
     with ThreadPoolExecutor(max(1, min(3, (os.cpu_count() or 2) // 2))) as fila:
         for e, r in zip(escalas, fila.map(uma, escalas)):
@@ -408,7 +422,12 @@ def _calibre(m, pts, quais, alcance_mm=6.5):
     g, h, fundo = m["g"], m["h"], m["fundo"]
     p, sel = g.passo, tuple(pts[quais].T)
     if "claro" not in m:
-        m["claro"] = np.argwhere(m["mascara"] & (h - fundo >= 30))
+
+        perto = np.zeros(h.shape, np.uint8)
+        perto[tuple(pts.T)] = 1
+        for eixo in range(3):
+            perto = ndi.maximum_filter1d(perto, 2 * int(math.ceil(alcance_mm / p)) + 1, axis=eixo)
+        m["claro"] = np.argwhere((perto > 0) & m["mascara"] & (h - fundo >= 30))
         m["denso"] = ndi.maximum_filter(ndi.gaussian_filter(h, 0.5), 3)
     d, i = cKDTree(pts[quais] * p).query(m["claro"] * p, distance_upper_bound=alcance_mm)
     k = np.isfinite(d)
@@ -451,9 +470,9 @@ def medir(hu, sp, arterias, veias, vias, nodulo, pulmao):
     fundo, aerado = _fundo(h, com_ar, p)
     # GUARDA: sem tirar o nódulo da imagem, a borda dele responde como uma casca de vasos
     borda = ndi.binary_dilation(corpo, iterations=max(1, int(round(.75 / p))))
-    t, escala = tubos(np.where(borda, fundo, h), p)
-    rede = (A | V) & ~corpo
     fora = ~fechado | B | corpo
+    t, escala = tubos(np.where(borda, fundo, h), p, quer=~fora)
+    rede = (A | V) & ~corpo
     livre = ~fora & ~g.mascara(~fechado0 & (hu > -500), 1.5) & (aerado >= AERADO_MIN)
     acima = h - fundo
     semente = rede & livre & (acima >= 90)
@@ -838,10 +857,13 @@ def refinar_na_serie(hu, sp, rotulos, nod, pulmoes, lista, cubos, log=None, cora
         regiao = recorte(tam, [aqui(cubos[i]) for i in quais])
         if feitos:
             regiao &= ~recorte(tam, [aqui(b) for b in feitos])
-        if coracao is not None:
-            regiao &= ~coracao[s]
         rede, n = rotulos[s], nod[s]
         art, vei, vias = rede == 3, rede == 4, (rede == 1) | (rede == 2)
+        if coracao is not None:
+            # GUARDA: a rede passa um a tres pixels da borda do coracao e do tronco da pulmonar; so cortada ali, a sobra
+            # vira uma casca em volta deles.
+            regiao &= ~coracao[s]
+            art, vei = (sem_parede(m, coracao[s], sp)[1] for m in (art, vei))
         ar = pulmoes[s] if pulmoes is not None else ndi.binary_opening(np.asarray(hu[s]) < -600, iterations=2)
         try:
             r = refinar(np.asarray(hu[s], np.float32), sp, art, vei, vias, n, ar)
@@ -882,7 +904,7 @@ def empacotar(lista):
 
 
 def sem_repetir(pacote, grandes, dentro=.6):
-    """Os contornos sem os que caem dentro do coração e dos grandes vasos já entregues: um vaso não sai em duas ROIs.
+    """Os contornos sem os que caem dentro dos grandes vasos já entregues: um vaso não sai em duas ROIs.
 
     O recorte de 10 cm corta o tronco da artéria pulmonar ao meio; esse pedaço já está inteiro nas grandes artérias. O
     contorno que só entra em parte fica como está, e o ramo segue ligado no hilo.
@@ -905,6 +927,87 @@ def sem_repetir(pacote, grandes, dentro=.6):
                 continue
         ficam.append((z, xy, area))
     return empacotar(ficam) if ficam else pacote
+
+
+def sem_parede(vaso, coracao, espaco):
+    """O vaso fora do coração, sem a camada fina que a rede deixa sobre a parede do átrio. `espaco` em mm, (z, y, x).
+
+    O vaso de verdade se afasta do coração: junto dele só fica o que tem vaso logo acima. Devolve também essa máscara com
+    o começo do lado de dentro, de onde sai o contorno que será cortado no polígono do coração, e o volume da camada, em mL.
+    """
+    vaso, coracao = np.asarray(vaso, dtype=bool), np.asarray(coracao, dtype=bool)
+    fora = vaso & ~coracao
+    caixa = ndi.find_objects(coracao.view(np.uint8))
+    if not caixa or not fora.any():
+        return fora, fora | vaso, 0.0
+    folga = [int(np.ceil(3 * PAREDE_MM / s)) + 1 for s in espaco]
+    caixa = tuple(slice(max(0, c.start - f), c.stop + f) for c, f in zip(caixa[0], folga))
+    v, c, sobra = vaso[caixa], coracao[caixa], fora[caixa]
+    longe = ndi.distance_transform_edt(~c, sampling=espaco)
+    ramo = sobra & (longe > PAREDE_MM)
+    ate = ndi.distance_transform_edt(~ramo, sampling=espaco) if ramo.any() else np.full(v.shape, np.inf)
+    antes = int(sobra.sum())
+    sobra &= ramo | (ate <= PAREDE_MM - longe + 1.2 * max(espaco[1:]))
+    inteiro = fora.copy()
+    inteiro[caixa] |= v & c & ndi.binary_dilation(sobra, np.ones((3, 3, 3)), iterations=2)
+    return fora, inteiro, (antes - int(sobra.sum())) * float(np.prod(espaco)) / 1000
+
+
+def sem_coracao(aneis, coracao):
+    """Corta os contornos na borda do coração. `aneis` é [(corte, pontos (x, y, z) em mm)] e `coracao`, {corte: [pontos]}.
+
+    Devolve os índices dos que ficam como estão e os novos, no mesmo formato. Sai também o pedaço que o corte soltou do
+    resto do vaso e que não chega a 3 mm.
+    """
+    por, ficam, novos = {}, [], []
+    for i, (corte, _) in enumerate(aneis):
+        por.setdefault(corte, []).append(i)
+    for corte, quais in por.items():
+        intactos, feitos = radai_geom.descontar_aneis([aneis[i][1] for i in quais], coracao.get(corte, ()))
+        ficam += [quais[i] for i in intactos]
+        z = aneis[quais[0]][1][0, 2]
+        novos += [(corte, np.c_[p, np.full(len(p), z)]) for p in feitos if radai_geom.area_poligono(p) >= AREA_MIN_MM2]
+    if len(ficam) == len(aneis):
+        return ficam, novos
+    # GUARDA: vizinho é o corte seguinte, e não uma distância fixa. Na série inclinada os anéis do mesmo corte diferem na
+    # quinta casa, e há série com mais de um espaçamento.
+    z = np.sort([p[0, 2] for p in [p for _, p in aneis] + [p for limite in coracao.values() for p in limite]])
+    cortes = z[np.r_[True, np.diff(z) > .1]]
+
+    peca = lambda p: (int(np.searchsorted(cortes, p[0, 2], side="right")), p[:, :2], p.min(0).tolist(), p.max(0).tolist())
+    mudados = [peca(aneis[i][1]) for i in set(range(len(aneis))).difference(ficam)]
+
+    def ligados(a, b):
+        (_, p, p0, p1), (_, q, q0, q1) = a, b
+        if max(p0[0] - q1[0], q0[0] - p1[0], p0[1] - q1[1], q0[1] - p1[1]) > 1 or max(
+                p0[2] - q1[2], q0[2] - p1[2]) > CORTE_VIZINHO_MM:
+            return False
+        return bool(radai_geom._dentro_dos_aneis(p[:1], [q])[0] or radai_geom._dentro_dos_aneis(q[:1], [p])[0]
+                    or radai_geom._na_borda_mais_proxima(p, [q])[1].min() <= 1)
+
+    pecas = {i: peca(aneis[i][1]) for i in ficam}
+    pecas.update((-1 - k, peca(p)) for k, (_, p) in enumerate(novos))
+    por_ordem, mudou = {}, {}
+    for k, a in pecas.items():
+        por_ordem.setdefault(a[0], []).append(k)
+    for m in mudados:
+        mudou.setdefault(m[0], []).append(m)
+    vizinhos = lambda a, onde: (x for n in (a[0] - 1, a[0], a[0] + 1) for x in onde.get(n, ()))
+    extensao = lambda quais: max(max(pecas[k][3][e] for k in quais) - min(pecas[k][2][e] for k in quais) for e in range(3))
+    for i in [i for i, a in pecas.items()
+              if extensao([i]) < SOLTO_DO_CORTE_MM and (i < 0 or any(ligados(a, m) for m in vizinhos(a, mudou)))]:
+        if i not in pecas:
+            continue
+        grupo, fila = {i}, [i]
+        while fila and extensao(grupo) < SOLTO_DO_CORTE_MM:
+            atual = pecas[fila.pop()]
+            perto = [k for k in vizinhos(atual, por_ordem) if k in pecas and k not in grupo and ligados(atual, pecas[k])]
+            grupo.update(perto)
+            fila += perto
+        if extensao(grupo) < SOLTO_DO_CORTE_MM:
+            for k in grupo:
+                del pecas[k]
+    return [i for i in ficam if i in pecas], [n for k, n in enumerate(novos) if -1 - k in pecas]
 
 
 def desempacotar(p):
