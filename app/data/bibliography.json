@@ -615,7 +615,7 @@
       "papel": "Mandíbula, cócleas e estruturas da laringe na TC",
       "licenca_codigo": "Apache-2.0", "licenca_pesos": "CC BY-SA 4.0", "uso": "livre",
       "url": "https://github.com/murong-xu/CADS", "citar": "",
-      "nota": "Xu et al. CADS, variante open v1.0.0. Os autores descrevem rótulos de cabeça e pescoço obtidos por modelos treinados em HaN-Seg (DOI 10.1002/mp.16197)."
+      "nota": "Xu et al. CADS, variante open v1.0.0. Segundo os autores, treinada só com fontes que permitem distribuir os pesos sob CC BY-SA 4.0, inclusive para uso comercial."
     },
     {
       "nome": "CADS (variante open) — tarefa 556",

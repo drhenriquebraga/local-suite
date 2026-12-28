@@ -2280,10 +2280,10 @@ def checar_padrao_de_fabrica():
     _prot = dict((p["cod"], p) for p in getattr(md, "PROTOCOLOS", ()))
     _tm = _prot.get("torax_mama") or {}
     checar("o protocolo «Torax / Mama» existe e arrasta a cavidade, a mama, "
-           "o derrame, os nodulos e os vasos em volta deles",
+           "o derrame e os nodulos, sem os vasos em volta deles",
            tuple(_tm.get("tasks") or ()) == ("trunk_cavities", "breasts",
                                              "pleural_pericard_effusion",
-                                             "lung_nodules", "lung_vessels"),
+                                             "lung_nodules"),
            str(_tm.get("tasks")))
     _lote = _importar_do_app("radai_batch")
     try:

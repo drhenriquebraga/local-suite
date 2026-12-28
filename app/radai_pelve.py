@@ -27,6 +27,7 @@ SEM_COMPOSICAO = "A anatomia desta TC não fecha com as regras da composição."
 
 INCOMPLETA = "Incompleta: o campo termina antes do limite "
 VASO_ESTIMADO = "Montada em volta de ilíaca com trecho completado por código: conferir ali."
+RETO_NO_UTERO = "O contorno do reto avança %s mL sobre o útero. O mesorreto foi montado sem esse pedaço: conferir o reto."
 
 
 

@@ -1600,7 +1600,8 @@ def _ao_arquivo(c):
     escolha = {}
     for k in ESCOLHA_PERSISTIDA:
         v = (c.get("carga") or {}).get(k)
-        if v not in (None, u"", [], {}):
+        # GUARDA: a lista vazia também se grava; sem ela, o pedido relido passa por marcação antiga.
+        if v not in (None, u"", [], {}) or (k == "tasks_marcadas" and v is not None):
             escolha[k] = v
     if escolha:
         d["escolha"] = escolha

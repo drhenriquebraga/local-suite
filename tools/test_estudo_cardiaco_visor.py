@@ -56,9 +56,11 @@ class Visor(unittest.TestCase):
         cruas = {"total_v3": engine.MasksCruas(total, {1: "heart", 2: "aorta"}),
                  "trunk_cavities": engine.MasksCruas(peri.astype(np.int16), {1: "pericardium"})}
         saida = Saida(engine, cls.serie, cls.serie, "RS_RadAI_teste.dcm", tasks=["total_v3"], modalidade="CT")
+        # GUARDA: a vista dos pixels so vale enquanto a imagem existe.
+        imagem = engine.load_sitk(str(cls.serie))
         with mock.patch.object(radai_prv_da, "_camaras_moose", camaras_de_teste(cam)):
             cls.rs = Path(saida.full_e_oar(cruas, modo="auto", regioes=("torax",), arcos_costais_moose=False, reto_jhu=False,
-                                           volume_hu=sitk.GetArrayViewFromImage(engine.load_sitk(str(cls.serie))))["entregue"])
+                                           volume_hu=sitk.GetArrayViewFromImage(imagem))["entregue"])
         cortes = sorted(p for p in cls.serie.glob("CT_*.dcm"))
         import pydicom
         cls.uid = str(pydicom.dcmread(cortes[0], stop_before_pixels=True).SeriesInstanceUID)

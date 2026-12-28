@@ -277,7 +277,9 @@ class Entrega(unittest.TestCase):
                       log=self.linhas.append)
         self.tarefas = []
         saida.ao_progresso = lambda tarefa, estado: self.tarefas.append((tarefa, estado))
-        hu = sitk.GetArrayViewFromImage(engine.load_sitk(str(self.serie)))
+        # GUARDA: a vista dos pixels so vale enquanto a imagem existe.
+        imagem = engine.load_sitk(str(self.serie))
+        hu = sitk.GetArrayViewFromImage(imagem)
         opcoes = dict(dict(modo="auto", regioes=("torax",), volume_hu=hu, arcos_costais_moose=False, reto_jhu=False,
                            prv_da=True), **opcoes)
         with mock.patch.object(radai_prv_da, "_camaras_moose", camaras_de_teste(self.cam)):

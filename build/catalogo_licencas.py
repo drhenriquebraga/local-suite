@@ -27,6 +27,25 @@ NVIDIA = "https://huggingface.co/nvidia/NV-Segment-CT"
 JHU = "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg"
 HNLNL = "https://github.com/putzfn/HNLNL_autosegmentation_trained_models"
 BUTI = "https://huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy"
+CC_BY = "https://creativecommons.org/licenses/by/4.0/"
+DRAW = "https://huggingface.co/CHAVI-India/DRAW_Prime"
+PELVE_C19 = [
+    ("pelve-cervix-cbct", "Cervix-Cancer-CBCT-Segmentator", "Antoine Simon e Songyue Han, Université de Rennes",
+     "nnU-Net (Apache-2.0)", "CC BY 4.0", [("Projeto dos autores", "https://doi.org/10.5281/zenodo.19889617"),
+     ("Termos ou distribuição dos pesos", CC_BY)], "v1.0.0", True),
+    ("pelve-choi-linfonodos", "Total lymph node segmentation", "Hyeon Seok Choi, Hyun-Cheol Kang, Eui Kyu Chie, Ji Hyun Chang, Bum-Sup Jang",
+     "nnU-Net (Apache-2.0)", "CC BY 4.0", [("Projeto dos autores", "https://doi.org/10.5281/zenodo.7839889"),
+     ("Termos ou distribuição dos pesos", CC_BY), ("Artigo", "https://doi.org/10.1371/journal.pone.0299448")], "Zenodo 7839889", True),
+    ("pelve-umtvseg", "UMTVSeg", "Bichun Xu e colaboradores, TJ-MedRT", "MIT",
+     "Os autores publicam os pesos sem declarar uma licença própria.", [("Projeto dos autores", "https://github.com/TJ-MedRT/UMTVSeg"),
+     ("Artigo", "https://doi.org/10.1016/j.radonc.2025.111212")], "checkpoint_final · SHA-256 a6559545fb51", False),
+    ("pelve-draw-720", "DRAW 720 · TSPrime", "DRAW Team, Tata Medical Center e IIT Kharagpur, iniciativa CHAVI", "nnU-Net (Apache-2.0)",
+     "Apache-2.0 no catálogo dos autores. O repositório dos arquivos não declara licença.",
+     [("Projeto dos autores", "https://draw.chavi.ai/models/720/"), ("Termos ou distribuição dos pesos", DRAW)], "34f6746847b7", False),
+    ("pelve-draw-722", "DRAW 722 · TSPrimeCTVN", "DRAW Team, Tata Medical Center e IIT Kharagpur, iniciativa CHAVI", "nnU-Net (Apache-2.0)",
+     "Apache-2.0 no catálogo dos autores. O repositório dos arquivos não declara licença.",
+     [("Projeto dos autores", "https://draw.chavi.ai/models/722/"), ("Termos ou distribuição dos pesos", DRAW)], "34f6746847b7", False),
+]
 MODEL_CARD = {
     "cubero_hn": ("Cubero · 25 OAR", "Segmentação de órgãos em risco na TC de cabeça e pescoço.",
         "Lucía Cubero, Joël Castelli, Renaud de Crevoisier, Oscar Acosta, Javier Pascau",
@@ -182,6 +201,15 @@ def modelos():
     row["evidencia_versao"] = "Versão embutida no código da suíte."
     row["opcional"] = False
     rows.append(row)
+    for ident, titulo, autores, codigo, pesos, links, versao, aberto in PELVE_C19:
+        row = item(ident, titulo, "Uma das cinco redes que apoiam as drenagens pélvicas na TC.", autores, codigo, pesos, links,
+                   ["Modelos da suíte"], [versao], [], "pelve_c19",
+                   "Arquivos originais dos autores, sem alteração. Fazem parte do pacote Drenagens pélvicas, instalado à parte." +
+                   ("" if aberto else " As condições de uso e redistribuição dos pesos devem ser esclarecidas com os autores."))
+        row["evidencia_versao"] = "Revisão, release ou digest fixado no registro de downloads da suíte."
+        row["dados_treinamento"] = "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados."
+        row["opcional"] = False
+        rows.append(row)
     for task in radai_tasks.CATALOGO:
         key = task["task"]
         ds = list(radai_tasks.datasets_necessarios(key))

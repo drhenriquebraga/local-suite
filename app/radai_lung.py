@@ -476,7 +476,7 @@ def processar_serie(s, cfg, esperado=None):
         nativas = None
         if cached:
 
-            completo = (cached['estado'] == 'vazio' or cached.get('vasos') == 'ok' or not cfg.get('vasos', True))
+            completo = cached['estado'] == 'vazio' or (cached.get('vasos') == 'ok') == bool(cfg.get('vasos'))
             nativas = receipts.ler_mascaras(s, cached) if callable(receber) or not completo else None
             if completo and (not callable(receber) or nativas is not None):
                 if nativas is not None:
@@ -506,8 +506,8 @@ def processar_serie(s, cfg, esperado=None):
                 r.update(geometria=geometria(ref), lesoes=medir_lesoes(mask, ref),
                          estado="positivo" if mask is not None else "vazio")
                 if mask is not None:
-                    vasos = vasos_em_volta(ref, mask, lungs.get('mask'), cfg) if cfg.get('vasos', True) else None
-                    r['vasos'] = 'ok' if vasos is not None else 'falha' if cfg.get('vasos', True) else 'nao_pedido'
+                    vasos = vasos_em_volta(ref, mask, lungs.get('mask'), cfg) if cfg.get('vasos') else None
+                    r['vasos'] = 'ok' if vasos is not None else 'falha' if cfg.get('vasos') else 'nao_pedido'
                     confirmar()
                     out = _saida(stage, s, cfg, "LUNG")
                     gravar_nodulos(out, mask, vasos)
@@ -608,7 +608,7 @@ def rodar_4d(series, uid_sbrt, uid_alvo, cfg, parar, avancar, adicionais=(),
             def receber(ref, mask, lungs):
                 guardar_fase(s["uid"], ref, mask, lungs)
             try:
-                receipt = processar_serie(s, dict(cfg, cancel_event=parar, receber_resultado=receber, vasos=False), chaves[s['uid']])
+                receipt = processar_serie(s, dict(cfg, cancel_event=parar, receber_resultado=receber), chaves[s['uid']])
                 estados[s['uid']] = receipt['estado']
             except Exception as exc:
                 if parar.is_set():

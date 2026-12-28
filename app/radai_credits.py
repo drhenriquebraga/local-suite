@@ -171,6 +171,15 @@ específicos.</p>
  O preparador busca os arquivos na release oficial. O texto da licença MIT
  da arquitetura acompanha a instalação em <code>data/LICENCA-JHU-MICA.txt</code>.
  A release dos checkpoints não especifica uma licença própria para os pesos.</li>
+ <li><b>Drenagens pélvicas, pacote à parte</b> — cinco redes, nos arquivos originais dos autores.
+ <a href="https://doi.org/10.5281/zenodo.19889617" target="_blank" rel="noopener">Cervix-Cancer-CBCT-Segmentator</a>
+ (Simon e Han, Université de Rennes) e
+ <a href="https://doi.org/10.5281/zenodo.7839889" target="_blank" rel="noopener">Total lymph node segmentation</a>
+ (Choi et al.): <b>pesos</b> sob <b>CC BY 4.0</b>, que <b>exige atribuição</b>.
+ <a href="https://github.com/TJ-MedRT/UMTVSeg" target="_blank" rel="noopener">UMTVSeg</a> (Xu et al.): código MIT, pesos
+ publicados sem licença declarada. <a href="https://draw.chavi.ai/models/" target="_blank" rel="noopener">DRAW 720 e 722</a>
+ (Tata Medical Center, IIT Kharagpur, iniciativa CHAVI): Apache-2.0 no catálogo dos autores, sem licença no repositório dos
+ arquivos.</li>
  <li><b>Níveis linfonodais de cabeça e pescoço (Weissmann et al., 2023)</b> —
  <b>embarcado</b>, 2,26 GB. <b>CC0-1.0</b>, domínio público: código e pesos, a
  licença mais permissiva deste pacote — não exige sequer a atribuição, que
@@ -214,7 +223,7 @@ A chave de suavização controla o acabamento das estruturas selecionadas.</p>
  no registro de modelos.</li>
  <li><b>Models Genesis (ASU)</b> — licença própria da universidade, <b>não
  comercial</b>. Fica fora, e hoje nem é usado.</li>
- <li><b>Seleção das tarefas.</b> <span data-radai-frase>No AUTO, a anatomia da série define as tarefas. No PERSONALIZADO, o operador escolhe o protocolo e as tarefas.</span> O Vigia só pesquisa nódulos na TC de tórax quando o operador autoriza a tarefa naquele turno. O complemento hepático
+ <li><b>Seleção das tarefas.</b> <span data-radai-frase>No AUTO, a anatomia da série define as tarefas. No PERSONALIZADO, o operador escolhe o protocolo e as tarefas.</span> A busca de nódulos roda em toda TC de tórax no AUTO, no Vigia e nos protocolos de tórax. O complemento hepático
  da RM abdominal inclui lesões quando a base encontra fígado. O registro guarda as tarefas executadas.
  Os cistos renais e o derrame fazem parte da anatomia. O modelo desenha os cistos com o rótulo dele
  para o rim não contar o cisto como parênquima. O derrame é descontado dos pulmões. Desenhar não é afirmar.</li>

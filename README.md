@@ -1,4 +1,4 @@
-# Local Suite 10.1
+# Local Suite 10.1.1
 
 Local Suite runs AI segmentation models on CT and MRI scans for contour comparison, 3D review and DICOM RTSTRUCT export in radiotherapy research.
 
@@ -18,7 +18,7 @@ Local Suite runs third-party segmentation models on a Windows workstation, post-
 | 3D Printed Bolus | Creates draft STL meshes for custom boluses, molds and surface brachytherapy applicators |
 | Recon 3D | Displays anatomy in multiple planes and as 3D surfaces or silhouettes |
 | Elastic RT | Performs deformable registration between two image series |
-| Lung | Drafts lung nodule contours on chest CT, with the vessels around each nodule, and supports respiratory motion studies on 4D CT |
+| Lung | Drafts lung nodule contours on chest CT, adds the vessels around each nodule in the thoracic SBRT protocol, and supports respiratory motion studies on 4D CT |
 | NeuroRT (optional) | Uses brain MRI segmentation to study target delineation for central nervous system tumors, with draft contours for physician review |
 
 The segmentation models belong to their authors. Local Suite integrates them and claims no authorship over them.

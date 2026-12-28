@@ -234,6 +234,23 @@ def reto_da_tc(ref, caixa, base, cb, python, dispositivo, log):
     return cb == 3
 
 
+def reto_sem_utero(reto, cb, intestino):
+    """O reto sem o pedaço que é útero: a rede do reto foi treinada em pelves masculinas e avança sobre ele.
+
+    Sai o que a rede ginecológica chama de útero e a de órgãos não vê como intestino, com o que isso deixa solto no corte.
+    """
+    erro = reto & (cb == 1) & ~intestino
+    fica = reto & ~erro
+    for k in np.flatnonzero(erro.any((1, 2))):
+        pecas, n = nd.label(fica[k])
+        if n > 1:
+            certas = np.bincount(pecas[intestino[k] | (cb[k] == 3)], minlength=n+1) > 0
+            certas[0] = False
+            if certas.any():
+                fica[k] &= certas[pecas]
+    return fica
+
+
 def entradas(org, u, w, a, ch):
     def par(n):
         return org[n+"_left"] | org[n+"_right"]
@@ -384,7 +401,7 @@ def executar(ref, cruas, pedido, python, dispositivo, log, cancelar, memoria=Non
         reto = gland["rectRaw"] if gland is not None else reto_da_tc(ref, caixa, base, cb, python, dispositivo, log)
     if cod == "loja_prostatica" and org["prostate"].sum() * np.prod(MM) > PROSTATA_PRESENTE_MM3:
         etapa("Há próstata visível nesta TC. Confira se o protocolo é o de próstata operada.")
-    feminino = cod not in ("prostata_pelve", "reto_pelve") or gland is None
+    feminino, no_utero = cod not in ("prostata_pelve", "reto_pelve") or gland is None, ""
     if feminino:
         if cod == "prostata_pelve":
             cod = None
@@ -393,6 +410,12 @@ def executar(ref, cruas, pedido, python, dispositivo, log, cancelar, memoria=Non
         sem_utero = not cod or cod == "loja_prostatica" or (cod == "reto_pelve" and org["prostate"].any())
         if sem_utero or livre.sum() < max(300, .5*ut.sum()) or not (livre & q["rawU"]).any():
             ut.fill(False)
+        elif cod == "reto_pelve":
+            inteiro, reto = reto, reto_sem_utero(reto, cb, org["colon"])
+            sobra_ml = (inteiro & ~reto).sum() * np.prod(MM) / 1000
+            if sobra_ml >= .05:
+                no_utero = perfil.RETO_NO_UTERO % ("%.1f" % sobra_ml).replace(".", ",")
+                etapa(no_utero)
         q.update(utCB=ut, rectRaw=cb==3, cbBl=cb==4)
     else:
         q.update(gland, bulb=a==6)
@@ -446,6 +469,9 @@ def executar(ref, cruas, pedido, python, dispositivo, log, cancelar, memoria=Non
             texto = perfil.INCOMPLETA + " e do ".join(cortes) + "."
             aviso(perfil.PERFIS[cod][4] + ". " + texto)
             notas.update({nome: texto for nome in (perfil.PERFIS[cod][4], perfil.ALVO_MONTADO[cod])})
+        if no_utero and prim is not None:
+            for nome in (perfil.PERFIS[cod][4], perfil.ALVO_MONTADO[cod]):
+                notas[nome] = " ".join(filter(None, (notas.get(nome), no_utero)))
     saida = perfil.estruturas(cod, avulsa=pedido.get("avulsa",False),
                               primario_confiavel=prim is not None, primario=prim,
                               cadeias=None if cadeias is None else original(cadeias),

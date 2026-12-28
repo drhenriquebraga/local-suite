@@ -197,8 +197,8 @@ VASOS_DO_NODULO = frozenset(("lung_arteries", "lung_veins"))
 _TAREFAS_DOS_DESTINOS = {
     "cabeca_pescoco_simples": {"hnlnl": None},
     "cabeca_pescoco": {"hnlnl": None, "headneck_muscles": MUSCULOS_STUDY_AVANCADO},
-    "torax": {"lung_nodules": {"lung_nodules"}, "lung_vessels": VASOS_DO_NODULO},
-    "torax_mama": {"lung_nodules": {"lung_nodules"}, "lung_vessels": VASOS_DO_NODULO},
+    "torax": {"lung_nodules": {"lung_nodules"}},
+    "torax_mama": {"lung_nodules": {"lung_nodules"}},
     "sbrt_pulmao": {"lung_nodules": {"lung_nodules"}, "lung_vessels": VASOS_DO_NODULO},
     "sbrt_figado": {"liver_segments": SEGMENTOS_HEPATICOS_CT},
     "abdome": {"liver_segments": SEGMENTOS_HEPATICOS_CT, "abdominal_muscles": _MUSCULOS_ABDOMINAIS},
@@ -786,9 +786,7 @@ class Saida(object):
                 engine=self.engine, adicionais=adicionais)
         extras_study = {"lung_nodules"} if not protocolo and "lung_nodules" in cruas else set()
         no_nodulo = getattr(cruas.get("lung_vessels"), "no_nodulo", None)
-
-        com_vasos = no_nodulo and (not protocolo or "lung_nodules" in marcadas)
-        vasos_no_nodulo = VASOS_DO_NODULO.intersection(cruas["lung_vessels"]) if com_vasos else set()
+        vasos_no_nodulo = VASOS_DO_NODULO.intersection(cruas["lung_vessels"]) if no_nodulo and not protocolo else set()
         extras_study |= vasos_no_nodulo
         if self.modalidade == "MR" and not protocolo:
             import radai_names
@@ -1141,7 +1139,7 @@ class Saida(object):
                 observacoes.update(radai_vertebras.observacoes(vertebras_alvo))
             if no_nodulo:
                 from radai_lung_vasos import observacao
-                observacoes.update({k: observacao(k) for k in VASOS_DO_NODULO})
+                observacoes.update({k: observacao(k) for k in VASOS_DO_NODULO | {"lung_airways", "lung_airways_wall"}})
                 if no_nodulo["aneis"] and _aceita(engine.build_rtstruct, "aneis_prontos"):
                     extra["aneis_prontos"] = no_nodulo["aneis"]
             if usar_vesiculas_jhu and _aceita(engine.build_rtstruct, "vesiculas_jhu"):

@@ -3667,7 +3667,7 @@ def process_series(s):
                     return _novas
 
                 def _ao_falhar(t, e):
-                    if t in ("lung_nodules", "lung_vessels"):
+                    if t == "lung_nodules":
                         _falhas_do_vigia[t] = {"motivo": limpar_erro(e) or type(e).__name__,
                                                "classe": classificar_erro(e), "assinatura": ""}
                         wlog("%s falhou; a anatomia segue sem ela (%s)." % (t, type(e).__name__))
@@ -3725,7 +3725,6 @@ def process_series(s):
                     destinos_base=_batch.destinos_do_esforco(escolha),
                     esforco=escolha["esforco"],
                     cavidades_necessarias=lambda: _batch.cavidades_na_serie(escolha, info.get("regioes", ()), explicitas=_manuais_da_fila),
-                    vasos_no_nodulo=True,
                     body_ultra=info["modalidade"] == "CT" and escolha["esforco"] == "ultra")
                 base_tc_mm = _res.get("base_tc_mm", base_tc_mm)
                 info["base_tc_mm"] = base_tc_mm
@@ -4824,12 +4823,10 @@ def _tasks_pela_anatomia(engine, masks, cruas, ref, info, ja):
                 wlog("   `%s` esta na lista da regiao e NAO roda: %s" % (t, pq))
         import radai_modes as _md
         tasks = list(tasks) + list(_md.complementos_hepaticos_mr(cruas, info.get("modalidade")))
-        do_nodulo = list(_md.tasks_do_nodulo(regioes, info.get("modalidade"),
-                                             espessura_mm=espessura_da_serie(ref)))
+        do_nodulo = list(_md.tasks_do_nodulo(regioes, info.get("modalidade")))
         if do_nodulo:
             tasks = [t for t in tasks if t not in do_nodulo] + do_nodulo
-            wlog("tórax reconhecido: busca de nódulos pulmonares%s."
-                 % (", com os vasos em volta deles" if len(do_nodulo) > 1 else ""))
+            wlog("tórax reconhecido: busca de nódulos pulmonares.")
         novas = [t for t in tasks if t not in (ja or ())]
         if not novas:
             return []

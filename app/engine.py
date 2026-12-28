@@ -3205,6 +3205,7 @@ def plano_de_rotulos(alvo, disponiveis, reto_pelvico_jhu=False):
         "sacrum": tuple(INDICE_26),
         "skull": ("brain",),
     }
+    extras.update({k: (_nomes.CHAVE_DO_CORACAO_DO_MODELO, CORACAO_RETIRADO) for k in VASOS_DO_PULMAO})
     if reto_pelvico_jhu:
 
 
@@ -3590,7 +3591,7 @@ def preparar_full(masks, grade=None, log=None, volume_hu=None, modalidade=None,
         if getattr(mask, "ndim", 0) == 3:
             fora._novo[nome] = MascaraCompacta.de(mask)
     if _alvo is not None:
-        fora = {k: fora[k] for k in fora if k in _alvo}
+        fora = {k: fora[k] for k in fora if k in _alvo or k == CORACAO_RETIRADO}
         meta["filtro"] = {"gravar": sorted(set(fora) & _pedidos),
                           "insumos": sorted(set(fora) - _pedidos),
                           "fora": len(meta.get("descartadas_sem_destino", ()))}
@@ -4480,6 +4481,9 @@ def _portoes_de_regiao(masks, grade, rel, cru=None, log=None, tirar=None):
                               u"modelo com %.1f cm3, abaixo de %.0f"
                               % (pq_t, v_cor, VOLUME_MINIMO_CORACAO_CM3))
                     sai = list(coracoes)
+                    if any(k in masks for k in VASOS_DO_PULMAO):
+                        # GUARDA: fora da entrega, este coração ainda limita os vasos do pulmão na gravação.
+                        masks[CORACAO_RETIRADO] = masks[coracoes[-1]]
                     p = _nomes.achar(masks, "pericardium")
                     if p is not None:
                         sai.append(p)
@@ -9771,6 +9775,13 @@ def _fatia_do_contorno(contorno, pontos):
     return round(float(pontos[0, 2]), 4)
 
 
+def _area_dos_pixels(xy, dxdy, furo=False):
+    """Area dos pixels de um anel que passa pelos centros deles (teorema de Pick)."""
+    import radai_geom
+    passos = np.abs((np.roll(xy, -1, axis=0) - xy) / np.asarray(dxdy[:2], dtype=float)).max(axis=1).sum()
+    return radai_geom.area_poligono(xy) + (1 - passos / 2 if furo else 1 + passos / 2) * abs(dxdy[0] * dxdy[1])
+
+
 def _suavizar_contornos(ds, dxdy=None, suavizar=True, formatados=None,
                         prontos=None, perfil=None, bags=(), crus=(), originais=None, integros=(),
                         fast_nivel=2, detalhe_ultra=False, esforco_vertices=None, referencia_terminal=(),
@@ -9826,12 +9837,17 @@ def _suavizar_contornos(ds, dxdy=None, suavizar=True, formatados=None,
                 continue
             try:
                 xy = p[:, :2]
+                area = 0.0
                 if dxdy:
+                    area = _area_dos_pixels(xy, dxdy, furo=(id(c) in furos))
                     xy = radai_geom.expandir_meio_pixel(
                         xy, dxdy[0], dxdy[1], furo=(id(c) in furos))
                 if nivel and suavizar and numero_roi not in crus and len(xy) >= radai_geom.MIN_PONTOS_SUAVIZAR:
                     xy = (radai_geom.suavizar_anel_de_entrega(xy, leve=(nivel == 1)) if compacto
                           else radai_geom.suavizar_poligono(xy))
+                    # GUARDA: em anel de poucos pixels o filtro recolhe a borda toda, nao so os cantos.
+                    if radai_geom.area_poligono(xy) < .99 * area:
+                        xy = _devolver_area(xy, area)
                 elif not dxdy:
                     continue
                 if xy.shape != p[:, :2].shape:
@@ -12023,7 +12039,9 @@ def _aneis_nativos_plano(corte):
         while pai >= 0:
             nivel += 1
             pai = int(hierarquia[0, pai, 3])
-        yield radai_geom.expandir_meio_pixel(xy, 0.25, 0.25, furo=bool(nivel % 2))
+        # GUARDA: o passo é o do subpixel da máscara dobrada, meio pixel. Metade
+        # disso deixa todo anel a um oitavo de pixel para dentro da borda.
+        yield radai_geom.expandir_meio_pixel(xy, 0.5, 0.5, furo=bool(nivel % 2))
 
 
 def aneis_subpixel_plano(corte):
@@ -12036,6 +12054,22 @@ def _suavizar_anel_vascular(xy, forma_yx, para_releitura, centros_exatos=False, 
                            acabamento_vaso_fino=False):
     return _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos, reduzir, nivel,
                                    preservar_area=acabamento_vaso_fino, elastico=acabamento_vaso_fino)
+
+
+def _devolver_area(xy, alvo, voltas=3):
+    """Alarga ou recolhe o anel por igual, até voltar à área pedida."""
+    import radai_geom
+    for _ in range(voltas):
+        falta = alvo - radai_geom.area_poligono(xy)
+        if abs(falta) <= .002 * alvo:
+            break
+        lados = np.roll(xy, -1, axis=0) - xy
+        perimetro = float(np.hypot(lados[:, 0], lados[:, 1]).sum())
+        if perimetro <= 0:
+            break
+        passo = 2.0 * falta / perimetro
+        xy = radai_geom.expandir_meio_pixel(xy, passo, passo, furo=passo < 0)
+    return xy
 
 
 def _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos=False, reduzir=False,
@@ -12065,6 +12099,8 @@ def _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos=False, 
     centros_originais = referencia if centros_exatos else centros_no_poligono(original, *janela)
     area = radai_geom.area_poligono(original) if preservar_area else None
 
+    area_final = area if preservar_area else float(centros_originais.sum())
+
     def preserva_anel(candidato, tolerancia=None):
         relido = para_releitura(candidato)
         if area is not None and tolerancia is None and abs(radai_geom.area_poligono(relido) - area) > .005 * area:
@@ -12093,14 +12129,17 @@ def _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos=False, 
         # junção e os ramos finos mantêm os centros e o limite de área de 0,5%.
         deslocamento = radai_geom.suavizar_anel_de_entrega(xy, leve=(nivel == 1)) - xy
         for peso in (1.0, 0.5, 0.25):
-            candidato = xy + peso * deslocamento
+            candidato = _devolver_area(xy + peso * deslocamento, area_final)
             if preserva_anel(candidato):
                 return candidato
     delta = gaussian_filter1d(xy, sigma=(1.5 if nivel == 1 else 3), axis=0, mode="wrap") - xy
     norma = np.hypot(delta[:, 0], delta[:, 1])
     delta *= np.minimum(1.0, 0.44 / np.maximum(1e-12, norma))[:, None]
     for proporcao in (1.0, 0.7, 0.45, 0.25):
-        candidato = xy + proporcao * delta
+        # GUARDA: o filtro encolhe o anel pequeno sem mudar os centros que ele
+        # separa. Sem a área de volta, uma lesão de 4 pixels de lado perde um
+        # terço do volume no arquivo.
+        candidato = _devolver_area(xy + proporcao * delta, area_final)
         if reduzir:
             tolerancia, passes = _reducao_da_borda(nivel)
             curto = radai_geom.reduzir_vertices_do_anel(candidato, tolerancia_mm=tolerancia, passes=passes)
@@ -13219,6 +13258,56 @@ def _por_contornos_prontos(ds, prontos, plano, tps):
     return _fundir_furos_por_fenda(parte) if tps == TPS_MONACO else 0
 
 
+VASOS_DO_PULMAO = ("lung_arteries", "lung_veins")
+CORACAO_RETIRADO = "_coracao_retirado"
+
+
+def _tirar_coracao_dos_vasos(ds, mapa, vasos, coracao, ligar_furos=False, log=None):
+    """Corta as ROIs de `vasos` pelos polígonos finais do coração. A ROI que fica vazia sai do arquivo e de `mapa`.
+
+    Devolve os furos ligados à borda, quando o destino pede.
+    """
+    import copy
+    from radai_lung_vasos import sem_coracao
+    numero = {str(r.ROIName): int(r.ROINumber) for r in ds.StructureSetROISequence}
+    por_numero = {int(rc.ReferencedROINumber): rc for rc in ds.ROIContourSequence}
+
+    def aneis_de(nome):
+        itens = [(c, np.asarray(c.ContourData, dtype=np.float64).reshape(-1, 3))
+                 for c in getattr(por_numero[numero[nome]], "ContourSequence", None) or ()]
+        return [(c, (_fatia_do_contorno(c, p), p)) for c, p in itens]
+
+    limite = {}
+    for _, (corte, p) in aneis_de(coracao):
+        limite.setdefault(corte, []).append(p)
+    cortadas = pydicom.dataset.Dataset()
+    cortadas.ROIContourSequence = pydicom.sequence.Sequence()
+    for chave in vasos:
+        nome = mapa[chave]
+        itens = aneis_de(nome)
+        ficam, novos = sem_coracao([anel for _, anel in itens], limite)
+        cortes = {itens[i][1][0] for i in set(range(len(itens))).difference(ficam)} | {corte for corte, _ in novos}
+        if not cortes:
+            continue
+        saida = [itens[i][0] for i in ficam]
+        modelo = {corte: c for c, (corte, _) in itens}
+        for corte, p in novos:
+            c = copy.deepcopy(modelo[corte])
+            c.NumberOfContourPoints = len(p)
+            _gravar_pontos(c, _formatar_pontos(p))
+            saida.append(c)
+        if saida:
+            por_numero[numero[nome]].ContourSequence = pydicom.sequence.Sequence(saida)
+            cortadas.ROIContourSequence.append(por_numero[numero[nome]])
+        else:
+            _tirar_roi_do_dataset(ds, nome)
+            del mapa[chave]
+        if log:
+            log("%s: sem a parte dentro do coração em %d cortes%s." % (
+                nome, len(cortes), "" if saida else "; nada sobrou fora dele, e a estrutura sai do arquivo"))
+    return _fundir_furos_por_fenda(cortadas) if ligar_furos else 0
+
+
 def _adicionar_roi_no_plano_da_imagem(rt, mb, nome, cor):
     """Use the installed rt-utils ROI builder on a unit pixel grid, then map each ring to its referenced SOP."""
     from copy import copy
@@ -14021,6 +14110,24 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
     elif prv_da_apos_heart is not None and meta is not None:
         meta["prv_da_sem_heart"] = True
 
+    # GUARDA: a máscara cortada serve às medidas e às uniões. O contorno sai da inteira e é cortado no fim, no polígono do
+    # coração já gravado; desenhado da cortada, ele teria o degrau do pixel naquela borda.
+    _vasos_inteiros, _cor_dos_vasos = {}, None
+    if grade is not None and not cru:
+        _cor_dos_vasos = next((k for k in ("heart", _nomes.CHAVE_DO_CORACAO_DO_MODELO, CORACAO_RETIRADO)
+                               if k in masks and int(masks[k].sum()) >= MINIMO_DE_VOXELS), None)
+        if _cor_dos_vasos:
+            from radai_lung_vasos import AVISO_DA_PAREDE, sem_parede
+            for k in VASOS_DO_PULMAO:
+                if k in masks:
+                    fora, inteiro, parede_ml = sem_parede(masks[k], masks[_cor_dos_vasos], grade.spacing)
+                    masks[k], _vasos_inteiros[k] = MascaraCompacta.de(fora), MascaraCompacta.de(inteiro)
+                    if parede_ml >= 0.05:
+                        _acrescentar_observacao_terminal(observacoes, k, AVISO_DA_PAREDE)
+                        if log:
+                            log("%s: %s mL de camada fina colada no coração saíram como parede dele."
+                                % (k, ("%.1f" % parede_ml).replace(".", ",")))
+
     if _gravar is not None:
         _insumos = sorted(str(k) for k in masks
                           if k not in _gravar and not str(k).startswith("_"))
@@ -14201,6 +14308,7 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
             _parotidas = (_terminais.get("prioridade_mandibula") or {}).get("parotidas", {})
             if nm in _parotidas:
                 _m_escrever = _parotidas[nm]
+            _m_escrever = _vasos_inteiros.get(nm, _m_escrever)
             if contornos_subpixel:
                 if _m_escrever.shape != (len(rt.series_data), int(rt.series_data[0].Rows),
                                          int(rt.series_data[0].Columns)):
@@ -14214,7 +14322,7 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
             if nm in (aneis_prontos or {}) and _rt_utils_instalado() == RT_UTILS_DA_MONTAGEM_RAPIDA:
                 try:
                     from radai_lung_vasos import sem_repetir
-                    _ja_saem = {e[0] for e in entradas}.intersection(("heart", "great_arteries", "great_veins"))
+                    _ja_saem = {e[0] for e in entradas}.intersection(("great_arteries", "great_veins"))
                     _prontos[nome_final] = _contornos_prontos(
                         rt.series_data, sem_repetir(aneis_prontos[nm], [masks.get(k) for k in _ja_saem]))
 
@@ -14302,6 +14410,16 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                                      cache_aneis, chave)
                 _internos["parte_arterial:" + parte] = nome_interno
                 _num[nome_interno] = max(_num.values(), default=0) + 1
+        _limite_dos_vasos = None
+        _cortar = [nm for nm, _, _, de_onde in entradas if nm in mapa_nomes and (
+            nm in _vasos_inteiros or de_onde == "uniao" and set(construcoes[nm]["contem"]) <= set(VASOS_DO_PULMAO))]
+        if _cor_dos_vasos and _cortar:
+            _limite_dos_vasos = mapa_nomes.get(_cor_dos_vasos)
+            if _limite_dos_vasos is None:
+                _limite_dos_vasos = "_RadAI_coracao_dos_vasos"
+                _adicionar_mascara_rt(rt, masks[_cor_dos_vasos], _limite_dos_vasos, [128, 128, 128],
+                                     cache_aneis, ("insumo", "coracao_dos_vasos"))
+                _num[_limite_dos_vasos] = max(_num.values(), default=0) + 1
         juncao_no_arquivo = ossos_juncao is not None and {"brain_brainstem", "spinal_cord"} <= mapa_nomes.keys()
         _cabecalhos_terminais = []
         if _terminais or juncao_no_arquivo:
@@ -14805,7 +14923,12 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                         log("Junção tronco-medula conservada: " + resultado["motivo"])
             if _prontos:
                 laudo["furos"] += _por_contornos_prontos(dataset, _prontos, _plano, laudo.get("tps"))
-        _extra_final = {"finalizar": _concluir_no_tps} if _terminais or juncao_no_arquivo or _prontos else {}
+            if _limite_dos_vasos:
+                laudo["furos"] += _tirar_coracao_dos_vasos(
+                    dataset, mapa_nomes, _cortar, _limite_dos_vasos, laudo.get("tps") == TPS_MONACO, log)
+                if _limite_dos_vasos not in mapa_nomes.values():
+                    _tirar_roi_do_dataset(dataset, _limite_dos_vasos)
+        _extra_final = {"finalizar": _concluir_no_tps} if _terminais or juncao_no_arquivo or _prontos or _limite_dos_vasos else {}
         if cache_aneis is not None:
             _extra_final.update(tps=cache_aneis.tps, cache_aneis=cache_aneis)
         if _vazias:

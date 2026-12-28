@@ -296,7 +296,7 @@ def teste_a_tabela():
            ach and all(x["nome_padrao"].startswith(RS.PREFIXO_DO_ACHADO)
                        and not x["no_study"] for x in ach),
            str([x["nome_padrao"] for x in ach]))
-    checar(u"  e o nodulo pulmonar entra como estrutura do STUDY, com os vasos em volta dele",
+    checar(u"  e o nodulo pulmonar e os vasos do pulmao entram como estruturas do STUDY",
            [x["task"] for x in ach] == ["liver_lesions"]
            and [por[k]["nome_padrao"] for k in ("lung_nodules", "lung_arteries", "lung_veins")]
            == ["lung_nodules_ai", "LungArteries_ai", "LungVeins_ai"]
@@ -528,6 +528,7 @@ def _o_nodulo_no_protocolo_proprio(L, R, p, s):
     vasos = ["LungArteries_ai", "LungVeins_ai"]
     com = dict(p, id="p_nod", nome=u"Com nódulo", estruturas=list(p["estruturas"]) + ["lung_nodules_ai"] + vasos)
     velho = dict(p, id="p_velho", estruturas=list(p["estruturas"]) + [RS.PREFIXO_DO_ACHADO + "lung_nodules"])
+    so = dict(com, id="p_so", estruturas=list(p["estruturas"]) + ["lung_nodules_ai"])
     unido = dict(com, id="p_unido", merges=[{"nome": "NodPulmao", "de": ["lung_nodules_ai", "Lung_L_ai"]}])
     do_pulmao = ("lung_nodules", "lung_vessels")
 
@@ -537,9 +538,11 @@ def _o_nodulo_no_protocolo_proprio(L, R, p, s):
         lista = lambda qual: {x["chave"] for x in prev["oar"][qual]} & ({"lung_nodules"} | RS.NODULO_NO_STUDY)
         return [t for t in prev["tasks"] if t in do_pulmao], lista("estruturas"), lista("fora"), prev["tasks_paradas"]
 
-    with Duble(protocolos=[p, com, velho, unido]):
-        checar(u"o nodulo do protocolo proprio roda sem declaracao, com os vasos em volta",
+    with Duble(protocolos=[p, com, so, velho, unido]):
+        checar(u"o nodulo do protocolo proprio roda sem declaracao, com os vasos que o protocolo lista",
                ve("p_nod") == (list(do_pulmao), set(RS.NODULO_NO_STUDY), set(), []), str(ve("p_nod")))
+        checar(u"  e sem eles quando o protocolo lista so o nodulo",
+               ve("p_so") == (["lung_nodules"], {"lung_nodules"}, set(), []), str(ve("p_so")))
         checar(u"  e o protocolo que guardou o comando de antes continua a busca",
                ve("p_velho")[:2] == (["lung_nodules"], {"lung_nodules"}), str(ve("p_velho")))
         checar(u"  e o protocolo sem o nodulo nao roda a busca", ve("p_torax")[:2] == ([], set()), str(ve("p_torax")))

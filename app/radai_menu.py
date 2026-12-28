@@ -10,7 +10,7 @@ ITENS = [
     ("neuro",       "/neuro",       u"cruzamento", u"NEURO RT", u"ferramentas de estudo do sistema nervoso central"),
     ("nidus",       "/nidus",       u"cruzamento",      u"Nidus RT",      u"projeção vascular: a mesma lesão em duas incidências"),
     ("nidus_projecao", "/nidus/projecao", u"cruzamento", u"NIDUS RT", u"circular na projeção, ver onde as duas se cruzam"),
-    ("lung",        "/lung",        u"pulmoes",    u"Pulmão",       u"Contorne nódulos pulmonares, com os vasos em volta, e estude o movimento na TC 4D, com sugestão de ITV."),
+    ("lung",        "/lung",        u"pulmoes",    u"Pulmão",       u"Contorne nódulos pulmonares e estude o movimento na TC 4D, com sugestão de ITV."),
     ("elastic_fusao", "/bridge/elastic", u"malha",  u"Fusão elástica", u"registrar duas séries e medir o campo"),
     ("bolus",       "/bolus",       u"bolus",      u"3D Printed Bolus", u"bólus impresso em 3D: a camada sobre a pele, em STL"),
     ("forge",       "/forge",       u"forja",       u"THE FORGE",     u"coortes de TC, desenho de estruturas e treino de modelos"),

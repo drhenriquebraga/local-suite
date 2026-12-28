@@ -423,7 +423,7 @@ class Posicoes(unittest.TestCase):
         ref.SetOrigin((np.array([-127.0, -110.0, -90.0]) + (sentido < 0) * (np.array(ref.GetSize()) - 1) * 1.5).tolist())
         return ref
 
-    def rodar(self, posicao, cod, declarada=None, recusa=None, estimadas=(), **avisos):
+    def rodar(self, posicao, cod, declarada=None, recusa=None, estimadas=(), rede=None, **avisos):
         import radai_pelve_exec as px
         import radai_rectum_jhu as jhu
         def perto(ct, *valores):
@@ -438,7 +438,7 @@ class Posicoes(unittest.TestCase):
         def iliacas(ref, base, caixa, ct, org, log=None, notas=None):
             notas.update(dict.fromkeys(estimadas, "trecho estimado"))
             return {k: org[k] for k in px.ILIACAS}
-        zeros = lambda *a: np.zeros(a[2].shape, np.uint8)
+        zeros = lambda *a: rede(a) if rede and a[1] == "cervix" else np.zeros(a[2].shape, np.uint8)
         base = {k: self.vira(m, posicao).copy() for k, m in self.org.items()}
         with patch.object(perfil, "disponivel", return_value=True), patch.object(perfil, "pastas", return_value=(None,) * 4), \
                 patch.object(px.pi, "predizer", zeros), \
@@ -484,6 +484,49 @@ class Posicoes(unittest.TestCase):
         inteira, motivos, notas = getattr(px, funcao), [], {}
         with patch.object(px, funcao, lambda *a, **k: muda(*inteira(*a, **k))):
             return self.rodar("HFS", cod, motivos=motivos, notas=notas), motivos, notas
+
+    def test_na_mulher_o_reto_nao_leva_o_utero(self):
+
+        import radai_pelve_exec as px
+        utero, proprio, vistos = tubo(84, MEIO, 9, 40, 66), self.reto, {}
+
+        def cervix(a):
+            ct = a[2].T
+            m = np.where(np.abs(ct - 35) <= 2, 3, 0).astype(np.uint8)
+            m[np.abs(ct - 44) <= 1] = 1
+            return m.T
+        original = px.montar_reto
+
+        def montar(ct, org, reto, *resto, **k):
+            vistos["reto"], vistos["ct"] = reto.copy(), ct
+            return original(ct, org, reto, *resto, **k)
+        inteiro = np.pad(np.broadcast_to(utero, FORMA), ((0, 40), (0, 0), (0, 0))) & ~proprio
+        ct = np.where(inteiro, 44, self.ct).astype(np.int16)
+        avanco = inteiro & (np.pad(np.broadcast_to(tubo(90, MEIO, 9, 40, 66), FORMA), ((0, 40), (0, 0), (0, 0))))
+        self.assertGreater(avanco.sum(), 1000)
+        for com_utero in (True, False):
+            with self.subTest(utero=com_utero), patch.object(self, "ct", ct), patch.object(self, "reto", proprio | avanco), \
+                    patch.object(px, "montar_reto", montar), \
+                    patch.object(px, "entradas", side_effect=lambda org, u, w, a, ch, f=px.entradas: dict(
+                        f(org, u, w, a, ch), rawU=np.ones(u.shape, bool))):
+                notas = {}
+                self.rodar("HFS", "reto_pelve", rede=cervix if com_utero else None, notas=notas)
+                avisa = [k for k, v in notas.items() if "mL sobre o útero" in v and "conferir o reto" in v]
+                self.assertEqual(avisa, ["Mesorectum_ai", "RECTUM_UNION_ai"] if com_utero else [])
+                sobre = (vistos["reto"] & (np.abs(vistos["ct"] - 44) <= 1)).sum()
+                self.assertEqual(sobre == 0, com_utero, sobre)
+                self.assertGreater((vistos["reto"] & (np.abs(vistos["ct"] - 35) <= 2)).sum(), .98 * proprio.sum())
+
+    def test_o_que_o_intestino_confirma_fica(self):
+        import radai_pelve_exec as px
+        reto_, cb, intestino = (np.zeros((1, 40, 40), t) for t in (bool, np.uint8, bool))
+        reto_[0, 5:30, 10:20] = True
+        intestino[0, 18:30, 10:20] = True
+        cb[0, 8:20, 8:22] = 1
+        fica = px.reto_sem_utero(reto_, cb, intestino)
+        self.assertTrue(fica[0, 18:30, 10:20].all(), "a rede de órgãos vê intestino ali")
+        self.assertFalse(fica[0, :18].any(), "nem o útero, nem a lasca que ficou solta na frente dele")
+        np.testing.assert_array_equal(px.reto_sem_utero(reto_, np.zeros_like(cb), intestino), reto_)
 
     def test_mesorreto_vazio_deixa_as_cadeias(self):
 
