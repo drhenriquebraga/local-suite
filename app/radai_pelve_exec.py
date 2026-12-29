@@ -182,7 +182,7 @@ def glandulas(org, cad, ves, jhu, reto):
             return a.copy()
         mm = engine.suavizacao_de(nome, 1., esforco="maximo")
         if nome == "seminal_vesicles":
-            s = engine._suavizar_vesiculas(C(a), mm, grid)
+            s = engine._suavizar_por_peca(C(a), mm, grid)
         else:
             s = geo.suavizar(C(a), mm, grid, compactar=engine.MascaraCompacta,
                              parar_se_fina_mm=engine.ESPESSURA_FINA_MM)

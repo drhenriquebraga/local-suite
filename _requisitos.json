@@ -57,7 +57,7 @@
   "vertebrae_body",
   "vertebrae_mr"
  ],
- "versao": "10.1.1",
+ "versao": "10.1.2",
  "versoes": {
   "monai": "1.4.0",
   "nnunetv2": "2.7.0",

@@ -161,7 +161,7 @@
 "radai_pelve.py": "69c4353a8c44655b498cbf2f34eeef4743afd305607af0131fe6eb37ce99507e",
 "radai_pelve_cadeias.py": "f5478797bca663f23e3eaeff738899f21c48afdc53923a9fed6cd49bd4c77f5f",
 "radai_pelve_compor.py": "e7a5b9c4335b8cb2b825f71d0dc48e770ea78d930bed95a1b0c37b235a520b1c",
-"radai_pelve_exec.py": "716f99b84b7b4951c6df88b65af47acc7ab02f479fe92994505a4662574b2e95",
+"radai_pelve_exec.py": "20907d3b937bb4fda25ca2c37d27114b6340b38f21e5f8e33b4c460c7cb1c263",
 "radai_pelve_inferir.py": "ba0119eeb2237abc779e4dd9e544fd207bdc535b3d6783431c8d6cc5e59a0be4",
 "radai_pelve_loja.py": "71d4a6e0bd27b06744d3dfc7c23b28a07f24192b4495c2bf38cf2d96eaad51a1",
 "radai_pelve_patch.py": "628a9cb5ac6d94d2226a45233bfcf7561947f8ce84801deff340a866225e3e6d",
@@ -259,5 +259,5 @@
 "radai_zip_split.py": "0797978b27987fcd79af8bd087508581d852cf73873b84f31ee957f5e5c195c3"
 },
 "schema": 1,
-"versao": "10.1.1"
+"versao": "10.1.2"
 }

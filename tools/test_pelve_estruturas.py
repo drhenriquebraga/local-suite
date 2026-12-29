@@ -386,6 +386,21 @@ class VasosDaDrenagem(unittest.TestCase):
         self.assertTrue(any("refinado" in t for t in linhas))
 
 
+class Glandulas(unittest.TestCase):
+    def test_no_homem_as_vesiculas_passam_pela_suavizacao_do_motor(self):
+        """É o caminho de Próstata com drenagens, de Reto em homem e do AUTO de pelve masculina, com as funções de verdade do motor."""
+        import radai_pelve_exec as px
+        forma = (80, 120, 120)
+        z, y, x = np.ogrid[:80, :120, :120]
+        prostata = ((z - 30) / 14) ** 2 + ((y - 60) / 14) ** 2 + ((x - 60) / 16) ** 2 < 1
+        vesiculas = (((z - 46) / 5) ** 2 + ((y - 72) / 6) ** 2 + ((x - 60) / 22) ** 2 < 1) & ~prostata
+        reto_ = np.broadcast_to(((y - 86) ** 2 + (x - 60) ** 2 < 81) & (z > 10) & (z < 75), forma).copy()
+        r = px.glandulas(dict(prostate=prostata), prostata, vesiculas, np.zeros(forma, bool), reto_)
+        for nome, certo in (("pr", prostata), ("sv", vesiculas)):
+            self.assertGreater(2 * (r[nome] & certo).sum() / (r[nome].sum() + certo.sum()), .85, nome)
+        self.assertFalse((r["pr"] & r["sv"]).any())
+
+
 class Posicoes(unittest.TestCase):
     """A mesma bacia guardada de costas, de bruços e com os pés primeiro, da TC da série às máscaras na grade dela.
 
