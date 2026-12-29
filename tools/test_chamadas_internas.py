@@ -54,7 +54,7 @@ def importados(corpo, modulos):
 
 def erros(modulos):
     """`modulos`: {nome: árvore}. Devolve as chamadas que não encontram a função ou que ela não aceita."""
-    funcoes, vistos, dinamicos = {}, {}, set()
+    funcoes, vistos, dinamicos, escritos = {}, {}, set(), set()
     for m, t in modulos.items():
         contagem = {}
         for n in t.body:
@@ -77,6 +77,8 @@ def erros(modulos):
                 dinamicos.add(m)
             elif isinstance(n, ast.FunctionDef) and n.name == "__getattr__":
                 dinamicos.add(m)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+                escritos.add(n.value)
         for nome, vezes in contagem.items():
             if vezes > 1:
                 funcoes.pop((m, nome), None)
@@ -85,7 +87,8 @@ def erros(modulos):
     def conferir(m, n, alvo):
         d = funcoes.get(alvo)
         if d is None:
-            if alvo[1] not in vistos.get(alvo[0], ()) and alvo[0] not in dinamicos:
+
+            if alvo[1] not in vistos.get(alvo[0], ()) and (alvo[0] not in dinamicos or alvo[1] not in escritos):
                 fora.append(f"{m}.py:{n.lineno} chama {alvo[0]}.{alvo[1]}, que não existe")
             return
         if d.decorator_list:
@@ -146,6 +149,9 @@ class ChamadasInternas(unittest.TestCase):
         self.assertEqual(m(a="import b\ndef f(): return b.ler(1, 2, 3)", b=b), ["a.py:2 passa 3 argumentos a b.ler, que aceita 2"])
         self.assertEqual(m(a="def f():\n from b import ler\n return ler()", b=b), ["a.py:3 chama b.ler sem pasta"])
         self.assertEqual(m(a="import b\ndef f(): return b.sumiu()", b=b), ["a.py:2 chama b.sumiu, que não existe"])
+
+        c = "def g():\n globals()['nasce'] = 1\n"
+        self.assertEqual(m(a="import b\ndef f(): return b.nasce(), b.sumiu()", b=c), ["a.py:2 chama b.sumiu, que não existe"])
 
         self.assertEqual(m(a="import b\ndef f(b): return b.sumiu()\ndef g(k): return b.ler(**k)", b=b), [])
 

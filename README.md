@@ -1,4 +1,4 @@
-# Local Suite 10.1.1
+# Local Suite 10.1.2
 
 Local Suite runs AI segmentation models on CT and MRI scans for contour comparison, 3D review and DICOM RTSTRUCT export in radiotherapy research.
 

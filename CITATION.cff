@@ -3,7 +3,7 @@ message: "If you use this code in teaching or research, please cite it as below.
 title: "Local Suite"
 abstract: "Open-source code for assembling your own radiotherapy AI segmentation workbench, for education and research. Not a medical device."
 type: software
-version: "10.1.1"
+version: "10.1.2"
 date-released: "2026-12-28"
 license: Apache-2.0
 repository-code: "https://github.com/drhenriquebraga/local-suite"
