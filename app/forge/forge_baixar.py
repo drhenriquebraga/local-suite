@@ -22,6 +22,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 import argparse
 import fnmatch
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -63,8 +64,8 @@ def gravar_json(p, obj):
     os.replace(f.name, p)
 
 
-def pedir(url, inicio=0, tempo=60):
-    req = urllib.request.Request(url, headers={"User-Agent": AGENTE, **({"Range": f"bytes={inicio}-"} if inicio else {})})
+def pedir(url, inicio=0, tempo=60, fim=""):
+    req = urllib.request.Request(url, headers={"User-Agent": AGENTE, **({"Range": f"bytes={inicio}-{fim}"} if inicio or fim != "" else {})})
     return urllib.request.urlopen(req, timeout=tempo)
 
 
@@ -225,12 +226,14 @@ def baixar_serie_tcia(uid, pasta):
         try:
             with pedir(url, tempo=300) as r, open(zipado, "wb") as f:
                 shutil.copyfileobj(r, f, 1 << 20)
+            extrair(zipado, alvo)
             break
-        except (urllib.error.URLError, TimeoutError, OSError):
+        # GUARDA: a conexão que cai no meio deixa um zip cortado; sem apagar o que saiu dele, a série incompleta passaria por inteira.
+        except (OSError, http.client.HTTPException, zipfile.BadZipFile, tarfile.TarError):
+            shutil.rmtree(alvo, ignore_errors=True)
             time.sleep(5 * (tentativa + 1))
     else:
         raise RuntimeError(SEM_REDE)
-    extrair(zipado, alvo)
     zipado.unlink(missing_ok=True)
     return alvo
 

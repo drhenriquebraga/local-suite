@@ -300,6 +300,88 @@ def teste_nao_bloqueia():
         E.carimbo = real
 
 
+def teste_ao_abrir_a_tela_inicial():
+    secao(u"abrir a tela inicial pergunta a versao, com prazo e com permissao")
+    from unittest.mock import patch
+    import radai_router
+    from fastapi import FastAPI
+    app = FastAPI()
+    radai_router.montar(app)
+    porta = next(r.endpoint for r in app.routes if getattr(r, "path", "") == "/")
+    guardado = dict(V._CONSULTA)
+    s = _Servidor({"tag_name": "v9.9", "body": "- New version."})
+
+    def abrir():
+        porta()
+        if V._THREAD_CONSULTA is not None:
+            V._THREAD_CONSULTA.join(timeout=20)
+        return V.para_a_tela()
+
+    def envelhecer(horas):
+        V._CONSULTA["quando"] -= datetime.timedelta(hours=horas)
+
+    try:
+        with patch.object(E, "carimbo", _com_versao("3.0")), \
+                patch.dict(os.environ, {V.VARIAVEL_URL_VERSOES: s.url_pagina}), \
+                patch.object(radai_router, "montar_porta", return_value=u""), \
+                patch.object(V, "envio_externo_permitido", return_value=False) as permitido:
+            V._CONSULTA.clear()
+            V._CONSULTA.update({"estado": "nunca", "versao": u"", "quando": None, "erro": u"", "url": u""})
+            t = abrir()
+            checar(u"sem a permissao das conexoes externas, nenhum pedido sai",
+                   not s.pedidos and t["estado"] == "nunca" and not t["consultando"], str(t)[:90])
+            permitido.return_value = True
+            t = abrir()
+            checar(u"com a permissao, abrir a tela inicial pergunta e acha a versao nova",
+                   len(s.pedidos) == 1 and t["nova"] and t["publicada"] == "9.9", str(t)[:90])
+            abrir()
+            checar(u"voltar ao comeco nao pergunta de novo", len(s.pedidos) == 1, str(len(s.pedidos)))
+            envelhecer(5)
+            abrir()
+            checar(u"  nem 5 horas depois", len(s.pedidos) == 1, str(len(s.pedidos)))
+            envelhecer(2)
+            abrir()
+            checar(u"  7 horas depois, sim", len(s.pedidos) == 2, str(len(s.pedidos)))
+            os.environ[V.VARIAVEL_URL_VERSOES] = u"http://127.0.0.1:9/x/y/releases"
+            envelhecer(7)
+            t = abrir()
+            checar(u"a rede que cai depois nao apaga a versao nova ja conhecida",
+                   t["nova"] and t["publicada"] == "9.9", str(t)[:90])
+            V._CONSULTA.update({"estado": "nunca", "versao": u"", "quando": None})
+            t = abrir()
+            checar(u"sem rede, a tela inicial abre e a consulta diz que falhou",
+                   t["estado"] == "erro" and not t["nova"], str(t)[:90])
+            os.environ[V.VARIAVEL_URL_VERSOES] = s.url_pagina
+            abrir()
+            checar(u"  a falha tem prazo proprio: na hora, nao insiste", len(s.pedidos) == 2, str(len(s.pedidos)))
+            envelhecer(.6)
+            t = abrir()
+            checar(u"  meia hora depois, pergunta de novo", len(s.pedidos) == 3 and t["nova"], str(len(s.pedidos)))
+    finally:
+        s.fechar()
+        V._CONSULTA.clear()
+        V._CONSULTA.update(guardado)
+
+
+def teste_novidades_em_portugues():
+    secao(u"as novidades da release sao em ingles; as em portugues vem do espelho")
+    from unittest.mock import patch
+    github = {"estado": "nova", "versao": "9.9", "erro": u"", "novidades": [u"New version."]}
+    espelho = {"estado": "nova", "versao": "9.9", "erro": u"", "novidades": [u"Versão nova."]}
+    with patch.object(V, "consultar_espelho", side_effect=lambda *a, **k: dict(espelho)) as pedido:
+        with patch.object(V, "_consultar_primario", side_effect=lambda *a, **k: dict(github)):
+            r = V.consultar(V.URL_VERSOES)
+            checar(u"com versao nova, as duas linguas chegam",
+                   (r["novidades"], r["novidades_pt"]) == ([u"New version."], [u"Versão nova."]), str(r)[:120])
+            espelho["versao"] = "9.8"
+            checar(u"  o espelho atrasado nao empresta o texto de outra versao",
+                   "novidades_pt" not in V.consultar(V.URL_VERSOES))
+            github["estado"] = "atual"
+            pedido.reset_mock()
+            V.consultar(V.URL_VERSOES)
+            checar(u"  na ultima versao, o espelho nem e consultado", not pedido.called)
+
+
 def teste_idade():
     secao(u"a idade do build: a pergunta que nao precisa de ninguem")
     real = E.carimbo
@@ -529,7 +611,8 @@ def main():
     print(u"test_version | a idade do build, e a versao publicada")
     print(u"=" * 68)
     for t in (teste_comparacao, teste_derivacao, teste_consulta,
-              teste_nao_bloqueia, teste_idade, teste_registro_que_mente,
+              teste_nao_bloqueia, teste_ao_abrir_a_tela_inicial,
+              teste_novidades_em_portugues, teste_idade, teste_registro_que_mente,
               teste_o_registro_segue_a_regra_unica, teste_constante_e_porta):
         try:
             t()

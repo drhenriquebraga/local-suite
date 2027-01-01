@@ -182,6 +182,9 @@ USER_AGENT = "radioterapia-ai-local-suite"
 
 DIAS_SEM_VERIFICAR = 21
 
+VALIDADE_DA_RESPOSTA_S = 6 * 3600
+ESPERA_APOS_FALHA_S = 30 * 60
+
 FRASE_DO_404 = (u"consulta indisponivel (o endereco das versoes respondeu "
                 u"404: endereco errado ou release que nao existe)")
 
@@ -376,6 +379,7 @@ def consultar_espelho(timeout=None, forcar=False):
             raise ValueError("metadados da distribuição fora do formato")
         d.update(estado="nova" if _maior(tag, aqui) else "atual", versao=tag,
                  novidades=_novidades(m.get("highlights")),
+                 pacotes=_pacotes_do_espelho(m, tag),
                  instalador={"nome": nome, "url": "%s/v%s/%s" % (ESPELHO, tag, nome),
                              "tamanho": tam, "sha256": sha, "fonte": "espelho"})
     except Exception as e:
@@ -391,13 +395,17 @@ def consultar(url_pagina=None, timeout=None, forcar=False, ambas=False):
     r["fonte"] = "github"
     origens = {'github': {k: r.get(k) for k in ('estado', 'erro', 'versao')}}
     primario_respondeu = r["estado"] not in ("erro", "nao_achada")
-    if primario_respondeu and not ambas:
+    if primario_respondeu and r["estado"] != "nova" and not ambas:
         r['origens'] = origens
         return r
     espelho = consultar_espelho(timeout, forcar=forcar)
     origens['espelho'] = {k: espelho.get(k) for k in ('estado', 'erro', 'versao')}
     if primario_respondeu:
+        _juntar_pacotes(r, espelho)
         r['origens'] = origens
+        # GUARDA: o texto da release é em inglês; o resumo em português só existe no espelho.
+        if espelho.get("versao") == r.get("versao"):
+            r["novidades_pt"] = espelho.get("novidades")
         return r
     if espelho["estado"] in ("nova", "atual"):
         espelho['origens'] = origens
@@ -448,6 +456,7 @@ def _consultar_primario(url_pagina=None, timeout=None, forcar=False):
         fora["versao"] = tag
         fora["instalador"] = instalador_da_release(d)
         fora["novidades"] = _novidades(d.get("body"))
+        fora["pacotes"] = _pacotes_da_release(d)
         if not aqui:
             fora["estado"] = "erro"
             fora["erro"] = (u"achei a versao publicada (%s), mas nao sei a "
@@ -598,6 +607,182 @@ def _apagar(caminho):
         pass
 
 
+NOME_DO_PACOTE = "LOCAL_SUITE_NOVIDADES.json"
+ESQUEMA_DO_PACOTE = "local-suite-novidades-pacote/1"
+TETO_DO_PACOTE_BYTES = 600 * 1024
+PRAZO_DO_PACOTE_S = 12.0
+SILENCIO_DO_PACOTE_S = 4.0
+ENTREGA_DO_GITHUB = "release-assets.githubusercontent.com"
+ITENS_DA_PAGINA = 24
+LIMITES_DO_ITEM = {"titulo": 60, "texto": 170, "alt": 400}
+MEDIDA_DA_IMAGEM = (640, 400)
+TETO_DA_IMAGEM_BYTES = 45 * 1024
+
+_PACOTE = ("", None)
+
+
+def _pacotes_da_release(d):
+    pacote = instalador_da_release(d, NOME_DO_PACOTE)
+    return [pacote] if pacote else []
+
+
+def _pacotes_do_espelho(manifesto, versao):
+    anuncio = manifesto.get("news")
+    if not isinstance(anuncio, dict):
+        return []
+    return [{"url": "%s/v%s/%s" % (ESPELHO, versao, NOME_DO_PACOTE),
+             "tamanho": anuncio.get("size"), "sha256": anuncio.get("sha256")}]
+
+
+def _juntar_pacotes(r, espelho):
+    # GUARDA: o espelho vem antes porque acabou de responder. O servidor de arquivos do GitHub tem quatro
+    # endereços, e cada um que a rede do serviço bloqueia gasta uma espera inteira.
+    if espelho.get("versao") == r.get("versao"):
+        r["pacotes"] = (espelho.get("pacotes") or []) + (r.get("pacotes") or [])
+
+
+def _entrega_do_pacote(origem, destino):
+    # GUARDA: só os destinos que a Política declara; outro endereço não recebe nem o pedido.
+    from urllib.parse import urlparse
+    if urlparse(origem).hostname == "github.com":
+        para = urlparse(destino)
+        return para.scheme == "https" and para.netloc == ENTREGA_DO_GITHUB
+    return _redirecionamento_do_espelho(origem, destino)
+
+
+def _baixar_pacote(pacote, limite):
+    """Os bytes anunciados, conferidos por tamanho e soma; ValueError se não forem eles."""
+    import hashlib
+    import re
+    import time
+    import urllib.request
+    url, tam, sha = str(pacote.get("url")), pacote.get("tamanho"), str(pacote.get("sha256"))
+    if not (_distribuicao_oficial(url) or url.startswith(ESPELHO + "/")):
+        raise ValueError("o pacote não está na distribuição da suíte")
+    if type(tam) is not int or not 0 < tam <= TETO_DO_PACOTE_BYTES or not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise ValueError("o anúncio do pacote não traz tamanho e soma válidos")
+
+    class NaDistribuicao(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, destino):
+            if not _entrega_do_pacote(url, destino):
+                raise ValueError("o pacote foi redirecionado para fora da distribuição")
+            return super().redirect_request(req, fp, code, msg, headers, destino)
+
+    corpo = bytearray()
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urllib.request.build_opener(NaDistribuicao).open(req, timeout=SILENCIO_DO_PACOTE_S) as r:
+        total = r.length
+        # GUARDA: read1 devolve o que chegou; read esperaria o bloco inteiro, e uma resposta a conta-gotas passaria do prazo.
+        while len(corpo) != total:
+            if time.monotonic() > limite:
+                raise ValueError("o pacote passou do prazo")
+            bloco = r.read1(65536)
+            if not bloco:
+                break
+            corpo += bloco
+            if len(corpo) > tam:
+                raise ValueError("o pacote passou do tamanho anunciado")
+    if len(corpo) != tam or hashlib.sha256(corpo).hexdigest() != sha:
+        raise ValueError("o pacote não é o que foi anunciado")
+    return bytes(corpo)
+
+
+def _medida_do_webp(b):
+    """(largura, altura) lidas no cabeçalho; None se não for um arquivo WebP inteiro."""
+    def n(inicio, quantos):
+        return int.from_bytes(b[inicio:inicio + quantos], "little")
+    if len(b) < 30 or b[:4] != b"RIFF" or b[8:12] != b"WEBP" or n(4, 4) + 8 != len(b):
+        return None
+    if b[12:16] == b"VP8 " and b[23:26] == b"\x9d\x01\x2a":
+        return n(26, 2) & 0x3FFF, n(28, 2) & 0x3FFF
+    if b[12:16] == b"VP8L" and b[20] == 0x2F:
+        return (n(21, 4) & 0x3FFF) + 1, (n(21, 4) >> 14 & 0x3FFF) + 1
+    if b[12:16] == b"VP8X":
+        return n(24, 3) + 1, n(27, 3) + 1
+    return None
+
+
+def pagina_do_pacote(corpo, versao):
+    """A página da versão refeita campo a campo, com as imagens prontas para o `src`; levanta exceção se algo não confere.
+
+    O gerador do pacote usa este mesmo juiz: o que ele aceita publicar é o que o app aceita mostrar.
+    """
+    import base64
+    import datetime
+    import re
+    import radai_languages
+
+    def exigir(certo, motivo):
+        if not certo:
+            raise ValueError("pacote de novidades: " + motivo)
+
+    def textos(item, campo):
+        fora = {}
+        for lingua, *_ in radai_languages.IDIOMAS:
+            texto, onde = (item.get(campo) or {}).get(lingua), "%s: %s em %s" % (item["id"], campo, lingua)
+            exigir(isinstance(texto, str) and texto.strip(), onde + " falta")
+            exigir(len(texto) <= LIMITES_DO_ITEM[campo], "%s passa de %d caracteres" % (onde, LIMITES_DO_ITEM[campo]))
+            # GUARDA: sem marca de HTML, controle, inversão de direção ou meio caractere, que derrubaria a resposta.
+            exigir(not re.search(r"[<>\x00-\x1f\x7f-\x9f\u2028-\u202e\ud800-\udfff]", texto),
+                   onde + " tem caractere proibido")
+            fora[lingua] = texto
+        return fora
+
+    d = json.loads(corpo.decode("utf-8"))
+    exigir(isinstance(d, dict) and d.get("esquema") == ESQUEMA_DO_PACOTE, "esquema desconhecido")
+    exigir(d.get("versao") == versao, "a versão não é a anunciada")
+    exigir(datetime.date.fromisoformat(d["data"]).isoformat() == d["data"], "data inválida")
+    exigir(isinstance(d.get("itens"), list) and 0 < len(d["itens"]) <= ITENS_DA_PAGINA,
+           "a página tem de 1 a %d itens" % ITENS_DA_PAGINA)
+    itens = []
+    for i in d["itens"]:
+        exigir(re.fullmatch(r"[0-9A-Za-z._-]{1,64}", i["id"]) and i["id"] not in [x["id"] for x in itens],
+               "id inválido ou repetido")
+        exigir(isinstance(i.get("clinico"), bool), i["id"] + ": clinico é verdadeiro ou falso")
+        item = {"id": i["id"], "clinico": i["clinico"], "titulo": textos(i, "titulo"), "texto": textos(i, "texto")}
+        if i.get("imagem"):
+            imagem = base64.b64decode(i["imagem"], validate=True)
+            exigir(_medida_do_webp(imagem) == MEDIDA_DA_IMAGEM, i["id"] + ": a imagem não é um WebP de %d x %d" % MEDIDA_DA_IMAGEM)
+            exigir(len(imagem) <= TETO_DA_IMAGEM_BYTES, i["id"] + ": a imagem passa de %d bytes" % TETO_DA_IMAGEM_BYTES)
+            item.update(imagem="data:image/webp;base64," + i["imagem"], alt=textos(i, "alt"))
+        exigir("imagem" in item or not item["clinico"], i["id"] + ": item clínico sem imagem")
+        itens.append(item)
+    return {"versao": versao, "data": d["data"], "itens": itens}
+
+
+def _buscar_pacote(r):
+    # GUARDA: a falha fica calada; sem a página, a janela mostra as linhas de texto da consulta.
+    import time
+    global _PACOTE
+    versao, pagina, limite = r.get("versao"), None, time.monotonic() + PRAZO_DO_PACOTE_S
+    if r.get("estado") != "nova" or not r.get("pacotes") or (_PACOTE[0] == versao and _PACOTE[1]):
+        return
+    _PACOTE = ("", None)
+    for pacote in r["pacotes"]:
+        if time.monotonic() > limite or not envio_externo_permitido():
+            break
+        try:
+            pagina = pagina_do_pacote(_baixar_pacote(pacote, limite), versao)
+            break
+        except Exception:
+            continue
+    _PACOTE = (versao, pagina)
+
+
+def pacote_de_novidades():
+    """A página da versão nova, para a janela; {"buscando": True} enquanto ela vem; None sem pacote."""
+    import datetime
+    d = ultima_consulta()
+    versao, pagina = _PACOTE
+    if d.get("estado") != "nova":
+        return None
+    if versao == d.get("versao"):
+        return pagina
+    a_caminho = d.get("pacotes") and d.get("quando") and (
+        datetime.datetime.now() - d["quando"]).total_seconds() < PRAZO_DO_PACOTE_S
+    return {"buscando": True} if a_caminho else None
+
+
 def _maior(a, b):
     def _n(v):
         fora = []
@@ -639,6 +824,7 @@ def iniciar_consulta(url_pagina=None, timeout=None, ao_terminar=None, forcar=Fal
                 ao_terminar(ultima_consulta())
             except Exception:
                 pass
+        _buscar_pacote(r)
     with _TRAVA_CONSULTA:
         anterior = globals().get("_THREAD_CONSULTA")
         if anterior is not None and anterior.is_alive() and _CONSULTA.get("consultando"):
@@ -649,10 +835,34 @@ def iniciar_consulta(url_pagina=None, timeout=None, ao_terminar=None, forcar=Fal
         _CONSULTA['origens'] = {}
         _CONSULTA['erro'] = ''
         _CONSULTA['fonte'] = ''
+        _CONSULTA['novidades_pt'] = []
         t = threading.Thread(target=_rodar, name="radai-versao", daemon=True)
         _THREAD_CONSULTA = t
         t.start()
         return t
+
+
+def consultar_ao_abrir():
+    # GUARDA: só a tela inicial chama. `/api/versao` e `/api/versao.js` são só leitura, porque toda tela as pede;
+    # o prazo evita um pedido ao site a cada volta ao começo.
+    import datetime
+    if not url_em_vigor():
+        return None
+    with _TRAVA_CONSULTA:
+        antes = dict(_CONSULTA)
+    prazo = VALIDADE_DA_RESPOSTA_S if antes["estado"] in ("nova", "atual") else ESPERA_APOS_FALHA_S
+    if antes.get("consultando") or (antes["quando"] is not None and abs(
+            (datetime.datetime.now() - antes["quando"]).total_seconds()) < prazo):
+        return None
+
+    def ao_terminar(d):
+        import radai_pulso
+        # GUARDA: a rede que caiu não apaga a versão nova que já se conhecia.
+        if antes["estado"] == "nova" and d.get("estado") not in ("nova", "atual"):
+            with _TRAVA_CONSULTA:
+                _CONSULTA.update(antes, quando=_CONSULTA["quando"])
+        radai_pulso.notificar_mudanca("versao")
+    return iniciar_consulta(ao_terminar=ao_terminar)
 
 
 def ultima_consulta(hoje=None):
@@ -714,6 +924,7 @@ def para_a_tela():
         if fora["estado"] == "nova":
             fora["nova"] = True
             fora["novidades"] = _novidades(d.get("novidades"))
+            fora["novidades_pt"] = _novidades(d.get("novidades_pt"))
             tamanho = (d.get("instalador") or {}).get("tamanho")
             if type(tamanho) is int and 0 < tamanho <= TETO_DO_INSTALADOR_BYTES:
                 fora["bytes_instalador"] = tamanho

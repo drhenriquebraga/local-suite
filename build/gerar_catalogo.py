@@ -9,6 +9,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, "app"))
 sys.path.insert(0, os.path.join(RAIZ, "tools"))
+sys.path.insert(0, os.path.join(RAIZ, "build"))
 import _componentes
 _componentes.ligar_caminho(RAIZ)
 
@@ -82,35 +83,47 @@ def montar():
     }
 
 
-BASE_GIB = 5.72
-FATOR_DISCO = 1.10
 FOLGA_GIB = 2
 
+CODIGO_BYTES = 60_000_000
 
-def disco_para_preparar(pacote_gib):
+
+def disco_para_preparar(inteiro_gib):
     import math
-    return float(math.ceil(pacote_gib - 1e-9) + FOLGA_GIB)
+    return float(math.ceil(inteiro_gib - 1e-9) + FOLGA_GIB)
 
 
 def tamanho_do_pacote(tasks, modelos):
+    import bundle_portatil
+    import radai_models
     comparacao = [m for m in modelos if not m["nucleo"]]
     mb = sum(t["mb"] for t in tasks) + sum(m["mb"] for m in comparacao)
-    download = mb / 1024.0
-    pacote = round(BASE_GIB + FATOR_DISCO * download, 1)
+    arquivos = bundle_portatil.catalogo_runtime()["files"]
+    inteiros = bundle_portatil.inteiros()
+    limpo = sum(info[0] for info in arquivos.values()) + CODIGO_BYTES
+    inteiro = sum(inteiros.get(info[1], info)[0] for info in arquivos.values()) + CODIGO_BYTES
+
+    def sobra(ident, m):
+        """O que a preparação deste modelo ocupa além do que fica: o que baixa, a cópia juntada e o peso ainda inteiro."""
+        baixa = sum(n for _, n in m.get("arquivos") or ()) + 2 * sum(n for _, n in m.get("volumes") or ())
+        return baixa + sum(inteiros[info[1]][0] - info[0] for rel, info in arquivos.items()
+                           if rel.startswith("modelos/%s/" % ident) and info[1] in inteiros)
+
+    pico = max(sobra(ident, m) for ident, m in radai_models.MODELOS.items())
+    gib = 1073741824.0
     return {
         "tarefas": len(tasks),
         "modelos": len(comparacao),
-        "download_gib": round(download, 1),
-        "pacote_gib": pacote,
-        "disco_gib": disco_para_preparar(pacote),
+        "download_gib": round(mb / 1024.0, 1),
+        "pacote_gib": round(limpo / gib, 1),
+        "disco_gib": disco_para_preparar(inteiro / gib),
+        "instalar_gib": disco_para_preparar((limpo + pico) / gib),
         "folga_gib": FOLGA_GIB,
-        "base_gib": BASE_GIB,
-        "fator_disco": FATOR_DISCO,
-        "_leia": ("pacote = base + fator x download, em GiB (o que o Explorer "
-                  "mostra). base e fator medidos numa montagem completa do "
-                  "pacote; download = soma do catalogo. disco = "
-                  "teto(pacote) + folga indicativa. O preparador calcula o destino e a "
-                  "area temporaria conforme a selecao e os componentes locais."),
+        "_leia": ("pacote = soma dos arquivos de build/inventario-portatil.json.gz, em GiB (o que o Explorer "
+                  "mostra); download = soma do catalogo, que a internet entrega inteira. disco = pacote com os "
+                  "pesos inteiros, porque a limpeza pode falhar, mais a folga. instalar = pacote, o maior modelo "
+                  "em preparo e a folga. O preparador calcula o destino e a area temporaria conforme a selecao e "
+                  "os componentes locais."),
     }
 
 

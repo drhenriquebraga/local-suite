@@ -175,10 +175,13 @@
     const temSeg = (p.segmentacoes || []).length > 0;
     const segmentarCasos = async (casos, botao) => {
       if (botao) botao.disabled = true;
-      try { alert(avisoSegmentacao(await segmentar(pid, casos))); atualizarLote(); }
-      catch (e) { alert(e.message); } finally { if (botao) botao.disabled = false; }
+      try { window.Forja.avisar(avisoSegmentacao(await segmentar(pid, casos))); atualizarLote(); }
+      catch (e) { window.Forja.avisar(e.message); } finally { if (botao) botao.disabled = false; }
     };
     const estadoDe = (c, e) => ((c.estruturas || {})[e.id] || {}).estado || 'vazio';
+    const sugestaoDe = (c, e) => ((c.estruturas || {})[e.id] || {}).sugestao;
+    const comSugestao = (c) => editaveis.filter((e) => sugestaoDe(c, e));
+    const acordo = (s) => `acordo ${fmt(s.dice, 2)}, acrescenta ${fmt(s.acrescenta_ml, 1)} mL, tira ${fmt(s.tira_ml, 1)} mL`;
     const cartoes = p.casos.map((c) => {
       const proximaEstr = editaveis.find((e) => !['revisado', 'descartado'].includes(estadoDe(c, e))) || editaveis[0], i = c.item || {};
       const imagem = h('img', { src: miniatura(pid, c.id), alt: '', loading: 'lazy' });
@@ -188,13 +191,15 @@
         h('div', { class: 'linha1' }, h('b', { title: c.acervo }, c.original || c.id), h('span', {}, [{ m: 'Homem', f: 'Mulher' }[i.sexo], i.idade ? `${Math.round(i.idade)} anos` : null].filter(Boolean).join(', '))),
         h('div', { class: 'detalhe' }, [i.exame, i.posicao, i.espacamento_mm ? `cortes de ${fmt(i.espacamento_mm[2], 1)} mm` : null, i.extensao_z_mm ? `${fmt(i.extensao_z_mm / 10, 0)} cm` : null].filter(Boolean).join(' · ') || c.acervo),
         i.nota ? h('div', { class: 'detalhe' }, i.nota) : null,
+        comSugestao(c).length ? h('div', { class: 'detalhe', title: comSugestao(c).map((e) => `${e.nome}: ${acordo(sugestaoDe(c, e))}`).join('\n') }, h('span', { class: 'marca-sugestao' }, 'sugestão nova'),
+          ' Acordo: ' + comSugestao(c).map((e) => `${e.nome} ${fmt(sugestaoDe(c, e).dice, 2)}`).join(' · ')) : null,
         c.bloqueio ? h('div', { class: 'bloqueio' }, c.bloqueio) : null,
-        h('div', { class: 'pontos' }, editaveis.map((e) => { const s = estadoDe(c, e); return h('a', { href: linkForja(c.id, e.id), title: `${e.nome}: ${NOMES_ESTADO[s] || s}` }, h('i', { style: `background:${e.cor}` }), e.nome, h('span', { class: 'estado-ponto estado-' + s })); })),
+        h('div', { class: 'pontos' }, editaveis.map((e) => { const s = estadoDe(c, e); return h('a', { href: linkForja(c.id, e.id), title: `${e.nome}: ${NOMES_ESTADO[s] || s}` + (sugestaoDe(c, e) ? `. Sugestão nova do código: ${acordo(sugestaoDe(c, e))}` : '') }, h('i', { style: `background:${e.cor}` }), e.nome, h('span', { class: 'estado-ponto estado-' + s })); })),
         temSeg ? h('button', { class: 'botao fantasma mini-b', type: 'button', title: 'Pede a segmentação automática do projeto para este caso', onclick: (e) => segmentarCasos([c.id], e.currentTarget) }, (c.segmentado || []).length ? 'Segmentar de novo' : 'Segmentar') : null));
       return { c, el, texto: `${c.original || c.id} ${c.acervo} ${i.exame || ''} ${i.nota || ''} ${i.posicao || ''}`.toLowerCase(), sexo: i.sexo || '' };
     });
     const filtro = { estado: '', sexo: '', texto: '' }, contagem = h('span', { class: 'direita' }), gradeTcs = h('div', { class: 'grade-tcs' });
-    const GRUPOS_ESTADO = { '': () => true, falta: (c) => !['revisado', 'descartado'].includes(c.estado), edicao: (c) => editaveis.some((e) => ['em_edicao', 'vazia', 'duvida'].includes(estadoDe(c, e))), revisado: (c) => c.estado === 'revisado' };
+    const GRUPOS_ESTADO = { '': () => true, falta: (c) => !['revisado', 'descartado'].includes(c.estado), edicao: (c) => editaveis.some((e) => ['em_edicao', 'vazia', 'duvida'].includes(estadoDe(c, e))), revisado: (c) => c.estado === 'revisado', sugestao: (c) => comSugestao(c).length > 0 };
     const mostrar = () => {
       const quais = cartoes.filter((k) => GRUPOS_ESTADO[filtro.estado](k.c) && (!filtro.sexo || k.sexo === filtro.sexo) && k.texto.includes(filtro.texto));
       gradeTcs.replaceChildren(...(quais.length ? quais.map((k) => k.el) : [h('div', { class: 'vazio', style: 'grid-column:1/-1' }, cartoes.length ? 'Nenhuma TC com esse filtro.' : 'Nenhuma TC ainda. Adicione pelo catálogo de imagens.')]));
@@ -203,12 +208,12 @@
     };
     const opcao = (campo, valor, texto) => h('button', { class: 'opcao', type: 'button', 'data-filtro': campo, 'data-valor': valor, onclick: () => { filtro[campo] = valor; mostrar(); } }, texto);
     const cabLista = h('div', { class: 'lista-cab' }, h('input', { type: 'search', placeholder: 'Procurar TC', 'aria-label': 'Procurar TC', oninput: (e) => { filtro.texto = e.target.value.trim().toLowerCase(); mostrar(); } }),
-      opcao('estado', '', 'Todas'), opcao('estado', 'falta', 'Falta desenhar'), opcao('estado', 'edicao', 'Em edição'), opcao('estado', 'revisado', 'Revisadas'),
+      opcao('estado', '', 'Todas'), opcao('estado', 'falta', 'Falta desenhar'), opcao('estado', 'edicao', 'Em edição'), opcao('estado', 'revisado', 'Revisadas'), p.casos.some((c) => comSugestao(c).length) ? opcao('estado', 'sugestao', 'Com sugestão nova') : null,
       cartoes.some((k) => k.sexo === 'm') && cartoes.some((k) => k.sexo === 'f') ? [opcao('sexo', '', 'Os dois sexos'), opcao('sexo', 'f', 'Mulheres'), opcao('sexo', 'm', 'Homens')] : null, contagem);
     mostrar();
     const medir = async (e, botao) => {
       botao.disabled = true;
-      try { window.Forja.abrirEstudoDoProjeto(await api(`projeto/${encodeURIComponent(pid)}/estudo/${encodeURIComponent(e.id)}`), e.cor); } catch (erro) { alert(erro.message); } finally { botao.disabled = false; }
+      try { window.Forja.abrirEstudoDoProjeto(await api(`projeto/${encodeURIComponent(pid)}/estudo/${encodeURIComponent(e.id)}`), e.cor); } catch (erro) { window.Forja.avisar(erro.message); } finally { botao.disabled = false; }
     };
     // Continua no que já foi começado; sem nada em curso, na primeira TC que falta.
     const proxima = editaveis.length && (p.casos.find((c) => editaveis.some((e) => estadoDe(c, e) === 'em_edicao')) || p.casos.find((c) => !['revisado', 'descartado'].includes(c.estado)));
@@ -225,7 +230,7 @@
           L.rodando ? h('div', { class: 'barra', style: 'margin-top:6px' }, h('i', { style: `width:${pct.toFixed(1)}%` })) : null),
         L.etapas && L.etapas.length ? h('button', { class: 'botao', type: 'button', disabled: L.rodando || !L.pendentes || !L.local_suite,
           title: L.local_suite ? 'Roda as etapas na CPU, com os modelos abertos da Local Suite' : 'Instale a Local Suite para rodar lotes',
-          onclick: async () => { try { await api(`projeto/${encodeURIComponent(pid)}/lote`, { method: 'POST' }); atualizarLote(); } catch (e) { alert(e.message); } } },
+          onclick: async () => { try { await api(`projeto/${encodeURIComponent(pid)}/lote`, { method: 'POST' }); atualizarLote(); } catch (e) { window.Forja.avisar(e.message); } } },
           L.rodando ? 'Rodando…' : `Rodar o lote em ${L.pendentes} casos`) : null,
         temSeg ? h('button', { class: 'botao primario', type: 'button', disabled: L.rodando || !L.segmentacao_pendente,
           title: (p.segmentacoes || []).map((s) => `${s.nome}${s.pos_processamento ? ' com acabamento' : ''}`).join('; '),
@@ -256,7 +261,7 @@
           try {
             await pedirAcao('projeto/' + encodeURIComponent(pid) + '/config', { licenca_alvo });
             if (main.isConnected) paginaProjeto(pid);
-          } catch (erro) { alert(erro.message); }
+          } catch (erro) { window.Forja.avisar(erro.message); }
         }).bloco,
         p.licenca_alvo === 'Decidir depois' ? h('p', { class: 'ajuda' }, 'Escolha e salve uma licença para habilitar a exportação.') : painelExportar(pid, p)))));
   }
@@ -353,7 +358,7 @@
       if (!numero.reportValidity()) return;
       botao.disabled = true;
       try { await pedirAcao(`projeto/${encodeURIComponent(pid)}/exportar`, { dataset: Number(numero.value), prioridades, prv_da: cascata.checked, incluir_duvida: duvida.checked }); vigiar(); }
-      catch (e) { alert(e.message); botao.disabled = false; }
+      catch (e) { window.Forja.avisar(e.message); botao.disabled = false; }
     } });
     const painel = h('div', { class: 'painel', style: 'margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap' },
       h('div', { style: 'flex:1;min-width:260px' }, h('b', {}, 'Exportar para treino'), ` · ${prontos} casos com rótulos disponíveis, inclusive automáticos. Confira a origem e a divisão antes do treino.`,
@@ -633,11 +638,11 @@
         preencher(campo, op, est.faixa[k], 'Qualquer'); campos.push(h('label', {}, titulo, campo));
       }
       const candidatas = base.filter(i => passaFiltro(i, { ...est, estrutura: '' }));
-      const volumes = rows => unicos(rows.flatMap(i => Object.keys(i.volumes_ml || {}).filter(k => i.volumes_ml[k] > 0))).map(k => [k]);
+      const volumes = (rows, de = i => i.volumes_ml || {}) => unicos(rows.flatMap(i => Object.keys(de(i)).filter(k => de(i)[k] > 0))).map(k => [k]);
       const estrutura = h('select', { 'aria-label': 'Estrutura no campo', onchange: e => { est.estrutura = e.target.value; est.estrutura_ml = null; atualizarContagem(); } });
-      preencher(estrutura, volumes(candidatas), est.estrutura, 'Qualquer');
+      preencher(estrutura, volumes(candidatas, medidas), est.estrutura, 'Qualquer');
       const volume = h('select', { 'aria-label': 'Volume mínimo (ml)', onchange: e => { est.estrutura_ml = e.target.value ? Number(e.target.value) : null; atualizarContagem(); } });
-      preencher(volume, unicos(candidatas.map(i => i.volumes_ml?.[est.estrutura]).filter(v => Number.isFinite(v) && v > 0)).map(v => [v]), est.estrutura_ml, 'Qualquer');
+      preencher(volume, unicos(candidatas.map(i => medidas(i)[est.estrutura]).filter(v => Number.isFinite(v) && v > 0)).map(v => [v]), est.estrutura_ml, 'Qualquer');
       campos.push(h('label', {}, 'Estrutura no campo', estrutura), h('label', {}, 'Volume mínimo (ml)', volume));
       facetasBox.replaceChildren(...campos);
       preencher(regiao, volumes(filtrados()), regiao.value, 'Imagem inteira');
@@ -690,7 +695,7 @@
       h('div', { class: 'linha-acoes' }, origemAcervo, h('button', { class: 'botao', type: 'button', onclick: async () => {
         try {
           await lerImagens();
-        } catch (erro) { alert(erro.message); }
+        } catch (erro) { window.Forja.avisar(erro.message); }
       } }, 'Atualizar imagens'), h('button', { class: 'botao fantasma', type: 'button', onclick: reiniciar }, 'Limpar filtros')),
       contagem, facetasBox,
       h('div', { class: 'grade-filtros' }, h('label', {}, 'Imagens sorteadas', amostraN), h('label', {}, 'Semente do sorteio', semente), h('label', {}, 'Região de trabalho', regiao)));
@@ -756,6 +761,8 @@
   }
 
   // filtro do catálogo, o mesmo no catálogo e no Novo projeto
+  /* As medidas do que a base publicou e do que os projetos já deixaram guardado na TC. */
+  const medidas = i => ({ ...i.volumes_ml, ...i.guardadas_ml });
   function passaFiltro(i, est, ignorar) {
     for (const [k, , f, todas] of est.campos || FACETAS) {
       if (k === ignorar || !est.filtros[k] || !est.filtros[k].size) continue;
@@ -767,7 +774,7 @@
     if (fx.idade_min != null && (i.idade == null || i.idade < fx.idade_min)) return false;
     if (fx.idade_max != null && (i.idade == null || i.idade > fx.idade_max)) return false;
     if (fx.hu_min != null && (i.hu_aorta == null || i.hu_aorta < fx.hu_min)) return false;
-    if (est.estrutura && !((i.volumes_ml || {})[est.estrutura] >= (est.estrutura_ml || 0.001))) return false;
+    if (est.estrutura && !(medidas(i)[est.estrutura] >= (est.estrutura_ml || 0.001))) return false;
     if (est.busca) {
       const t = [i.id, i.estudo, i.patologia, i.local_patologia, i.equipamento, i.fabricante, (i.estruturas_marcadoras || []).join(' ')].join(' ').toLowerCase();
       if (!est.busca.split(/\s+/).every((p) => t.includes(p))) return false;
@@ -858,7 +865,7 @@
             h('button', { class: 'botao', type: 'button', html: icone(ICONES.pasta) + 'Procurar…', onclick: async (e) => {
               e.currentTarget.disabled = true;
               try { const r = await pedirAcao('acervo/escolher_pasta'); if (r.pasta) { pastaImp.value = r.pasta; } }
-              catch (erro) { alert(erro.message); } finally { e.target.closest('button').disabled = false; }
+              catch (erro) { window.Forja.avisar(erro.message); } finally { e.target.closest('button').disabled = false; }
             } }))),
           h('label', {}, 'Nome do acervo', nomeImp),
           h('label', {}, 'Licença ou regra de uso', licImp)),
@@ -868,7 +875,7 @@
             if (!nomeImp.value.trim()) { nomeImp.focus(); return; }
             e.target.disabled = true;
             try { await pedirAcao('acervo/importar', { pasta: pastaImp.value.trim(), nome: nomeImp.value.trim(), licenca: licImp.value }); vigiar(); }
-            catch (erro) { alert(erro.message); e.target.disabled = false; }
+            catch (erro) { window.Forja.avisar(erro.message); e.target.disabled = false; }
           } }, impRodando ? 'Importando…' : 'Importar'),
           h('span', { class: 'ajuda' }, 'A imagem de outro serviço só entra no treino com a autorização dele. O modelo treinado com imagens próprias não leva as imagens, mas a licença dele é decisão do serviço.')),
         situacaoImp);
@@ -896,7 +903,7 @@
             : h('button', { class: 'botao primario', type: 'button', disabled: dl.rodando || semEspaco, title: semEspaco ? 'Espaço livre insuficiente no disco dos dados' : null,
               html: icone(ICONES.baixar) + 'Baixar', onclick: async (e) => {
                 e.currentTarget.disabled = true;
-                try { await pedirAcao('acervo/baixar', { fontes: [f.id] }); vigiar(); } catch (erro) { alert(erro.message); e.target.closest('button').disabled = false; }
+                try { await pedirAcao('acervo/baixar', { fontes: [f.id] }); vigiar(); } catch (erro) { window.Forja.avisar(erro.message); e.target.closest('button').disabled = false; }
               } });
         return h('article', { class: 'fonte-cartao' + (f.presente ? ' presente' : '') },
           h('div', { class: 'fonte-cab' },
@@ -931,7 +938,7 @@
           h('span', {}, h('b', {}, selecionadas.length), ` selecionados · cerca de ${gb(somaSel)} no disco · ${gb(b.livre_bytes)} livres`),
           h('button', { class: 'botao primario', type: 'button', disabled: dl.rodando || (b.livre_bytes != null && somaSel > b.livre_bytes), onclick: async (e) => {
             e.target.disabled = true;
-            try { await pedirAcao('acervo/baixar', { fontes: [...sel] }); sel.clear(); vigiar(); } catch (erro) { alert(erro.message); e.target.disabled = false; }
+            try { await pedirAcao('acervo/baixar', { fontes: [...sel] }); sel.clear(); vigiar(); } catch (erro) { window.Forja.avisar(erro.message); e.target.disabled = false; }
           } }, 'Baixar os selecionados'),
           h('button', { class: 'botao fantasma', type: 'button', onclick: () => { sel.clear(); vigiar(); } }, 'Limpar')) : null,
         h('div', { class: 'grade-fontes' }, fontes.map(cartaoFonte)),
@@ -956,7 +963,7 @@
                   if (!pasta) return;
                   await pedirAcao(importar ? 'acervo/instalar_offline' : 'acervo/bundle_offline', importar ? { pasta } : { destino: pasta });
                   vigiar();
-                } catch (erro) { alert(erro.message); } finally { botao.disabled = false; }
+                } catch (erro) { window.Forja.avisar(erro.message); } finally { botao.disabled = false; }
               } }, importar ? 'Importar pacote offline' : 'Montar pacote offline')))),
         h('p', { class: 'ajuda' }, 'Para importar, escolha a pasta TheForge_Offline que contém o manifesto. Para montar, escolha o destino. Só entram acervos públicos autorizados.'),
         h('div', { role: 'status', class: pacote.erro ? 'aviso-erro' : 'ajuda' }, pacote.rodando ?
@@ -1052,8 +1059,8 @@
         acoes.push(h('button', { class: 'botao', type: 'button', onclick: () => { lista.slice(0, 500).forEach((i) => sel.add(chaveCaso(i))); atualizar(); } }, 'Marcar os filtrados (até 500)'),
           h('button', { class: 'botao primario', type: 'button', disabled: !novos.length, onclick: async () => {
             const casos = indice.imagens.filter((i) => novos.includes(chaveCaso(i))).map((i) => ({ id: i.id, acervo: i.acervo }));
-            try { const r = await api(`projeto/${encodeURIComponent(projeto.id)}/casos`, { method: 'POST', body: JSON.stringify({ casos }) }); location.hash = '#/projeto/' + projeto.id; alert(`${r.adicionados} imagens adicionadas.`); }
-            catch (e) { alert(e.message); }
+            try { const r = await api(`projeto/${encodeURIComponent(projeto.id)}/casos`, { method: 'POST', body: JSON.stringify({ casos }) }); location.hash = '#/projeto/' + projeto.id; window.Forja.avisar(`${r.adicionados} imagens adicionadas.`); }
+            catch (e) { window.Forja.avisar(e.message); }
           } }, `Adicionar ${novos.length} a ${projeto.nome}`));
       }
       acoes.push(h('button', { class: 'botao fantasma', type: 'button', html: icone(ICONES.baixar) + 'Baixar lista (JSON)', onclick: () => baixar(lista) }));
@@ -1182,8 +1189,10 @@
     if (saindo) return;  // vale o último endereço pedido, lido quando a gravação terminar
     if (forjaAtual) {
       saindo = true;
-      const falha = await forjaAtual.salvarTudo().finally(() => { saindo = false; });
-      if (falha && !confirm(`O desenho não foi salvo: ${falha}. Sair e perder as mudanças?`)) { history.replaceState(null, '', hashAnterior); return; }
+      try {
+        const falha = await forjaAtual.salvarTudo();
+        if (falha && !await window.Forja.perguntar(`O desenho não foi salvo: ${falha}. Sair e perder as mudanças?`, 'Sair sem salvar', 'Ficar aqui')) { history.replaceState(null, '', hashAnterior); return; }
+      } finally { saindo = false; }
       forjaAtual.desmontar(); forjaAtual = null;
     }
     hashAnterior = location.hash;

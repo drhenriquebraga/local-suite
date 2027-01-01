@@ -76,12 +76,13 @@ class PainelComPastaAntiga(unittest.TestCase):
         return asyncio.run(pedir())
 
     def test_o_painel_abre_e_nenhum_byte_da_pasta_antiga_muda(self):
-        rotas=('/','/config','/autocontorno','/lung','/lung/nodulos','/lung/4d','/api/plugins/neuro-rt')
+        rotas=('/','/config','/autocontorno','/lung','/lung/4d','/api/plugins/neuro-rt')
         for rota,resposta in zip(rotas,self.abrir(*rotas)):
             with self.subTest(rota=rota):
-                self.assertEqual(resposta.status_code,200,resposta.text[:300])
+                self.assertEqual(resposta.status_code,307 if rota=='/lung' else 200,resposta.text[:300])
                 for saiu in ROTAS:
                     self.assertNotIn(saiu,resposta.text)
+        self.assertEqual(self.abrir('/lung/nodulos')[0].headers['location'],'/lote?achados=lung_nodules')
         self.assertEqual(self.abrir('/api/plugins/lung-rt')[0].status_code,404)
         self.abrir(*ROTAS)
         self.assertEqual(retrato(self.antiga),self.antes)
@@ -94,7 +95,7 @@ class PainelComPastaAntiga(unittest.TestCase):
             with self.subTest(rota=rota):
                 self.assertEqual(resposta.status_code,410)
                 corpo=resposta.text.split('<main class="wrap">',1)[1].split('</main>',1)[0]
-                self.assertIn('href="/lung"',corpo)
+                self.assertIn('href="/lote?achados=lung_nodules"',corpo); self.assertIn('href="/contourlab/4d"',corpo)
                 ditas=[frases.normalizar(re.sub('<[^>]+>','',t)) for t in re.findall(r'data-radai-frase[^>]*>(.*?)</(?:h1|p|a)>',corpo,re.S)]
                 for trecho in ('Rastreio Pulmonar','saíram da Local Suite','continuam na pasta do plugin','agora saem no contorno de tórax'):
                     achadas=[f for f in ditas if trecho in f]

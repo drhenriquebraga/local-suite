@@ -35,7 +35,7 @@ class Complementos(unittest.TestCase):
         self.assertTrue(previa["complementos_previstos"]["prv_da"])
         self.assertEqual({it["chave"] for it in previa["oar"]["estruturas"]}, {"heart", "prv_da", "uniao:CoracaoDA"})
         fontes = []
-        for nome in ("_linhaTask", "_swHTML", "_ajHTML", "_nomeNaTela", "complementoLigado"):
+        for nome in ("_linhaTask", "_ehAchado", "_swHTML", "_ajHTML", "_nomeNaTela", "complementoLigado"):
             inicio = lote.PAGINA.index("function " + nome + "(")
             proxima = lote.PAGINA.index("\nfunction ", inicio + 1)
             fontes.append(lote.PAGINA[inicio:proxima])
@@ -71,7 +71,7 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
             self.assertEqual(len(tarefas), len(set(tarefas)))
             pelvicas = {"lnl_pelvis_m", "lnl_pelvis_f", "lnl_pelvis_reto", "lnl_pelvis_loja"}
             self.assertTrue(pelvicas <= set(tarefas))
-            self.assertEqual(len(set(tarefas) - pelvicas), 28)
+            self.assertEqual(len(set(tarefas) - pelvicas), 29)
             self.assertEqual(sum(it["task"] == "prv_da" for it in ct["tasks"]), 1)
             for t in ct["tasks"]:
                 if t.get("complemento"):
@@ -148,7 +148,7 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
     def _verificar_comparadores(self, resultados):
         import radai_moose_engine as moose
         import SimpleITK as sitk
-        for caso, esperados in (("legado",("cardiac","body_composition")), ("cardiac",("cardiac",)),
+        for caso, esperados in (("legado",("body_composition",)), ("sem_corpo",()),
                                 ("corpo",("body_composition",)), ("nenhum",())):
             recebida = lote._com_escolhas_da_tela({"series":[resultados["comparadores"][caso]]})[0]
             e = lote.escolha_da_serie(recebida)
@@ -161,17 +161,19 @@ console.log(JSON.stringify({html,ligado:complementoLigado({}, {complementos:{prv
                  patch.object(moose, "masks_da_saida", return_value={}):
                 moose.contornar(".", ref=sitk.Image(3,3,3,sitk.sitkInt16), modelos=lote.comparadores_moose(e))
             self.assertCountEqual([c.args[0] for c in rodar.call_args_list], esperados)
-        mr = dict(resultados["comparadores"]["cardiac"], modalidade="MR")
+        mr = dict(resultados["comparadores"]["corpo"], modalidade="MR")
         self.assertFalse(lote.comparadores_moose(lote.escolha_da_serie(mr)))
 
     @staticmethod
     def _escolher(ct):
 
-        nomes = ("_ppsDaSerie", "_ppDaSerie", "vertebrasDaSerie", "_protocoloDasVertebras", "_travadasPeloPp", "_porTask", "_arrastavel",
-                 "complementoLigado", "tasksLigadas", "_acompanhantes", "_soAsDele", "ligarProtocolo",
+        nomes = ("_ppsDaSerie", "_ppDaSerie", "vertebrasDaSerie", "_escolheVertebras", "_ppDeBase", "_vertebrasGuardadas", "_protocoloDasVertebras", "_travadasPeloPp", "_porTask", "_arrastavel",
+                 "_levadas", "complementoLigado", "tasksLigadas", "_acompanhantes", "_soAsDele", "ligarProtocolo",
                  "ligarProtocoloProprio", "ligarSelecaoLivre", "chaveDaTask", "tasksDeFabrica",
                  "protocolosLigados", "protocolos3dLigados", "chavesDeFabrica", "chavesFinais", "_compBloqueada",
-                 "comparacaoDe", "mudarComparador", "reiniciarProtocolo", "payloadDaSerie", "_tirarDoOar")
+                 "comparacaoDe", "mudarComparador", "reiniciarProtocolo", "payloadDaSerie", "_tirarDoOar",
+                 "_protocolo", "_pecasDaSerie", "_pecaLigada", "_somaMudou", "_neuroLigadas", "_drenagensDaMama",
+                 "_ligadoNaChave")
         fontes = []
         for nome in nomes:
             start = lote.PAGINA.index("function " + nome + "(")
@@ -215,9 +217,8 @@ ligarProtocolo(s,e,'sbrt_figado',true); resultado.da_novo_protocolo=payloadDaSer
 e=inicio(); e.comp={mse:1};
 resultado.comparadores={legado:payloadDaSerie(s)};
 mudarComparador(s,e,'mse_body_composition',false,'mse');
-resultado.comparadores.cardiac=payloadDaSerie(s);
+resultado.comparadores.sem_corpo=payloadDaSerie(s);
 mudarComparador(s,e,'mse',true,null);
-mudarComparador(s,e,'mse_cardiac',false,'mse');
 resultado.comparadores.corpo=payloadDaSerie(s);
 mudarComparador(s,e,'mse',false,null);
 resultado.comparadores.nenhum=payloadDaSerie(s);
@@ -365,7 +366,7 @@ console.log(JSON.stringify(resultado));"""
         from radai_study_modelos import COSTELAS
         class PlanoRecebido(BaseException):
             pass
-        sd = entrega.Saida(engine, ".", ".", "RS.dcm", grade=object(), modalidade="CT")
+        sd = entrega.Saida(engine, ".", ".", "RS.dcm", grade=SimpleNamespace(spacing=(1.0, 1.0, 1.0)), modalidade="CT")
         base = {k:object() for k in ("rib_left_1","rib_right_1","sternum","costal_cartilages")}
         protocolo = {"nome":"Arcos", "estruturas":[],
                      "merges":[{"nome":"ArcosUnidos","de":["ribs_left","ribs_right"]}]}
@@ -389,17 +390,18 @@ console.log(JSON.stringify(resultado));"""
             self.assertFalse(modelo.call_args.kwargs["marcadas"])
 
     def test_todas_as_imagens_e_traducoes(self):
-        from radai_acabamento_i18n import FRASES
-        legendas = {f[0]: f for f in FRASES}
+        from radai_phrases import TABELA
+        legendas = {f[0]: f[:12] for f in TABELA if len(f) >= 12 and all(f[:12])}
         pasta = APP / "data" / "ajuda-tasks"
-        self.assertEqual({f.stem for f in pasta.glob("*.png")}, set(lote.FONTES_DAS_FIGURAS))
+        arquivos = [f.stem for f in pasta.iterdir() if f.suffix in (".png", ".webp")]
+        self.assertEqual(sorted(arquivos), sorted(lote.FONTES_DAS_FIGURAS))
         self.assertFalse(set(lote.CAPTURAS_LOCAIS) & set(lote.FONTES_DAS_FIGURAS))
         for credito in lote.FONTES_DAS_FIGURAS.values():
             for campo in ("url", "licenca", "autor", "titulo"):
                 self.assertTrue(credito[campo])
         for grupo in lote.FIGURAS_DAS_TASKS.values():
             for ident, legenda in grupo:
-                self.assertTrue((APP / "data" / "ajuda-tasks" / (ident + ".png")).is_file())
+                self.assertIn(ident, arquivos)
                 self.assertEqual(len(legendas[legenda]), 12)
         for v in lote.COMPLEMENTOS_CT.values():
             self.assertEqual(len(legendas[v["rotulo"]]), 12)

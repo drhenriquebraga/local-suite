@@ -82,6 +82,62 @@ class PatientGrid:
             else:
                 target[where]=value
 
+    def _shown(self, position):
+        """Índices na grade de exibição dos voxels nas posições originais dadas, com o arredondamento de apply_plane."""
+        p=[a-b for a,b in zip(position,self.offset)]
+        return [np.floor(p[0]*m[0]+p[1]*m[1]+p[2]*m[2]+.5).astype(int) for m in self.inverse]
+
+    def slab(self, axis, index):
+        """Voxels que apply_plane alcança num corte: posição no volume achatado, linha e coluna no plano."""
+        m=self.inverse[axis]
+        main=int(np.argmax(np.abs(m)))
+        rest=[k for k in range(3) if k!=main]
+        u,v=np.ogrid[:self.original_shape[rest[0]],:self.original_shape[rest[1]]]
+        # GUARDA: a folga só deixa passar candidatos a mais; quem decide é o arredondamento de _shown.
+        half=.5/abs(m[main])+1e-6
+        center=(index-(u-self.offset[rest[0]])*m[rest[0]]-(v-self.offset[rest[1]])*m[rest[1]])/m[main]+self.offset[main]
+        first=np.ceil(center-half).astype(int)
+        h,w=(self.shape[k] for k in range(3) if k!=axis)
+        found=[]
+        for n in range(int(2*half)+1):
+            at=first+n
+            position=[None]*3
+            position[rest[0]],position[rest[1]]=np.nonzero((at<=center+half)&(at>=0)&(at<self.original_shape[main]))
+            position[main]=at[position[rest[0]],position[rest[1]]]
+            shown=self._shown(position)
+            level=shown.pop(axis)
+            y,x=shown
+            keep=(level==index)&(y>=0)&(y<h)&(x>=0)&(x<w)
+            found.append([a[keep] for a in (np.ravel_multi_index(position,self.original_shape),y,x)])
+        return tuple(np.concatenate(a) for a in zip(*found))
+
+    def trace(self, mask, axis, index):
+        """Contorno do corte como aparece na tela, completo mesmo quando o corte vizinho não tem contorno."""
+        plane=self.sample(mask,axis,index)
+        if self.axes is not None or not plane.any():
+            return plane
+        from scipy.ndimage import distance_transform_edt, label
+        position=[self.sample(np.broadcast_to(np.arange(n,dtype=np.int32).reshape([-1 if j==k else 1 for j in range(3)]),mask.shape),axis,index,fill=-1)
+                  for k,n in enumerate(mask.shape)]
+        inside=position[0]>=0
+        level=np.where(inside,self._shown(position)[axis]-index,0)
+        level,own=level-level.min(),-level.min()
+        def nearest(known):
+            return tuple(distance_transform_edt(~known,sampling=np.delete(self.spacing,axis),return_distances=False,return_indices=True))
+        # GUARDA: o plano oblíquo também mostra voxels dos cortes vizinhos. Onde o vizinho tem este contorno, vale o que está
+        # na tela; onde não tem, o vazio é falta de voxel, não fundo, e lido como fundo apagaria o contorno a cada cópia.
+        here=inside&(level==own)
+        area=label(plane|(plane[nearest(here)]&inside if here.any() else False))[0]
+        contour=area[nearest(area>0)]
+        seen=np.zeros((area.max()+1,level.max()+1),bool)
+        for n in range(seen.shape[1]):
+            where,y,x=self.slab(axis,index+n-own)
+            drawn=mask.ravel()[where]
+            seen[area[y[drawn],x[drawn]],n]=True
+        seen[area[plane],level[plane]]=True
+        seen[:,own]=True
+        return plane[nearest(inside&seen[contour,level])]&inside
+
 
 def original_traces(rings, grid, axis, index):
     """Exact intersections of saved vectors with a patient plane. Never infer a volume."""

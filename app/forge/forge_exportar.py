@@ -559,7 +559,7 @@ class Exportacao:
         codigos = {e["nome"]: arquivos_da_estrutura(self.proj, e)["codigo"] for e in estruturas_do_projeto(self.proj)}
         for caso in procedencia:
             pasta = self.proj["_pasta"] / "casos" / caso["origem"]["id"]
-            fichas = {f.get("arquivo"): f for f in (ler_json(p, {}) for p in sorted((pasta / "automatico").glob("ficha*.json")))}
+            fichas = {f.get("arquivo"): f for f in (ler_json(p, {}) for origem in ("automatico", "guardada") for p in sorted((pasta / origem).glob("ficha*.json")))}
             for est in caso["estruturas"]:
                 tipo, nome = est.get("partida"), est.get("arquivo_partida")
                 if tipo == "revisao_anterior":

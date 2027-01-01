@@ -1092,8 +1092,8 @@ def teste_o_card_do_turno_abre_quando_a_fila_chega_nele():
         c = _card_do_turno(fila)
         checar(u"o turno que nao abre deixa o card «falhou»",
                c and c.get("estado") == "falhou", str(c))
-        checar(u"  com o motivo (o ROOT vazio), e a estacao nao foi tocada",
-               c and u"ROOT" in (c.get("motivo") or u"")
+        checar(u"  com o motivo (a Ronda sem pasta), e a estacao nao foi tocada",
+               c and u"pasta que a Ronda Automática vai processar" in (c.get("motivo") or u"")
                and not falso.chamadas and not mod.STATE["overnight"],
                str((c, falso.chamadas)))
         tela = [x for x in fila.para_tela(fila.cards())
@@ -1391,6 +1391,7 @@ function _ovLaudo(t, c){ LAUDOS.push([t, c]) }
 function _ovEstado(){}
 function _ovCard(){}
 function _ovErro(m){ ERROS.push(String(m)) }
+function _ovCalarErro(){ ERROS = [] }
 function filaEstado(){}
 function _ovQ(){ return null }
 function _ovVerEstacoes(){}
@@ -1803,7 +1804,7 @@ def teste_iniciar_arma_o_turno_sem_duplicar_lote():
                and B._JOB["rodando"])
         js = _funcao_do_js(B.JS_VIGIA, "_ovPorNaFila")
         o, erro = _rodar_no_node(js + u"""
-var chamadas=[]; function filaOvernight(){chamadas.push('fila');return Promise.resolve({cards:[]})}
+var chamadas=[], OV={}; function filaOvernight(){chamadas.push('fila');return Promise.resolve({cards:[]})}
 function _ovCard(t){} function fetch(u){chamadas.push(u);return Promise.resolve({json:function(){return {ok:true}}})}
 _ovPorNaFila().then(function(){console.log('JSON:'+JSON.stringify({chamadas:chamadas}))});
 """)
@@ -1825,7 +1826,8 @@ def teste_lote_nao_usa_linha_parcial():
     js = u"\n".join(_funcao_do_js(B.PAGINA, n) for n in nomes)
     out, erro = _rodar_no_node(js + u"""
 var SERIES=[{carregando:true,bilhete:null,b:'ISCA',uid:'1.2.826.9.1',cortes:2}];
-var ACOES=[], LT_CONTAGENS={};
+var ACOES=[], LT_CONTAGENS={}, VISTAS={}, ENVIANDO_PARA_FILA=false;
+function ftLigado(){return false}
 function modalidadeDe(){return 'CT'} function esc(x){return String(x)} function dataBr(){return ''}
 function porNoCarrinho(){ACOES.push('carrinho')} function noCarrinho(){return false}
 function sincronizarIncl(){} function pintarTabela(){}

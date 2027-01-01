@@ -1210,7 +1210,7 @@ def teste_o_guia_inicial_no_dado():
     catalogo = G._catalogo()
     rotas = [p["rota"] for p in G.PASSOS]
     checar(u"sete passos em telas reais", len(rotas) == 7 and
-           {"/", "/bridge/laudo", "/lote", "/config", "/ver", "/recon3d/anatomia", "/vigia"} == set(rotas))
+           {"/", "/bridge/laudo", "/lote", "/config", "/contourlab/editor?comparar=1", "/contourlab/editor", "/vigia"} == set(rotas))
     checar(u"o passo do ContourLab explica a revisão das sugestões",
            "sugestão não aprovada" in catalogo["pt-BR"]["labels"]["runbody"] and
            "revisão médica" in catalogo["pt-BR"]["labels"]["runbody"])
@@ -1528,6 +1528,7 @@ def teste_o_instalador_vai_para_a_etapa_4():
              u"$aba4 = [pscustomobject]@{ Nome = 'aba4' }\n"
              u"$abas = [pscustomobject]@{ SelectedTab = $null }\n"
              u"function CaminhoDoPrograma { if ($script:PastaInstalada) { return ($script:PastaInstalada + '\\RADIOTERAPIA_AI_LOCAL_SUITE.cmd') } return '' }\n"
+             u"function ConcluirRegistro { }\n"
              u"$btAbrirPrograma = [pscustomobject]@{ Visible = $false; Enabled = $false; Left = 0 }\n"
              u"$btAbrirPasta = [pscustomobject]@{ Visible = $false; Enabled = $false; Left = 0 }\n"
              u"$btFechar = [pscustomobject]@{ Visible = $false; Enabled = $false; Left = 0 }\n"
@@ -1592,8 +1593,8 @@ def teste_o_instalador_ve_se_o_app_processa():
                resultados[u"LIVRE"].startswith(u"True|False|"), resultados[u"LIVRE"])
         checar(u"  serie rodando, turno aberto ou turno na fila: pergunta, dizendo o que",
                resultados[u"SERIE"] == u"True|True|há uma série em processamento"
-               and resultados[u"TURNO"] == u"True|True|o turno da noite está aberto"
-               and resultados[u"AGENDADO"] == u"True|True|o turno da noite está na fila",
+               and resultados[u"TURNO"] == u"True|True|a Ronda Automática está aberta"
+               and resultados[u"AGENDADO"] == u"True|True|a Ronda Automática está na fila",
                repr(resultados))
         srv.fechar()
         m, out = _harness_do_preparador(

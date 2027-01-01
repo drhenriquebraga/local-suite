@@ -61,10 +61,6 @@ JS = r'''
    if(eroot&&!eroot.dataset.dicomToolbar)register({scope:eroot,selection:function(){return EL_SEL.fixa?{b:EL_SEL.fixa.b,source:'thumbnail'}:null;},
     ready:function(){return typeof elFundindo==='undefined'||!elFundindo;}});
   }
-  var cine=el('cine');
-  if(cine&&!cine.dataset.dicomToolbar)register({scope:cine,selection:function(){
-   var ticket=cine.dataset.contourReference;return ticket?{b:ticket,source:'thumbnail'}:null;
-  },ready:function(){return !cine.hidden;}});
   var lung=document.querySelector('.lung-mpr');
   if(lung&&!lung.dataset.dicomToolbar)register({scope:lung,selection:function(){
    var ticket=lung.dataset.contourReference;return ticket&&lung.dataset.contourReady==='1'?{b:ticket,source:'thumbnail'}:null;

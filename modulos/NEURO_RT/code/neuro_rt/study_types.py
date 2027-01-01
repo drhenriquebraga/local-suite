@@ -10,11 +10,11 @@ from typing import Any, Literal, Union
 
 ClassId = Union[str, int]
 DevicePreference = Literal['auto', 'cpu', 'cuda']
-ExecutionStatus = Literal['queued', 'preparing', 'running', 'restoring', 'exporting',
+ExecutionStatus = Literal['queued', 'preparing', 'running', 'restoring', 'refining', 'exporting',
                           'visualizing', 'completed', 'partial', 'empty', 'failed',
                           'cancelled', 'interrupted']
 ExportStatus = Literal['pending', 'completed', 'empty', 'failed', 'incomplete']
-EXECUTION_STATUSES = frozenset(('queued', 'preparing', 'running', 'restoring',
+EXECUTION_STATUSES = frozenset(('queued', 'preparing', 'running', 'restoring', 'refining',
                                'exporting', 'visualizing', 'completed', 'partial',
                                'empty', 'failed', 'cancelled', 'interrupted'))
 EXPORT_STATUSES = frozenset(('pending', 'completed', 'empty', 'failed', 'incomplete'))

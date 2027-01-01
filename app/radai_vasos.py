@@ -4,9 +4,11 @@ Nenhum peso treinado aqui. O vaso é tratado como um tubo contínuo com linha ce
 são ligados pelo caminho mais provável entre as pontas, e a seção é alisada no espaço retificado ao longo dessa linha.
 Assim a forma do vaso (uma veia achatada continua achatada) se mantém e só somem os degraus, as falhas e as sobras.
 
-Convenção dos volumes: [z, y, x] com z crescendo para a cabeça. Toda distância em mm. Saída: rascunho para revisão médica.
+Convenção dos volumes: [z, y, x] com z crescendo para a cabeça; a série que vem com os pés primeiro é virada em `_eixos_de`.
+Toda distância em mm. Saída: rascunho para revisão médica.
 """
 import time
+from collections import ChainMap
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -20,6 +22,10 @@ PASSO_SECAO = 0.75
 PROB_ALTA, PROB_BAIXA = 0.5, 0.2
 ILHA_MIN_ML = 0.05
 PONTE_MAX_MM = 80.0
+# GUARDA: da laringe para cima a rede marca da carótida poucos voxels por corte, e o caminho da última seção inteira até o próximo
+# pedaço passa de 80 mm. Com os limites dos outros vasos, o pescoço fica sem contorno ali.
+ILHA_NO_PESCOCO_ML = 0.02
+PONTE_NO_PESCOCO_MM = 110.0
 VOLTA_MAX = 1.6
 CUSTO_MEDIO_MAX = 0.80
 JANELA_CALIBRE_MM = 25.0
@@ -54,6 +60,39 @@ VASOS_DA_SERIE = (
     ("iliac_artery_right", "aorta"), ("iliac_artery_left", "aorta"),
     ("iliac_vena_right", "inferior_vena_cava"), ("iliac_vena_left", "inferior_vena_cava"),
 )
+# GUARDA: a rede que dá a carótida comum não é a que dá a interna, e cada uma devolve a máscara da própria grade. As duas são um
+# vaso só: entram juntas, num eixo do arco à base do crânio, e voltam a ter dois nomes no fim. Tratadas em separado, a bifurcação
+# fica com um degrau.
+CONTINUA = {"common_carotid_artery_right": "internal_carotid_artery_right", "common_carotid_artery_left": "internal_carotid_artery_left"}
+NO_PESCOCO = (*CONTINUA, *CONTINUA.values(), "internal_jugular_vein_right", "internal_jugular_vein_left")
+PEDACO = 0.4
+INTERNA_MIN = 0.36
+ENCOLHE = 0.85
+GORDURA_HU, GORDURA_MAX = 0.0, 0.05
+ANDA_MM = 3.0
+PAREDE_MM = 0.5
+REDONDO = 0.5
+PONTA_MM = 4.0
+FIM_DO_VASO_MM = 10.0
+CONFERIR_MM = 5.0
+POR_EXTENSO = {"brachiocephalic_trunk": "tronco braquiocefalico", "common_carotid_artery": "carotida", "internal_carotid_artery": "carotida",
+               "internal_jugular_vein": "jugular interna", "subclavian_artery": "subclavia", "brachiocephalic_vein": "veia braquiocefalica",
+               "iliac_artery": "arteria iliaca", "iliac_vena": "veia iliaca", "portal_vein_and_splenic_vein": "veia porta e esplenica"}
+LADO = {"left": "esquerda", "right": "direita"}
+
+ENCOSTAM = ("hypopharynx", "oropharynx", "nasopharynx", "thyroid_cartilage", "cricoid_cartilage", "hyoid", "skull", "vertebrae_T1",
+            *("pharyngeal_constrictor_" + n for n in ("superior", "middle", "inferior")), *("vertebrae_C%d" % i for i in range(1, 8)),
+            *(n + lado for lado in ("_left", "_right") for n in ("sternocleidomastoid", "anterior_scalene", "middle_scalene", "styloid_process",
+                                                                "submandibular_gland", "parotid_gland", "clavicula")))
+
+
+PORTA = "portal_vein_and_splenic_vein"
+PORTA_MAX_MM = 60.0
+RAIO_DA_PORTA_MM = (2.0, 7.0)
+PAREDE_DA_PORTA = ("aorta", "inferior_vena_cava", "spleen", "stomach", "duodenum", "small_intestine", "small_bowel", "colon", "gallbladder",
+                   "kidney_left", "kidney_right", "adrenal_gland_left", "adrenal_gland_right", "heart", "esophagus")
+
+PANCREAS = "pancreas"
 
 BARREIRAS = ("aorta", "superior_vena_cava", "inferior_vena_cava", "portal_vein_and_splenic_vein", "pulmonary_vein", "heart",
              "trachea", "esophagus", "lung_left", "lung_right", "urinary_bladder", "hip_left", "hip_right", "sacrum",
@@ -73,7 +112,7 @@ def consulta(vaso):
     da_pelve = vaso.startswith("iliac_")
 
     vizinhos = tuple(v for v, _o in VASOS_DA_SERIE if v != vaso and v.startswith("iliac_") == da_pelve)
-    return vizinhos + (DA_PELVE if da_pelve else DO_TORAX)
+    return vizinhos + (DA_PELVE if da_pelve else DO_TORAX) + (ENCOSTAM if vaso in NO_PESCOCO else ())
 
 
 def caixa(m, sp, folga_mm):
@@ -157,7 +196,7 @@ def campo(hu, prob, m, proibido, sp):
     return c.astype(np.float64), par, med, larg
 
 
-def ligar(m, custo, sp, raiz=None, max_mm=PONTE_MAX_MM):
+def ligar(m, custo, sp, raiz=None, max_mm=PONTE_MAX_MM, ilha_ml=ILHA_MIN_ML):
     """Junta os pedaços do vaso, um de cada vez, pelo caminho mais barato. Devolve o tronco ligado, as pontes e as sobras."""
     vox = float(np.prod(sp)) / 1000.0
     lab, n = ndi.label(m, VIZ)
@@ -178,7 +217,7 @@ def ligar(m, custo, sp, raiz=None, max_mm=PONTE_MAX_MM):
     elif not base:
         base = int(np.argmax(vol))
         tronco = lab == base
-    falta = [i for i in np.argsort(-vol) if i and i != base and vol[i] >= ILHA_MIN_ML]
+    falta = [i for i in np.argsort(-vol) if i and i != base and vol[i] >= ilha_ml]
     while falta:
         alvo = np.isin(lab, falta)
         c = np.where(tronco, 0.02, custo)
@@ -446,8 +485,24 @@ def _nivel(s, alvo):
     return o[np.arange(len(s)), n]
 
 
-def estabilizar(mm, sd, sp, raio, circulo=0.0, refazer=None):
-    """Reconstrói a seção do vaso ao longo da linha: calibre alisado, falhas preenchidas, saliências cortadas."""
+def estimadas(vista, alvo):
+    """As seções que a rede não viu, ou de que só viu um pedaço, contadas de onde o vaso começa a encolher."""
+    falta = vista < PEDACO * alvo
+    lab, _n = ndi.label(falta | (ndi.median_filter(vista, 3, mode="nearest") < ENCOLHE * alvo))
+    return np.isin(lab, np.unique(lab[falta]))
+
+
+def _da_comum(linha, comum, interna, sp):
+    """Quais pontos da linha são da carótida comum: um trecho só, de baixo até onde a interna passa a ficar mais perto."""
+    perto = [cKDTree(np.argwhere(p) * np.array(sp, float)).query(linha)[0] for p in (comum, interna)]
+    s, sobe = np.where(perto[0] <= perto[1], 1, -1), linha[0, 0] <= linha[-1, 0]
+    baixo = np.arange(len(s)) <= int(np.argmax(np.cumsum(s if sobe else s[::-1])))
+    return baixo if sobe else baixo[::-1]
+
+
+def estabilizar(mm, sd, sp, raio, circulo=0.0, refazer=None, comum=None):
+    """Reconstrói a seção do vaso ao longo da linha: calibre alisado, falhas preenchidas, saliências cortadas.
+    `comum` diz quais seções são da carótida comum, quando a linha segue pela interna."""
     s, e, base = secoes(sd, sp, mm, raio)
     b = _do_centro(s < 0, e)
     area = b.sum((1, 2)) * PASSO_SECAO ** 2
@@ -455,6 +510,12 @@ def estabilizar(mm, sd, sp, raio, circulo=0.0, refazer=None):
     ok = area > 3.0
     if ok.sum() < 4:
         return None
+    if circulo > 0:
+        # GUARDA: a carótida não vira um fio para voltar a engrossar; o trecho em pedaços é falha, por mais longo que seja
+        t = tendencia(area, ok, JANELA_CALIBRE_MM)
+        fino = area < PEDACO * np.minimum(np.maximum.accumulate(t), np.maximum.accumulate(t[::-1])[::-1])
+        inteira = ok & ~ndi.binary_opening(fino, iterations=int(BEIRA_MM / PASSO) // 2)
+        ok = inteira if inteira.sum() >= 4 else ok
     med, perto = tendencia(area, ok), tendencia(area, ok, JANELA_CALIBRE_MM)
     # GUARDA: perto de uma confluência o vaso alarga de verdade; só é falha ou vazamento o que foge das duas janelas
     bom = ok & (area >= SALTO_DE_AREA[0] * np.minimum(med, perto)) & (area <= SALTO_DE_AREA[1] * np.maximum(med, perto))
@@ -469,6 +530,21 @@ def estabilizar(mm, sd, sp, raio, circulo=0.0, refazer=None):
         bom &= ~beira
     alvo = np.interp(x, x[bom], area[bom])
     alvo = np.where(ok & ~beira, alvo, np.maximum(alvo, 0.85 * med))
+    falha = estimadas(area, perto) | ~ok if circulo > 0 else np.zeros(len(x), bool)
+    if falha.any() and (bom & ~falha).sum() >= 4:
+        bom &= ~falha
+        nos, calibre = x[bom], tendencia(area, bom, JANELA_CALIBRE_MM)[bom]
+        if comum is not None and (bom & comum).any() and not comum.all():
+            # GUARDA: a comum tem o mesmo calibre até a bifurcação. Sem este ponto o trecho completado afina desde a última seção vista.
+            divisa = np.flatnonzero(comum)[-1 if comum[0] else 0]
+            nos, calibre = np.r_[nos, divisa], np.r_[calibre, np.interp(divisa, x[bom & comum], calibre[comum[bom]])]
+            nos, calibre = nos[np.argsort(nos)], calibre[np.argsort(nos)]
+        alvo = np.where(falha, np.interp(x, nos, calibre), alvo)
+    if comum is not None and (bom & comum).any():
+        # GUARDA: a interna não tem ramo no pescoço nem afina até o crânio. Bem mais fina que a comum, é a rede que viu só um pedaço dela.
+        piso = INTERNA_MIN * np.median(area[bom & comum])
+        fina = ~comum & (alvo < piso)
+        alvo, bom = np.where(fina, piso, alvo), bom & ~fina
     alvo = ndi.gaussian_filter1d(ndi.median_filter(alvo, 9, mode="nearest"), ALISA_AREA_MM / PASSO, mode="nearest")
 
     s = np.where((s < 0) & ~b, 0.5, s)
@@ -481,12 +557,14 @@ def estabilizar(mm, sd, sp, raio, circulo=0.0, refazer=None):
         s = g[a] * (1 - f)[:, None, None] + g[np.minimum(a + 1, len(g) - 1)] * f[:, None, None]
     if circulo > 0:
         r = np.hypot(e[:, None], e[None])[None] - np.sqrt(alvo / np.pi)[:, None, None]
-        s = (1 - circulo) * s + circulo * r
+        c = ndi.gaussian_filter1d(np.where(falha, 1.0, circulo), 3.0 / PASSO, mode="nearest")[:, None, None]
+        s = (1 - c) * s + c * r
     s = ndi.gaussian_filter(s, (ALISA_FORMA_MM / PASSO, 0.6, 0.6), mode="nearest")
     s = s - _nivel(s, alvo)[:, None, None]
     # GUARDA: onde a rede foi bem, a parede anda no máximo meio voxel; livre, só o trecho que falhou ou vazou
     folga = ndi.gaussian_filter1d(np.where(ndi.binary_dilation(~bom, iterations=3), 1.0, 0.0), 2.0 / PASSO, mode="nearest")
-    folga = (FOLGA_MM + 20.0 * folga)[:, None, None]
+    # GUARDA: no meio de uma falha longa a rede está longe do tubo; um limite ali abriria um buraco.
+    folga = np.where(bom, FOLGA_MM + 20.0 * folga, np.inf)[:, None, None]
     s = np.clip(s, s0 - folga, s0 + folga)
     return dict(mm=mm, s=s, e=e, base=base, area=area, alvo=alvo, bom=bom, raio=raio)
 
@@ -516,14 +594,34 @@ def pintar(r, forma, sp, folga_ponta=0.75):
     return sd
 
 
+def fora_da_gordura(r, cinza, sp):
+    """A linha com o trecho completado levado para o lado, o mínimo para a seção não ter gordura dentro; None se ele já está bem."""
+    mm = r["mm"]
+    # GUARDA: a malha da seção tem de passar pelo centro; fora dele, a linha toda andaria uma fração de mm.
+    s, e, (_, u, v) = secoes(cinza, sp, mm, PASSO_SECAO * np.ceil(r["raio"] / PASSO_SECAO))
+    escuro, k = (s < GORDURA_HU).astype(np.float32), np.flatnonzero(np.abs(e) <= ANDA_MM + 1e-6)
+    g, meio = e[k], len(k) // 2
+    nota = np.full((len(mm), len(k), len(k)), -1e3, np.float32)
+    nota[:, meio, meio] = 0
+    for i in np.flatnonzero(~r["bom"]):
+        d, _ = _disco(float(np.sqrt(r["alvo"][i] / np.pi)) + PAREDE_MM, e)
+        dentro = fftconvolve(escuro[i], d, "same")[np.ix_(k, k)]
+        nota[i] = -10.0 * np.clip(dentro - GORDURA_MAX, 0, None) - 0.1 * (g[:, None] ** 2 + g[None] ** 2)
+    t = _trilha(nota)
+    du, dv = (ndi.gaussian_filter1d(g[t[:, j]], 2.0 / PASSO, mode="nearest") for j in (0, 1))
+    return alisar(mm + u * du[:, None] + v * dv[:, None], 2.0) if np.hypot(du, dv).max() >= 0.25 else None
+
+
 def raio_tipico(sd, sp, linha):
     c = np.clip(np.round(linha / np.array(sp)).astype(int), 0, np.array(sd.shape) - 1)
     return max(0.0, float(np.percentile(-sd[tuple(c.T)], 75)))
 
 
-def refinar(hu, m, sp, prob=None, proibido=None, raiz=None, max_mm=PONTE_MAX_MM, ramos_max=6, cede=None):
+def refinar(hu, m, sp, prob=None, proibido=None, raiz=None, max_mm=PONTE_MAX_MM, ramos_max=6, cede=None, circulo=0.0, ponta_mm=0.75, evita=None,
+            interna=None, ilha_ml=ILHA_MIN_ML):
     """Um vaso por vez. `raiz` é a máscara do vaso de onde ele nasce; ela não entra no resultado.
-    `cede` é o músculo que pode ter tomado voxels do vaso."""
+    `cede` é o músculo que pode ter tomado voxels do vaso; `evita`, o que o trecho que falta contorna se puder.
+    `interna` é a parte de `m` que é da carótida interna. `info["campo"]` é a distância à parede, no recorte de `info["caixa"]`."""
     info = dict(pontes=[], sobras=[], ramos=0, comprimento_mm=0.0, refeito=np.zeros((0, 4)))
     m = np.asarray(m, bool)
     if not m.any():
@@ -545,7 +643,11 @@ def refinar(hu, m, sp, prob=None, proibido=None, raiz=None, max_mm=PONTE_MAX_MM,
     if p is not None:
         a = histerese(np.where(f | z, 0, p), a)
     c, par, info["hu"], info["larg"] = campo(h, p, a, f, sp)
-    tronco, pontes, sobras = ligar(a, c, sp, z, max_mm)
+    if evita is not None:
+        # GUARDA: sem contraste o músculo tem a densidade do vaso, e o caminho mais curto passa por dentro dele
+        g = evita[cx] & ~a & ~f
+        c[g], par[g] = c[g] + 1.0, 0
+    tronco, pontes, sobras = ligar(a, c, sp, z, max_mm, ilha_ml)
     info["pontes"] = [{k: v for k, v in q.items() if k != "pontos"} for q in pontes]
     info["sobras"] = sobras
     tronco &= ~z
@@ -574,6 +676,7 @@ def refinar(hu, m, sp, prob=None, proibido=None, raiz=None, max_mm=PONTE_MAX_MM,
         so_vaso &= a | ~ndi.binary_dilation(fio, VIZ)
     sd = assinada(so_vaso, sp)
     musculo = cede[cx] if cede is not None and cede[cx].any() else None
+    comum = lambda q: None if interna is None else _da_comum(q, m[cx] & ~interna[cx], interna[cx], sp)
     saida = np.full(a.shape, 1e3, np.float32)
     feitos = []
     for n, q in enumerate(linhas):
@@ -586,13 +689,18 @@ def refinar(hu, m, sp, prob=None, proibido=None, raiz=None, max_mm=PONTE_MAX_MM,
         aperto = np.zeros(len(q), bool)
         if musculo is not None and n == 0:
             q, aperto = pelo_disco(q, sd, h, f | z, musculo, info["hu"], info["larg"], sp, raio)
-        r = estabilizar(q, sd, sp, raio, refazer=aperto)
+        r = estabilizar(q, sd, sp, raio, circulo, aperto, comum(q))
         if r is None:
             continue
+        if evita is not None:
+            anda = fora_da_gordura(r, ndi.gaussian_filter(np.clip(h, -200, 400), [0.5 / x for x in sp]), sp)
+            r = r if anda is None else estabilizar(anda, sd, sp, raio, circulo, None, comum(anda)) or r
+            aperto = np.zeros(len(r["mm"]), bool)
         feitos.append(dict(r, aperto=aperto))
-        saida = np.minimum(saida, pintar(r, a.shape, sp))
+        saida = np.minimum(saida, pintar(r, a.shape, sp, ponta_mm))
     if not feitos:
         return m, info
+    info.update(caixa=cx, campo=saida, tronco=tronco)
     novo = (saida < 0) & ~f & ~z
 
     g = np.argwhere(so_vaso & a & ~novo)
@@ -620,7 +728,7 @@ def refinar(hu, m, sp, prob=None, proibido=None, raiz=None, max_mm=PONTE_MAX_MM,
     desl = np.array([c.start for c in cx]) * np.array(sp)
     info.update(ramos=len(feitos), comprimento_mm=round(sum(comprimento(r["mm"])[-1] for r in feitos), 1),
                 reconstruidas_mm=round(sum(float((~r["bom"]).sum()) for r in feitos) * PASSO, 1),
-                linhas=[r["mm"] + desl for r in feitos], areas=[r["alvo"] for r in feitos],
+                linhas=[r["mm"] + desl for r in feitos], areas=[r["alvo"] for r in feitos], vistas=[r["area"] for r in feitos],
                 refeito=np.concatenate([np.c_[r["mm"] + desl, np.sqrt(r["alvo"] / np.pi)][~r["bom"]] for r in feitos]))
     return out, info
 
@@ -680,22 +788,257 @@ def motivo(m, mae, sp, cede=None):
     return "calibre" if oscilacao(m, sp, linhas)[1] > OSCILA_MAX else ""
 
 
-def na_serie(masks, sp, hu, achar=None, log=None, prazo_s=PRAZO_DA_SERIE_S):
+
+def _eixo(h, partes, sp, orgaos, vasos, encosta, mae):
+    """Um vaso do pescoço, do começo ao fim, num eixo só. `partes` são os nomes que ele tem, de baixo para cima, e a máscara de cada um.
+
+    Devolve o campo da parede no recorte, o eixo em mm e o ponto dele em que um nome dá lugar ao outro; None sem linha central.
+    """
+    m = np.logical_or.reduce(list(partes.values()))
+    k = int(np.flatnonzero(m.any((1, 2)))[0])
+    if mae is not None and k > 1:
+        pe = ndi.binary_dilation(m[k], VIZ[0], 2)
+        if not (mae[k - 1] & pe).any():
+            m[k - 1] = mae[k - 2] & pe & ~orgaos[k - 1] & ~vasos[k - 1]
+    redondo = next(iter(partes)) in CONTINUA or next(iter(partes)) in CONTINUA.values()
+    refaz = lambda proibido, raiz: refinar(h, m, sp, None, proibido & ~m, raiz, PONTE_NO_PESCOCO_MM, ramos_max=1, circulo=REDONDO if redondo else 0.0,
+                                          ponta_mm=PONTA_MM, evita=encosta, interna=list(partes.values())[1] if len(partes) > 1 else None,
+                                          ilha_ml=ILHA_NO_PESCOCO_ML)[1]
+    info = refaz(orgaos | vasos, mae)
+    if "campo" not in info and mae is not None:
+        info = refaz(orgaos | vasos | mae, None)
+    if "campo" not in info:
+        return None
+    cx, campo, linha, estima = info["caixa"], info["campo"], info["linhas"][0], estimadas(info["vistas"][0], info["areas"][0])
+    if linha[0, 0] > linha[-1, 0]:
+        linha, estima = linha[::-1], estima[::-1]
+    passo, canto = np.array(sp, float), np.array([c.start for c in cx])
+    a, arv = m[cx], cKDTree(linha)
+
+    z = np.flatnonzero(info["tronco"].any((1, 2)))
+    campo[:z[0]] = campo[z[-1] + 1:] = 1e3
+    g = np.argwhere(campo < PONTA_MM)
+    i = arv.query((g + canto) * passo)[1]
+    g = g[(i == 0) | (i == len(linha) - 1)]
+    campo[tuple(g[cKDTree(np.argwhere(info["tronco"]) * passo).query(g * passo)[0] > 1.5 * max(sp[1:])].T)] = 1e3
+    campo[(orgaos[cx] & ~a) | (encosta[cx] & ~a & (campo > 0)) | (False if mae is None else mae[cx])] = 1e3
+    corte = int(_da_comum(linha, *partes.values(), sp).sum()) if len(partes) > 1 else len(linha)
+    no_corte = np.round(linha[:, 0] / sp[0]).astype(int)
+    estima &= (no_corte >= z[0] + canto[0]) & (no_corte <= z[-1] + canto[0])
+    lab, _n = ndi.label(estima)
+    estima &= np.bincount(lab)[lab] * PASSO >= CONFERIR_MM
+    return dict(nomes=tuple(partes), caixa=cx, campo=campo, linha=linha, corte=corte, pontes=len(info["pontes"]),
+                estimados=[no_corte[:corte][estima[:corte]], no_corte[corte:][estima[corte:]]][:len(partes)])
+
+
+def _eixos_de(vaso, origem, masks, sp, hu, nome, invertida=False):
+    """O eixo do vaso do pescoço que começa em `vaso`, na posição que ele tem na série. A carótida vai com a interna; quando nada
+    na imagem liga as duas, cada uma segue no seu. `invertida` é a série em que o primeiro corte é o mais alto. Devolve também quantos
+    voxels a rede marcou em cada corte da série."""
+    onde = {v: nome(v) for v in (vaso, CONTINUA.get(vaso)) if v and nome(v) in masks}
+    caixas = [c for c in (_caixa_da(masks[k], sp, PONTE_MAX_MM + 20.0) for k in onde.values()) if c is not None]
+    if not caixas:
+        return [], np.zeros(len(hu), int)
+    cx = tuple(slice(min(c.start for c in q), max(c.stop for c in q)) for q in zip(*caixas))
+    # GUARDA: a origem, a divisa entre a comum e a interna e o fim do vaso são contados de baixo para cima.
+    de_pe = lambda q: np.ascontiguousarray(q[::-1]) if invertida else q
+    ler = lambda k: de_pe(np.asarray(masks[k][cx], dtype=bool))
+    partes = {v: p for v, p in ((v, ler(k)) for v, k in onde.items()) if p.any()}
+    m, o = np.logical_or.reduce(list(partes.values())), nome(origem)
+    mae = ler(o) & ~m if o in masks and vaso in partes else None
+    orgaos, vasos, encosta = (np.zeros_like(m) for _ in range(3))
+    for outro in BARREIRAS + tuple(v for v, _o in VASOS_DA_SERIE) + ENCOSTAM:
+        j = nome(outro)
+        if outro != origem and outro not in partes and j in masks:
+            q = encosta if outro in ENCOSTAM else vasos if outro in NO_PESCOCO else orgaos
+            q |= ler(j)
+    h = de_pe(np.asarray(hu[cx], np.float32))
+    feitos = [_eixo(h, partes, sp, orgaos, vasos, encosta, mae)]
+    if len(partes) > 1 and (feitos[0] is None or any((feitos[0]["campo"][p[feitos[0]["caixa"]]] <= 1.0).mean() < .5 for p in partes.values())):
+        feitos = [_eixo(h, {v: p}, sp, orgaos, vasos, encosta, mae if v == vaso else None) for v, p in partes.items()]
+    for v in filter(None, feitos):
+        if invertida:
+            z, n = v["caixa"][0], len(m)
+            v.update(campo=v["campo"][::-1], caixa=(slice(n - z.stop, n - z.start), *v["caixa"][1:]), estimados=[n - 1 - k for k in v["estimados"]],
+                     linha=np.c_[(n - 1) * sp[0] - v["linha"][:, 0], v["linha"][:, 1:]])
+        v["linha"] = v["linha"] + np.array([c.start for c in cx]) * np.array(sp, float)
+        v["caixa"] = tuple(slice(a.start + c.start, a.stop + c.start) for a, c in zip(v["caixa"], cx))
+        v["estimados"] = [k + cx[0].start for k in v["estimados"]]
+        v["chaves"] = [onde[n] for n in v["nomes"]]
+    rede = np.zeros(len(hu), int)
+    rede[cx[0]] = m.sum((1, 2))[::-1 if invertida else 1]
+    return [v for v in feitos if v], rede
+
+
+def com_parede(eixos, forma, sp, mm=0.0):
+    """Uma por vez, a máscara de cada vaso do pescoço com `mm` de parede somados no campo contínuo: a margem não se perde no pixel.
+    `mm` é um número ou a margem de cada vaso pelo nome.
+
+    O voxel que dois vasos disputam fica com o que tem a parede mais perto dele; no empate, com o primeiro da lista.
+    """
+    for n, v in enumerate(eixos):
+        dentro = v["campo"] <= (mm[v["nomes"][0]] if isinstance(mm, dict) else mm)
+        for j, o in enumerate(eixos):
+            comum = [slice(max(a.start, b.start), min(a.stop, b.stop)) for a, b in zip(v["caixa"], o["caixa"])]
+            if j == n or any(c.start >= c.stop for c in comum):
+                continue
+            meu, dele = (tuple(slice(c.start - a.start, c.stop - a.start) for c, a in zip(comum, w["caixa"])) for w in (v, o))
+            dentro[meu] &= (np.less_equal if n < j else np.less)(v["campo"][meu], o["campo"][dele])
+        alto = np.zeros_like(dentro)
+        if len(v["nomes"]) > 1:
+            # GUARDA: cada peça de cada corte vai inteira para um nome; partida ao meio, ela viraria dois contornos encostados.
+            arv, canto = cKDTree(v["linha"]), [c.start for c in v["caixa"]]
+            for z in np.flatnonzero(dentro.any((1, 2))):
+                lab, n = ndi.label(dentro[z], VIZ[0])
+                for i, c in enumerate(ndi.center_of_mass(dentro[z], lab, range(1, n + 1)), 1):
+                    if arv.query((np.r_[z, c] + canto) * np.array(sp, float))[1] >= v["corte"]:
+                        alto[z] |= lab == i
+        for k, parte in zip(v["chaves"], (dentro & ~alto, alto)):
+            cheia = np.zeros(forma, dtype=bool)
+            cheia[v["caixa"]] = parte
+            yield k, cheia
+
+
+def _seguidos(cortes):
+    """Os trechos de cortes seguidos, do menor para o maior; dois separados por até dois cortes são um só."""
+    c = np.unique(np.asarray(cortes, int))
+    k = np.flatnonzero(np.diff(c) > 3)
+    return [[int(a), int(b)] for a, b in zip(c[np.r_[0, k + 1]], c[np.r_[k, len(c) - 1]])] if len(c) else []
+
+
+def onde(trechos, grade):
+    """Em que altura da série ficam os trechos, na coordenada da tomografia e no número do corte."""
+    if len(trechos) > 3:
+        trechos = [[trechos[0][0], trechos[-1][1]]]
+    dito = []
+    for a, b in trechos:
+        cortes = "cortes %d a %d" % (a + 1, b + 1) if b > a else "corte %d" % (a + 1)
+        z = None if grade is None or grade.altura(a) is None else sorted(grade.altura(k) for k in (a, b))
+        dito.append(cortes if z is None else "de z %.0f a %.0f mm (%s)" % (*z, cortes) if b > a else "em z %.0f mm (%s)" % (z[0], cortes))
+    return " e ".join(dito)
+
+
+def _dos_vasos(faixas, qual, vasos, grade):
+    """O vaso, por extenso, e a altura de cada trecho dele que está em `faixas`. A comum e a interna do mesmo lado são um vaso só."""
+    juntos = {}
+    for v in vasos:
+        for a, b in (faixas.get(v) or {}).get(qual, ()):
+            base, _, lado = v.rpartition("_")
+            nome = "%s %s" % (POR_EXTENSO[base], LADO[lado]) if lado in LADO else POR_EXTENSO[v]
+            juntos.setdefault(nome, []).append(np.arange(a, b + 1))
+    return ["%s, %s" % (n, onde(_seguidos(np.concatenate(k)), grade)) for n, k in juntos.items()]
+
+
+def nota_do_composto(vasos, faixas, grade):
+    """O que a estrutura que reúne vários vasos diz dos trechos estimados e dos que ficaram sem contorno."""
+    feitos, faltam = (_dos_vasos(faixas, q, vasos, grade) for q in ("estimado", "falta"))
+    return " ".join(filter(None, (
+        feitos and "%d vaso(s) do composto com trecho completado por codigo, estimado pelos vizinhos. Conferir: %s." % (len(feitos), "; ".join(feitos)),
+        faltam and "Falta contorno: %s. Conferir e desenhar." % "; ".join(faltam))))
+
+
+def nos_niveis(niveis, faixas, grade):
+    """O que cada nível cervical diz do vaso que passa por ele e está sem contorno. `niveis` dá a máscara e os vasos de cada um."""
+    notas = {}
+    for nivel, (m, vasos) in niveis.items():
+        faltam = {v: faixas[v]["falta"] for v in vasos if faixas.get(v, {}).get("falta")}
+        if not faltam:
+            continue
+        tem = np.flatnonzero(np.asarray(m, dtype=bool).any((1, 2)))
+        aqui = {v: {"falta": _seguidos([k for k in tem if any(a <= k <= b for a, b in t)])} for v, t in faltam.items()}
+        ditos = _dos_vasos(aqui, "falta", vasos, grade)
+        if ditos:
+            notas[nivel] = "O nivel nao inclui a %s: falta contorno do vaso ali. Conferir." % "; a ".join(ditos)
+    return notas
+
+
+def do_pescoco(masks, sp, hu, mm=0.0, achar=None, log=None, grade=None):
+    """As carótidas e as jugulares da série já refeitas e com `mm` de parede, sem tocar em `masks`: é o vaso que os níveis cervicais
+    incluem. O que não deu para refazer volta como a rede entregou."""
+    nome = achar or (lambda k: k if k in masks else None)
+    por_cima, eixos = ChainMap({}, masks), []
+    na_serie(por_cima, sp, hu, achar, log, so=NO_PESCOCO, eixos=eixos, grade=grade)
+    por_cima.update(com_parede(eixos, np.shape(hu), sp, mm))
+    return {v: por_cima[nome(v)] for v in NO_PESCOCO if nome(v) in por_cima}
+
+
+def _sem_contorno(masks, visto, sp, nome, so, invertida, n):
+    """Os cortes em que a carótida e a jugular deviam ter contorno e não têm: entre o começo e o fim do que a rede viu, e dali até a
+    primeira vértebra, por onde as duas passam a caminho do crânio. `visto` são os cortes de cada vaso antes do refinamento."""
+    sobe = lambda k: n - 1 - np.asarray(k, int) if invertida else np.asarray(k, int)
+    faixa = lambda v: _caixa_da(masks[nome(v)], sp, 0.0) if nome(v) in masks else None
+    c1, baixo = faixa("vertebrae_C1"), any(faixa("vertebrae_C%d" % i) for i in range(3, 8)) and not faixa("skull")
+    # GUARDA: sem a rede que vê a interna e a jugular, ou sem osso que diga a altura, o vaso acaba onde a rede acaba.
+    correu = any(v in visto for v in NO_PESCOCO if v not in CONTINUA)
+    topo = -1 if not correu or not (c1 or baixo) else int(sobe([c1[0].start, c1[0].stop - 1]).min()) if c1 else n - 1
+    cadeia = lambda v: [q for q in (v, CONTINUA.get(v)) if q in visto]
+    pontas = lambda quais: sobe([k for q in quais for k in (visto[q].start, visto[q].stop - 1)])
+    fora = {}
+    for v in ("common_carotid_artery_", "internal_jugular_vein_"):
+        for lado, outro in (("right", "left"), ("left", "right")):
+            dele, do_par = cadeia(v + lado), cadeia(v + outro)
+            if so is not None and v + lado not in so or not (dele or do_par and correu):
+                continue
+            z = pontas(dele or do_par)
+            tem = [np.flatnonzero(np.asarray(masks[nome(q)], dtype=bool).any((1, 2))) for q in dele]
+            ate = topo if topo - z.max() > FIM_DO_VASO_MM / sp[0] else z.max()
+            falta = np.setdiff1d(np.arange(z.min(), ate + 1), sobe(np.concatenate(tem)) if tem else [])
+            fora.update({q: _seguidos(sobe(falta)) for q in dele or [v + lado] if len(falta)})
+    return fora
+
+
+def na_serie(masks, sp, hu, achar=None, log=None, prazo_s=PRAZO_DA_SERIE_S, so=None, eixos=None, grade=None, faixas=None):
     """Refina, no lugar, os vasos que a rede deixou partidos, soltos da origem ou com o calibre oscilando.
 
-    Devolve a observação de cada vaso alterado. O que está inteiro e regular fica como a rede entregou.
+    Devolve a observação de cada vaso alterado. O que está inteiro e regular fica como a rede entregou, menos carótidas e
+    jugulares: essas são sempre refeitas, e `eixos` recebe de cada uma o que `com_parede` precisa para somar a margem.
+    `so` limita a conta a alguns vasos. `grade` é a da série: diz se ela vem com os pés primeiro e a altura de cada corte. `faixas`
+    recebe, de cada vaso, os cortes do trecho estimado e os que ficaram sem contorno.
     """
     nome = achar or (lambda k: k if k in masks else None)
     dizer = log or (lambda _t: None)
-    notas, t0 = {}, time.time()
+    # GUARDA: o prazo conta o processador gasto nesta conta, e não o relógio. Com a máquina ocupada, o mesmo exame sairia com menos vasos refeitos.
+    notas, t0 = {}, time.thread_time()
+    eixos = [] if eixos is None else eixos
+    invertida = grade is not None and grade.sentido[0] == "inf"
+    visto = {v: _caixa_da(masks[nome(v)], sp, 0.0) for v in NO_PESCOCO if nome(v) in masks}
+    visto, trechos = {v: c[0] for v, c in visto.items() if c is not None}, {}
+
+    def anotar(vaso, chave, mm, cortes):
+        trechos.setdefault(vaso, {})["estimado"] = _seguidos(cortes)
+        ali = "" if grade is None else " " + onde(trechos[vaso]["estimado"], grade)
+        notas[chave] = "Vaso completado por codigo em %.0f mm em que a rede falhou: trecho estimado pelos vizinhos, conferir%s." % (mm, ali)
     for vaso, origem in VASOS_DA_SERIE:
+        if so is not None and vaso not in so or any(vaso in v["nomes"] for v in eixos):
+            continue
         k = nome(vaso)
         cx = _caixa_da(masks[k], sp, PONTE_MAX_MM + 20.0) if k in masks else None
         if cx is None:
             continue
-        if time.time() - t0 > prazo_s:
+        if time.thread_time() - t0 > prazo_s:
             dizer("vasos: prazo do refinamento esgotado; os demais ficam como a rede entregou")
             break
+        if vaso in NO_PESCOCO:
+            novos, antes = _eixos_de(vaso, origem, masks, sp, hu, nome, invertida)
+            prontas = dict(com_parede(novos, masks[k].shape, sp))
+            depois = sum(m.sum((1, 2)) for m in prontas.values()) if prontas else np.zeros(len(hu), int)
+            # GUARDA: o trecho estimado tem o calibre dos vizinhos e fica fora da conta. Com ele, o vaso de que a rede viu pouco seria recusado.
+            certo = ~np.isin(np.arange(len(hu)), np.concatenate([[]] + [c for v in novos for c in v["estimados"]]))
+            muda = depois[certo].sum() / max(antes[certo].sum(), 1)
+            antes, depois = antes.sum(), depois.sum()
+            if not novos or not VOLUME_ACEITO[0] <= muda <= VOLUME_ACEITO[1]:
+                dizer("vasos: %s mantido como a rede entregou; o refinamento mudaria o volume de %.0f%%" % (vaso, 100 * muda))
+                continue
+            eixos += novos
+            masks.update(prontas)
+            for v in novos:
+                dizer("vasos: %s num eixo só: %d falha(s) ligada(s), %d mm completados, %.1f -> %.1f mL" % (
+                    " e ".join(v["nomes"]), v["pontes"], sum(map(len, v["estimados"])) * PASSO, antes * float(np.prod(sp)) / 1000,
+                    depois * float(np.prod(sp)) / 1000))
+                for n, c, cortes in zip(v["nomes"], v["chaves"], v["estimados"]):
+                    if len(cortes):
+                        anotar(n, c, len(cortes) * PASSO, cortes)
+            continue
         m = np.array(masks[k][cx], dtype=bool)
         o = nome(origem)
         mae = np.array(masks[o][cx], dtype=bool) & ~m if o in masks else None
@@ -748,9 +1091,122 @@ def na_serie(masks, sp, hu, achar=None, log=None, prazo_s=PRAZO_DA_SERIE_S):
         dizer("vasos: %s refinado (%s): %d falha(s) ligada(s), %.0f mm refeitos, %.1f -> %.1f mL"
               % (vaso, porque, len(info["pontes"]), info.get("reconstruidas_mm", 0), antes * ml, depois * ml))
         if info.get("reconstruidas_mm", 0) >= 1:
-            notas[k] = ("Vaso completado por codigo em %.0f mm em que a rede falhou: trecho estimado pelos vizinhos, conferir."
-                        % info["reconstruidas_mm"])
+            cortes = np.round(info["refeito"][:, 0] / sp[0]).astype(int) + cx[0].start
+            anotar(vaso, k, info["reconstruidas_mm"], np.clip(cortes, 0, masks[k].shape[0] - 1))
+    for k, m in com_parede(eixos, np.shape(hu), sp):
+        masks[k] = m
+    for v, falta in _sem_contorno(masks, visto, sp, nome, so, invertida, len(hu)).items():
+        trechos.setdefault(v, {})["falta"] = falta
+        dizer("vasos: %s sem contorno: %s" % (v, onde(falta, grade)))
+        ali = "" if grade is None else " " + onde(falta, grade)
+        if v in visto:
+            notas[nome(v)] = " ".join(filter(None, (notas.get(nome(v)), "Falta contorno do vaso%s: a rede nao o viu ali. Conferir e desenhar." % ali)))
+    if so is None and time.thread_time() - t0 <= prazo_s:
+        feito = porta_na_serie(masks, sp, hu, nome, dizer)
+        if feito:
+            anotar(PORTA, *feito)
+    if faixas is not None:
+        faixas.update(trechos)
     return notas
+
+
+def _raio_ali(dentro, sp, ponto, alcance=7.0):
+    """O maior raio do vaso perto do ponto, e onde fica esse centro."""
+    lo = [max(0, int((p - alcance) / x)) for p, x in zip(ponto, sp)]
+    hi = [int((p + alcance) / x) + 2 for p, x in zip(ponto, sp)]
+    d = dentro[tuple(slice(a, b) for a, b in zip(lo, hi))]
+    if not d.size or d.max() <= 0:
+        return None
+    k = np.array(np.unravel_index(int(np.argmax(d)), d.shape)) + lo
+    return float(d.max()), k * np.array(sp, float)
+
+
+def completar_porta(hu, m, sp, proibido=None, pancreas=None, max_mm=PORTA_MAX_MM):
+    """Liga os pedaços da veia porta e da esplênica. O que a rede entregou fica igual; só entra o trecho que faltava."""
+    info = dict(pontes=[], mm=0.0)
+    m = np.asarray(m, bool)
+    if not m.any():
+        return m, info
+    cx = caixa(m, sp, 25.0)
+    h, a = hu[cx].astype(np.float32), m[cx]
+    f = np.zeros_like(a) if proibido is None else proibido[cx] & ~a
+    c, par, med, _larg = campo(h, None, a, f, sp)
+    distingue = True
+    if pancreas is not None and pancreas[cx].any():
+        p = pancreas[cx]
+        # GUARDA: sem contraste a imagem não separa a veia do pâncreas. Quem segue a densidade vai parar no meio dele, e o meio tem de
+        # custar mais que a beira.
+        distingue = abs(med - float(np.median(h[p]))) >= 20.0
+        beira = distancia(p, sp) <= 3.0
+        if not distingue:
+            fundo = ndi.distance_transform_edt(p | a, sampling=sp) > 5.0
+            c = np.where((c > 0) & fundo & ~a, c + 0.3, c)
+            beira &= ~fundo
+        c = np.where((c > 0) & beira & ~a, np.maximum(0.75 * c, 0.05), c)
+    _tronco, pontes, _sobras = ligar(a, c, sp, None, max_mm)
+    info["pontes"] = [{k: x for k, x in q.items() if k != "pontos"} for q in pontes]
+    if not pontes:
+        return m, info
+    dentro = ndi.distance_transform_edt(a, sampling=sp)
+    sd = assinada(a, sp)
+    novo = np.zeros_like(a)
+    for q in pontes:
+        linha = np.asarray(q["pontos"], float)
+        ini, fim = _raio_ali(dentro, sp, linha[0]), _raio_ali(dentro, sp, linha[-1])
+        raios = [np.clip(p[0], *RAIO_DA_PORTA_MM) if p else RAIO_DA_PORTA_MM[0] for p in (ini, fim)]
+
+        linha = np.concatenate([[ini[1]] if ini else linha[:1], linha, [fim[1]] if fim else linha[-1:]])
+        linha = alisar(reamostrar(linha), 3.0)
+        if distingue and len(linha) >= 6:
+            linha = pela_imagem(linha, sd, par, sp, float(max(raios) + 5.0))
+        fino = reamostrar(linha, 0.5)
+        r = np.interp(np.arange(len(fino)), [0, max(len(fino) - 1, 1)], raios)
+        lo = np.maximum(np.floor((fino.min(0) - max(raios)) / sp).astype(int), 0)
+        hi = np.minimum(np.ceil((fino.max(0) + max(raios)) / sp).astype(int) + 1, a.shape)
+        g = np.stack(np.meshgrid(*[np.arange(x, y) for x, y in zip(lo, hi)], indexing="ij"), -1).reshape(-1, 3)
+        d, i = cKDTree(fino).query(g * np.array(sp, float))
+        novo[tuple(g[d <= r[i]].T)] = True
+        info["mm"] += q["mm"]
+    # GUARDA: o trecho ligado não entra em gordura, em ar nem em órgão vizinho.
+    novo &= ~f & (ndi.gaussian_filter(np.clip(h, -200, 400), [1.0 / x for x in sp]) > -40)
+    lab, _n = ndi.label(novo | a, VIZ)
+    vale = np.unique(lab[a])
+    saida = m.copy()
+    saida[cx] |= novo & np.isin(lab, vale[vale > 0])
+    info["mm"] = round(info["mm"], 1)
+    return saida, info
+
+
+def porta_na_serie(masks, sp, hu, achar=None, log=None):
+    """Completa, no lugar, a veia porta e esplênica que a rede partiu. Devolve a chave dela, os mm e os cortes completados; None sem falha."""
+    nome = achar or (lambda k: k if k in masks else None)
+    k = nome(PORTA)
+    cx = _caixa_da(masks[k], sp, 30.0) if k in masks else None
+    if cx is None:
+        return None
+    m = np.array(masks[k][cx], dtype=bool)
+    if (np.bincount(ndi.label(m, VIZ)[0].ravel())[1:] * float(np.prod(sp)) / 1000.0 >= ILHA_MIN_ML).sum() < 2:
+        return None
+    fora = np.zeros_like(m)
+    for j in filter(None, map(nome, PAREDE_DA_PORTA)):
+        if j in masks:
+            fora |= np.asarray(masks[j][cx], dtype=bool)
+    p = nome(PANCREAS)
+    novo, info = completar_porta(np.asarray(hu[cx], np.float32), m, sp, fora, np.asarray(masks[p][cx], dtype=bool) if p in masks else None)
+    entrou = novo & ~m
+    if not entrou.any():
+        return None
+    cheia = np.array(masks[k], dtype=bool)
+    cheia[cx] = novo
+    masks[k] = cheia
+    if p in masks and (np.asarray(masks[p][cx], dtype=bool) & entrou).any():
+        resto = np.array(masks[p], dtype=bool)
+        resto[cx] &= ~entrou
+        masks[p] = resto
+    if log:
+        log("vasos: %s com %d falha(s) ligada(s), %.0f mm, +%.1f mL"
+            % (PORTA, len(info["pontes"]), info["mm"], entrou.sum() * float(np.prod(sp)) / 1000.0))
+    return k, max(info["mm"], 1.0), np.flatnonzero(entrou.any((1, 2))) + cx[0].start
 
 
 

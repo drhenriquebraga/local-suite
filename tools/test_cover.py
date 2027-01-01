@@ -513,9 +513,9 @@ def teste_a_engrenagem_acende_com_versao_nova():
             checar("  com as duas versoes", u"8.2" in txt and u"8.4" in txt,
                    txt[:120])
             ag = pg.locator(u"#rv-aviso button.rv-pri")
-            checar("  e o botao principal e o «Atualizar agora»",
+            checar("  e o botao principal e o «Atualizar»",
                    ag.count() == 1
-                   and ag.inner_text().strip() == u"Atualizar agora",
+                   and ag.inner_text().strip() == u"Atualizar",
                    ag.inner_text() if ag.count() else u"(sem botao)")
             checar("  sem a frase de que o programa nao se atualiza sozinho",
                    u"atualiza sozinho" not in txt and u"reabre sozinho" in txt,
@@ -535,18 +535,31 @@ def teste_a_engrenagem_acende_com_versao_nova():
             checar("  o ponto e o vermelho de perigo das fichas",
                    bool(cor) and cor[1].lower() == u"#e96a5c"
                    and cor[0] == u"rgb(233, 106, 92)", repr(cor))
-            pg.click(u"#rv-aviso .rv-sec")
+            depois = pg.locator(u"#rv-aviso .rv-sec")
+            checar("  e o outro botao e o «Depois»",
+                   depois.inner_text().strip() == u"Depois", depois.inner_text())
+            depois.click()
             pg.wait_for_timeout(450)
-            vista = pg.evaluate(u"localStorage.getItem('radai_versao_vista')")
-            checar("Fechar tira o aviso", pg.locator(u"#rv-aviso").count() == 0)
+            checar("«Depois» tira o aviso", pg.locator(u"#rv-aviso").count() == 0)
             checar("  e o ponto continua na engrenagem",
                    pg.locator(_ENGRENAGEM + u" .ui-ponto").count() == 1)
-            checar("  e o navegador guarda a versao vista", vista == u"8.4",
-                   repr(vista))
-            pg.reload(wait_until="domcontentloaded")
-            n, vis, _t = _estado_da_porta(pg, 1200)
-            checar("recarregada: o ponto volta e o aviso NAO (uma vez por "
-                   "versao)", n == 1 and not vis, u"%s %s" % (n, vis))
+            for rotulo, guardar, esperado in (
+                    (u"recarregada no mesmo dia: o ponto volta e o aviso NAO", None, False),
+                    (u"  no dia seguinte, o aviso volta",
+                     u"{versao: '8.4', dia: 'Mon Jan 01 2001'}", True),
+                    (u"  e o «Depois» de uma versao nao cala a seguinte",
+                     u"{versao: '8.3', dia: new Date().toDateString()}", True)):
+                if guardar:
+                    pg.evaluate(u"localStorage.setItem('radai_versao_depois',"
+                                u" JSON.stringify(%s))" % guardar)
+                pg.reload(wait_until="domcontentloaded")
+                n, vis, _t = _estado_da_porta(pg, 1200)
+                checar(rotulo, n == 1 and vis is esperado, u"%s %s" % (n, vis))
+            pg.keyboard.press(u"Escape")
+            pg.wait_for_timeout(450)
+            checar("Esc vale como «Depois»",
+                   pg.locator(u"#rv-aviso").count() == 0
+                   and u"8.4" in pg.evaluate(u"localStorage.getItem('radai_versao_depois')"))
             ctx.close()
 
             ctx, pg, ped = _porta_servida(nav, porta, [_VERSAO_404])
@@ -557,7 +570,7 @@ def teste_a_engrenagem_acende_com_versao_nova():
                    u"%s %s %s" % (n, vis, ped))
             ctx.close()
 
-            nunca = dict(_VERSAO_404, estado=u"nunca")
+            nunca = dict(_VERSAO_404, estado=u"nunca", consultando=True)
             ctx, pg, ped = _porta_servida(nav, porta, [nunca, _VERSAO_NOVA])
             n, vis, _t = _estado_da_porta(pg, 6000)
             checar("com a consulta ainda sem resposta, a porta pergunta de "
@@ -571,7 +584,7 @@ def teste_a_engrenagem_acende_com_versao_nova():
                         u" function(){ window.__chamou++ }; true")
             pg.click(u"#rv-aviso button.rv-pri")
             pg.wait_for_timeout(450)
-            checar("«Atualizar agora» chama a atualizacao com um clique e tira "
+            checar("«Atualizar» chama a atualizacao com um clique e tira "
                    "o aviso", pg.evaluate(u"window.__chamou") == 1
                    and pg.locator(u"#rv-aviso").count() == 0,
                    repr(pg.evaluate(u"window.__chamou")))

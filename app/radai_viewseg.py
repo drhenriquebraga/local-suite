@@ -146,6 +146,7 @@ def series_contornadas(pasta, sem_contorno=False, parar=None):
             "espessura_mm": s.get("espessura_mm"), "kernel": s.get("kernel", ""),
             "modalidade": s.get("modalidade") or "CT",
             "rs": arquivos, "sem_contorno": not arquivos,
+            **({"recusa": s["recusa"]} if s.get("arquivo_unico") else {}),
         })
     if not out:
         return [], (u"Nenhuma série contornada em %s. Séries sem RTSTRUCT ao "
@@ -182,6 +183,9 @@ def resolver_pasta_do_exame(caminho):
 
 def anotar_bilhete(it):
     import radai_thumbnail
+    if it.get("recusa"):
+        it["b"] = None
+        return it
     it["b"] = radai_thumbnail.bilhete(it.get("pasta", u""), it.get("uid", u""))
     lembrar_modalidade(it["b"], it.get("modalidade"))
     return it

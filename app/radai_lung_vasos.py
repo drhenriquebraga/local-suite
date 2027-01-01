@@ -49,6 +49,7 @@ CONTATO_MM = 0.5
 SOLTO_DO_CORTE_MM = 3.0
 CORTE_VIZINHO_MM = 10.0
 PAREDE_MM = 3.2
+JUNTO_DO_CORACAO_MM = 12.0
 AVISO_DA_PAREDE = "A camada fina colada no coração sai como parede dele: conferir vaso que corra junto dele."
 FINO_MM = 0.35
 AREA_MIN_MM2 = 0.3
@@ -485,7 +486,7 @@ def medir(hu, sp, arterias, veias, vias, nodulo, pulmao):
     return dict(g=g, h=h, A=A, V=V, corpo=corpo, fundo=fundo, t=t, escala=escala, ramos=ramos, mascara=~corpo & ~(B & ~rede))
 
 
-def refinar(hu, sp, arterias, veias, vias, nodulo, pulmao, medida=None):
+def refinar(hu, sp, arterias, veias, vias, nodulo, pulmao, medida=None, coracao=None):
     """Redesenha as artérias e veias do recorte.
 
     Devolve as máscaras na grade da TC, o resumo, o eixo (z, y, x em mm, raio, tipo) e os vasos grossos, que ficam com a
@@ -569,7 +570,7 @@ def refinar(hu, sp, arterias, veias, vias, nodulo, pulmao, medida=None):
     if not eixo:
         return dict(masks=vazio, info=info, eixo=np.zeros((0, 5)), grossos=vazio)
     info.update(comprimento_mm=round(info["comprimento_mm"], 1), novos_mm=round(info["novos_mm"], 1))
-    eixo, grossos = _separar_grossos(np.concatenate(eixo), g.sp0, arterias, veias, nodulo, pulmao)
+    eixo, grossos = _separar_grossos(np.concatenate(eixo), g.sp0, arterias, veias, nodulo, pulmao, coracao)
     return dict(masks=_pintar(eixo, grossos, g.sp0, nodulo), info=info, eixo=eixo, grossos=grossos)
 
 
@@ -610,7 +611,7 @@ def _rotular(linhas, grafo, n):
             e["tipo"][:] = ARTERIA
 
 
-def _separar_grossos(eixo, sp, arterias, veias, nodulo, pulmao):
+def _separar_grossos(eixo, sp, arterias, veias, nodulo, pulmao, coracao=None):
     """O vaso grosso fica com a forma da rede: junto do hilo a seção não é um círculo. O resto do eixo vira tubo."""
     forma = nodulo.shape
     ind = np.clip(np.round(eixo[:, :3] / sp).astype(int), 0, np.array(forma) - 1)
@@ -619,6 +620,13 @@ def _separar_grossos(eixo, sp, arterias, veias, nodulo, pulmao):
     marca[tuple(ind[grossa].T)] = True
     fica = ndi.distance_transform_edt(~marca, sampling=sp) <= 7.0 if grossa.any() else marca
     fica |= ~ndi.binary_dilation(ndi.binary_opening(pulmao, iterations=2), iterations=1)
+    if coracao is not None and coracao.any():
+        # GUARDA: a medida de tubo para antes do coração, onde o pulmão em volta acaba. Sem o trecho da rede, a veia que
+        # chega ao átrio sairia partida em duas, e o corte da gravação levaria o pedaço de dentro como se fosse a parede.
+        perto = ndi.distance_transform_edt(~coracao, sampling=sp) <= JUNTO_DO_CORACAO_MM
+        linha = np.ones(forma, bool)
+        linha[tuple(ind.T)] = False
+        fica |= perto & (ndi.distance_transform_edt(linha, sampling=sp) > 1.5)
     return eixo[~grossa], (arterias & fica & ~nodulo, veias & fica & ~arterias & ~nodulo)
 
 
@@ -737,22 +745,52 @@ def _pesos_em(posicoes, n):
 
 
 def _calibre_do_grosso(m, voxel, sp, alcance_mm=12.0):
-    """Diâmetro do vaso grosso perto do voxel da borda dele: o maior círculo inscrito ali em volta."""
-    s = tuple(slice(max(0, int(i - alcance_mm / x)), int(i + alcance_mm / x) + 1) for i, x in zip(voxel, sp))
-    a = np.pad(m[s], 1)
-    d = ndi.distance_transform_edt(a, sampling=sp)[1:-1, 1:-1, 1:-1]
-    j = np.argwhere(m[s])
-    k = np.linalg.norm((j + [x.start for x in s] - voxel) * sp, axis=1) <= alcance_mm / 2
-    return 2 * float(d[tuple(j[k].T)].max()) if k.any() else 0.0
+    """Diâmetro do vaso grosso perto do voxel da borda dele: o do círculo com a área do corte perpendicular ao vaso.
+
+    GUARDA: a distância até o primeiro voxel de fora vai de centro a centro e soma quase um pixel ao diâmetro. Ela só acha o
+    meio do vaso; quem mede é a área, na mediana de vários cortes, para a bifurcação e a ponta não entrarem na conta.
+    """
+    sp = np.asarray(sp, float)
+    s = tuple(slice(max(0, int(i - 2 * alcance_mm / x)), int(i + 2 * alcance_mm / x) + 1) for i, x in zip(voxel, sp))
+    a, canto = np.asarray(m[s], bool), np.array([x.start for x in s])
+    d = ndi.distance_transform_edt(np.pad(a, 1), sampling=sp)[1:-1, 1:-1, 1:-1]
+    j = np.argwhere(a)
+    j = j[np.linalg.norm((j + canto - voxel) * sp, axis=1) <= alcance_mm / 2]
+    if not len(j):
+        return 0.0
+    v = d[tuple(j.T)]
+    raio = float(v.max())
+    meio = j[v >= raio - 1e-6]
+    c = meio[np.argmin(np.linalg.norm((meio - meio.mean(0)) * sp, axis=1))]
+    lab, _ = ndi.label(a, VIZ)
+    q, c = np.argwhere(lab == lab[tuple(c)]) * sp, c * sp
+    for _ in range(3):
+        w = q[np.linalg.norm(q - c, axis=1) <= max(2.5 * raio, 3 * sp.max())]
+        u = np.linalg.svd(w - w.mean(0), full_matrices=False)[2][0]
+        c = w.mean(0) + u * ((c - w.mean(0)) @ u)
+    e1 = np.cross(u, np.eye(3)[np.argmin(np.abs(u))])
+    e1 /= np.linalg.norm(e1)
+    fino = float(sp.min()) / 4
+    t = np.arange(-(n := int(math.ceil((raio + 2 * sp.max()) / fino))), n + 1) * fino
+    plano, areas = c + t[:, None, None] * e1 + t[None, :, None] * np.cross(u, e1), []
+    for o in np.linspace(-1.5 * raio, 1.5 * raio, 9):
+        corte = ndi.map_coordinates(a.view(np.uint8), np.moveaxis((plano + o * u) / sp, -1, 0), order=0, mode="constant")
+        peca, _ = ndi.label(corte)
+        if peca[n, n]:
+            areas.append(float((peca == peca[n, n]).sum()) * fino ** 2)
+    return 2 * math.sqrt(float(np.median(areas)) / math.pi) if areas else max(0.0, 2 * raio - float(sp.min()))
 
 
 def proximidade(peca, eixo, grossos, sp):
-    """Artéria e veia mais próximas da superfície do nódulo: distância livre, calibre e posição (z, y, x em mm)."""
+    """Artéria e veia mais próximas da superfície do nódulo: distância livre, calibre e posição (z, y, x em mm).
+
+    Com uma terceira máscara em grossos, mede também a via aérea.
+    """
     d = radai_vasos.distancia(peca, sp)
 
     d = np.maximum(d - float(np.min(sp)) / 2, 0)
     saida = {}
-    for nome, tipo, m in (("arteria", ARTERIA, grossos[0]), ("veia", VEIA, grossos[1])):
+    for nome, tipo, m in zip(("arteria", "veia", "via_aerea"), (ARTERIA, VEIA, -1), grossos):
         c = eixo[eixo[:, 4] == tipo]
         opcoes = []
         if len(c):
@@ -839,8 +877,9 @@ def rodar_no_nodulo(rodar, ref, device, jid, extra, log):
 def refinar_na_serie(hu, sp, rotulos, nod, pulmoes, lista, cubos, log=None, coracao=None):
     """Refina e corta os vasos nos cubos. Devolve os rótulos novos, os contornos empacotados e o resumo por nódulo.
 
-    Sem contornos empacotados, a entrega sai da máscara, pelo caminho das demais estruturas. A rede segue a veia até
-    dentro do átrio esquerdo; com o coração da série, o vaso termina na face dele.
+    Sem contornos empacotados, a entrega sai da máscara, pelo caminho das demais estruturas.
+    GUARDA: o vaso não é cortado aqui pelo coração. O corte é um só, na gravação, pelo Heart_ai acabado; cortar também pelo
+    coração da rede deixaria um vão entre os dois. `coracao` só tira da medida do vizinho mais próximo o que está dentro dele.
     """
     log = log or (lambda m: None)
     forma = nod.shape
@@ -859,17 +898,17 @@ def refinar_na_serie(hu, sp, rotulos, nod, pulmoes, lista, cubos, log=None, cora
             regiao &= ~recorte(tam, [aqui(b) for b in feitos])
         rede, n = rotulos[s], nod[s]
         art, vei, vias = rede == 3, rede == 4, (rede == 1) | (rede == 2)
-        if coracao is not None:
-            # GUARDA: a rede passa um a tres pixels da borda do coracao e do tronco da pulmonar; so cortada ali, a sobra
-            # vira uma casca em volta deles.
-            regiao &= ~coracao[s]
-            art, vei = (sem_parede(m, coracao[s], sp)[1] for m in (art, vei))
         ar = pulmoes[s] if pulmoes is not None else ndi.binary_opening(np.asarray(hu[s]) < -600, iterations=2)
         try:
-            r = refinar(np.asarray(hu[s], np.float32), sp, art, vei, vias, n, ar)
+            r = refinar(np.asarray(hu[s], np.float32), sp, art, vei, vias, n, ar,
+                        coracao=None if coracao is None else coracao[s])
             a, v = r["masks"]
             for tipo, lista_z in contornos(r["eixo"], r["grossos"], n, regiao, sp).items():
                 contorno[tipo] += [(z + s[0].start, p + [s[2].start, s[1].start], area) for z, p, area in lista_z]
+            eixo, grossos = r["eixo"], r["grossos"]
+            if coracao is not None:
+                k = np.clip(np.round(eixo[:, :3] / sp).astype(int), 0, np.array(tam) - 1)
+                eixo, grossos = eixo[~coracao[s][tuple(k.T)]], tuple(sem_parede(m, coracao[s], sp)[0] for m in grossos)
             for i in quais:
                 _, o, m = lista[i]
                 peca = np.zeros(tam, bool)
@@ -877,7 +916,7 @@ def refinar_na_serie(hu, sp, rotulos, nod, pulmoes, lista, cubos, log=None, cora
                 peca[dentro] = m[tuple(slice(max(x.start, v.start) - x.start, min(x.stop, v.stop) - x.start)
                                        for x, v in zip(o, s))]
                 if peca.any():
-                    for nome, d in proximidade(peca, r["eixo"], r["grossos"], sp).items():
+                    for nome, d in proximidade(peca, eixo, grossos, sp).items():
                         d["indice"] = [float(p / x + v.start) for p, x, v in zip(d.pop("ponto_mm"), sp, s)]
                         nodulos[i][nome] = d
             log("Vasos do pulmão: cubo de %d nódulo(s), %d trechos, %.0f mm de vaso, %.0f mm completados, "
@@ -929,6 +968,113 @@ def sem_repetir(pacote, grandes, dentro=.6):
     return empacotar(ficam) if ficam else pacote
 
 
+VAO_DA_ARVORE_MM = 3.0
+PONTA_DA_ARVORE_MM = 8.0
+DESVIO_MAX_GRAUS = 30.0
+POEIRA_MM3, POEIRA_LONGE_MM = 50.0, 10.0
+ARVORE_MM3 = 1000.0
+
+
+def _ponta(m, perto_de, canto, sp):
+    """Centro, direção e raio, em mm, do trecho de um pedaço junto do ponto dado. None quando ele não tem direção."""
+    q = (np.argwhere(m) + canto) * sp
+    d = np.linalg.norm(q - perto_de, axis=1)
+
+    for alcance in (PONTA_DA_ARVORE_MM, 2 * PONTA_DA_ARVORE_MM):
+        t = q[d <= alcance]
+        if len(t) < 3:
+            return None
+        c = t.mean(0)
+        _, s, v = np.linalg.svd(t - c, full_matrices=False)
+        s = np.sqrt(s ** 2 / len(t) + np.mean(sp) ** 2 / 12)
+        if s[0] >= 1.6 * s[1]:
+            r = np.linalg.norm((t - c) - np.outer((t - c) @ v[0], v[0]), axis=1)
+            return c, v[0], max(1.5 * float(r.mean()), float(np.min(sp)) / 2)
+    return None
+
+
+def _quase_encostados(v, lab, maior, sp):
+    """O par de voxels mais próximo de cada dois pedaços separados por até VAO_DA_ARVORE_MM, medido de face a face."""
+    borda = v & ~ndi.binary_erosion(v) & (lab != maior)
+    p, alcance = np.argwhere(borda), VAO_DA_ARVORE_MM + float(sp.min())
+    n = [int(alcance / x) for x in sp]
+    passos = np.moveaxis(np.indices([2 * k + 1 for k in n]), 0, -1).reshape(-1, 3) - n
+    d = np.linalg.norm(passos * sp, axis=1)
+    achados, base = {}, int(lab.max()) + 1
+    for o in passos[np.argsort(d)][1:int((d <= alcance).sum())]:
+        q = p + o
+        dentro = ((q >= 0) & (q < v.shape)).all(1)
+        a, b = p[dentro], q[dentro]
+        i, j = lab[tuple(a.T)], lab[tuple(b.T)]
+        k = np.flatnonzero((j > 0) & (i != j))
+        par, onde = np.unique(np.minimum(i[k], j[k]).astype(np.int64) * base + np.maximum(i[k], j[k]), return_index=True)
+        for chave, x in zip(par, k[onde]):
+            achados.setdefault(int(chave), (a[x], b[x]))
+    return achados.values()
+
+
+def arvore(vaso, outro, espaco):
+    """Artérias ou veias com os pedaços do mesmo vaso ligados e sem a poeira longe delas: (máscara, ligados, grãos tirados).
+
+    GUARDA: só se liga ponta com ponta, a até 3 mm e na mesma direção. Um pedaço que chega de lado a outro vaso fica como
+    está, porque ali a ligação seria um ramo inventado. O espaço do outro tipo de vaso não é tomado.
+    """
+    sp, vaso = np.asarray(espaco, float), np.asarray(vaso, bool)
+    caixa = radai_vasos.caixa(vaso, tuple(sp), VAO_DA_ARVORE_MM + 1) if vaso.any() else None
+    if caixa is None:
+        return vaso, 0, 0
+    v, livre = vaso[caixa].copy(), ~np.asarray(outro[caixa], bool)
+    lab, n = ndi.label(v, VIZ)
+    if n < 2:
+        return vaso, 0, 0
+    volume = np.bincount(lab.ravel()) * float(np.prod(sp))
+    volume[0] = 0
+    longe = [int(math.ceil(2 * PONTA_DA_ARVORE_MM / x)) + 1 for x in sp]
+    minimo, ligados = math.cos(math.radians(DESVIO_MAX_GRAUS)), 0
+    for p, k in _quase_encostados(v, lab, int(volume.argmax()), sp):
+        i, j, de, ate = lab[tuple(p)], lab[tuple(k)], p * sp, k * sp
+        zona = tuple(slice(max(0, int(c) - f), min(t, int(c) + f + 1)) for c, f, t in zip(k, longe, v.shape))
+        z0, aqui = np.array([a.start for a in zona]), lab[zona]
+        a, b = _ponta(aqui == i, de, z0, sp), _ponta(aqui == j, ate, z0, sp)
+        if a is None or b is None:
+            continue
+        eixo = b[0] - a[0]
+        tamanho = float(np.linalg.norm(eixo))
+        if tamanho < 1e-6 or min(abs(a[1] @ b[1]), abs(a[1] @ eixo) / tamanho, abs(b[1] @ eixo) / tamanho) < minimo:
+            continue
+        g = (np.moveaxis(np.indices(aqui.shape), 0, -1) + z0) * sp
+        ao_longo = lambda x: (x - a[0]) @ eixo / tamanho
+        t, (ini, fim) = ao_longo(g), sorted((ao_longo(de), ao_longo(ate)))
+        raio = min(a[2], b[2])
+        ponte = np.linalg.norm(g - a[0] - (t / tamanho)[..., None] * eixo, axis=-1) <= max(raio, float(sp.max()) / 2)
+
+        ponte &= (t >= ini - sp.max()) & (t <= fim + sp.max()) & livre[zona]
+        juntos, _ = ndi.label(ponte | (aqui == i) | (aqui == j), VIZ)
+        if juntos[tuple(p - z0)] == juntos[tuple(k - z0)]:
+            v[zona] |= ponte
+            ligados += 1
+    lab, n = ndi.label(v, VIZ)
+    volume = np.bincount(lab.ravel()) * float(np.prod(sp))
+    volume[0] = 0
+    tronco = volume >= min(ARVORE_MM3, volume.max())
+    graos = [i for i in range(1, n + 1) if volume[i] < POEIRA_MM3 and not tronco[i]]
+    if graos:
+        borda = tronco[lab]
+        borda &= ~ndi.binary_erosion(borda)
+        perto = cKDTree(np.argwhere(borda) * sp)
+        obj, tirar = ndi.find_objects(lab), np.zeros(n + 1, bool)
+        for i in graos:
+            q = (np.argwhere(lab[obj[i - 1]] == i) + [a.start for a in obj[i - 1]]) * sp
+            tirar[i] = perto.query(q)[0].min() > POEIRA_LONGE_MM
+        v &= ~tirar[lab]
+        graos = int(tirar.sum())
+    if not ligados and not graos:
+        return vaso, 0, 0
+    saida = vaso.copy()
+    saida[caixa] = v
+    return saida, ligados, graos or 0
+
+
 def sem_parede(vaso, coracao, espaco):
     """O vaso fora do coração, sem a camada fina que a rede deixa sobre a parede do átrio. `espaco` em mm, (z, y, x).
 
@@ -951,6 +1097,26 @@ def sem_parede(vaso, coracao, espaco):
     inteiro = fora.copy()
     inteiro[caixa] |= v & c & ndi.binary_dilation(sobra, np.ones((3, 3, 3)), iterations=2)
     return fora, inteiro, (antes - int(sobra.sum())) * float(np.prod(espaco)) / 1000
+
+
+def sem_casca(pacote, casca, inteiro, espaco):
+    """Os contornos prontos sem a camada fina que `sem_parede` tirou da máscara. O que não toca nela volta igual."""
+
+    zona = ndi.binary_dilation(casca, VIZ[1:2]) & ~inteiro
+    if not zona.any():
+        return pacote
+    mm, por, saida = np.asarray(espaco, float)[:0:-1], {}, []
+    for z, xy, area in desempacotar(pacote):
+        por.setdefault(z, []).append((xy, area))
+    for z, aneis in por.items():
+        if not zona[z].any():
+            saida += [(z, xy, area) for xy, area in aneis]
+            continue
+        limite = [(p[:-1, ::-1] - 1) * mm for p in find_contours(np.pad(zona[z], 1).astype(np.float32), .5)]
+        ficam, novos = radai_geom.descontar_aneis([xy * mm for xy, _ in aneis], limite)
+        saida += [(z, *aneis[i]) for i in ficam]
+        saida += [(z, p / mm, -radai_geom.area_poligono(p)) for p in novos if radai_geom.area_poligono(p) >= AREA_MIN_MM2]
+    return empacotar(saida)
 
 
 def sem_coracao(aneis, coracao):

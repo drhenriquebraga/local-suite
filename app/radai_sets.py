@@ -50,6 +50,8 @@ CONJUNTOS = (
 
     {"cod": "ts", "infixo": "TS_", "sufixo": "_ts",
      "nome": "TotalSegmentator",
+
+     "so_leitura": True,
      "rotulo": "TotalSegmentator cru — sem pós-processamento",
      "rotulo_curto": "TS cru",
      "entregue": False, "agrupado": False, "suavizado": False,
@@ -294,6 +296,10 @@ PERMITIDOS_NO_OAR = frozenset([
 SO_NOS_SBRT = frozenset(("Skin", "ChestWall_L", "ChestWall_R", "ribs_left",
                           "ribs_right", "costal_cartilages", "sternum"))
 
+
+SO_POR_PROTOCOLO = frozenset(("prostate", "seminal_vesicles", "ProstateSV", "ProstateBed", "BED_UNION",
+                              "UterusRef", "PELVIS_UNION"))
+
 FORA_DO_OAR_FAST = frozenset([
     "bag_bowel_oar", "anus", "Skin", "ChestWall_L", "ChestWall_R",
     "ribs_left", "ribs_right", "costal_cartilages", "sternum",
@@ -341,6 +347,9 @@ def raiz_sem_sufixo(nome):
     return n
 
 INFIXOS_DE_OUTRO_CONSUMIDOR = ("TX_",)
+# GUARDA: cópia pedida à mão a partir do estudo. Contada como entrega, faria a série parecer contornada e seria apagada ao refazê-la.
+INFIXO_DO_ESTUDO = "ESTUDO_"
+ROTULO_DO_ESTUDO = "ESTUDO ANATOMICO - RASCUNHO"
 
 SEM_DATA = "semdata"
 
@@ -436,7 +445,7 @@ def arquivos_da_serie(nomes, uid):
     for n in (nomes or ()):
         s = u"%s" % n
         if (s.startswith(u"RS_RadAI_") and s.lower().endswith(cauda)
-                and not s.startswith(("RS_RadAI_NOD_LUNG_", "RS_RadAI_ITV4D_"))):
+                and not s.startswith(("RS_RadAI_NOD_LUNG_", "RS_RadAI_ITV4D_", "RS_RadAI_" + INFIXO_DO_ESTUDO))):
             fora.append(s)
     return fora
 
@@ -446,6 +455,12 @@ def do_arquivo(nome):
     if not base.startswith("RS_RadAI_"):
         return None
     resto = base[len("RS_RadAI_"):]
+    if resto.startswith(INFIXO_DO_ESTUDO):
+        return {"cod": "estudo", "infixo": INFIXO_DO_ESTUDO, "sufixo": "",
+                "nome": u"Estudo Anatômico, exportado", "rotulo_curto": u"Estudo Anatômico",
+                "rotulo": u"Estudo Anatômico, exportado",
+                "entregue": False, "agrupado": False, "suavizado": True,
+                "motor": "Local Suite / Estudo Anatômico", "ajuda": ""}
     for c in CONJUNTOS + PLUGINS + SAIDAS_DE_MODO:
         if c["infixo"] and resto.startswith(c["infixo"]):
             return c
@@ -524,6 +539,8 @@ DESCRICAO_DA_ROI = u"%s - sugestao IA nao aprovada"
 DESCRICAO_DA_UNIAO = u"uniao de %s - sugestao IA nao aprovada"
 _FONTE_RETO_JHU = ("Fonte do reto: Johns Hopkins / MICA, TwoStepMalePelvicCTSeg. "
                    "Modelo desenvolvido para TC de pelve masculina no planejamento prostatico.")
+# GUARDA: o que vem depois desta marca é aviso da entrega; quem lê o nome padrão para antes dela.
+ANTES_DA_NOTA = "\nNota: "
 PREFIXO_DO_ACHADO = u"ACHADO:"
 MOTIVO_VAZIO = u"o nome está vazio"
 MOTIVO_ESPACO = u"espaço no começo ou no fim do nome"
@@ -554,7 +571,7 @@ def com_procedencia_do_reto(descricao, fontes):
 
 def nome_padrao_da_descricao(descricao):
     d = u"%s" % (descricao or u"")
-    d = d.partition("\n" + _FONTE_RETO_JHU)[0]
+    d = d.partition("\n" + _FONTE_RETO_JHU)[0].partition(ANTES_DA_NOTA)[0]
     fim = DESCRICAO_DA_ROI.split(u"%s", 1)[1]
     if not d.endswith(fim) or d.startswith(DESCRICAO_DA_UNIAO.split(u"%s")[0]):
         return None
@@ -837,7 +854,8 @@ def _disponiveis(modalidade):
         for k in NIVEIS_STUDY:
             por(k, tasks=(base, "headneck_bones_vessels"), motores=("hnlnl",))
         import radai_pelve
-        for k in radai_pelve.CHAVES_PESSOAIS:
+        import radai_axila
+        for k in (*radai_pelve.CHAVES_PESSOAIS, *radai_axila.chaves()):
             por(k, tasks=(base,))
         if "prostate" in disp:
             por("prostate", tasks=("cads_556_prostate",))
@@ -845,6 +863,10 @@ def _disponiveis(modalidade):
     if mod == "MR":
         for k in ("cauda_equina","vertebrae_cervical","vertebrae_lumbar","vertebrae_thoracic"):
             por(k, tasks=(base,"vertebrae_mr"))
+        # GUARDA: sem rede desta base nem motor. Quem diz qual tarefa do NEURO RT roda é radai_neuro_rodar.
+        import radai_neuro_rodar
+        for k in radai_neuro_rodar.ESTRUTURAS:
+            por(k)
     return disp, base
 
 
@@ -880,7 +902,11 @@ def estruturas_para_tabela(modalidade="CT"):
     do_quiasma = radai_quiasma.DESTINOS if modalidade == "CT" else ()
     opcionais = set(radai_vertebras.chaves(radai_vertebras.CODIGOS)) - {"sacrum"} | set(do_quiasma)
     pelve = radai_pelve.disponivel() if modalidade == "CT" else False
-    indisponiveis = {}
+    indisponiveis, do_neuro = {}, {}
+    if modalidade == "MR":
+        import radai_neuro_rodar
+        do_neuro, prontas = radai_neuro_rodar.ESTRUTURAS, radai_neuro_rodar.disponiveis()
+        indisponiveis.update({k: radai_neuro_rodar.bloqueio_da_estrutura(k, prontas) for k in do_neuro})
     if modalidade == "CT":
         from radai_fontes_v9 import ELEITAS
         import radai_prv_da, radai_v9_motores, radai_hnlnl
@@ -889,6 +915,8 @@ def estruturas_para_tabela(modalidade="CT"):
                 indisponiveis[k] = "Requer o modelo cardíaco MOOSE. Confira o bundle no instalador."
         if not radai_prv_da.instalado():
             indisponiveis["prv_da"] = "Requer o modelo cardíaco MOOSE. Confira o bundle no instalador."
+        import radai_axila, radai_musculos_ombro
+        indisponiveis.update(dict.fromkeys(radai_axila.chaves(), radai_musculos_ombro.disponivel()[1]))
         if not radai_hnlnl.disponivel()[0]:
             for k in radai_hnlnl.NIVEIS_STUDY:
                 indisponiveis[k] = "Requer o modelo dos níveis cervicais. Confira o bundle no instalador."
@@ -911,19 +939,24 @@ def estruturas_para_tabela(modalidade="CT"):
             task = radai_pelve.tarefa_da_chave(k)
             if not pelve:
                 motivo = "Requer o patch Pelve C19. Abra Configurações → 8 · Plugins e Patchs."
+        if modalidade == "CT" and radai_axila.e_volume(k):
+            task = radai_axila.ORIGEM
         if k.startswith("Lvl_"):
             task = "hnlnl"
         if k == "prv_da":
             task = "prv_da"
         if k in do_quiasma:
             task = radai_quiasma.CHAVE
+        if k in do_neuro:
+            task = do_neuro[k][1][0]
         if modalidade == "MR" and k in ("iliopsoas_left", "iliopsoas_right"):
             motivo = "Esta estrutura não é gravada no STUDY de RM."
         fora.append({"task": task, "nome_padrao": nome, "bloqueio": motivo,
                      "chave_anatomica": k,
-                     "no_study": (k in PERMITIDOS_NO_OAR or k in NODULO_NO_STUDY or k == "prv_da"
+                     "no_study": (k in PERMITIDOS_NO_OAR or k in NODULO_NO_STUDY or k == "prv_da" or k in do_neuro
                                   or k.startswith("Lvl_") or k in opcionais),
-                     "opcional": k in opcionais, "fonte": "Braga" if k == "prv_da" or k in do_quiasma else "",
+                     "opcional": k in opcionais or k in do_neuro,
+                     "fonte": "Braga" if k == "prv_da" or k in do_quiasma else "NEURO RT" if k in do_neuro else "",
                      "achado": False, "protocolo": True})
     for p in _achados_da_modalidade(modalidade):
         fora.append({"task": p["task"],
@@ -1005,10 +1038,12 @@ def _itens_do_protocolo(protocolo):
         itens.extend(list((u or {}).get("de") or ()))
     unioes = set(((u or {}).get("nome") or u"").casefold() for u in (p.get("merges") or ()))
     for d in (p.get("derivadas") or ()):
-        origem = u"%s" % ((d or {}).get("origem") or u"")
-        if origem and origem.casefold() not in unioes:
-            from radai_hnlnl import uniao_legada, NOMES_STUDY
-            itens.extend(NOMES_STUDY if uniao_legada(origem) else (origem,))
+        tira = (d or {}).get("menos") if (d or {}).get("forma") == "menos" else ()
+        for origem in ((d or {}).get("origem"), *(tira or ())):
+            origem = u"%s" % (origem or u"")
+            if origem and origem.casefold() not in unioes:
+                from radai_hnlnl import uniao_legada, NOMES_STUDY
+                itens.extend(NOMES_STUDY if uniao_legada(origem) else (origem,))
     return itens
 
 
@@ -1067,6 +1102,10 @@ def _derivadas_e_vazias(p, mod, unioes, vistos, padroes, recusadas):
         de_da_uniao[ORIGEM_LEGADA.casefold()] = list(NIVEIS_STUDY)
     reservados = set(x.lower() for x in padroes)
     criadas = []
+
+    def pecas(origem):
+        de = de_da_uniao.get(origem.casefold())
+        return list(_resolver((origem,), mod)[0]) if de is None else list(de)
     for d in (p.get("derivadas") or ()):
         d = D.limpar(d)
         if not d:
@@ -1075,16 +1114,22 @@ def _derivadas_e_vazias(p, mod, unioes, vistos, padroes, recusadas):
         motivo = motivo_do_nome_proprio(nome) or D.motivo_da_medida(d)
         if motivo is None and (nome.lower() in vistos or nome.lower() in reservados):
             motivo = MOTIVO_REPETIDO
-        de = de_da_uniao.get(d["origem"].casefold())
-        if motivo is None and de is None:
-            de, _a, _rec, _d, _b = _resolver((d["origem"],), mod)
+        de = pecas(d["origem"]) if motivo is None else []
         if motivo is None and not de:
             motivo = u"a origem não sai nesta modalidade"
+        tira = [pecas(n) for n in d.get("menos") or ()] if motivo is None else []
+        if motivo is None and not all(tira):
+            motivo = u"o que sai da subtração não existe nesta modalidade"
         if motivo:
             recusadas.append((nome, motivo))
             continue
         vistos.add(nome.lower())
-        criadas.append({"nome": nome, "de": list(de), "derivada": d})
+        if tira:
+
+            tira = list(dict.fromkeys(k for ks in tira for k in ks))
+            criadas.append({"nome": nome, "de": list(dict.fromkeys((*de, *tira))), "derivada": d, "base": de, "menos": tira})
+        else:
+            criadas.append({"nome": nome, "de": list(de), "derivada": d})
     for v in (p.get("vazias") or ()):
         nome = (u"%s" % v).strip()
         motivo = motivo_do_nome_proprio(nome)

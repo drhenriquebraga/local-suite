@@ -2,6 +2,7 @@
 # GUARDA: este modulo nao exporta malha, imagem nem video: botao de exportar
 # e declaracao de uso pretendido. O RTSTRUCT continua exportando pelo vigia.
 import os
+import re
 
 LAJE_PADRAO_MM = 10.0
 LAJE_MAX_MM = 100.0
@@ -195,7 +196,7 @@ def cena_3d(volume, espacamento_zyx, sentido=None, camadas=("osso", "pele")):
             "erro": u"" if itens else u"nada acima dos limiares nesta série"}
 
 
-VERSAO_MALHA = u"2"
+VERSAO_MALHA = u"3"
 
 PASSO_MALHA_MM = 2.0
 PASSO_MALHA_MIN_MM = 1.0
@@ -203,6 +204,9 @@ CELULAS_NO_MENOR_LADO = 6
 TETO_CELULAS_MALHA = 3000000
 TETO_TRIANGULOS = 80000
 SUAVIZACAO_MALHA_MM = 1.0
+MALHA_FINA = {u"passo_mm": 0.6, u"suavizar_mm": 0.3}
+FINA_ATE_MM = 8.0
+MALHA_DE_DRENAGEM = {u"passo_mm": 1.5, u"suavizar_mm": 0.6}
 K_TRIANGULOS_POR_AREA = 4.0
 TRIANGULOS_POR_CELULA = 2.0
 SO_A_FACE_EXTERNA = (u"skin",)
@@ -831,10 +835,24 @@ def plano_dos_contornos(contornos, tol_mm=3.0):
     return plano if planos >= 0.9 * len(todos) else None
 
 
+def opcoes_da_malha(nome, contornos):
+    # GUARDA: o alisamento padrao apaga o vaso fino e encolhe a metastase
+    # pequena; acima de FINA_ATE_MM ele so tira o degrau entre os cortes.
+    if e_vaso(nome) or u"metastas" in str(nome or u"").lower():
+        if _tamanho_tipico(_niveis(contornos)[0]) < FINA_ATE_MM:
+            return dict(MALHA_FINA)
+    # GUARDA: a drenagem tem faixa de 3 mm rente a parede. Na malha padrao, de
+    # 2 mm, essa faixa fura e solta lascas que o contorno nao tem.
+    if str(nome or u"").upper().startswith(u"LN_"):
+        return dict(MALHA_DE_DRENAGEM)
+    return {}
+
+
 def malha_do_conjunto(conjunto, nome):
     c = conjunto[u"contornos"][nome]
     lps, faces, info = malha_da_estrutura(c, conjunto[u"grade_z"],
-                                          face_externa=e_casca(nome))
+                                          face_externa=e_casca(nome),
+                                          **opcoes_da_malha(nome, c))
     plano = conjunto.get(u"plano")
     if plano is not None and len(lps):
         lps = lps.dot(plano)
@@ -1062,6 +1080,7 @@ _PALAVRAS_DE_VASO = (u"aort", u"arter", u"vein", u"vena", u"venous",
                      u"brachiocephalic", u"brachioceph", u"iliac", u"portal",
                      u"cava", u"venacava", u"vasc", u"pulmonary_v",
                      u"pulmonary_a")
+_ILIACO_SEM_VASO = re.compile(r"crest|crista|iliacus|ili[ao]ps|musc|bone|osso|linf|node|(?:^|[^a-z])lnl?(?:[^a-z]|$)")
 
 
 def e_osso(nome):
@@ -1083,4 +1102,4 @@ def e_vaso(nome):
     raiz = str(raiz or u"").lower()
     if raiz.startswith(u"a_") or raiz.startswith(u"v_"):
         return True
-    return any(p in raiz for p in _PALAVRAS_DE_VASO)
+    return any(p in raiz for p in _PALAVRAS_DE_VASO if p != u"iliac" or not _ILIACO_SEM_VASO.search(raiz))

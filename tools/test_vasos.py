@@ -149,6 +149,84 @@ class NoMotor(Fantoma):
         self.assertNotIn('vasos_completados', meta)
 
 
+class PortaEEsplenica(unittest.TestCase):
+    """Veia deitada atrás do pâncreas, com a mesma densidade dele, partida em duas pela rede."""
+
+    def setUp(self):
+        sp = self.sp = (2.0, 1.5, 1.5)
+        forma = (36, 70, 130)
+        z, y, x = np.mgrid[:36, :70, :130].astype(np.float32)
+        self.eixo = lambda i: (36.0 + 6 * np.sin(i / 20.0), 50.0 + 0.12 * i)
+        cz, cy = self.eixo(x * sp[2])
+        d = np.sqrt((z * sp[0] - cz) ** 2 + (y * sp[1] - cy) ** 2)
+        self.inteira = (d <= 4.0) & (x > 12) & (x < 116)
+        self.falha = (x >= 55) & (x < 72)
+        pancreas = (np.sqrt((z * sp[0] - cz) ** 2 + ((y * sp[1] - cy + 11) / 1.4) ** 2) <= 9) & (x > 20) & (x < 105)
+        self.aorta = (np.hypot(y * sp[1] - 78, x * sp[2] - 95) <= 9)
+        self.hu = np.where(self.inteira | pancreas, 42.0, np.where(self.aorta, 45.0, -95.0)).astype(np.float32)
+        self.rede = self.inteira & ~self.falha
+
+        self.pancreas = (pancreas & ~self.rede) | (self.inteira & self.falha)
+        self.masks = {'portal_vein_and_splenic_vein': self.rede.copy(), 'pancreas': self.pancreas.copy(), 'aorta': self.aorta}
+        self.linhas = []
+
+    def rodar(self):
+        import radai_vasos
+        return radai_vasos.na_serie(self.masks, self.sp, self.hu, log=self.linhas.append)
+
+    @staticmethod
+    def pecas(m):
+        from scipy import ndimage
+        return ndimage.label(m, np.ones((3, 3, 3)))[1]
+
+    def test_a_falha_e_preenchida_e_o_resto_fica_igual(self):
+        self.assertEqual(self.pecas(self.rede), 2)
+        notas = self.rodar()
+        m = np.asarray(self.masks['portal_vein_and_splenic_vein'], bool)
+        self.assertEqual(self.pecas(m), 1)
+        self.assertTrue(m[self.rede].all())
+        falta = self.inteira & self.falha
+        self.assertGreater((m & falta).sum(), 0.55 * falta.sum())
+        z, y, x = np.argwhere(m & ~self.rede).T * np.array(self.sp)[:, None]
+        cz, cy = self.eixo(x)
+        self.assertLess(np.percentile(np.hypot(z - cz, y - cy), 95), 6.5)
+        self.assertTrue(m[:, :, 55:72].any((0, 1)).all())
+        self.assertIn('completado por codigo', notas['portal_vein_and_splenic_vein'])
+        self.assertTrue(any('1 falha(s) ligada(s)' in t for t in self.linhas), self.linhas)
+
+    def test_o_pancreas_devolve_o_que_e_da_veia(self):
+        self.rodar()
+        m, p = (np.asarray(self.masks[k], bool) for k in ('portal_vein_and_splenic_vein', 'pancreas'))
+        self.assertFalse((m & p).any())
+        self.assertEqual((self.pancreas & ~p).sum(), (self.pancreas & m).sum())
+
+    def test_veia_inteira_nao_muda(self):
+        self.masks['portal_vein_and_splenic_vein'] = self.inteira.copy()
+        self.assertEqual(self.rodar(), {})
+        np.testing.assert_array_equal(self.masks['portal_vein_and_splenic_vein'], self.inteira)
+
+    def test_vao_grande_demais_nao_e_inventado(self):
+        import radai_vasos
+        x = np.arange(130)
+        longe = self.inteira & ((x < 30) | (x > 85))
+        self.masks['portal_vein_and_splenic_vein'] = longe.copy()
+        self.assertGreater(56 * 1.5, radai_vasos.PORTA_MAX_MM)
+        self.rodar()
+        np.testing.assert_array_equal(self.masks['portal_vein_and_splenic_vein'], longe)
+
+    def test_nao_entra_no_orgao_vizinho(self):
+        self.masks['aorta'] = self.aorta | (self.inteira & (np.arange(130) >= 60) & (np.arange(130) < 64))
+        self.rodar()
+        self.assertFalse((np.asarray(self.masks['portal_vein_and_splenic_vein'], bool) & np.asarray(self.masks['aorta'], bool)).any())
+
+    def test_o_motor_completa_a_porta(self):
+        import engine
+        import radai_geom
+        fora, meta = engine.preparar_full(dict(self.masks), radai_geom.Grade(self.sp), log=self.linhas.append, volume_hu=self.hu, modalidade='CT')
+        self.assertTrue(np.asarray(fora['portal_vein_and_splenic_vein'], bool)[:, :, 55:72].any((0, 1)).all())
+        self.assertIn('completado por codigo', meta['observacoes']['portal_vein_and_splenic_vein'])
+
+
 class OQueConsulta(unittest.TestCase):
     """Pedido só o vaso, o que o refinamento lê dele chega junto, sem trazer o que não tem a ver."""
 

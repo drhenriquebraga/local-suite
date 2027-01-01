@@ -1954,7 +1954,9 @@ def teste_plano_de_execucao():
                str(p["resumo"]))
         import radai_sets as _cj
         checar(u"traz todos os conjuntos do registro",
-               len(p["conjuntos"]) == len(_cj.CONJUNTOS),
+               len(p["conjuntos"]) == len([c for c in _cj.CONJUNTOS
+                                          if not c.get("so_leitura")])
+               and "ts" not in [c["cod"] for c in p["conjuntos"]],
                u"%d na tela, %d no registro"
                % (len(p["conjuntos"]), len(_cj.CONJUNTOS)))
         marcados = [c["cod"] for c in p["conjuntos"] if c["marcado"]]
@@ -1965,9 +1967,9 @@ def teste_plano_de_execucao():
         checar(u"  e todo conjunto diz quem decide se ele sai (v8.3: sem "
                u"chave no config)", not sem_origem, str(sem_origem))
         vig = dict((c["cod"], c) for c in p["conjuntos"])
-        checar(u"  e no vigia (AUTO) o TS cru e os motores de comparacao "
+        checar(u"  e no vigia (AUTO) os motores de comparacao "
                u"saem DESLIGADOS",
-               not any(vig[k]["marcado"] for k in ("ts", "nv", "cads", "mse")
+               not any(vig[k]["marcado"] for k in ("nv", "cads", "mse")
                        if k in vig),
                str([(k, vig[k]["marcado"]) for k in ("ts", "nv", "cads", "mse")
                     if k in vig]))
@@ -3487,7 +3489,7 @@ def _checar_bloco_sem_nome_e_com_rede(RA, texto, bl, ctx):
            "Conexoes da estacao (destino e momento de cada consulta" in bl, bl[:200])
     checar(u"  a consulta de versão: destino da API, quando, e o que leva",
            "consulta de versao: GET https://api.github.com/repos/drhenriquebraga/"
-           "local-suite/releases/latest | quando: a pedido do usuario em Configuracoes" in bl
+           "local-suite/releases/latest | quando: ao abrir a tela inicial, ou a pedido do usuario em Configuracoes" in bl
            and "User-Agent 'radioterapia-ai-local-suite'" in bl
            and "consulta forcada inclui o instante" in bl
            and "Sem corpo, imagens ou identificadores de paciente" in bl
@@ -7483,7 +7485,8 @@ def teste_o_caso_do_vigia_leva_o_processamento_da_v83():
     pr = d.get("processamento") or {}
     checar(u"modo auto, e a comparacao toda em 0",
            pr.get("modo") == "auto" and pr.get("comparacao")
-           == {"ts": 0, "nv": 0, "cads": 0, "mse": 0}, pr.get("modo"))
+           == {"nv": 0, "cads": 0, "mse": 0},
+           str((pr.get("modo"), pr.get("comparacao"))))
     checar(u"as tasks ligadas: a base e as do torax",
            pr.get("tasks_ligadas") == ["total_v3"] + list(_TORAX),
            pr.get("tasks_ligadas"))
@@ -8533,7 +8536,7 @@ def teste_fechar_pelo_x_nao_mata_a_serie():
     rel = _Relogio()
     p = rp.Pulso(180.0, relogio=rel, graca_s=15.0)
     p.bater("aba1")
-    em = {"o_que": u"a serie do vigia esta rodando"}
+    em = {"o_que": u"a serie do Vigia esta rodando"}
     eventos = []
     v = rp.Vigilancia(p, lambda: eventos.append("encerrou"), lambda: True,
                       log=lambda m: eventos.append(m), acordado=lambda s: True,
@@ -8551,10 +8554,10 @@ def teste_fechar_pelo_x_nao_mata_a_serie():
     v.passo()
     checar(u"  dez minutos depois, com a serie ainda rodando, continua",
            "encerrou" not in eventos)
-    em["o_que"] = u"o turno da noite esta aberto"
+    em["o_que"] = u"a Ronda Automática está aberta"
     rel.t += 600
     v.passo()
-    checar(u"  com o turno da noite aberto, segue o turno",
+    checar(u"  com a Ronda Automática aberta, segue o turno",
            "encerrou" not in eventos)
     em["o_que"] = None
     v.passo()
@@ -8577,7 +8580,7 @@ def teste_fechar_pelo_x_nao_mata_a_serie():
     v3 = rp.Vigilancia(p3, lambda: ev3.append("encerrou"), lambda: True,
                        log=lambda m: None, acordado=lambda s: True,
                        navegador_aberto=lambda: False,
-                       em_curso=lambda: u"a serie do vigia esta rodando",
+                       em_curso=lambda: u"a serie do Vigia esta rodando",
                        ao_adiar=lambda s: ev3.append(("adiar", s)))
     p3.sair("a")
     rel.t += 16
@@ -8605,11 +8608,11 @@ def teste_fechar_pelo_x_nao_mata_a_serie():
     mod.STATE["current"] = {"uid": "12345678", "pid": "PAC_FECHAR"}
     try:
         checar(u"o vigia diz o que segura o fechar, sem o PatientID",
-               mod.o_que_segura_o_fechar() == u"a serie do vigia esta rodando")
+               mod.o_que_segura_o_fechar() == u"a serie do Vigia esta rodando")
         mod.STATE["current"] = None
         mod.STATE["overnight"] = True
-        checar(u"  e o turno da noite aberto tambem segura",
-               mod.o_que_segura_o_fechar() == u"o turno da noite esta aberto")
+        checar(u"  e a Ronda Automática aberta tambem segura",
+               mod.o_que_segura_o_fechar() == u"a Ronda Automática está aberta")
     finally:
         mod.STATE["current"] = None
         mod.STATE["overnight"] = False
@@ -8671,7 +8674,7 @@ def teste_o_turno_na_fila_segura_o_fechar_e_a_tela_que_volta_solta_o_lote():
         fq.overnight(True)
         L.andamento = lambda: {"rodando": True}
         checar(u"turno agendado com o lote andando ate ele: o X segura",
-               mod.o_que_segura_o_fechar() == u"o turno da noite esta na fila")
+               mod.o_que_segura_o_fechar() == u"a Ronda Automática está na fila")
         mod._fila_da_estacao = lambda nome, *a, **k: pedidos.append(nome)
         mod._segurar_a_fila_ao_fechar(True)
         checar(u"  e nao segura a fila: o lote segue ate abrir o turno",
@@ -8679,7 +8682,7 @@ def teste_o_turno_na_fila_segura_o_fechar_e_a_tela_que_volta_solta_o_lote():
         mod._fila_da_estacao = velha_fila
         L.andamento = lambda: {"rodando": False, "terminando": True}
         checar(u"  na passagem do fim do lote para o turno, continua segurando",
-               mod.o_que_segura_o_fechar() == u"o turno da noite esta na fila")
+               mod.o_que_segura_o_fechar() == u"a Ronda Automática está na fila")
         L.andamento = lambda: {"rodando": True, "pausar": True}
         checar(u"lote pausado (o turno nunca chegaria): o X encerra",
                mod.o_que_segura_o_fechar() is None)

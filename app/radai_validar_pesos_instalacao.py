@@ -6,6 +6,10 @@ from pathlib import Path
 import sys
 
 
+def obrigatorios(completo):
+    return ["moose_ribs", "jhu_rectum", "cads_558", "cubero_hn"] if completo else ["moose_ribs"]
+
+
 def validar(raiz):
     sys.path.insert(0, str(raiz))
     import radai_models
@@ -13,10 +17,7 @@ def validar(raiz):
     os.environ["RADAI_MODELOS_DIR"] = str(raiz / "modelos")
     perfil = raiz / "suite-profile.json"
     dados = json.loads(perfil.read_text(encoding="utf-8-sig")) if perfil.exists() else {}
-    modelos = ["moose_ribs"]
-    if dados.get("profile", "full") != "lung-rt":
-        modelos.extend(("jhu_rectum", "cads_558", "cubero_hn"))
-    for ident in modelos:
+    for ident in obrigatorios(dados.get("profile", "full") != "lung-rt"):
         m = radai_models.MODELOS[ident]
         estado = radai_models.estado_do_modelo(ident)
         if not estado["instalado"]:
@@ -27,7 +28,7 @@ def validar(raiz):
             with (pasta / nome).open("rb") as f:
                 for bloco in iter(lambda: f.read(4 << 20), b""):
                     sha.update(bloco)
-            if sha.hexdigest() != m["sha256"][nome]:
+            if sha.hexdigest() not in radai_models._somas_aceitas(m, nome, m["sha256"][nome]):
                 raise ValueError(f"{ident}: integrity failure in {nome}")
 
 

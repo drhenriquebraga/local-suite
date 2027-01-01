@@ -18,16 +18,18 @@ function cena(){
   visible:new Set([1,2,3,4]),opacity:new Map(),meshes:new Map(),sceneSerial:0,initialReady:true,
   sceneViewer:{session:'S',update(r){if(r.meshes)st.desenhos.push(r.meshes.map(m=>m.roi).join(''));},present(){},opacity(){}}};
  const amb={E,cfg:{},reference:()=>({}),mountViewer(){},t:k=>k,errorText:k=>'erro '+k,sceneButton:el(),sceneMessage:el(),sceneCanvas:el(),cameras:el(),
+  sceneRefresh:Object.assign(el(),{hidden:true}),sceneStage:{classList:{toggle(){}}},requestStudy(){},
   window:{dispatchEvent(){}},CustomEvent:class{},
   fetch:async(u,o)=>{
    const id=JSON.parse(o.body).rois[0];st.pedidos.push(id);
    if(id===3&&st.falha==='rede')throw Error('sem rede');
    if(id===3&&st.falha)return {ok:true,json:async()=>({meshes:[],skipped:[{roi:3,reason:st.falha}]})};
    return {ok:true,json:async()=>({meshes:[{roi:id,faces:[[0,1,2]],lines:id===4?[[[0,0,0]]]:[],vertices:[]}],skipped:[]})};}};
- const corpo=corte('  function readOnlyText(','\n')+'\n'+corte('  function sceneKey(){','  function scheduleScene(){')
+ const corpo=corte('  function readOnlyText(','\n')+'\n'+corte('  function sceneKey(){','  function mountViewer(){')
   +corte('  function sceneNotes(','  async function requestScene(')+corte('  async function requestScene(','  function close(discard)');
- const pedir=new Function(...Object.keys(amb),corpo+';return requestScene;')(...Object.values(amb));
- return {E,st,amb,passo:async()=>{st.pedidos=[];st.desenhos=[];await pedir();return {pedidos:st.pedidos,desenhos:st.desenhos,aviso:amb.sceneMessage.hidden?'':amb.sceneMessage.textContent};}};
+ const {pedir,agendar}=new Function(...Object.keys(amb),corpo+';return {pedir:requestScene,agendar:scheduleScene};')(...Object.values(amb));
+ return {E,st,amb,agendar:async()=>{st.pedidos=[];st.desenhos=[];agendar();await new Promise(r=>setTimeout(r,5));return {pedidos:st.pedidos,desenhos:st.desenhos,espera:!amb.sceneRefresh.hidden,aVista:amb.sceneCanvas.style.visibility!=='hidden'};},
+  passo:async keep=>{st.pedidos=[];st.desenhos=[];await pedir(keep);return {pedidos:st.pedidos,desenhos:st.desenhos,aviso:amb.sceneMessage.hidden?'':amb.sceneMessage.textContent};}};
 }
 (async()=>{
  const saida={};
@@ -36,6 +38,10 @@ function cena(){
  }
  const r=cena();r.st.falha='rede';saida.rede=await r.passo();
  const l=cena();l.E.session.rois[3].reason='OFF_PLANE';saida.linhas=(await l.passo()).aviso;
+ const k=cena();k.E.sceneEnabled=true;k.E.visible=new Set([1,2]);await k.passo();
+ k.E.session.revision=2;k.E.session.rois[0].geometry='2.0';saida.mudou=await k.agendar();saida.clicou=await k.passo(true);
+ k.E.visible.add(4);saida.nova=await k.agendar();k.E.visible.delete(4);saida.voltou=await k.agendar();
+ k.E.visible.delete(1);saida.escondeu=await k.agendar();
  saida.ponto={};
  for(const zoom of [1,2,4]){
   const plano=()=>({n:512,w:512,h:512,sx:1,sy:1,zoom,pan:[9,9],index:0,canvas:{width:600,height:600,getBoundingClientRect:()=>({width:600,height:600})}});
@@ -73,6 +79,17 @@ class Cena(unittest.TestCase):
     def test_as_pecas_aparecem_aos_poucos_e_ficam_depois_de_um_erro(self):
         self.assertEqual(self.r["LOW_MEMORY"][0]["desenhos"], ["1", "12", "12", "124"])
         self.assertEqual(self.r["rede"]["desenhos"], ["1", "12"])
+
+    def test_depois_de_cada_mudanca_o_3d_espera_o_clique_com_o_desenho_a_vista(self):
+        parado = {"pedidos": [], "desenhos": [], "espera": True, "aVista": True}
+        self.assertEqual(parado, self.r["mudou"])
+        self.assertEqual(parado, self.r["nova"])
+        self.assertEqual([1], self.r["clicou"]["pedidos"])
+        self.assertTrue(all("1" in d and "2" in d for d in self.r["clicou"]["desenhos"]), self.r["clicou"])
+
+    def test_esconder_o_que_ja_esta_montado_nao_pede_nada_ao_motor(self):
+        self.assertEqual(([], False), (self.r["voltou"]["pedidos"], self.r["voltou"]["espera"]))
+        self.assertEqual({"pedidos": [], "desenhos": ["2"], "espera": False, "aVista": True}, self.r["escondeu"])
 
     def test_contorno_fora_dos_cortes_nao_e_anunciado_como_falha(self):
         self.assertEqual(self.r["linhas"], "sceneLines · R4. offPlane")

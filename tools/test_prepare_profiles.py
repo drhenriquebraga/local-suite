@@ -45,7 +45,8 @@ class PrepareProfileTests(unittest.TestCase):
     def test_instalacao_confirmada_abre_uma_vez_pelo_lancador_da_estacao(self):
         body = r"""
 function T($texto) { return $texto }
-$script:VERSAO_INSTALADOR = 'teste'
+function ConcluirRegistro { }
+$script:VERSAO_INSTALADOR = 'teste'; $script:FASE = 'beta'
 $script:Modo = '1'
 $script:PastaInstalada = 'C:\Pasta de teste\Local Suite'
 $script:AtualizouSoCodigo = $null

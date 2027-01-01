@@ -10,22 +10,23 @@ ITENS = [
     ("neuro",       "/neuro",       u"cruzamento", u"NEURO RT", u"ferramentas de estudo do sistema nervoso central"),
     ("nidus",       "/nidus",       u"cruzamento",      u"Nidus RT",      u"projeção vascular: a mesma lesão em duas incidências"),
     ("nidus_projecao", "/nidus/projecao", u"cruzamento", u"NIDUS RT", u"circular na projeção, ver onde as duas se cruzam"),
-    ("lung",        "/lung",        u"pulmoes",    u"Pulmão",       u"Contorne nódulos pulmonares e estude o movimento na TC 4D, com sugestão de ITV."),
+    ("lung",        "/lung",        u"pulmoes",    u"Pulmão",       u"O 4D CT & ITV fica no ContourLab, e o contorno de nódulos, em Rodar agora."),
+    ("estudo",      "/estudo",      u"corpo",      u"Estudo Anatômico", u"Contorna toda a anatomia que a imagem mostra e abre o resultado em 3D, para estudar."),
     ("elastic_fusao", "/bridge/elastic", u"malha",  u"Fusão elástica", u"registrar duas séries e medir o campo"),
     ("bolus",       "/bolus",       u"bolus",      u"3D Printed Bolus", u"bólus impresso em 3D: a camada sobre a pele, em STL"),
     ("forge",       "/forge",       u"forja",       u"THE FORGE",     u"coortes de TC, desenho de estruturas e treino de modelos"),
     ("bolus_gerar", "/bolus/gerar", u"camadas",      u"Bólus e caixa",   u"fechar a caixa no MPR e gerar o STL"),
-    ("vigia",       "/vigia",       u"lua",      u"Overnight Run · Vigia", u"o lote automático da noite"),
+    ("vigia",       "/vigia",       u"lua",      u"Vigia & Ronda Automática", u"segmenta antes o que chega e entrega o AUTO na Ronda Automática"),
     ("lote",        "/lote",        u"rodar",      u"AutoContorno - Rodar Agora",   u"escolher series e contornar"),
     ("ver",         "/ver",         u"olho",      u"Ver segmentações", u"abrir o que já está contornado"),
     ("procedencia", "/procedencia", u"lapis",      u"Procedência das estruturas", u"o que o programa faz com cada estrutura"),
     ("recon3d",     "/recon3d",     u"cubo",      u"Reconstruções 3D", u"MIP, MinIP e superfície do que já foi contornado"),
     ("bibliografia", "/bibliografia", u"manual", u"Referências e licenças", u"Bibliografia e procedência"),
-    ("config",      "/config",      u"engrenagem",      u"Configurações", u"o vigia, os modelos e o diagnóstico"),
+    ("config",      "/config",      u"engrenagem",      u"Configurações", u"o Vigia, os modelos e o diagnóstico"),
 ]
 
 # GUARDA: a home tem seis cartões e o trilho, o mesmo conjunto. As Reconstruções 3D abrem pelo ContourLab.
-MODULOS_HOME = ("bridge", "autocontorno", "neuro", "lung", "bolus",
+MODULOS_HOME = ("bridge", "autocontorno", "neuro", "estudo", "bolus",
                 "forge")
 
 SEM_ITEM_NO_MENU = ("diagnostico",)
@@ -103,7 +104,7 @@ body{margin-left:var(--ui-lado) !important}
  --mod-cor-fraca:var(--mod-recon-fraco,rgba(49,208,170,.14))}
 .radai-menu a[data-mod="neuro"],.radai-menu a[data-mod="nidus"]{--mod-cor:var(--mod-nidus,#E39B4F);
  --mod-cor-fraca:var(--mod-nidus-fraco,rgba(227,155,79,.14))}
-.radai-menu a[data-mod="lung"]{--mod-cor:var(--mod-recon,#31D0AA);
+.radai-menu a[data-mod="lung"],.radai-menu a[data-mod="estudo"]{--mod-cor:var(--mod-recon,#31D0AA);
  --mod-cor-fraca:var(--mod-recon-fraco,rgba(49,208,170,.14))}
 .radai-menu a[data-mod="forge"]{--mod-cor:var(--mod-forge,#FFB36B);
  --mod-cor-fraca:var(--mod-forge-fraco,rgba(255,179,107,.14))}
@@ -158,10 +159,17 @@ ALIAS = {
     "termos": "bibliografia",
 }
 
-MODULOS = ("bridge", "autocontorno", "neuro", "lung", "bolus", "forge")
+MODULOS = ("bridge", "autocontorno", "neuro", "estudo", "bolus", "forge")
 NO_PE = ("config",)
 
 GRUPOS = [(u"", MODULOS), (u"", NO_PE)]
+
+
+def modulos(lista=None):
+    """Os módulos desta estação. Na compacta, o Pulmão ocupa o lugar do Estudo Anatômico, que ela não tem."""
+    import radai_modules
+    lista = MODULOS if lista is None else lista
+    return tuple(lista) if radai_modules.disponivel("estudo") else tuple("lung" if c == "estudo" else c for c in lista)
 
 
 _JA_RECLAMOU = set()
@@ -299,7 +307,7 @@ def modulo_de(chave):
     c = ALIAS.get(chave, chave)
     if not c:
         return u""
-    if c in MODULOS or c in NO_PE:
+    if c in modulos() or c in NO_PE:
         return c
     try:
         import radai_breadcrumb
@@ -310,7 +318,7 @@ def modulo_de(chave):
             if not p:
                 return u""
             c = p[2]
-            if c in MODULOS or c in NO_PE:
+            if c in modulos() or c in NO_PE:
                 return c
     except Exception:
         return u""
@@ -334,7 +342,7 @@ def html(ativo=""):
         ativo = modulo = "config"
     if modulo in NO_PE:
         ativo = modulo
-    ramo = u' data-trilho-ramo="1"' if modulo in MODULOS else u""
+    ramo = u' data-trilho-ramo="1"' if modulo in modulos() else u""
     partes = [u'<nav class="radai-menu" id="radaiMenu" aria-label="m&oacute;dulos"%s>' % ramo]
 
     def _ico(txt):
@@ -384,7 +392,7 @@ def html(ativo=""):
                 _filhos(c, cor)
         partes.append(u"</div>")
 
-    for c in MODULOS:
+    for c in modulos():
         _item(c)
         if c == modulo:
             _filhos(c, c)
@@ -414,16 +422,17 @@ def aplicar_porta(pagina):
         raiz = radai_breadcrumb.RAIZ
     except Exception:
         raiz = "inicio"
-    pagina = marcar_tela(pagina, raiz)
+    import radai_watcher_tela
+    pagina = radai_watcher_tela.aplicar(marcar_tela(pagina, raiz))
     return _so_traduzir(pagina)
 
 
 def aplicar(pagina, ativo="", com_tarefas=True, com_pendencias=False):
     pagina = _com_ui(pagina)
-    if ativo in ('ver', 'editor_contornos', 'lote', 'recon_neuro', 'recon_anatomia', 'recon_torax', 'recon_vascular',
+    if ativo in ('ver', 'editor_contornos', 'lote', 'estudo_rodar', 'recon_neuro', 'recon_anatomia', 'recon_torax', 'recon_vascular',
                  'nidus_projecao', 'neuro_glioma', 'neuro_metastasis',
                  'neuro_meningioma', 'neuro_anatomia', 'elastic_fusao',
-                 'lung_4d', 'lung_nodulos'):
+                 'lung_4d'):
         import radai_dicom_tools
         pagina = radai_dicom_tools.aplicar(pagina)
     pagina = _com_capa(pagina)
@@ -468,7 +477,7 @@ def e_ferramenta(chave):
         entrada = radai_breadcrumb.ARVORE.get(str(chave or ""))
     except Exception:
         return False
-    return bool(entrada) and entrada[2] in MODULOS
+    return bool(entrada) and entrada[2] in modulos()
 
 
 def marcar_tela(pagina, chave):

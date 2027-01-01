@@ -502,7 +502,7 @@ def _p_processos(ctx, rel):
     py = [p for p in r["processos"] if p["nome"].lower().startswith("python")]
     if py:
         rel["avisos"].append(
-            u"%d python.exe segura a placa (PID %s): o vigia NAO abre CUDA no "
+            u"%d python.exe segura a placa (PID %s): o Vigia NAO abre CUDA no "
             u"proprio processo, entao pode ser um TotalSegmentator orfao de "
             u"serie anterior ou o \"Rodar agora\" em curso"
             % (len(py), u", ".join(str(p["pid"]) for p in py)))
@@ -805,10 +805,10 @@ def _linha_do_recorte_no_corpo(ctx, rel, RT, pasta):
     if pedido is None:
         try:
             pedido = bool(ctx["carregar_engine"]().RECORTE_NO_CORPO_PADRAO)
-            origem = (u"padrao do motor: o vigia desta versao nao entrega a "
+            origem = (u"padrao do motor: o Vigia desta versao nao entrega a "
                       u"chave ao arranque")
         except Exception as e:
-            origem = (u"nao sei: o vigia nao entregou a chave e o motor nao "
+            origem = (u"nao sei: o Vigia nao entregou a chave e o motor nao "
                       u"respondeu (%s)" % type(e).__name__)
     else:
         pedido = bool(pedido)
@@ -924,7 +924,7 @@ def _p_procedencia(ctx, rel):
     d = {}
     cursor = ctx.get("suavizar_mm")
     if cursor is None:
-        L.append(u"nao sei o cursor em uso: o vigia desta versao nao o entrega "
+        L.append(u"nao sei o cursor em uso: o Vigia desta versao nao o entrega "
                  u"ao arranque (o espelho usa o de fabrica e diz)")
     eng = None
     try:
@@ -1083,7 +1083,7 @@ def _p_decisao(ctx, rel):
                  % (u",".join(tarefas), sem_regra))
         if "MR" in mods:
             rel["avisos"].append(
-                u"MR esta no MODALITIES e o vigia desta versao roda a base de CT "
+                u"MR esta no MODALITIES e o Vigia desta versao roda a base de CT "
                 u"na RM (o log de cada serie diz)")
     else:
         L.append(u"tasks por modalidade: %s" % u" | ".join(
@@ -1340,8 +1340,8 @@ def chamadas_de_rede(ctx):
             L.append(u"consulta de versao: DESLIGADA - o endereco das versoes "
                      u"esta fora do formato (%s)" % str(url)[:80])
         else:
-            L.append(u"consulta de versao: GET %s | quando: a pedido do usuario "
-                     u"em Configuracoes%s | User-Agent '%s' e cabecalhos HTTP. "
+            L.append(u"consulta de versao: GET %s | quando: ao abrir a tela inicial, "
+                     u"ou a pedido do usuario em Configuracoes%s | User-Agent '%s' e cabecalhos HTTP. "
                      u"A consulta forcada inclui o instante do pedido para evitar cache. "
                      u"Sem corpo, imagens ou identificadores de paciente. "
                      u"RADAI_URL_VERSOES=0 desliga a consulta."
@@ -1350,9 +1350,15 @@ def chamadas_de_rede(ctx):
                         u"nesta estacao)", agente))
             if _rv._distribuicao_oficial(url):
                 L.append(u"espelho de versoes: GET %s | quando: ao verificar as duas "
-                         u"fontes ou se a fonte principal falhar%s"
+                         u"fontes, se ha versao nova ou se a fonte principal falhar%s"
                          % (_rv.ESPELHO_LATEST, u"" if aceite else
                             u", depois do aceite das conexoes externas"))
+                L.append(u"novidades da versao nova: GET %s, no espelho ou na release do GitHub "
+                         u"(github.com e %s) | quando: depois de achar versao nova%s | ate %d KB, "
+                         u"conferido por tamanho e SHA-256, guardado na memoria. "
+                         u"Sem corpo, imagens ou identificadores de paciente."
+                         % (_rv.NOME_DO_PACOTE, _rv.ENTREGA_DO_GITHUB, u"" if aceite else
+                            u", depois do aceite das conexoes externas", _rv.TETO_DO_PACOTE_BYTES // 1024))
     L.append(u"registro de casos: local, sem teste de conectividade")
     return L
 

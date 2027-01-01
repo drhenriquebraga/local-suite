@@ -12,6 +12,7 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 .vr .ui-bt.mini{padding:5px 12px;font-size:12px}
 .rc-frase{color:var(--text-muted);font-size:13px;line-height:1.65;margin:0 0 14px 0}
 .vr-lista{max-height:330px;margin-top:10px}
+.vr-lista .ua-acao .ui-bt:disabled{width:max-content;max-width:330px;white-space:normal;text-align:start;line-height:1.4;opacity:.85}
 .vr-vazio{border:1px dashed var(--line);border-radius:10px;padding:26px;
  text-align:center;color:var(--text-dim);font-size:12.5px;line-height:1.6}
 .vr-vazio b{display:block;color:var(--text-muted);font-size:13.5px;margin-bottom:6px}
@@ -50,13 +51,15 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 #vr_msg,#vr_acervo_msg{font-size:12.5px;color:var(--text-dim)}
 .vr-sub{font-size:13px;font-weight:650;margin:16px 0 0;color:var(--text);
  display:flex;align-items:center;gap:8px}
-.vr .oculto{display:none !important}
+/* GUARDA: o popup das séries fica fora de .vr. */
+.vr-sub.oculto,.vr-vazio.oculto,.vr .oculto{display:none !important}
 .vr-serie{margin:6px 0 12px}
 .vr-ps{position:relative}
 .vr-ps-ajuda{position:absolute;right:4px;top:8px;z-index:2}
 .vr-campo-l{display:flex;gap:6px;align-items:stretch}
 .vr-campo-l input{flex:1 1 auto;min-width:0}
 .vr-filtro{margin:10px 0 0}
+.vr-sem{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:var(--text-dim)}
 #vr_est{margin:8px 0 0}
 """
 
@@ -88,6 +91,8 @@ PAGINA = u"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 </body></html>"""
 
 ACERVO_HTML = u"""
+ <div class="vr-sem"><span data-radai-frase>Aqui ficam as séries já segmentadas nesta estação.</span>
+  <button type="button" class="ui-bt" onclick="vrSemSegmentacao()" data-radai-frase>Abrir TC ou RM sem segmentação</button></div>
  @TABELA@
  <div id="vr_acervo_msg" class="sub" role="status" style="margin-top:8px"></div>
 """
@@ -107,13 +112,16 @@ PASTA_HTML = u"""
  <div id="vr_msg" class="sub" role="status" style="margin-top:8px"></div>
  <div id="vr_est" class="ui-vl-est" role="status" aria-live="polite"></div>
  <h3 class="vr-sub oculto" id="vr_sub_encontradas">Séries encontradas
-  <span class="ui-ajuda dir" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p data-radai-frase>Escolha a série de TC ou RM. O visor abre o STUDY, o FULL ou um RTSTRUCT importado que corresponda à série. Os dois lados permitem comparar conjuntos no mesmo corte.</p></span></span></h3>
+  <span class="ui-ajuda dir" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p data-radai-frase>Escolha a série de TC ou RM. Ela abre com os contornos que tiver; sem nenhum, abre só a imagem.</p></span></span></h3>
  <div id="vr_vazio" class="vr-vazio oculto"></div>
  <div id="vr_lista" class="ui-acervo vr-lista" aria-label="séries da pasta" hidden></div>
 """
 
 JS = u"""
-var VR = {series: [], escolhida: -1, uidPedido: '', handoff: false, pedido: 0};
+// O pedido de comparar vale para a primeira série aberta, e não para todas as que vierem depois.
+var VR = {series: [], escolhida: -1, uidPedido: '', handoff: false, pedido: 0,
+ comparar: new URLSearchParams(location.search).get('comparar') === '1'};
+function vrPedidoDeComparar(){ const sim = VR.comparar; VR.comparar = false; return sim; }
 function vrPopup(){ return window.uiPopupSerie ? uiPopupSerie('vr_escolha') : null }
 
 function esc(s){
@@ -163,7 +171,7 @@ function vrAcervo(){
   uiPopupSerie('vr_escolha', {sozinho: function(){ return !VR.handoff }});
  if(window.psAbrir) psAbrir('cx_verseg');
  if(!window.uiTabelaAcervo || !vrEl('vr_acervo')) return;
- VR_TABELA = window.uiTabelaAcervo('vr_acervo', {url:vrEl('editor_conteudo')?'/api/acervo/tabela':'/api/ver/acervo',aoAbrir: vrAbrirDoAcervo,
+ VR_TABELA = window.uiTabelaAcervo('vr_acervo', {url:vrEl('editor_conteudo')?'/api/ver/editaveis':'/api/ver/acervo',aoAbrir: vrAbrirDoAcervo,
   vazio: window.uiAjudaAcervoVazio});
  var fav = document.querySelector('[data-ui-fav="vr_pasta"]');
  if(fav) fav._uiAoPreencher = function(){ vrMsg('Pasta favorita preenchida') };
@@ -247,7 +255,7 @@ async function vrNeuroReview(linha){
  }catch(e){if(pick===VR.pedido)vrFalhaAoAbrir(e)}finally{if(pick===VR.pedido)vrCarregandoVisor(false)}
 }
 function vrAbrirDoAcervo(linha, i){
- if(!linha || !linha.bilhete) return;
+ if(!linha || !linha.bilhete && !linha.fila) return;
  if(linha.revisao_neuro){
   vrNeuroReview(linha);return;
  }
@@ -255,9 +263,9 @@ function vrAbrirDoAcervo(linha, i){
  vrCarregandoVisor(true);
  if(vrPedidoAbrir)vrPedidoAbrir.abort();
  var pedido=vrPedidoAbrir=new AbortController();
- fetch('/api/ver/abrir', {method:'POST',signal:pedido.signal,
+ return fetch('/api/ver/abrir', {method:'POST',signal:pedido.signal,
    headers:{'Content-Type':'application/json'},
-   body: JSON.stringify({bilhete: linha.bilhete})})
+   body: JSON.stringify({bilhete: linha.bilhete, fila: linha.fila})})
   .then(function(r){ return r.json() })
   .then(function(d){
    if(pedido.signal.aborted)return; vrPedidoAbrir=null;
@@ -272,6 +280,7 @@ function vrAbrirDoAcervo(linha, i){
    VR.escolhida = -1;
    if(VR.series.length) vrPintar();
    vrAbrirSerie([s], 0);
+   return true;
   })
   .catch(function(e){if(!pedido.signal.aborted)vrFalhaAoAbrir(e)});
 }
@@ -308,6 +317,8 @@ function vrVarrer(o){
   pintar: function(linhas){
    if(pedido !== VR.pedido || !linhas.length) return;
    VR.series = linhas;
+   // A pasta que mostrou séries volta preenchida na próxima visita; a que veio do Rodar agora, não.
+   if(!VR.handoff) try{ localStorage.setItem('radai_ver_ultima_pasta', p) }catch(e){}
    vrEl('vr_sub_encontradas').className = 'vr-sub';
    vrPintar();
   },
@@ -319,10 +330,8 @@ function vrFimDaBusca(linhas, p){
  if(!VR.series.length){
   if(VR.handoff){ VR.handoff = false; VR.uidPedido = ''; vrEscolherDeNovo(); }
   vrEl('vr_lista').hidden = true;
-  vrEl('vr_vazio').innerHTML = '<b data-radai-frase>Nenhuma série contornada aqui</b>'
-    + '<span data-radai-frase>' + esc(uiMolde(@NENHUMA_JS@, [p])) + '</span>'
-    + '<div style="margin-top:12px">'
-    + '<a class="btn pri" href="/lote">Ir para o Rodar agora</a></div>';
+  vrEl('vr_vazio').innerHTML = '<b data-radai-frase>Nenhuma TC ou RM nesta pasta</b>'
+    + '<span data-radai-frase>' + esc(uiMolde(@NENHUMA_JS@, [p])) + '</span>';
   vrEl('vr_vazio').className = 'vr-vazio';
   vrEl('vr_sub_encontradas').className = 'vr-sub';
   try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(e){}
@@ -334,7 +343,7 @@ function vrFimDaBusca(linhas, p){
   var k = -1;
   VR.series.forEach(function(x, j){ if(k < 0 && x.uid === VR.uidPedido) k = j; });
   VR.uidPedido = '';
-  if(k >= 0){ VR.escolhida = k; vrPintar(); vrAbrirSerie(VR.series, k); }
+  if(vrSerieDisponivel(VR.series[k])){ VR.escolhida = k; vrPintar(); vrAbrirSerie(VR.series, k); }
   else vrEscolherDeNovo();
  } else if(VR.handoff) vrEscolherDeNovo();
  VR.handoff = false;
@@ -352,10 +361,64 @@ function vrPintar(){
  }, VR.escolhida);
 }
 
+// A comparação abre no próprio estúdio, com o paciente que já está na tela.
+function vrComparar(){
+ const aberto = window.RadaiContourEditor && window.RadaiContourEditor.current();
+ if(aberto){ aberto.startCompare(); return; }
+ VR.comparar = true; vrEscolherDeNovo();
+}
+// Série sem segmentação se abre pela pasta; com a pasta já preenchida, a lista sai na hora.
+function vrSemSegmentacao(){
+ window.uiGuia('vr_guias', 'pasta');
+ vrEl('vr_pasta').focus();
+ if(vrEl('vr_pasta').value.trim()) vrVarrer();
+}
 function vrEscolherDeNovo(){
  var p = vrPopup(); if(p) p.abrir(vrEl('vr_cartao'));
 }
-function vrAbrirSerie(lista, i){
+function vrNoEditor(cfg){
+ const editor=cfg.inlineRoot;
+ uiCartaoRotulo('vr_cartao',cfg.rotulo);
+ window.uiLado?.('0');window.uiDireita?.('1',false);
+ VR.convite=VR.convite||editor.firstElementChild;
+ editor.replaceChildren();
+ // Desenho retomado já está pronto, e o teclado segue nele: o botão que o abriu saiu da tela.
+ return window.RadaiContourEditor.open(cfg).then(E=>{if(E.initialReady)E.planes[E.active].canvas.focus({preventScroll:true});});
+}
+// Recarregada, a página volta ao desenho que estava aberto, com o clique que ficou em andamento.
+document.addEventListener('DOMContentLoaded',()=>{
+ const editor=vrEl('editor_conteudo');if(!editor||!window.RadaiContourEditor?.back)return;
+ VR.volta=window.RadaiContourEditor.back(s=>{
+  const i=s.identity||{};
+  return {inlineRoot:editor,rotulo:[vrDataBr(i.study_date),i.patient_id,i.series_description].filter(x=>x).join(' · '),chooseSeries:vrEscolherDeNovo,onClose:()=>{if(!window.RadaiContourEditor.current())vrSemSerie();}};
+ }).then(cfg=>{
+  const meu=VR.retomando;VR.retomando=false;if(meu)VR.handoff=false;
+  if(window.RadaiContourEditor.current())return false;
+  if(cfg){vrNoEditor(cfg);return true;}
+  if(meu){if(window.RadaiContourEditor.drafts().length)vrSemSerie();else vrEscolherDeNovo();}
+  return false;
+ }).catch(()=>false);
+});
+// Sem série aberta fica o convite do começo ou, havendo desenho não gravado, a volta a cada um.
+function vrSemSerie(){
+ const guardados=window.RadaiContourEditor.drafts();
+ VR.convite=VR.convite||vrEl('editor_conteudo').firstElementChild;
+ let no=VR.convite;
+ if(guardados.length){
+  no=document.createElement('div');no.className='rce-empty-studio';
+  no.innerHTML='<div class="rce-kept">'
+   +(guardados.length>1?'<p id="vr_guardado" data-radai-frase>Rascunhos guardados nesta sessão</p>':'<p id="vr_guardado" data-radai-frase>Rascunho guardado nesta sessão</p>')
+   +guardados.map((g,i)=>'<div class="rce-kept-one"><span id="vr_guardado_'+i+'" translate="no">'+esc(g.cfg.rotulo)+'</span>'
+    +'<button type="button" class="ui-bt pri" aria-describedby="vr_guardado vr_guardado_'+i+'" data-radai-frase>Continuar o desenho</button></div>').join('')
+   +'<button type="button" class="ui-bt" onclick="vrEscolherDeNovo()" data-radai-frase>Escolher outra série</button></div>';
+  no.querySelectorAll('.pri').forEach((b,i)=>b.onclick=()=>vrNoEditor(guardados[i].cfg));
+ }
+ uiCartaoRotulo('vr_cartao','');
+ vrEl('editor_conteudo').replaceChildren(no);
+ window.radaiRetraduzir?.();
+ no.querySelector('button').focus({preventScroll:true});
+}
+async function vrAbrirSerie(lista, i){
  var s = (lista || [])[i];
  if(!vrSerieDisponivel(s)) return;
  var pp = vrPopup(); if(pp) pp.fechar();
@@ -364,21 +427,29 @@ function vrAbrirSerie(lista, i){
    const current=window.RadaiContourEditor.current();
    if(current?.cfg.b===s.b&&current.initialReady)return;
    if(current){
-    if(current.busy||current.dirty&&!window.confirm(window.RadaiContourEditor.text('discard')))return;
+    if(current.busy||current.dirty&&!await window.RadaiContourEditor.ask('editor.trocar_serie','trocar','discard'))return;
+    if(window.RadaiContourEditor.current()!==current)return;
     current.close(true);if(window.RadaiContourEditor.current())return;
    }
  }
- if(window.uiCartaoRotulo){
-  if(editor) uiCartaoRotulo('vr_cartao', [vrDataBr(s.date), s.pid, s.desc]
-   .filter(function(x){ return x }).join(' · '));
-  else uiCartaoRotulo('vr_cartao', 'Trocar a série', true);
- }
+ if(!editor&&window.uiCartaoRotulo) uiCartaoRotulo('vr_cartao', 'Trocar a série', true);
  VR.pedido++;const review=vrEl('vr_revisao');if(review){review.hidden=true;vrEl('cx_verseg').hidden=false;}
  if(editor){
-   window.uiLado?.('0');window.uiDireita?.('1',false);
-   editor.replaceChildren();
-   const choose=()=>{if(!window.RadaiContourEditor.current()){const b=document.createElement('button');b.type='button';b.className='ui-bt op';b.textContent=window.radaiFrase?.('Escolha a série')||'Escolha a série';b.onclick=vrEscolherDeNovo;editor.replaceChildren(b);}};
-   window.RadaiContourEditor.open({inlineRoot:editor,onClose:choose,nvFirst:new URLSearchParams(location.search).get('tool')==='click',b:s.b,source:'thumbnail',rs:(s.rs||[]).find(r=>r.arquivo&&!r.mapa&&r.cod!=='rotulos'&&r.arquivo!=='@rotulos'&&!/[.]npz$/i.test(r.arquivo))?.arquivo||''});return;
+   const sets=(s.rs||[]).filter(r=>r.arquivo&&!r.mapa&&r.cod!=='rotulos'&&r.arquivo!=='@rotulos'&&!/[.]npz$/i.test(r.arquivo));
+   // Das cópias gravadas no editor, abre a mais recente: o nome traz a data, e a lista vem da mais antiga.
+   const chosen=sets[0]?.cod==='manual'?sets.filter(r=>r.cod==='manual').at(-1):sets[0];
+   // O desenho desta série que ficou guardado continua de onde parou.
+   const guardado=window.RadaiContourEditor.drafts().find(g=>g.cfg.b===s.b);
+   const cfg={inlineRoot:editor,rotulo:[vrDataBr(s.date),s.pid,s.desc].filter(x=>x).join(' · '),chooseSeries:vrEscolherDeNovo,compare:vrPedidoDeComparar(),nvFirst:new URLSearchParams(location.search).get('tool')==='click',b:s.b,source:'thumbnail',rs:guardado?guardado.cfg.rs:chosen?.arquivo||(s.preparada?'preparado':'')};
+   cfg.onClose=receipt=>{
+    // O que foi gravado ou importado entra na linha da lista, e a série reabre nele.
+    const saved=receipt?.basename&&!receipt.fallback,file=saved?receipt.basename:cfg.rs;
+    if(file&&file!=='preparado'&&!sets.some(r=>r.arquivo===file)){
+     s.rs=[...(s.rs||[]),{arquivo:file,cod:saved?'manual':'importado',curto:file,rotulo:file}];s.sem_contorno=false;
+     if(VR.series.length)vrPintar();
+    }
+    if(!window.RadaiContourEditor.current())vrSemSerie();};
+   vrNoEditor(cfg).then(()=>{if(guardado&&cfg.compare)vrComparar();});return;
  }
  vrImportar(true);
  vrCarregandoVisor(false);
@@ -395,10 +466,10 @@ function vrAbrirSerie(lista, i){
   var p = sessionStorage.getItem('radai_ver_pasta');
   var u = sessionStorage.getItem('radai_ver_uid') || '';
   sessionStorage.removeItem('radai_ver_uid');
-  if(!p) return;
-  sessionStorage.removeItem('radai_ver_pasta');
   var alvo = document.getElementById('vr_pasta');
   if(!alvo) return;
+  if(!p){ alvo.value = localStorage.getItem('radai_ver_ultima_pasta') || ''; return; }
+  sessionStorage.removeItem('radai_ver_pasta');
   if(window.uiGuia) window.uiGuia('vr_guias', 'pasta');
   alvo.value = p;
   VR.uidPedido = u;
@@ -406,6 +477,25 @@ function vrAbrirSerie(lista, i){
   if(typeof vrVarrer === 'function'){ vrVarrer({dias: 0}); }
  }catch(e){}
 })();
+(function(){
+ // GUARDA: o endereço leva só o número do cartão da fila; a pasta e o UID ficam no servidor.
+ var f = new URLSearchParams(location.search).get('fila');
+ if(!f) return;
+ VR.handoff = true;
+ document.addEventListener('DOMContentLoaded', function(){
+  Promise.resolve(VR.volta).then(function(voltou){
+  if(voltou){ VR.handoff = false; return; }
+  window.uiCarregando('editor_conteudo', true, 'abrindo a série…');
+  return vrAbrirDoAcervo({fila: f}).then(function(abriu){
+   VR.handoff = false;
+   window.uiCarregando('editor_conteudo', false);
+   if(!abriu) vrEscolherDeNovo();
+  });
+  });
+ });
+})();
+// GUARDA: é a última a rodar antes de a página carregar. Depois disso a lista de séries já teria aberto por cima do desenho retomado.
+try{ if(!VR.handoff && vrEl('editor_conteudo') && sessionStorage.getItem('radai.editor.kept')) VR.retomando = VR.handoff = true; }catch(e){}
 """
 
 
@@ -469,7 +559,7 @@ def _pagina(editor=False):
         cabeca=radai_ui.cabeca_de_funcao(ICONE,u"Click AI Studio",u"",radai_ui.ajuda(u"Clique em cada estrutura e a IA contorna; edite o que precisar e salve um novo RTSTRUCT."),u"autocontorno")
         cabeca=cabeca.replace('</p></span></span>', '</p><p data-rce-help></p></span></span>', 1)
         cartao = ('<div class="rce-series-actions">' + cartao +
-                  '<a class="ui-bt op" href="/lote" data-radai-frase>Segmentar novo caso</a><a class="ui-bt op" href="/ver?comparar=1" data-radai-frase>Comparar segmentações</a></div>')
+                  '<a class="ui-bt op" href="/lote" data-radai-frase>Segmentar novo caso</a><button type="button" class="ui-bt op" onclick="vrComparar()" data-radai-frase>Comparar segmentações</button></div>')
         bloco='<div id="editor_conteudo"><div class="rce-empty-studio"><button type="button" class="rce-start" onclick="vrEscolherDeNovo()">' + radai_ui.icone(u"contornos") + '<span data-radai-frase>Escolha a série</span></button></div></div>'
         alerta=''
     else:
@@ -511,8 +601,10 @@ AJUDA = (
 AJUDA_DA_SERIE = (
     u"No Acervo Local estão as séries que este programa contornou nesta "
     u"estação.",
-    u"Série contornada em outra estação não aparece no acervo: para essa, "
-    u"use a aba Aponte uma pasta.",
+    u"A série que o Vigia já preparou também aparece, mesmo sem RTSTRUCT: "
+    u"ela abre com as estruturas prontas para ver, editar e gravar.",
+    u"Série contornada em outra estação, ou que ainda não tem segmentação, "
+    u"não aparece no acervo: para essa, use a aba Aponte uma pasta.",
     u"O nome do paciente, a modalidade e a espessura são lidos da série na "
     u"hora em que a lista abre, e não ficam gravados no acervo.",
 )
@@ -545,7 +637,31 @@ def _partes_do_padrao():
 
 USO_DA_VARREDURA = "verseg"
 MIN_CORTES = 2
-NENHUMA_CONTORNADA = u"Nenhuma série de imagem encontrada em %s."
+NENHUMA_CONTORNADA = u"Confira se %s é a pasta do exame, com os arquivos DICOM."
+SO_TC_E_RM = u"Aqui só abrem séries de TC e RM."
+
+
+def motivo_para_nao_abrir(serie):
+    """Frase da série que o editor nunca abre; vazia quando ela abre ou não é de imagem."""
+    from radai_contour_edit_i18n import error_message
+    from radai_multiquadro import SEM_IMAGEM, quadros_num_arquivo_so
+    mod = str(serie.get("modalidade") or u"").upper()
+    if mod not in ("CT", "MR"):
+        return SO_TC_E_RM if mod and mod not in SEM_IMAGEM else u""
+    if quadros_num_arquivo_so(serie):
+        return u""
+    if int(serie.get("cortes") or 0) < MIN_CORTES:
+        return error_message("ONE_IMAGE")
+    return error_message("NO_PIXELS") if all(a.get("pixel") for a in serie["arquivos"]) else u""
+
+
+def _preparada(pasta, uid):
+    """A série tem as estruturas guardadas ao lado, prontas para abrir no editor mesmo sem RTSTRUCT."""
+    from radai_estudo_formato import existe
+    try:
+        return existe(pasta, uid)
+    except (OSError, ValueError):
+        return False
 
 
 def linha_contornada(linha, pasta, s):
@@ -555,7 +671,8 @@ def linha_contornada(linha, pasta, s):
     arquivos = radai_viewseg.arquivos_contornados(
         pasta, s.get("uid"), s.get("irmas") or ())
     b = linha.get("bilhete") or u""
-    linha.update({"b": b, "rs": arquivos, "sem_contorno": not arquivos})
+    preparada = _preparada(pasta, s.get("uid"))
+    linha.update({"b": b, "rs": arquivos, "preparada": preparada, "sem_contorno": not arquivos and not preparada})
     radai_viewseg.lembrar_modalidade(b, linha.get("modalidade"))
     return True
 
@@ -565,7 +682,7 @@ def registrar_varredura():
     import radai_viewseg
     return radai_varrer.registrar_series_de_pasta(
         USO_DA_VARREDURA, enriquecer=linha_contornada,
-        resolver=radai_viewseg.resolver_pasta_do_exame)
+        resolver=radai_viewseg.resolver_pasta_do_exame, recusar=motivo_para_nao_abrir)
 
 
 def serie_do_acervo(bilhete, parar=None):
@@ -579,9 +696,21 @@ def serie_do_acervo(bilhete, parar=None):
         if str(s.get("uid") or u"") != str(uid):
             continue
         s = radai_viewseg.anotar_bilhete(dict(s))
+        s["preparada"] = _preparada(pasta, uid)
+        s["sem_contorno"] = bool(s.get("sem_contorno")) and not s["preparada"]
         s.pop("pasta", None)
         return s
     return None
+
+
+def bilhete_da_fila(cartao):
+    """Bilhete da série de um cartão da fila, na pasta em que o acervo a guardou."""
+    import radai_archive
+    import radai_queue_state
+    import radai_thumbnail
+    uid = next((c.get("uid") for c in radai_queue_state.cards() if c.get("id") == cartao), u"")
+    reg = next((r for r in radai_archive.iterar_acervo() if uid and r.get("uid") == uid), None)
+    return radai_thumbnail.bilhete(reg.get("pasta"), uid) if reg else u""
 
 
 def montar(app):
@@ -592,13 +721,27 @@ def montar(app):
     def editor_page():
         return radai_menu.aplicar(_pagina(editor=True),"editor_contornos")
 
+    @app.post("/api/ver/editaveis")
+    async def _editaveis(request: Request):
+        import radai_tabela_acervo
+        from radai_leitura_ativa import executar
+        try:
+            return await executar(request, radai_tabela_acervo.linhas_editaveis)
+        except (OSError, RuntimeError) as e:
+            return {"series": [], "sumiram": 0, "erro": str(e)}
+
+    @app.get("/estudo/caso", response_class=HTMLResponse)
+    def estudo_de_caso():
+        import radai_estudo_ui
+        return radai_menu.aplicar(radai_estudo_ui.pagina(), "estudo_caso")
+
     @app.post("/api/ver/acervo")
     async def archive(request:Request):
         import radai_web,radai_tabela_acervo,radai_thumbnail
         from pathlib import Path
         from radai_leitura_ativa import executar
         try:
-            data=await executar(request,radai_tabela_acervo.linhas)
+            data=await executar(request,radai_tabela_acervo.linhas_editaveis)
         except (OSError, RuntimeError) as e:
             return {"series": [], "sumiram": 0, "erro": str(e)}
         leitor=getattr(app.state,"neuro_native_review",None)
@@ -616,7 +759,7 @@ def montar(app):
     async def _api_abrir(request: Request):
         try:
             c = await request.json() or {}
-            b = str((c or {}).get("bilhete") or u"")
+            b = str((c or {}).get("bilhete") or u"") or bilhete_da_fila(c.get("fila"))
             import radai_web
             from radai_leitura_ativa import executar, bilhete_de_rede
             s = await executar(request,serie_do_acervo, b, rede=bilhete_de_rede(b))
@@ -629,7 +772,8 @@ def montar(app):
     @app.get("/ver", response_class=HTMLResponse)
     def _tela(comparar: bool = False):
         if comparar:
-            return radai_menu.aplicar(_pagina(), "ver")
+            from fastapi.responses import RedirectResponse
+            return RedirectResponse("/contourlab/editor?comparar=1", status_code=307)
         return editor_page()
 
     registrar_varredura()

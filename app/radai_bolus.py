@@ -835,7 +835,7 @@ def _marcas(F, h, direcao, idioma, pontos, off):
     cu, cr = np.nonzero(cabe)
     mu, mr = us.mean(), rs.mean()
     d2 = (cu + Ht / 2.0 - mu) ** 2 + (cr + Wt / 2.0 - mr) ** 2
-    # Place HEAD at the cranial end when that direction lies in the face.
+
     k = int(np.lexsort((d2, cu))[-1]) if com_cabeca else int(np.argmax(d2))
     u0, r0 = int(cu[k]) + folga, int(cr[k]) + folga
     head, up = letras.texto(idioma)[:2]
@@ -944,7 +944,7 @@ def _grade(serie, caixa, margem_extra, casca_mm=None):
     n = np.ceil((tam + 2 * m) / h).astype(int) + 1
     raise Recusa(u"Caixa grande demais: %.1f milhões de voxels a %.1f mm, e o "
                  u"teto é %.0f milhões. Diminua a caixa — o teto existe para "
-                 u"o bólus não disputar memória com o contorno da noite."
+                 u"o bólus não disputar memória com a Ronda Automática."
                  % (np.prod(n) / 1e6, h, TETO_VOXELS / 1e6))
 
 
@@ -1418,7 +1418,7 @@ def gerar(serie, caixa, modo="anatomico", espessura_mm=5, suavizacao_mm=1.0,
         raise Recusa(u"Caixa grande demais para o molde: %.1f milhões de "
                      u"voxels a %.2f mm, e o teto do molde é %.0f milhões — "
                      u"a casca dobra a malha, e o molde não disputa memória "
-                     u"com o contorno da noite. Diminua a caixa, ou gere o "
+                     u"com a Ronda Automática. Diminua a caixa, ou gere o "
                      u"bólus sem o molde."
                      % (np.prod(forma) / 1e6, h, TETO_MOLDE_VOXELS / 1e6))
     Z, Y, X = forma

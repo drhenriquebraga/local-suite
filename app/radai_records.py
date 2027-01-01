@@ -667,7 +667,7 @@ def medir_task(task, plano=None, recuo=None, caixa=None, cache=None, pico=None,
     if p is None:
         return
     import radai_tasks
-    if task not in radai_tasks.POR_NOME and task not in ("total", "total_mr", "cubero_hn", "cads_558", "moose_lv", "cads_556_prostate", "cranio_buti", "hnlnl"):
+    if task not in radai_tasks.POR_NOME and task not in ("total", "total_mr", "cubero_hn", "cads_558", "moose_lv", "cads_556_prostate", "cranio_buti", "hnlnl", "musculos_ombro"):
         return
     d = p["tasks"].setdefault(task, {"cache": False, "recuo_cpu": False})
     if evento_modelo and evento_modelo.get("classe") in (
@@ -1812,7 +1812,7 @@ def resultado_do_campo(info):
         fora["em_espera"] = True
     if info.get("classe") == u"inelegivel":
         fora["inelegivel"] = True
-    for k in ("faltou", "tasks_sem_estrutura"):
+    for k in ("faltou", "tasks_sem_estrutura", "lados"):
         if info.get(k):
             fora[k] = [dict(x) for x in info[k] if isinstance(x, dict)]
     for k in ("regioes", "tasks_do_cache"):

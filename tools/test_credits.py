@@ -132,9 +132,12 @@ _SECAO_DO_MODELO = {
     "totalsegmentator": u"TotalSegmentator",
     "nv_segment_ct": u"NV-Segment-CT (NVIDIA)",
     "cads_open": u"CADS (variante `open`)",
+    "cads_558": u"CADS (variante `open`)",
     "moose": u"MOOSE (ENHANCE.PET)",
+    "moose_ribs": u"MOOSE (ENHANCE.PET)",
     "hnlnl": u"Niveis linfonodais de cabeca e pescoco",
     "cranio_buti": u"CT Brain Segmentation Radiotherapy (estruturas do encefalo em TC)",
+    "musculos_ombro": u"MuscleMap 1.4 (musculos do ombro, para as drenagens da mama)",
 }
 
 

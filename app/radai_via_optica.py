@@ -9,6 +9,7 @@ eixos da cabeça já endireitada, um por linha, na mesma ordem.
 """
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from radai_vasos import alisar, reamostrar
@@ -29,6 +30,15 @@ RAIO_DO_TRATO_MM = 1.8
 RAIO_DA_HASTE_MM = 1.6
 HASTE_MAX_MM = 14.0
 VIZINHOS = np.ones((3, 3, 3), bool)
+
+BORDA_PX = 2
+SOBRE_PX = 4
+SOBRE_MM2 = 4.0
+LASCA_MM2 = 3.5
+LASCA_DO_QUIASMA_MM2 = 10.0
+RAIO_DA_PONTE_MM = 1.6
+VAO_NO_CORTE_MM = 2.6
+VAO_MAX_MM = 8.0
 
 
 def caminho(hu, sp, a, b, a_favor=None, desvio_mm=DESVIO_MM):
@@ -205,12 +215,78 @@ def lascas(parte, vizinho, vezes=10):
     return parte & ~soltos, soltos
 
 
-def inteira(partes):
-    """Verdadeiro quando todas as máscaras, juntas, formam uma peça só."""
-    tudo = None
-    for p in partes:
-        if p is not None:
-            p = np.asarray(p, dtype=bool)
-            tudo = p.copy() if tudo is None else np.logical_or(tudo, p, out=tudo)
-    onde = ndi.find_objects(tudo.view(np.uint8)) if tudo is not None else []
-    return bool(onde) and ndi.label(tudo[onde[0]], VIZINHOS)[1] == 1
+def _pedacos(mapa, sp):
+    """Cada pedaço de cada estrutura em cada corte: mapa numerado, estrutura, área em mm2, pixels lado a lado e grupo ligado."""
+    no_corte = ndi.generate_binary_structure(3, 1)
+    no_corte[[0, 2]] = False
+    pecas, dono = np.zeros(mapa.shape, np.intp), [0]
+    for c in np.unique(mapa[mapa > 0]):
+        partes, n = ndi.label(mapa == c, no_corte)
+        pecas[partes > 0] = partes[partes > 0] + len(dono) - 1
+        dono += [int(c)] * n
+    area = np.bincount(pecas.ravel(), minlength=len(dono)) * sp[1] * sp[2]
+    lado, sobre = np.zeros((2, len(dono), len(dono)))
+    for soma, eixo in ((sobre, 0), (lado, 1), (lado, 2)):
+        v = np.moveaxis(pecas, eixo, 0)
+        a, b = v[:-1].ravel(), v[1:].ravel()
+        s = (a > 0) & (b > 0) & (a != b)
+        np.add.at(soma, (a[s], b[s]), 1)
+        np.add.at(soma, (b[s], a[s]), 1)
+    minimo = np.minimum(SOBRE_MM2, np.minimum.outer(area, area) / 2)
+    firme = (lado >= BORDA_PX) | (sobre >= SOBRE_PX) & (sobre * sp[1] * sp[2] >= minimo)
+    return pecas, np.array(dono), area, lado, connected_components(firme)[1]
+
+
+def soldar(partes, sp, fora):
+    """Nervos, quiasma e tratos com ligação que o contorno ainda mostra: ({nome: máscara}, o que ficou solto do quiasma).
+
+    GUARDA: na máscara, encostar pela quina já faz uma peça. No contorno, a ponta arredonda e essa ligação some. O que falta
+    entra no nervo ou no trato; no quiasma, só o que une dois pedaços dele mesmo. Nada entra no que está em `fora`.
+    """
+    nomes = sorted(partes, key=lambda k: k != "optic_chiasm")
+    mapa = np.zeros(fora.shape, np.uint8)
+    for i, k in enumerate(nomes, 1):
+        mapa[partes[k] & (mapa == 0)] = i
+    plano = np.stack(np.meshgrid(*(np.arange(n) * s for n, s in zip(mapa.shape[1:], sp[1:])), indexing="ij"), -1)
+    pecas, dono, area, _, _ = _pedacos(mapa, sp)
+    maior = np.zeros(len(nomes) + 1)
+    np.maximum.at(maior, dono, area)
+    lasca = area < np.minimum(np.where(dono == 1, LASCA_DO_QUIASMA_MM2, LASCA_MM2), maior[dono] / 3)
+    for i in np.flatnonzero(lasca[1:]) + 1:
+        z = np.argwhere(pecas == i)[0, 0]
+        m = pecas[z] == i
+        volta = pecas[z][ndi.binary_dilation(m, VIZINHOS[0]) & ~m]
+        volta = volta[(dono[volta] > 1) & ~lasca[volta]]
+        mapa[z][m] = dono[np.bincount(volta).argmax()] if len(volta) else 0
+
+    def ponte(a, b, limite):
+        """Um disco em volta do ponto em que `a` e `b` mais se aproximam, nos cortes de um ao outro."""
+        d, j = cKDTree(a * sp).query(b * sp)
+        if d.min() > limite:
+            return False
+        k = np.flatnonzero(d <= d.min() + .3 * sp[2])
+        k = k[(b[k, 0] == b[k[0], 0]) & (a[j[k], 0] == a[j[k[0]], 0]) & (np.linalg.norm((b[k] - b[k[0]]) * sp, axis=1) < 4)]
+        a, b = a[j[k]], b[k]
+        p, v = (a.mean(0) * sp)[1:], ((b.mean(0) - a.mean(0)) * sp)[1:]
+        t = np.clip((plano - p) @ v / max(float(v @ v), 1e-6), 0, 1)
+        disco = np.linalg.norm(plano - p - t[..., None] * v, axis=-1) <= RAIO_DA_PONTE_MM
+        ca, cb = mapa[tuple(a[0])], mapa[tuple(b[0])]
+        novos = 0
+        for z in range(min(a[0, 0], b[0, 0]), max(a[0, 0], b[0, 0]) + 1):
+            m = disco & ~fora[z] & (mapa[z] == 0)
+            mapa[z][m] = ca if cb == 1 or ca > 1 and z == a[0, 0] else cb
+            novos += int(m.sum())
+        return novos > 0
+
+    pecas, dono, _, lado, _ = _pedacos(mapa, sp)
+    for i in np.flatnonzero(dono == 1):
+        z = np.argwhere(pecas == i)[0, 0]
+        for j in np.unique(pecas[z][mapa[z] > 1]):
+            if lado[i, j] < BORDA_PX:
+                ponte(np.argwhere(pecas == i), np.argwhere(pecas == j), VAO_NO_CORTE_MM)
+    while True:
+        pecas, dono, area, _, grupo = _pedacos(mapa, sp)
+        base = grupo[pecas] == grupo[np.where(dono == 1, area, 0).argmax()]
+        solto = (mapa > 0) & ~base
+        if not solto.any() or not ponte(np.argwhere(base), np.argwhere(solto), VAO_MAX_MM):
+            return {k: mapa == i for i, k in enumerate(nomes, 1)}, {nomes[c - 1] for c in np.unique(mapa[solto])}

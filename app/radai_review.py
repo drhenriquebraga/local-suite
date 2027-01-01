@@ -19,8 +19,10 @@ def _conjuntos_previstos(incluir_nv=True, incluir_cads=False,
     import radai_batch
     import radai_sets
     selecoes = [radai_batch.escolha_da_serie(s) for s in series] if origem != "vigia" else []
-    alvos = {"full" if e["anatomia_geral_full"] else "oar" for e in selecoes} or {"oar"}
-    return [{"cod": cod, "nome": "RadAI_FULL" if cod == "full" else "RadAI_STUDY",
+    estudos = [e for e in selecoes if e.get("estudo_anatomico")]
+    alvos = {"full" if e["anatomia_geral_full"] else "oar" for e in selecoes if e not in estudos} or (set() if estudos else {"oar"})
+    return [{"cod": "estudo", "nome": u"Estudo Anatômico", "infixo": u"NIfTI", "sai": True,
+             "porque": "", "entregue": True}] * bool(estudos) + [{"cod": cod, "nome": "RadAI_FULL" if cod == "full" else "RadAI_STUDY",
              "infixo": radai_sets.POR_COD[cod]["infixo"], "sai": True,
              "porque": "", "entregue": True} for cod in ("oar", "full") if cod in alvos]
 
@@ -71,13 +73,35 @@ def estimativa(n_series, n_tasks=1, device="", mvoxels=35.0):
             str(device or "").lower() == "gpu":
         por_serie *= FATOR_GPU
     total = por_serie * n_series
+    return int(round(total)) if total >= 1 else 0, _texto_do_tempo(total)
+
+
+def _texto_do_tempo(total):
     if total < 1:
-        return 0, u"menos de um minuto"
+        return u"menos de um minuto"
     if total < 90:
-        txt = u"~%d min" % int(round(total))
-    else:
-        txt = u"~%dh%02d" % (int(total // 60), int(total % 60))
-    return int(round(total)), txt
+        return u"~%d min" % int(round(total))
+    return u"~%dh%02d" % (int(total // 60), int(total % 60))
+
+
+def _neuro_das_series(series, device):
+    """(segundos, tudo medido, tarefas, séries que dispensam a base) do NEURO RT que vai junto no Rodar agora."""
+    import radai_batch
+    import radai_neuro_rodar as neuro
+    segundos, medido, tarefas, sem_base = 0, True, [], 0
+    for s in series:
+        try:
+            e = radai_batch.escolha_da_serie(s)
+            ligadas = radai_batch.neuro_da_escolha(e)
+            sem_base += bool(ligadas) and radai_batch.sem_a_base(e)
+        except Exception as erro:
+            _avisar_uma_vez("neuro", u"[revisao] o tempo do NEURO RT ficou fora da conta (%s)" % type(erro).__name__)
+            continue
+        if ligadas:
+            t = neuro.tempo(ligadas, device)
+            segundos, medido = segundos + t["segundos"], medido and t["medido"]
+            tarefas += [x for x in ligadas if x not in tarefas]
+    return segundos, medido, tarefas, sem_base
 
 
 _AVISADOS = set()
@@ -106,7 +130,7 @@ def _estudos_da_fila(estudos):
     estudos = dict(estudos)
     if "fast" in estudos:
         estudos["auto"] = int(estudos.get("auto") or 0) + int(estudos.pop("fast") or 0)
-    _modos = {u"auto": u"AUTO", u"perso": u"PERSONALIZADO"}
+    _modos = {u"auto": u"AUTO", u"perso": u"PERSONALIZADO", _md.ESTUDO: u"Estudo Anatômico"}
     fora = []
     ordem = [u"auto", u"perso"] + [
         u"perso:%s" % p["cod"] for p in getattr(_md, "PROTOCOLOS", ())] + [
@@ -124,9 +148,9 @@ def _estudos_da_fila(estudos):
         elif cod in _modos:
             rot = _modos[cod]
         elif cod.startswith(u"perso:"):
-            import radai_pelve
+            import radai_axila, radai_pelve
             rot = ((getattr(_md, "PROT_POR_COD", {}).get(cod[6:]) or {})
-                   .get("rotulo") or (radai_pelve.PERFIS.get(cod[6:]) or (0, cod[6:]))[1])
+                   .get("rotulo") or radai_pelve.rotulo(cod[6:]) or radai_axila.ETIQUETAS.get(cod[6:]) or cod[6:])
         elif cod.startswith(u"perso3d:"):
             rot = ((getattr(_md, "PROT_3D_POR_COD", {}).get(cod[8:]) or {})
                    .get("rotulo") or cod[8:])
@@ -169,8 +193,12 @@ def montar(series, destino="", tasks=(), device="", suavizar_mm=1.5,
     series = list(series or [])
     n = len(series)
     problemas = [dict(p) for p in (problemas or ()) if p]
-    neuro = [{"modelos": [u"%s" % m for m in (p.get("modelos") or ())][:16]}
+    import radai_neuro_rodar as _nr
+    neuro = [{"modelos": [u"%s" % m for m in (p.get("modelos") or ())][:16],
+              **({"minutos": _nr.minutos(_nr.tempo_dos_modelos(p["ids"], device)["segundos"])}
+                 if _nr.tempo_dos_modelos(p.get("ids") or (), device)["segundos"] else {})}
              for p in (neuro or ()) if isinstance(p, dict)]
+    seg_neuro, neuro_medido, tarefas_neuro, sem_base = _neuro_das_series(series, device)
     # GUARDA: fila só de NEURO não tem formulário de TC; sem isto, a conferência
     # descreve o lote vazio com os modelos padrão de TC.
     so_neuro = not series and bool(neuro)
@@ -183,8 +211,21 @@ def montar(series, destino="", tasks=(), device="", suavizar_mm=1.5,
         tasks = ()
         mins, txt = None, u""
     else:
-        tasks = tuple(tasks) if tasks else (() if problemas else _recuo)
-        mins, txt = estimativa(n, len(tasks), device)
+        tasks = tuple(tasks) if tasks else (() if problemas or tarefas_neuro else _recuo)
+        com_base = n - sem_base if tasks or not tarefas_neuro else 0
+        mins, txt = estimativa(com_base, len(tasks), device)
+    prontas = {"diretas": 0, "aproveitam": 0}
+    if series and origem != "vigia":
+        import radai_entrega_pronta
+        previa = [p for p in radai_entrega_pronta.previa(series).values() if p["direto"] or p["prontas"]]
+        prontas = {"diretas": sum(p["direto"] for p in previa), "aproveitam": sum(not p["direto"] for p in previa)}
+        if previa:
+
+            faltam = sum(len(p["faltam"]) for p in previa) + max(0, com_base - len(previa)) * max(1, len(tasks))
+            mins, txt = estimativa(1, faltam, device) if faltam else (0, u"menos de um minuto")
+        if seg_neuro and mins is not None:
+            mins += _nr.minutos(seg_neuro)
+            txt = _texto_do_tempo(mins)
     custo_3d = None
     if any(k.startswith("perso3d:") for k in (estudos or {})) and not problemas:
         from radai_batch import custo_das_tasks_3d, tasks_previstas
@@ -210,7 +251,9 @@ def montar(series, destino="", tasks=(), device="", suavizar_mm=1.5,
         "n_series": n,
         "series": pacientes,
         "mais": max(0, n - len(pacientes)),
-        "tasks": list(tasks),
+        "tasks": list(tasks) + tarefas_neuro,
+        "neuro_min": _nr.minutos(seg_neuro) if seg_neuro else None,
+        "neuro_medido": neuro_medido,
         "destino": str(destino or ""),
         "device": str(device or ""),
         "suavizar_mm": suavizar_mm,
@@ -229,6 +272,7 @@ def montar(series, destino="", tasks=(), device="", suavizar_mm=1.5,
                        "erro": str(p.get("erro") or "")[:200]}
                       for p in problemas],
         "custo_3d": custo_3d,
+        "prontas": prontas,
         "estimativa_min": mins,
         "estimativa": txt,
         "estacao": _estacao(device, n_series=n,
@@ -390,7 +434,7 @@ function radaiRevAbrir(d, aoIniciar, permitirDedicado){
 
  var neuro = d.neuro || [];
  var sub = (d.origem === 'vigia')
-  ? 'O vigia vai começar a varrer a pasta e contornar sozinho o que achar.'
+  ? 'O Vigia vai começar a varrer a pasta e contornar sozinho o que achar.'
   : (d.so_neuro
      ? '%d pedido(s) do NEURO RT na fila. Nada começou ainda.'.replace('%d', neuro.length)
      : '%d série(s) selecionada(s). Nada começou ainda.'.replace('%d', d.n_series));
@@ -416,7 +460,7 @@ function radaiRevAbrir(d, aoIniciar, permitirDedicado){
   return '<tr><td><span data-radai-frase>Pedido</span> ' + (i + 1) + '</td><td class="n">'
    + (p.modelos||[]).map(function(m){
       return '<span data-radai-frase>' + radaiRevEsc(m) + '</span>';
-     }).join(' &middot; ') + '</td></tr>';
+     }).join(' &middot; ') + (p.minutos ? '<br><span class="pq">' + 'cerca de %s min'.replace('%s', radaiRevEsc(p.minutos)) + '</span>' : '') + '</td></tr>';
  }).join('');
  if(pedidos) h += radaiRevBloco('pedidos do NEURO RT', '<table>' + pedidos + '</table>'
   + '<p class="pq" style="margin:7px 0 0" data-radai-frase>'
@@ -424,7 +468,7 @@ function radaiRevAbrir(d, aoIniciar, permitirDedicado){
 
  var ests = (d.estudos||[]).map(function(m){
   return '<span style="margin-left:8px"><b>' + radaiRevEsc(m.n) + '</b> '
-   + '<span data-radai-frase>' + radaiRevEsc(m.rotulo) + '</span></span>';
+   + String(m.rotulo).split(', ').map(function(t){return '<span data-radai-frase>' + radaiRevEsc(t) + '</span>'}).join(', ') + '</span>';
  }).join('');
  if(d.origem !== 'vigia' && !d.so_neuro) h += radaiRevBloco('como vai rodar',
   '<table>'
@@ -437,6 +481,10 @@ function radaiRevAbrir(d, aoIniciar, permitirDedicado){
   + '<tr><td>Suavização</td><td class="n">'
   +   '%s mm (escala da tabela por estrutura)'.replace('%s', radaiRevEsc(d.suavizar_mm))
   +   '</td></tr>'
+  + (d.prontas && d.prontas.diretas ? '<tr><td data-radai-frase>Saem direto do que já está pronto</td><td class="n">' + radaiRevEsc(d.prontas.diretas) + '</td></tr>' : '')
+  + (d.prontas && d.prontas.aproveitam ? '<tr><td data-radai-frase>Aproveitam o que já está pronto</td><td class="n">' + radaiRevEsc(d.prontas.aproveitam) + '</td></tr>' : '')
+  + (d.neuro_min ? '<tr><td>Tarefas do NEURO RT</td><td class="n">' + 'cerca de %s min'.replace('%s', radaiRevEsc(d.neuro_min))
+     + (d.neuro_medido ? '' : '<br><span class="pq" data-radai-frase>Estimativa inicial. Depois da primeira vez, vale o tempo medido nesta estação.</span>') + '</td></tr>' : '')
   + '<tr><td>Tempo provável</td><td class="n">'
   +   radaiRevEsc(d.estimativa) + (d.custo_3d ? ' · ' + radaiRevEsc(d.custo_3d.bases) + ' <span data-radai-frase>bases equivalentes</span>' : '') + '</td></tr>'
   + '</table>'
@@ -493,19 +541,20 @@ function radaiRevAbrir(d, aoIniciar, permitirDedicado){
    + radaiRevEsc(a) + '</span></div>'}).join(''), 'rev-alerta');
 
 
- var oc = d.ocupado;
- if(oc && oc.quem && oc.quem !== 'lote'){
+ var oc = d.ocupado, cede = oc && oc.quem === 'watcher';
+ if(cede) h += '<div class="rev-bl"><p style="margin:0" data-radai-frase>A tarefa em curso do Vigia termina, e a sua série começa em seguida.</p></div>';
+ if(oc && oc.quem && oc.quem !== 'lote' && !cede){
   h += '<div class="rev-bl rev-alerta"><h4>a máquina já está segmentando</h4>'
-   + '<div><span data-radai-frase>O vigia está processando:</span> <b>'
+   + '<div><span data-radai-frase>O Vigia está processando:</span> <b>'
    + radaiRevEsc(oc.o_que) + '</b>'
    + (oc.etapa ? (' (' + radaiRevEsc(window.radaiFilaEtapa ? radaiFilaEtapa(oc.etapa) : oc.etapa) + ')') : '') + '</div>'
    + '<p style="margin:6px 0 0">'
-   + 'Duas segmentações na mesma máquina estouram a memória. Pause o vigia e espere a série atual terminar, ou use Configurações → Encerrar o programa → Fechar tudo para interromper agora.'
+   + 'Duas segmentações na mesma máquina estouram a memória. Pause o Vigia e espere a série atual terminar, ou use Configurações → Encerrar o programa → Fechar tudo para interromper agora.'
    + '</p></div>';
  }
 
  var bt = document.getElementById('radai_rev_ok');
- if(oc && oc.quem && oc.quem !== 'lote'){
+ if(oc && oc.quem && oc.quem !== 'lote' && !cede){
   if(typeof uiTexto === 'function') uiTexto(bt, 'Não dá para começar agora');
   else bt.textContent = 'Não dá para começar agora';
   bt.disabled = true;

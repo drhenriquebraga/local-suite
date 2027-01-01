@@ -16,7 +16,7 @@ def conferir_cancelamento(parar):
 
 
 def posicao_axial(ds, orientacao):
-    # A mesma projeção normal usada pelo leitor DICOM para ordenação física dos cortes.
+
     try:
         iop = tuple(float(x) for x in ds.ImageOrientationPatient)
         if len(iop) != 6 or (orientacao and any(abs(a-b) > 1e-6 for a,b in zip(iop,orientacao))):
@@ -41,8 +41,8 @@ def selecionar(pasta, uid, parar=None):
     import SimpleITK as sitk
 
     conferir_cancelamento(parar)
-    # Testar a forma curta só quando a API Windows recebeu uma forma estendida.
-    # Enumerar com scandir permite interromper inclusive diretórios SMB numerosos.
+
+
     pasta = os.fspath(pasta)
     longa = pasta.startswith(engine._PREFIXO_LONGO)
     plana = engine._sem_prefixo_longo(pasta) if longa else pasta
@@ -73,6 +73,9 @@ def selecionar(pasta, uid, parar=None):
             linhas = int(ds.get("Rows") or 0)
             colunas = int(ds.get("Columns") or 0)
             quadros = int(ds.get("NumberOfFrames", 1))
+            if quadros > 1 and "ImagePositionPatient" not in ds:
+                import radai_multiquadro
+                raise radai_bolus.Recusa(radai_multiquadro.FRASE_ABRIR)
             if (min(linhas, colunas, quadros) <= 0 or int(ds.get("SamplesPerPixel", 1)) != 1
                     or (forma and forma != (linhas, colunas))):
                 raise radai_bolus.Recusa("Não foi possível conferir as dimensões da TC.")
@@ -100,7 +103,7 @@ def selecionar(pasta, uid, parar=None):
         if None not in posicoes and len(set(posicoes)) == len(arquivos):
             arquivos = [a for _, a in sorted(zip(posicoes,arquivos))]
         else:
-            # Geometria ausente/ambígua usa a mesma ordenação GDCM do motor.
+
             ordenados = sitk.ImageSeriesReader.GetGDCMSeriesFileNames(plana,serie_uid)
             if len(ordenados) != len(arquivos):
                 raise radai_bolus.Recusa("Não foi possível abrir todos os cortes da TC.")
@@ -119,7 +122,7 @@ def arquivos_para_leitura(selecao, parar):
     import engine
     import SimpleITK as sitk
 
-    # GDCM não alcança alguns caminhos estendidos do Windows. Copiar somente a série conferida.
+
     with TemporaryDirectory(prefix="radai_bolus_") as stage:
         for i, origem in enumerate(arquivos):
             conferir_cancelamento(parar)

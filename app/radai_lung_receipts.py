@@ -98,7 +98,7 @@ def ler(s, signature):
                     or str(seq.FrameOfReferenceUID) != r['frame_uid']
                     or str(ds.ApprovalStatus) != 'UNAPPROVED'):
                 return None
-        if r['estado'] == 'positivo' and not r.get('outputs'):
+        if r['estado'] == 'positivo' and not r.get('outputs') and not (r.get('passo_igualado') or r.get('sem_arquivo')):
             return None
         return r
     except (OSError, ValueError, KeyError, AttributeError, IndexError):

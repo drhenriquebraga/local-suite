@@ -120,6 +120,7 @@ def visor_estatico(dados, idioma="pt-BR"):
 
 
 CSS = """
+.effort-raw{color:var(--text,#e6eef7);background:var(--panel,#121d2b);border:1px solid var(--line-strong,#435464);border-radius:14px;padding:18px;width:min(420px,92vw)}.effort-raw::backdrop{background:#07111c8c}.effort-raw h2{margin:0 0 .5rem;font-size:1.02rem;line-height:1.3}.effort-raw p{margin:0 0 .9rem;font-size:.9rem;line-height:1.5}.effort-raw button{color:#fff;background:#245682;border:1px solid var(--line-strong,#506172);border-radius:7px;padding:8px 14px;cursor:pointer}
 #effort-modal{color:var(--text,#e6eef7);background:var(--panel,#121d2b);border:1px solid var(--line-strong,#435464);padding:0;border-radius:14px;width:min(1180px,96vw);max-height:92dvh;max-width:96vw;overflow:hidden}
 #effort-modal[open]{display:flex;flex-direction:column}#effort-modal::backdrop{background:#07111cbd}#effort-modal header,#effort-modal footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex:none;padding:12px 18px;background:var(--panel,#121d2b)}
 #effort-modal header{border-bottom:1px solid var(--line,#364452)}.fast-heading{display:flex;align-items:center;gap:.6rem;min-width:0}.fast-heading h2{margin:0;font-size:1.15rem;line-height:1.3}#esforco-publico>.fast-heading{margin-bottom:.85rem}
@@ -429,9 +430,31 @@ SCRIPT = r"""<script>
  };
  window.radaiMiniAtualizar=function(el,v){el.dataset.value=valid(v);translateMini(el)};
  /*station-actions*/
+ const RAW=['leve','medio'],rawWait=new Map();
+ // GUARDA: o aviso espera a pessoa parar no esforço. Aberto na hora, ele tomaria a tecla ou o arrasto seguinte.
+ function explainRaw(id,value,before){
+  const waiting=rawWait.has(id);
+  clearTimeout(rawWait.get(id));rawWait.delete(id);
+  if(!RAW.includes(value)||RAW.includes(before)&&!waiting)return;
+  const later=()=>rawWait.set(id,setTimeout(()=>{
+   if(document.querySelector('.effort-miniform .is-grabbed'))return later();
+   rawWait.delete(id);showRaw();
+  },600));
+  later();
+ }
+ function showRaw(){
+  const box=document.createElement('dialog'),part=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;box.append(el);return el};
+  box.className='effort-raw';box.setAttribute('data-radai-t','1');box.setAttribute('aria-labelledby','effort-raw-title');
+  part('h2',t().rawTitle).id='effort-raw-title';part('p',t().rawText);
+  const ok=part('button',t().rawOk);ok.type='button';ok.onclick=()=>box.close();
+  box.addEventListener('close',()=>box.remove());
+  document.body.append(box);box.showModal();window.radaiFala?.falar(box);ok.focus({preventScroll:true});
+ }
  function setCase(el,value){
+  const before=el.dataset.value;
   window.radaiMiniAtualizar(el,value);
   window.dispatchEvent(new CustomEvent('radai-esforco-caso',{detail:{indice:Number(el.dataset.series),valor:value}}));
+  explainRaw(el.dataset.series,value,before);
  }
  document.addEventListener('input',e=>{
   if(e.target.matches('.effort-miniform .effort-input'))updateRail(e.target.closest('.effort-rail'),ids[e.target.valueAsNumber]);
@@ -455,16 +478,16 @@ SCRIPT = r"""<script>
   byId('effort-config-open')?.addEventListener('click',()=>window.radaiEsforcoAbrir(preferred));
   byId('effort-close').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{paintId++;sprites.clear();onSelect=null});
-  apply.onclick=()=>{if(onSelect){onSelect(selected);dialog.close()}};
+  apply.onclick=()=>{const choose=onSelect,value=selected;if(choose){dialog.close();choose(value)}};
   save.onclick=async()=>{
-   if(saving)return;const value=selected;saving=true;save.disabled=true;
+   if(saving)return;const value=selected,before=preferred;saving=true;save.disabled=true;
    try{
     const r=await fetch('/api/config/estacao/salvar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valores:{ESFORCO_PADRAO:value}})});
     if(!r.ok||!(await r.json()).ok)throw Error();
     window.radaiEsforcoPreferido(value);
     window.dispatchEvent(new CustomEvent('radai-preferencia-esforco',{detail:value}));
     try{localStorage.setItem('radai_esforco_salvo',value)}catch(e){}
-    status.textContent=t().saved;
+    status.textContent=t().saved;explainRaw(value,before);
    }catch(e){status.textContent=t().saveError}finally{saving=false;save.disabled=false}
   };
  }

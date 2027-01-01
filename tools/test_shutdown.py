@@ -94,12 +94,12 @@ def teste_tres_saidas():
            u"em curso e do turno aberto",
            (u">%s<" % FRASE_DO_X_QUE_ESPERA) in h)
     antiga = (u"Fechar a janela do navegador também encerra tudo, mas só "
-              u"depois que a série em curso termina; com o turno da noite "
-              u"aberto, depois do turno.")
+              u"depois que a série em curso termina; com a Ronda Automática "
+              u"aberta, depois da ronda.")
     checar(u"  e diz o caso do turno agendado com o lote andando ate ele (o "
            u"lote termina o que espera e roda o turno inteiro)",
-           u"turno agendado" in FRASE_DO_X_QUE_ESPERA
-           and u"roda o turno inteiro" in FRASE_DO_X_QUE_ESPERA
+           u"ronda agendada" in FRASE_DO_X_QUE_ESPERA
+           and u"roda a ronda inteira" in FRASE_DO_X_QUE_ESPERA
            and (u">%s<" % antiga) not in h)
     isca = h.replace(FRASE_DO_X_QUE_ESPERA, antiga, 1)
     checar(u"  (isca) o texto de antes, sem o turno agendado, reprova",
@@ -301,14 +301,14 @@ FRASE_DA_REABERTURA_QUE_NAO_VOLTOU = (
 FRASES_DA_REABERTURA = (FRASE_DA_REABERTURA_QUE_NAO_VOLTOU,)
 FRASE_DO_X_QUE_ESPERA = (
     u"Fechar a janela do navegador também encerra tudo, mas só depois que a "
-    u"série em curso termina; com o turno da noite aberto, depois do turno; "
-    u"com o turno agendado e o «Rodar agora» andando até ele, o lote termina "
-    u"o que espera, roda o turno inteiro, e só então o programa se encerra.")
+    u"série em curso termina; com a Ronda Automática aberta, depois da ronda; "
+    u"com a ronda agendada e o «Rodar agora» andando até ela, o lote termina "
+    u"o que espera, roda a ronda inteira, e só então o programa se encerra.")
 FRASE_DO_TURNO_ABERTO = (
-    u"O turno da noite está aberto nesta estação: encerrar o programa "
-    u"encerra o turno.")
+    u"A Ronda Automática está aberta nesta estação: encerrar o programa "
+    u"encerra a ronda.")
 FRASE_DO_TURNO_AGENDADO = (
-    u"O turno da noite está agendado na fila desta estação.")
+    u"A Ronda Automática está agendada na fila desta estação.")
 FRASES_DO_FECHAR_COM_TURNO = (FRASE_DO_X_QUE_ESPERA, FRASE_DO_TURNO_ABERTO,
                               FRASE_DO_TURNO_AGENDADO)
 FRASES_SEM_TRADUCAO_AINDA = ()
@@ -530,13 +530,13 @@ def teste_a_despedida_no_navegador():
 
 _FRASES_DO_ESTADO = (
     u"O «Rodar agora» está segmentando agora (desde %s).",
-    u"O vigia está contornando uma série agora (desde %s).",
+    u"O Vigia está contornando uma série agora (desde %s).",
     u"Uma série está sendo contornada agora (desde %s).",
     u"Fechar tudo interrompe esse trabalho: a série volta para a fila e "
     u"outra máquina pode pegá-la. Nenhum contorno pela metade é gravado.",
     u"Nenhuma série está sendo contornada neste momento.",
     u"Não consegui confirmar o que está em andamento (esta estação tem uma "
-    u"versão anterior do vigia). Se houver um lote rodando, Fechar tudo o "
+    u"versão anterior do Vigia). Se houver um lote rodando, Fechar tudo o "
     u"interrompe.",
     u"Não consegui conferir o que está em andamento.",
     u"Encerrando…",
@@ -981,7 +981,7 @@ def teste_vivo():
                 break
             except Exception:
                 pass
-        checar(u"o vigia sobe", subiu)
+        checar(u"o Vigia sobe", subiu)
         if not subiu:
             return
 
@@ -1982,7 +1982,7 @@ def teste_o_turno_da_noite_conta_como_processando():
     try:
         checar(u"fila sem card do turno: nao agendado", not S.turno_agendado())
         with S._TRAVA:
-            S._CARDS.append(Q.novo_card(Q.OVERNIGHT, rotulo=u"Turno da noite"))
+            S._CARDS.append(Q.novo_card(Q.OVERNIGHT, rotulo=u"Ronda Automática"))
         checar(u"card do turno esperando a vez: agendado", S.turno_agendado())
         with S._TRAVA:
             S._CARDS[0] = Q.terminar(S._CARDS[0], Q.PRONTO)
@@ -2198,7 +2198,7 @@ def teste_a_rota_de_reabrir():
            u"d.pid !== pid0" in h and u"location.replace('/')" in h)
     checar(u"  com o estado do que roda, nas frases que ja tem traducao",
            u"descrever(document.getElementById('rr-agora'))" in h
-           and u"'O vigia está contornando uma série agora (desde %s).'" in h)
+           and u"'O Vigia está contornando uma série agora (desde %s).'" in h)
     checar(u"  e a espera e texto, sem o brilho da casca (que e so de janela "
            u"de imagem)", u"uiCarregando" not in E.PAGINA_REABRIR
            and u"dizer(espera, texto)" in h)

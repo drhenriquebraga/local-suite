@@ -139,16 +139,19 @@ class QueueBridge:
         stage = value.get('stage', value.get('status'))
         if stage in ('completed', 'empty', 'partial', 'failed', 'interrupted', 'cancelled'):
             stage = 'running'
+        status = value.get('status', value.get('stage'))
+        # GUARDA: a suíte sem este marcador recusa a etapa nova e apagaria o andamento do cartão.
+        if getattr(self.host, 'NEURO_QUEUE_REFINING_API', None) != 1:
+            stage, status = ('restoring' if name == 'refining' else name for name in (stage, status))
         safe = {}
-        if stage in ('queued', 'preparing', 'running', 'restoring', 'exporting', 'visualizing'):
+        if stage in ('queued', 'preparing', 'running', 'restoring', 'refining', 'exporting', 'visualizing'):
             safe['stage'] = stage
         fraction = value.get('fraction')
         if type(fraction) in (int, float) and math.isfinite(fraction) and 0 <= fraction <= 1:
             safe['fraction'] = float(fraction)
         model_id = value.get('model_id')
-        status = value.get('status', value.get('stage'))
         if model_id in ticket.models and status in (
-                'queued', 'preparing', 'running', 'restoring', 'completed', 'empty',
+                'queued', 'preparing', 'running', 'restoring', 'refining', 'completed', 'empty',
                 'partial', 'failed', 'cancelled', 'interrupted', 'not_run'):
             model = {'id': model_id, 'status': status}
             if 'fraction' in safe:

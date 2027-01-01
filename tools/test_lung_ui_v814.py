@@ -19,35 +19,6 @@ with sync_playwright() as pw:
     page.wait_for_load_state('networkidle')
     page.screenshot(path=str(out / 'initial.png'), full_page=True)
     print(json.dumps({'buttons': page.locator('button').all_text_contents(), 'errors': errors}), flush=True)
-    if not page.locator('#lung_origem-t-pasta').is_visible():
-        page.locator('#lung_cartao').click()
-    page.locator('#lung_origem-t-pasta').click()
-    page.locator('#nova_serie').click()
-    page.locator('#lung_add_pasta').fill(data['data'])
-    page.locator('#lung_add_form button[type=submit]').click()
-    page.locator('#series tr').first.wait_for(timeout=30000)
-    assert page.locator('#series tr').count() == 3
-    assert page.locator('#series [name=incluir]:checked').count() == 2
-    assert page.locator('#series [name=incluir]:disabled').count() == 1
-    page.locator('#series tr').filter(has_text='AVG').locator('[name=sbrt]').check()
-    assert page.locator('#rodar').is_enabled()
-    page.screenshot(path=str(out / 'selection.png'), full_page=True)
-    seeded = context.request.post(BASE + '/fixture/cine')
-    assert seeded.ok
-    page.locator('#cine').wait_for(state='visible', timeout=15000)
-    page.wait_for_function("document.getElementById('cineAxial').complete && document.getElementById('cineAxial').naturalWidth>0")
-    assert page.locator('#cineLesao option').count() == 2
-    page.locator('#cineLesao').select_option('N002')
-    assert page.evaluate("cineDados.curvas.find(x=>x.id==='N002').fases[1].vetor_mm") > 0
-    page.locator('#cinePlay').click()
-    page.wait_for_function("document.getElementById('cineFase').value==='1'")
-    page.locator('#cinePlay').click()
-    page.locator('#cineSalvar').click()
-    page.wait_for_load_state('networkidle')
-    page.screenshot(path=str(out / 'cine.png'), full_page=True)
-    page.set_viewport_size({'width':390,'height':844})
-    page.screenshot(path=str(out / 'cine-mobile.png'), full_page=True)
-    page.set_viewport_size({'width':1280,'height':900})
     page.goto(BASE + '/lote?protocolo_3d=anatomia_toracica')
     page.wait_for_load_state('networkidle')
     if not page.locator('#cx1_pasta').is_visible():

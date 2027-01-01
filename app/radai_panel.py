@@ -5,8 +5,10 @@ import socket
 from pathlib import Path
 
 import radai_archive
+import radai_novidades
 import radai_menu
 import radai_config
+import radai_original
 import radai_web
 
 VERSAO_PAINEL = "1.1"
@@ -19,7 +21,8 @@ _MONTAGEM = {}
 # GUARDA: TPS_DESTINO tem tela propria (o primeiro uso, /primeiro-uso); caixa
 # de texto aqui aceitaria qualquer valor e seria uma segunda porta.
 FORA_DA_TELA = ("DRY_RUN", "SUAVIZAR_MM", "RECORTE_NO_CORPO", "IDIOMA",
-                "TASKS", "TPS_DESTINO", "IN_HOUSE_REBUILD", "CLINICA_REBUILD", "GUIA_VISTO", "DICAS_AO_INICIAR")
+                "TASKS", "TPS_DESTINO", "IN_HOUSE_REBUILD", "CLINICA_REBUILD", "GUIA_VISTO", "DICAS_AO_INICIAR",
+                "WATCHER_APROVADO", "WATCHER_AO_ABRIR", "WATCHER_DIAS", "WATCHER_BUSCA_MIN")
 
 
 def _tem_modulo(nome):
@@ -280,7 +283,7 @@ function reiniciar(){
    b.disabled=false; b.innerHTML='&#8635; Reiniciar agora'; return; }
   PEDIDO=true;
   t.textContent='Recarga pedida — vai valer '+(d.quando||'em instantes')
-   +(d.ocupado?' (o vigia esta no meio de uma serie e nao pode trocar de configuracao agora).':'.');
+   +(d.ocupado?' (o Vigia esta no meio de uma serie e nao pode trocar de configuracao agora).':'.');
   setTimeout(function(){ b.disabled=false; b.innerHTML='&#8635; Reiniciar agora'; upd(); }, 4000);
  }).catch(function(e){ PEDIDO=false; b.disabled=false;
   b.innerHTML='&#8635; Reiniciar agora'; t.textContent='Nao consegui recarregar: '+e; });
@@ -303,14 +306,14 @@ function upd(){fetch('/api/painel').then(function(r){return r.json()}).then(func
  var rei=document.getElementById('reinicie'), mud=d.config_mudou||[];
  rei.style.display=mud.length?'flex':'none';
  if(mud.length && !PEDIDO) document.getElementById('reinicie_txt').textContent=
-   'A configuracao mudou no arquivo ('+mud.join(', ')+') e o vigia em execucao ainda '
+   'A configuracao mudou no arquivo ('+mud.join(', ')+') e o Vigia em execucao ainda '
    +'usa os valores antigos.';
  document.getElementById('btrei').style.display=d.pode_recarregar?'':'none';
  if(!mud.length) PEDIDO=false;
  var rb=document.getElementById('reabrir'), rea=d.config_reabrir||[];
  rb.style.display=rea.length?'block':'none';
  rb.textContent='Estas chaves so valem reabrindo o programa: '+rea.join(', ')
-   +'. O painel ja esta escutando na porta antiga — feche a janela do vigia e rode '
+   +'. O painel ja esta escutando na porta antiga — feche a janela do Vigia e rode '
    +'o start_watcher.cmd de novo.';
 
  var v=d.vigia||{}, obs=[];
@@ -319,10 +322,10 @@ function upd(){fetch('/api/painel').then(function(r){return r.json()}).then(func
    :((!v.root||v.paused||v.dry_run)?' warn':''));
  if(v.erro || Object.keys(v).length===0){ pill('p_vigia','SEM DADOS','err'); }
  else if(v.ambiente_erro){ pill('p_vigia','SEM O MOTOR','err');
-   obs.push('Este Python nao roda o TotalSegmentator ('+esc(v.ambiente_erro)+'). O vigia parou '
-    +'sozinho e NAO marcou serie nenhuma como falha. Abra o vigia pelo start_watcher.cmd, que usa '
+   obs.push('Este Python nao roda o TotalSegmentator ('+esc(v.ambiente_erro)+'). O Vigia parou '
+    +'sozinho e NAO marcou serie nenhuma como falha. Abra o Vigia pelo start_watcher.cmd, que usa '
     +'o Python do bundle, e clique em Rodar.'); }
- else if(!v.root){ pill('p_vigia','INERTE','warn'); obs.push('ROOT vazio no radai_watcher.config: o vigia subiu, mas nao esta varrendo nada. Preencher so depois de combinar com o TI.'); }
+ else if(!v.root){ pill('p_vigia','INERTE','warn'); obs.push('ROOT vazio no radai_watcher.config: o Vigia subiu, mas nao esta varrendo nada. Preencher so depois de combinar com o TI.'); }
  else if(v.paused){ pill('p_vigia','PAUSADO','warn'); }
  else if(!v.saudavel){ pill('p_vigia','SEM RESPOSTA','err'); obs.push('O laco de trabalho nao responde ha '+esc(v.parado_ha)+'s. '+esc(v.worker_erro||'')); }
  else { pill('p_vigia','RODANDO','ok'); }
@@ -349,7 +352,7 @@ function upd(){fetch('/api/painel').then(function(r){return r.json()}).then(func
  var ent=(d.entrega||{});
  if(ent.rotulo) pes.push('<b>'+esc(ent.rotulo)+'</b>');
  pes.push(v.versao
-   ? 'painel v%s · vigia v%s'.replace('%s', esc(d.versao_painel)).replace('%s', esc(v.versao))
+   ? 'painel v%s · Vigia v%s'.replace('%s', esc(d.versao_painel)).replace('%s', esc(v.versao))
    : 'painel v' + esc(d.versao_painel));
  document.getElementById('rodape').innerHTML=pes.join('<br>');
  cartoesClicaveis();
@@ -390,6 +393,7 @@ def _carimbo_entrega():
         import radai_delivery
         c = dict(radai_delivery.carimbo())
         c["rotulo"] = radai_delivery.rotulo()
+        c["mostrada"] = radai_delivery.mostrada()
         return c
     except Exception:
         return {"rotulo": "", "versao": "", "build": "", "origem": ""}
@@ -575,7 +579,8 @@ button:disabled{background:var(--panel-2,#0f1729);color:var(--text-dim,#72829b);
 .cfg-docs a{color:var(--text-muted);text-decoration:none;
  border-bottom:1px solid transparent}
 .cfg-docs a:hover{color:var(--accent);border-bottom-color:var(--accent)}
-.cfg-docs a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cfg-docs a:focus-visible,#ps_sobre a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body:has(#ps_sobre:not([hidden]):not(.fechado)) .rt-launch{display:none}
 
 .cfg-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
  margin:2px 0 18px}
@@ -641,8 +646,8 @@ a.cfg-card.perigo:hover{border-color:rgba(233,106,92,.55)}
 a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
  background:var(--panel-2,#0f1729)}
 @media (prefers-reduced-motion:reduce){a.cfg-card{transition:none}}
-.cabecalho{align-items:center}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:center;gap:24px;flex-wrap:wrap}.cfg-author>img{width:168px;height:168px;border-radius:50%;object-fit:cover;border:2px solid var(--line-strong,#2a3a55)}.cfg-author>div{flex:1 1 300px}.cfg-author p{margin:6px 0}.cfg-papel{display:block;font-size:13px;font-weight:600;color:var(--accent,#4DA3FF)}.cfg-nome{display:block;margin:3px 0 2px;font-size:26px;line-height:1.2}.cfg-build{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line,#1e293b);max-width:78ch}.cfg-build p{margin:0 0 10px}
-.cfg-cards a.cfg-sobre{grid-column:1/-1;flex-direction:row;align-items:center;gap:16px;min-height:0}.cfg-sobre img{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none}.cfg-sobre p{margin-top:3px;font-size:13px;display:block!important}.cfg-difere{margin:12px 0}.cfg-difere ul{margin:8px 0 0;padding-inline-start:20px;font-family:var(--font-mono)}.cfg-docs a{padding:6px 2px;font-weight:650}
+.cabecalho{align-items:center}.cfg-cards .cfg-card .n,.ps-num{font-size:1.15rem;font-weight:700}.cfg-author{display:flex;align-items:center;gap:24px;flex-wrap:wrap}.cfg-author>img{width:168px;height:168px;border-radius:50%;object-fit:cover;border:2px solid var(--line-strong,#2a3a55)}.cfg-author>div{flex:1 1 300px}.cfg-author p{margin:6px 0}.cfg-papel{display:block;font-size:13px;font-weight:600;color:var(--accent,#4DA3FF)}.cfg-nome{display:block;margin:3px 0 2px;font-size:26px;line-height:1.2}.cfg-build{max-width:78ch}.cfg-build p{margin:0 0 10px;overflow-wrap:anywhere}*+.cfg-build,.cfg-build+.cfg-author{margin-top:20px;padding-top:16px;border-top:1px solid var(--line,#1e293b)}
+.cfg-difere{margin:12px 0}.cfg-difere ul{margin:8px 0 0;padding-inline-start:20px;font-family:var(--font-mono)}.cfg-docs a{padding:6px 2px;font-weight:650}
 @CSS_ESTACAO@
 </style></head><body>
 <div class="topo">
@@ -663,7 +668,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 
 @DIALOG_TRANSFER@
 <nav class="cfg-cards" aria-label="funções desta estação">
-@SOBRE_CARTAO@ <a class="cfg-card" href="#ps_geral" data-alvo="ps_geral">
+ <a class="cfg-card" href="#ps_geral" data-alvo="ps_geral">
   <span class="cab"><span class="ic">@CFG_ICO_GERAL@</span><span class="n">1</span></span>
   <h3 data-radai-frase>Geral</h3>
   <p data-radai-frase>Aparência, idioma, pasta favorita e o anel dos contornos.</p>
@@ -690,8 +695,8 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <span class="st" id="cst_estruturas">&#8212;</span></a>
  <a class="cfg-card" href="#ps_atualizar" data-alvo="ps_atualizar">
   <span class="cab"><span class="ic">@CFG_ICO_ATUALIZAR@</span><span class="n">6</span></span>
-  <h3 data-radai-frase>Atualizar o programa</h3>
-  <p data-radai-frase>A versão desta estação e o instalador mais recente.</p>
+  <h3 data-radai-frase>Atualizar o código e remontar</h3>
+  <p data-radai-frase>A versão desta estação e o código mais recente.</p>
   <span class="st" id="cst_atualizar">@SUB_ATU@</span></a>
  @FAST_CARD@
  <a class="cfg-card" href="#ps_limpar" data-alvo="ps_limpar">
@@ -703,20 +708,22 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <span class="cab"><span class="ic">@CFG_ICO_DESINSTALAR@</span><span class="n">11</span></span>
   <h3 data-radai-frase>Desinstalar</h3>
   <p data-radai-frase>Remover o programa desta estação, guardando o que você construiu.</p></a>
+ <a class="cfg-card" href="#ps_sobre" data-alvo="ps_sobre">
+  <span class="cab"><span class="ic">@CFG_ICO_SOBRE@</span><span class="n">12</span></span>
+  <h3 data-radai-frase>Sobre</h3>
+  <p data-radai-frase>O que é esta instalação e quem desenvolveu o código original.</p></a>
 </nav>
 
-<div class="aviso" id="cfgAviso" hidden title="A configuração é lida uma vez, no arranque. Por isso salvar não basta: o Reiniciar agora manda o vigia reler o arquivo entre uma série e outra, sem fechar o programa.">
-<b>Depois de salvar, clique em Reiniciar agora: o vigia relê o arquivo entre uma série e outra, sem fechar o programa.</b>
+<div class="aviso" id="cfgAviso" hidden title="A configuração é lida uma vez, no arranque. Por isso salvar não basta: o Reiniciar agora manda o Vigia reler o arquivo entre uma série e outra, sem fechar o programa.">
+<b>Depois de salvar, clique em Reiniciar agora: o Vigia relê o arquivo entre uma série e outra, sem fechar o programa.</b>
 </div>
 
-@SOBRE_SECAO@<section class="ps-cx fechado" id="ps_geral" hidden>
+<section class="ps-cx fechado" id="ps_geral" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">1</span>
   <span data-radai-frase>Geral</span>
-  <span class="ps-sub" id="subTema">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>As escolhas desta seção valem na hora</b>, sem reiniciar o vigia.</p><p>As outras chaves são lidas uma vez, no arranque, e valem para o lote da noite. O tema fica no navegador desta estação; na primeira abertura, ele é o escuro.</p></span></span>
+  <span class="ps-sub" id="subTema">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>As escolhas desta seção valem na hora</b>, sem reiniciar o Vigia.</p><p>As outras chaves são lidas uma vez, no arranque, e valem para a Ronda Automática. O tema fica no navegador desta estação; na primeira abertura, ele é o escuro.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
-  <div class="linha"><button id="restaurarAjudante" class="ui-bt" type="button" data-radai-frase>Mostrar ajudante</button>
-    <span id="estadoAjudante" role="status"></span></div>
   <p class="rc-tec" style="overflow-wrap:anywhere"><span data-radai-frase>Arquivo de configuração</span> · <code id="arq">—</code></p>
   <label data-radai-frase>Aparência</label>
   <div class="linha opcoes" id="opTema">
@@ -746,7 +753,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 <section class="ps-cx fechado" id="ps_ritmo" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">3</span>
   <span data-radai-frase>Ritmo da automação</span>
-  <span class="ps-sub" id="sub_ritmo">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Vale para a fila da noite e para o «Rodar agora»: de quanto em quanto a pasta é varrida, quanto tempo uma série nova espera parada antes de entrar, e os tetos de tempo.</p><p><b>O travamento</b> (as chaves TRAVA_*) decide quando uma task sem sinal de vida é interrompida e refeita, sem derrubar a série.</p></span></span>
+  <span class="ps-sub" id="sub_ritmo">&#8212;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Vale para a Ronda Automática e para o «Rodar agora»: de quanto em quanto a pasta é varrida, quanto tempo uma série nova espera parada antes de entrar, e os tetos de tempo.</p><p><b>O travamento</b> (as chaves TRAVA_*) decide quando uma task sem sinal de vida é interrompida e refeita, sem derrubar a série.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo"><div class="campos" id="campos_ritmo"></div>
   <div class="linha" id="fila_falhas" hidden>
@@ -772,15 +779,15 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
 
 <section class="ps-cx fechado" id="ps_atualizar" hidden>
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num" id="numAtu">6</span>
-  <span data-radai-frase>Atualizar o programa</span>
-  <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p data-radai-frase>Verificar atualizações consulta a versão publicada. Se houver uma versão nova, clique em Atualizar agora para baixar e conferir o instalador.</p><p data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p></span></span>
+  <span data-radai-frase>Atualizar o código e remontar</span>
+  <span class="ps-sub" id="subAtu">@SUB_ATU@</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p data-radai-frase>Verificar atualizações consulta a versão publicada. Se houver uma versão nova, clique em Atualizar o código e remontar para baixar e conferir o código e remontar a Suite nesta estação.</p><p data-radai-frase>Traga o SETUP da Local Suite de outra máquina. O instalador verifica as dependências já instaladas.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
   <p class="sub" id="versoesPatch"><strong>Local Suite @VERSAO_CONFIG@</strong>
    · <span data-radai-frase>Pacote de dependências</span> <strong id="versaoBundlePatch">@RECURSOS_PATCH@</strong>
    · <span data-radai-frase>Base mínima</span> <strong>@BASE_PATCH@</strong></p>
   <p class="sub" style="margin:0 0 10px" data-radai-frase>Esta estação está na
-   versão indicada acima. O instalador preserva a configuração, o acervo e
+   versão indicada acima. A remontagem preserva a configuração, o acervo e
    os logs desta estação.</p>
   <div class="plugin-install">
    <div class="pi-options">
@@ -789,6 +796,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
      <div class="pi-row">
       <button type="button" class="pi-acao" id="btConsultarVersao" onclick="if(window.radaiConsultarVersao) window.radaiConsultarVersao()"><span class="pi-acao-ic" aria-hidden="true">@CFG_ICO_ATUALIZAR@</span><span data-radai-frase>Verificar atualizações</span></button>
       @BT_ATU_AGORA@
+      @BT_NOVIDADES@
      </div>
     </div>
     <div class="pi-panel">
@@ -827,7 +835,10 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <span data-radai-frase>Diagnósticos e Registros</span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
-  <button type="button" class="bt pri" id="btDiag" onclick="diagnosticar()" data-radai-frase>Diagnosticar</button>
+  <div class="linha"><button type="button" class="bt pri" id="btDiag" onclick="diagnosticar()" data-radai-frase>Diagnosticar</button>
+   <a class="ui-bt" href="/relato" target="_blank" rel="noopener" data-radai-frase>Relato de erro</a>
+   <a class="ui-bt" href="/registro" target="_blank" rel="noopener" data-radai-frase>Registro de quem instalou</a></div>
+  <p class="sub" style="margin:10px 0 0" data-radai-frase>O diagnóstico fica em Downloads e não é enviado. No relato de erro, você lê tudo antes, e nada sai sozinho.</p>
   <p role="status" aria-live="polite" id="diagStatus" class="msg"></p>
   <details id="diagRotas"><summary data-radai-frase>Histórico de memória dos modelos</summary>
    <p id="rotasStatus" role="status"></p><ul id="rotasLista"></ul>
@@ -855,7 +866,7 @@ a.cfg-card[aria-current="true"]{border-color:var(--accent,#4DA3FF);
   <p class="msg" id="dsMsg"></p>
  </div>
 </section>
-
+@SOBRE_SECAO@
 <div class="rodape"><span id="rodape">@VERSAO_CONFIG@</span></div>
 
 <footer class="cfg-docs">
@@ -989,7 +1000,7 @@ function carregar(manter){fetch('/api/config').then(function(r){return r.json()}
  if(!d.editavel){ el('msg').textContent=regFrase('Configuração indisponível para edição.');
    el('btsalvar').disabled=true; return; }
  if((d.divergente||[]).length){
-   pintar('O arquivo ja tem mudancas que o vigia em execucao ainda nao usa: <b>'
+   pintar('O arquivo ja tem mudancas que o Vigia em execucao ainda nao usa: <b>'
      +d.divergente.map(esc).join(', ')+'</b>. Clique em <b>Reiniciar agora</b>, aqui em cima.');
    el('btrei_cfg').style.display=''; }
  else pintar('');
@@ -1183,6 +1194,15 @@ function cfgPeloEndereco(){
 }
 window.addEventListener('hashchange', cfgPeloEndereco);
 cfgPeloEndereco();
+// GUARDA: o registro de quem instalou se corrige em outra aba ou janela. A aba avisa a volta por visibilitychange; a janela, só por focus.
+function relerQuemInstalou(){
+ if(document.hidden || !el('cfgQuem')) return;
+ fetch('/api/sobre').then(function(r){ return r.json() }).then(function(d){
+  if(d.frase) el('cfgQuem').outerHTML = d.frase;
+ }).catch(function(){});
+}
+document.addEventListener('visibilitychange', relerQuemInstalou);
+window.addEventListener('focus', relerQuemInstalou);
 document.addEventListener('click', function(ev){
  var a = ev.target.closest && ev.target.closest('a.cfg-card[data-alvo]');
  if(!a) return;
@@ -1226,6 +1246,7 @@ function recarregar(){
   faixa('Recarga pedida — vai valer '+esc(d.quando||'em instantes')+'.'+extra,
         extra?'':'ok');
   msg(''); b.style.display='none';
+  if(window.radaiFala) radaiFala.calar('config.reiniciar');
  }).catch(function(e){ b.disabled=false; b.innerHTML='&#8635; Reiniciar agora';
   faixa('ERRO: '+esc(''+e)); });
 }
@@ -1315,10 +1336,10 @@ function lerAmbiente(){
   if(ac.erro) pes.push('<span style="color:var(--perigo,#E96A5C)">Erro lendo o acervo: '
     +esc(ac.erro)+'</span>');
   var ent=(d.entrega||{});
-  el('cfgBuild').textContent=ent.versao || d.versao_painel || '—';
+  el('cfgBuild').textContent=ent.mostrada || d.versao_painel || '—';
   if(ent.rotulo) pes.push('<b>'+esc(ent.rotulo)+'</b>');
   pes.push(v.versao
-    ? 'painel v%s · vigia v%s'.replace('%s', esc(d.versao_painel)).replace('%s', esc(v.versao))
+    ? 'painel v%s · Vigia v%s'.replace('%s', esc(d.versao_painel)).replace('%s', esc(v.versao))
     : 'painel v' + esc(d.versao_painel));
   var r=el('detalhesAmbiente'); if(r) r.innerHTML=pes.join('<br>');
  }).catch(function(){if(!ctl.signal.aborted)el('detalhesAmbiente').textContent='Não foi possível consultar a instalação local.';}).finally(function(){if(detalhesAmbienteCtl===ctl)detalhesAmbienteCtl=null});
@@ -1345,31 +1366,59 @@ if(typeof uiTema === 'function') pintarTema();
 
 PAGINA = PAGINA.replace(u"@CSS_REGISTRO@", CSS_REGISTRO)
 PAGINA_CONFIG = PAGINA_CONFIG.replace(u"@CSS_REGISTRO@", CSS_REGISTRO)
+PAGINA_CONFIG = PAGINA_CONFIG.replace(u"@BT_NOVIDADES@", radai_novidades.botao())
 
-_SOBRE_LINKS = (u'<p><span data-radai-frase>Versão instalada</span> <b id="cfgBuild"></b></p>'
-                u'<p><a href="/primeiro-uso?de=/config#rebuild" data-radai-frase>Identificação da instalação</a>'
+_SOBRE_LINKS = (u'<p><span data-radai-frase>Versão instalada</span> <b dir="ltr" id="cfgBuild"></b></p>'
+                u'<p><a href="/licencas-ferramentas" data-radai-frase>Termos de uso aceitos</a><span id="cfgTermos"></span></p>'
+                u'<span id="cfgRegistro"></span>'
+                u'<p><a href="/primeiro-uso?de=/config%23ps_sobre#rebuild" data-radai-frase>Nome mostrado na tela inicial</a>'
                 u' · <a href="/bibliografia" data-radai-frase>Referências e licenças</a></p>')
+_SOBRE_LINKS += u'<p>%s</p>' % radai_novidades.botao()
 _SOBRE_AVISO = (u'<p data-radai-frase>A Local Suite não é software médico. É um código aberto para ensino e pesquisa '
                 u'de machine learning em imagens DICOM.</p>'
                 u'<p data-radai-frase>Cada instalação é um build montado por quem a instala. O autor não opera, '
                 u'não valida e não responde por builds de terceiros.</p>')
 _SOBRE_CABECA = (u'<section class="ps-cx fechado" id="ps_sobre" hidden><h2 class="ps-cab" tabindex="0" role="button">'
-                 u'<span data-radai-frase>Sobre</span><span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">')
+                 u'<span class="ps-num">12</span><span data-radai-frase>Sobre</span>'
+                 u'<span class="ps-seta">&#9662;</span></h2><div class="ps-corpo">')
+_SOBRE_REBUILD = (u'<p id="cfgQuem" data-radai-frase>Este app é um rebuild local de códigos abertos. Todos os módulos foram baixados por %s '
+                  u'diretamente de suas origens, de acordo com os Termos de Uso registrados.</p>')
+_SOBRE_SEM_NOME = (u'<p id="cfgQuem" data-radai-frase>Este app é um rebuild local de códigos abertos. Todos os módulos foram baixados por quem '
+                   u'instalou esta cópia, diretamente de suas origens, de acordo com os Termos de Uso registrados.</p>')
+_SOBRE_REGISTRO = u'<p><a href="/registro" target="_blank" rel="noopener" data-radai-frase>Registro de quem instalou</a>%s</p>'
+_SOBRE_CORRIGIR = u' · <a href="/registro?corrigir=1" target="_blank" rel="noopener" data-radai-frase>Corrigir os dados</a>'
 
-SOBRE_CARTAO = (u' <a class="cfg-card cfg-sobre" href="#ps_sobre" data-alvo="ps_sobre">'
-                u'<img src="/porta/henrique-braga.jpg" width="64" height="64" alt=""><span><h3 data-radai-frase>Sobre</h3>'
-                u'<p><strong>Henrique Braga</strong> · <span data-radai-frase>Desenvolvedor do código original</span></p>'
-                u'</span></a>\n')
-SOBRE_SECAO = (_SOBRE_CABECA +
+SOBRE_SECAO = (_SOBRE_CABECA + u'<div class="cfg-build">' + _SOBRE_SEM_NOME + _SOBRE_AVISO + _SOBRE_LINKS + u'</div>'
                u'<div class="cfg-author"><img src="/porta/henrique-braga.jpg" width="168" height="168" alt="Henrique Braga"><div>'
                u'<span class="cfg-papel" data-radai-frase>Desenvolvedor do código original</span>'
                u'<strong class="cfg-nome">Henrique Braga</strong>'
-               u'<p><span data-radai-frase>Médico</span> · <span data-radai-frase>Radioterapia</span> · CRM-SP 129263 · RQE 54873</p>'
-               u'<p data-radai-frase>Graduado em Medicina pela USP, com residências em Clínica Médica e Radioterapia na USP.</p>'
-               u'<nav aria-label="Henrique Braga"><a href="https://github.com/drhenriquebraga" target="_blank" rel="noopener noreferrer">GitHub</a>'
+               u'<p><span data-radai-frase>Médico radioterapeuta</span> · CRM-SP 129263 · RQE 54873</p>'
+               u'<nav aria-label="Henrique Braga"><a href="' + radai_original.LINK + u'" target="_blank" rel="noopener noreferrer">'
+               + radai_original.LINK[8:] + u'</a>'
                u' · <a href="https://br.linkedin.com/in/henriquefbraga" target="_blank" rel="noopener noreferrer">LinkedIn</a></nav>'
-               u'</div></div><div class="cfg-build">' + _SOBRE_AVISO + _SOBRE_LINKS + u'</div></div></section>\n')
-PAGINA_CONFIG = (PAGINA_CONFIG.replace(u"@SOBRE_CARTAO@", SOBRE_CARTAO).replace(u"@SOBRE_SECAO@", SOBRE_SECAO))
+               u'</div></div></div></section>\n')
+PAGINA_CONFIG = PAGINA_CONFIG.replace(u"@SOBRE_SECAO@", SOBRE_SECAO)
+
+
+def sobre_da_estacao(pagina, caminho):
+    """O Sobre com o nome de quem montou esta instalação e com o aceite registrado nela."""
+    import radai_consent
+    aceite = radai_consent.aceite()
+    try:
+        import radai_registro
+        nome = radai_registro.quem_instalou().get("nome")
+        pagina = pagina.replace(u'<span id="cfgRegistro"></span>', _SOBRE_REGISTRO % (_SOBRE_CORRIGIR if nome else u""))
+    except Exception:
+        nome = u""
+    nome = (nome or radai_config.identificacao_local(radai_config.ler_arquivo(caminho)[1])["clinica"]
+            or aceite.get("quem"))
+    if nome:
+        pagina = pagina.replace(_SOBRE_SEM_NOME, _SOBRE_REBUILD % _html.escape(str(nome)))
+    if aceite.get("versao"):
+        pagina = pagina.replace(u'<span id="cfgTermos"></span>',
+                                u' <b>%s</b> · <span data-radai-frase>Data do aceite</span> <b dir="ltr">%s</b>'
+                                % (_html.escape(str(aceite["versao"])), _html.escape(str(aceite.get("quando"))[:10])))
+    return pagina
 
 
 _SETUP_DE_FORA = (u'  <p class="sub" style="margin:10px 0 0" data-radai-frase>Traga o SETUP da Local Suite de outra máquina. '
@@ -1380,8 +1429,6 @@ def config_do_alterado(pagina, diferentes):
     """As Configurações da cópia alterada: só o crédito do código original, e atualização pelo GitHub."""
     import radai_original as O
     credito = (u'<span data-radai-frase>%s</span>: %s' % (O.CREDITO, O.AUTOR))
-    cartao = (u' <a class="cfg-card cfg-sobre" href="#ps_sobre" data-alvo="ps_sobre"><span>'
-              u'<h3 data-radai-frase>Sobre</h3><p>%s</p></span></a>\n' % credito)
     aviso = (u'<p data-radai-frase>%s</p><p><a href="%s" target="_blank" rel="noopener noreferrer" style="text-decoration:underline" data-radai-frase>'
              u'Ver no GitHub</a></p>' % (O.M_ATUALIZAR, O.LINK))
     lista = u"".join(u"<li>%s</li>" % _html.escape(x) for x in diferentes[:40])
@@ -1389,7 +1436,8 @@ def config_do_alterado(pagina, diferentes):
              (u'<details class="cfg-difere"><summary data-radai-frase>Arquivos diferentes da versão publicada</summary>'
               u'<ul translate="no">%s</ul></details>' % lista if lista else u"") +
              u'<div class="cfg-build">' + _SOBRE_AVISO + _SOBRE_LINKS + u'</div></div></section>\n')
-    return (pagina.replace(SOBRE_CARTAO, cartao).replace(SOBRE_SECAO, secao)
+    return (pagina.replace(u'<p data-radai-frase>O que é esta instalação e quem desenvolveu o código original.</p>',
+                           u'<p>%s</p>' % credito).replace(SOBRE_SECAO, secao)
             .replace(u'  <div class="plugin-install">\n', aviso + u'  <div class="plugin-install">\n', 1)
             .replace(u'<div class="pi-panel">\n     <strong data-radai-frase>Atualização offline',
                      u'<div class="pi-panel" style="display:none">\n     <strong data-radai-frase>Atualização offline', 1)
@@ -1415,6 +1463,7 @@ _ICONES_CFG = {
                   u'<path d="M8.8 12.2l2.2 2.2 4.3-4.4"/>',
     u"desinstalar": u'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5'
                     u'M10.5 11v5M13.5 11v5"/>',
+    u"sobre": u'<circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5M12 7.8h.01"/>',
 }
 
 
@@ -1522,7 +1571,7 @@ label.chk{font-size:12px;color:var(--text-muted);display:flex;align-items:center
  sai diferente — e a que dá para copiar inteira e mandar junto com o relato.</p>
 
 <div class="cx">
- <h2>Log do vigia</h2>
+ <h2>Log do Vigia</h2>
  <div class="linha">
   <input id="filtro" placeholder="filtrar (ex.: VISTA, FALHOU, serie)" oninput="pinta()">
   <label class="chk"><input type="checkbox" id="auto" checked> atualizar sozinho</label>
@@ -1645,17 +1694,17 @@ def diagnostico(ler_vigia=None, config=None):
 
     amb = {
         "maquina": vigia.get("machine", ""),
-        "versao do vigia": vigia.get("versao", ""),
+        "versao do Vigia": vigia.get("versao", ""),
         "versao do painel": VERSAO_PAINEL,
         "python": "%s (%s)" % (platform.python_version(), sys.executable),
         "sistema": platform.platform(),
-        "estado do vigia": ("PAUSADO" if vigia.get("paused") else
+        "estado do Vigia": ("PAUSADO" if vigia.get("paused") else
                             ("SEM RESPOSTA" if vigia.get("saudavel") is False else "rodando")),
         "modo simulacao (DRY_RUN)": bool(vigia.get("dry_run")),
         "ROOT": vigia.get("root") or "(vazio — nao varre nada)",
         "ambiente do motor": vigia.get("ambiente_erro") or "OK",
         "series puladas por falha": vigia.get("puladas", 0),
-        "arquivo de log": vigia.get("log") or "(o vigia ainda nao abriu o log)",
+        "arquivo de log": vigia.get("log") or "(o Vigia ainda nao abriu o log)",
     }
     import radai_dedicado
     pendentes = radai_dedicado.diagnostico_do_restauro()
@@ -1967,9 +2016,9 @@ def montar(app, ler_vigia=None, config=None):
                  "radai_bolus_screen",
                  "radai_provenance_screen",
                  "radai_queue_state",
-                 "radai_tabela_acervo",
+                 "radai_tabela_acervo", "radai_novidades",
                  "radai_janela", "radai_roteiro", "radai_atualizar",
-                 "radai_varrer"):
+                 "radai_varrer", "radai_registro"):
         if not _tem_modulo(nome):
             continue
         try:
@@ -1979,7 +2028,7 @@ def montar(app, ler_vigia=None, config=None):
                     mod.montar(app, cfg.get("lote"))
                 elif nome == "radai_todo":
                     mod.montar(app, ler_vigia)
-                elif nome == "radai_roteiro":
+                elif nome in ("radai_roteiro", "radai_novidades"):
                     mod.montar(app, caminho or None)
                 elif nome == "radai_provenance_screen":
                     mod.montar(app, cfg)
@@ -2012,6 +2061,10 @@ def montar(app, ler_vigia=None, config=None):
     except Exception as e:
         _MONTAGEM["radai_forge"] = "%s: %s" % (type(e).__name__, str(e)[:200])
 
+    @app.get("/api/sobre")
+    def _api_sobre():
+        return {"frase": sobre_da_estacao(_SOBRE_SEM_NOME, caminho)}
+
     @app.get("/config", response_class=HTMLResponse)
     def _tela_config():
         import radai_plugins_ui
@@ -2019,8 +2072,8 @@ def montar(app, ler_vigia=None, config=None):
         base_da_tela = PAGINA_CONFIG
         if radai_original.alterada():
             base_da_tela = config_do_alterado(PAGINA_CONFIG, radai_original.estado()["diferentes"])
-        p = radai_plugins_ui.config_page(base_da_tela)
-        versao_local = _html.escape(_carimbo_entrega().get("versao") or VERSAO_PAINEL)
+        p = radai_plugins_ui.config_page(sobre_da_estacao(base_da_tela, caminho))
+        versao_local = _html.escape(_carimbo_entrega().get("mostrada") or VERSAO_PAINEL)
         p = p.replace('id="cfgBuild"></b>', 'id="cfgBuild">'+versao_local+'</b>')
         import radai_pacote
         recursos = radai_pacote.ler(os.path.dirname(os.path.abspath(__file__)))
@@ -2055,7 +2108,7 @@ def montar(app, ler_vigia=None, config=None):
         agora = (u'<button type="button" class="pri" id="btAtuAgora" %s '
                  u'onclick="if(window.radaiAtualizarAgora) '
                  u'window.radaiAtualizarAgora()" data-radai-frase>'
-                 u'Atualizar agora</button>') % (u"" if nova else u'hidden style="display:none"')
+                 u'Atualizar o código e remontar</button>') % (u"" if nova else u'hidden style="display:none"')
         p = (p.replace(u"@BT_ATU_AGORA@", agora)
               .replace(u"@SUB_ATU@", sub or u"&#8212;"))
         try:

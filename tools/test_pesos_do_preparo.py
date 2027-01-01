@@ -46,7 +46,6 @@ class PesosDoPreparo(unittest.TestCase):
         self.assertEqual(escolha.call_count, 1)
         self.assertEqual(self.alvo.read_bytes(), self.dados)
         self.assertFalse(self.config.exists())
-        self.assertFalse(radai_config.escopo_relatos(self.config))
         self.assertIsNone(modelos.ARQUIVO_LOCAL_DO_PREPARO.get())
 
     def test_recusa_configurada_e_cancelamento_bloqueiam_a_rede(self):
@@ -114,7 +113,6 @@ class PesosDoPreparo(unittest.TestCase):
         self.assertEqual(requisicoes, [("GET", "/faltante.bin")])
         self.assertEqual((pasta / "faltante.bin").read_bytes(), conteudo)
         self.assertEqual(self.config.read_bytes(), antes)
-        self.assertFalse(radai_config.escopo_relatos(self.config))
 
     def test_cache_selecionado_repara_modelo_e_ts_sem_rede(self):
         arq = self.base / "escolhido.zip"
@@ -192,6 +190,127 @@ class PesosDoPreparo(unittest.TestCase):
         with patch.object(ctypes.windll.user32, "MessageBoxW", side_effect=AssertionError):
             with self.assertRaises(ValueError):
                 preparo.selecionar_download("teste", "peso.bin", "http://exemplo.invalid/peso.bin")
+
+
+class SemMemoriaDeTreino(unittest.TestCase):
+    """A instalação direta limpa só o que acabou de chegar. O que já estava na estação não é reescrito."""
+    LIMPO, INTEIRO = b"rede", b"rede|estado do otimizador"
+    TS = "Dataset123_Peso/fold_0/checkpoint_final.pth"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.estacao = self.base / "estacao"
+        self.py = self.estacao / "python/python.exe"
+        self.registro, self.recebidos = [], []
+        self.limpo, self.inteiro = ((len(b), hashlib.sha256(b).hexdigest()) for b in (self.LIMPO, self.INTEIRO))
+        arq = self.base / "LOCAL_SUITE_BUNDLE_v1.zip"
+        with zipfile.ZipFile(arq, "w") as z:
+            z.writestr("LOCAL_SUITE/modelos/fantoma/novo.pth", self.INTEIRO)
+            z.writestr("LOCAL_SUITE/ts_weights/" + self.TS, self.INTEIRO)
+        self.antigo = self.estacao / "modelos/fantoma/antigo.pth"
+        for alvo, conteudo in ((self.py, b"interprete"), (self.antigo, self.INTEIRO)):
+            alvo.parent.mkdir(parents=True)
+            alvo.write_bytes(conteudo)
+        os.utime(self.antigo, (1e9, 1e9))
+        self.ctx = {"bundle": self.estacao, "instalar": self.estacao, "destino": self.base, "py": self.py,
+                    "raiz": self.base, "projeto": "LOCAL_SUITE", "cache_portatil": [arq]}
+        nomes = "novo.pth", "antigo.pth"
+        self.modelo = {"nome": "fantoma", "motor": "fantoma", "licenca": "teste", "uso_permitido": "livre",
+                       "arquivos": [(n, self.inteiro[0]) for n in nomes], "sha256": {n: self.inteiro[1] for n in nomes},
+                       "enxuto": {n: self.limpo for n in nomes}, "url_por_arquivo": {n: "https://exemplo.invalid/" + n for n in nomes}}
+        ambiente = {"SystemDrive": str(self.base), "USERPROFILE": str(self.base), "RADAI_MODELOS_DIR": str(self.estacao / "modelos")}
+        for alvo in (patch.dict(os.environ, ambiente),
+                     patch.dict(modelos.MODELOS, {"fantoma": self.modelo}, clear=True),
+                     patch.object(preparo, "arquivos_por_modelo", return_value={"fantoma": {n: self.limpo for n in nomes}}),
+                     patch.object(preparo, "inventario_ts", return_value={"Dataset123_Peso": {self.TS.split("/", 1)[1]: self.limpo}}),
+                     patch.object(bundle_portatil, "inteiros", return_value={self.limpo[1]: self.inteiro}),
+                     patch("urllib.request.urlopen", side_effect=AssertionError),
+                     patch.object(motor, "log", self.registro.append), patch.object(motor, "_rodar_enxugar", self.limpar)):
+            alvo.start()
+            self.addCleanup(alvo.stop)
+
+    def limpar(self, py, args, timeout):
+        """Faz com bytes o que o torch faz com o checkpoint de verdade."""
+        arquivo = Path(args[1])
+        self.recebidos.append(arquivo.name)
+        self.assertEqual((py, arquivo.read_bytes()), (self.py, self.INTEIRO))
+        self.assertIn(args[2], ("", self.limpo[1]))
+        arquivo.write_bytes(self.LIMPO)
+        return dict(zip(("estado", "tensores", "bytes_antes", "sha256_antes", "bytes_depois", "sha256_depois"),
+                        ("enxugado", 1, *self.inteiro, *self.limpo)))
+
+    def instalar_modelo(self):
+        motor.baixar_modelos_do_registro(self.ctx, modelos, [], exigidos=["fantoma"])
+        self.assertTrue(modelos.estado_do_modelo("fantoma")["instalado"])
+        self.assertEqual((self.antigo.read_bytes(), self.antigo.stat().st_mtime), (self.INTEIRO, 1e9))
+        return (self.antigo.parent / "novo.pth").read_bytes()
+
+    def instalar_ts(self):
+        item = {"id": 123, "pasta": "Dataset123_Peso", "zip": "Dataset123_Peso.zip", "url": "https://exemplo.invalid/peso.zip"}
+        self.assertEqual(motor.instalar_peso_ts(item, self.estacao / "ts_weights", self.base / "cache", py_do_pacote=self.py,
+                                                cache_local=preparo.CacheDoPreparo(self.ctx)), "ja")
+        return (self.estacao / "ts_weights" / self.TS).read_bytes()
+
+    def test_limpa_o_que_chegou_e_guarda_o_que_ja_estava(self):
+        for _ in range(2):
+            self.assertEqual((self.instalar_modelo(), self.instalar_ts()), (self.LIMPO, self.LIMPO))
+        self.assertEqual(self.recebidos, ["novo.pth", "checkpoint_final.pth"])
+        self.assertEqual(motor._ler_recibo_do_enxugar(self.base)["modelos/fantoma/novo.pth"]["sha256_antes"], self.inteiro[1])
+
+    def test_falha_na_limpeza_deixa_o_arquivo_inteiro_e_a_instalacao_segue(self):
+        def disco_cheio(py, args, timeout):
+            args[3].write_bytes(b"pela metade")
+            return {"estado": "falhou", "detalhe": "disco cheio"}
+
+        with patch.object(motor, "_rodar_enxugar", disco_cheio):
+            for _ in range(2):
+                self.assertEqual((self.instalar_modelo(), self.instalar_ts()), (self.INTEIRO, self.INTEIRO))
+        self.assertEqual(sum("KEPT (disco cheio)" in linha for linha in self.registro), 2)
+        self.assertEqual(list(self.base.rglob("*.parcial")), [])
+
+    def test_limpeza_interrompida_some_e_o_download_em_andamento_fica(self):
+        pasta = self.estacao / "modelos/fantoma"
+        nossos = [pasta / n for n in ("novo.pth.enxuto.parcial", "novo.pth.enxuto-0a1b2c3d.parcial")]
+        alheios = [pasta / n for n in ("novo.pth.parcial", "nota.enxuto-x.parcial")]
+        for p in nossos + alheios:
+            p.write_bytes(b"x")
+        motor.limpar_sobras_do_enxugar(self.estacao)
+        self.assertEqual([p.exists() for p in nossos + alheios], [False, False, True, True])
+
+    def test_manifesto_confere_o_peso_limpo_e_o_inteiro(self):
+        import artefatos
+        chave = "fantoma/peso.pth"
+        alvo = self.base / "peso.pth"
+        tabela = {chave: {"componente": "fantoma", "bytes": self.inteiro[0], "sha256": self.inteiro[1]}}
+        recibo = {"sha256_antes": self.inteiro[1], "sha256_depois": "0" * 64}
+        with patch.object(artefatos, "ARTEFATOS", tabela), \
+                patch.object(bundle_portatil, "limpos", return_value={"modelos/" + chave: self.limpo[1]}):
+            for conteudo, info in ((self.LIMPO, self.limpo), (self.INTEIRO, self.inteiro)):
+                alvo.write_bytes(conteudo)
+                for linha in (artefatos.linha_manifesto(chave, str(alvo), motor._soma_do_limpo(chave)),
+                              motor._linha_do_enxuto(artefatos, chave, alvo, recibo)):
+                    self.assertNotIn("NAO CONFERE", linha)
+                    self.assertIn("bytes %d" % info[0], linha)
+                    self.assertIn("sha256     " + info[1], linha)
+            alvo.write_bytes(b"outro")
+            self.assertIn("NAO CONFERE", artefatos.linha_manifesto(chave, str(alvo), motor._soma_do_limpo(chave)))
+            self.assertIn("NAO CONFERE", motor._linha_do_enxuto(artefatos, chave, alvo, recibo))
+
+    def test_extracao_deixa_de_fora_a_rede_que_o_app_nao_abre(self):
+        fica = "Dataset831_x/nnUNetTrainer__nnUNetPlans__3d_fullres/fold_0/checkpoint_final.pth"
+        sai = fica.replace("nnUNetPlans", "nnUNetResEncUNetLPlans_8"), "Dataset831_x/checkpoint_best.pth"
+        pasta = self.base / "extraido"
+        for i, extrair in enumerate((lambda arq: motor._extrair_como_a_biblioteca(arq, pasta, "Dataset831_x"),
+                                     lambda arq: modelos._extrair_se_preciso("fantoma", {"extrair": arq.name, "sem_uso": sai[1:]}, pasta))):
+            arq = pasta / f"pesos{i}.zip"
+            pasta.mkdir(exist_ok=True)
+            with zipfile.ZipFile(arq, "w") as z:
+                for rel in (fica, sai[i]):
+                    z.writestr(rel, self.LIMPO)
+            extrair(arq)
+            self.assertEqual([p.relative_to(pasta).as_posix() for p in pasta.rglob("*.pth")], [fica])
 
 
 if __name__ == "__main__":

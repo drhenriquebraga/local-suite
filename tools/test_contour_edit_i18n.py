@@ -32,14 +32,15 @@ class ContourEditorLanguages(unittest.TestCase):
             self.assertFalse(keys - set(entries), (language, keys - set(entries)))
 
     def test_current_public_backend_codes_have_twelve_translations(self):
-        codes = {'EDIT_FAILED'}
-        for path in ('app/radai_contour_edit.py','app/radai_contour_edit_api.py'):
+        import radai_estudo_formato
+        codes = {'EDIT_FAILED', *radai_estudo_formato.MENSAGENS}
+        for path in ('app/radai_contour_edit.py','app/radai_contour_edit_api.py','app/radai_estudo.py'):
             tree = ast.parse((ROOT / path).read_text(encoding='utf8'))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call) or not node.args or not isinstance(node.args[0], ast.Constant):
                     continue
                 name = node.func.id if isinstance(node.func, ast.Name) else node.func.attr if isinstance(node.func, ast.Attribute) else ''
-                if name == 'fail':
+                if name in ('fail','EditError') and isinstance(node.args[0].value, str):
                     codes.add(node.args[0].value)
         self.assertFalse(codes - set(ERRORS), codes - set(ERRORS))
         for code in codes:

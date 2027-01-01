@@ -19,11 +19,11 @@ import radai_phrases
 import radai_todo
 
 
-SEM_TRADUCAO = ('RadAI_STUDY', 'RadAI_FULL')
+SEM_TRADUCAO = ('RadAI_STUDY', 'RadAI_FULL', 'NEURO RT', 'SynthSeg')
 PREFIXOS_SEM_TRADUCAO = ('MOOSE (',)
 
 
-def _amostra(no):
+def _amostra(no, constantes={}):
     """Texto que a chamada grava, com 'total_v3' no lugar de cada valor variável."""
     if isinstance(no, ast.Constant) and isinstance(no.value, str):
         return [no.value]
@@ -33,16 +33,20 @@ def _amostra(no):
         return [a + b for a in _amostra(no.left) for b in _amostra(no.right)]
     if isinstance(no, ast.IfExp):
         return _amostra(no.body) + _amostra(no.orelse)
+    if isinstance(no, ast.Name) and no.id in constantes:
+        return [constantes[no.id]]
     return ['total_v3']
 
 
 def etapas_do_lote():
     arvore = ast.parse((ROOT / 'app' / 'radai_batch.py').read_text(encoding='utf-8'))
+    constantes = {n.targets[0].id: n.value.value for n in arvore.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                  and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)}
     fora = []
     for no in ast.walk(arvore):
         if (isinstance(no, ast.Call) and isinstance(no.func, ast.Name) and no.func.id == '_passo'
                 and no.args):
-            fora.extend(_amostra(no.args[0]))
+            fora.extend(_amostra(no.args[0], constantes))
     return sorted(set(fora))
 
 

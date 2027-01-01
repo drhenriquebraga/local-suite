@@ -6,6 +6,8 @@ SYNTHSEG = 'anatomy_synthseg'
 CEREBRA = 'anatomy_cerebra_ants'
 BUTI = 'cranio_buti'
 TUMOUR_GROUPS = {'glioma', 'meningioma', 'metastasis'}
+METASTASIS, LESION, VESSELS = 'MRI_Metastasis', 'tumor', 'vessels'
+WITHOUT_VESSELS = 'no_vessels'
 
 
 
@@ -50,6 +52,8 @@ def anatomical_tps_name(model_id, class_id):
     if model_id == 'glioma_attention_unet3d':
         return {'whole_tumor': 'GliomaWhole', 'tumor_core': 'GliomaCore',
                 'enhancing_tumor': 'GliomaEnh'}[class_id]
+    if model_id == METASTASIS and class_id == VESSELS:
+        return 'BrainVessels'
     if class_id == 'tumor':
         return {'MRI_GBM': 'GBM_Pre', 'MRI_LGGlioma': 'LGGlioma',
                 'MRI_GBM_Postop_FV_1p': 'GBM_Post1seq', 'MRI_GBM_Postop_FV_3p': 'GBM_Post3seq',
@@ -64,8 +68,10 @@ def anatomical_tps_name(model_id, class_id):
 
 
 def result_classes(spec):
-    """Native classes plus the labelled exports a persisted SynthSeg result can contain."""
+    """Native classes plus the derived ones a persisted result can contain."""
     native = spec['classes']
+    if spec['id'] == METASTASIS:
+        return [*native, {'class_id': VESSELS, 'label': 'Vasos do encéfalo'}]
     if spec['id'] != SYNTHSEG:
         return native
     return [*native, *({'class_id': 'oar_' + name, 'label': name} for name in OARS)]
@@ -80,7 +86,7 @@ def plan_outputs(modality, catalog):
     for option in options:
         mid, key = option['model_id'], option['id']
         classes = ([{'class_id': 'oar_' + n, 'label': n} for n in OARS] if key == SIMPLE
-                   else catalog[mid]['classes'])
+                   else result_classes(catalog[mid]) if mid == METASTASIS else catalog[mid]['classes'])
         outputs[key] = [{'class_id': c['class_id'], 'label': c['label'],
                          'roi_name': (anatomical_tps_name(mid, c['class_id']) or c['class_id']) + '_ai'}
                         for c in classes]
@@ -115,10 +121,52 @@ def validate_delivery_plan(value, modality, catalog):
         if (not isinstance(chosen,list) or not all(isinstance(key,str) for key in chosen)
                 or len(set(chosen)) != len(chosen) or not set(chosen) <= set(valid)):
             raise ValueError('A estrutura não pertence ao plano desse modelo.')
+        if mid == METASTASIS and LESION not in chosen:
+            chosen = [k for k in chosen if k != VESSELS]
         normalized[mid] = [k for k in valid if k in chosen]
     if not any(normalized.values()):
         raise ValueError('Selecione pelo menos uma estrutura para entregar ao STUDY.')
     return {'anatomy':anatomy, 'findings':list(findings), 'rois':normalized}
+
+
+def _metastasis_classes(plan, change):
+    rois = plan.get('rois') if isinstance(plan, dict) else None
+    chosen = rois.get(METASTASIS) if isinstance(rois, dict) else None
+    if not isinstance(chosen, list) or LESION not in chosen:
+        return plan
+    return {**plan, 'rois': {**rois, METASTASIS: change(chosen)}}
+
+
+def stored_plan(plan):
+    """O plano como vai para o disco, na forma que a versão do plugin sem os vasos também lê."""
+    # GUARDA: em disco, a metástase sozinha quer dizer com os vasos, porque é assim que os planos antigos estão gravados.
+    # Quem tirou os vasos leva a marca. Trocar a regra muda o que cada protocolo já salvo entrega.
+    return _metastasis_classes(plan, lambda chosen: [k for k in chosen if k != VESSELS] +
+                               ([] if VESSELS in chosen else [WITHOUT_VESSELS]))
+
+
+def restored_plan(plan):
+    """O plano lido do disco, com os vasos escritos quando ele os entrega."""
+    return _metastasis_classes(plan, lambda chosen: [k for k in chosen if k not in (VESSELS, WITHOUT_VESSELS)] +
+                               ([] if WITHOUT_VESSELS in chosen else [VESSELS]))
+
+
+def stored_request(request):
+    return {**request, 'studies': [{**item, 'plan': stored_plan(item.get('plan'))} for item in request['studies']]}
+
+
+def restored_request(request):
+    return {**request, 'studies': [{**item, 'plan': restored_plan(item.get('plan'))} for item in request['studies']]}
+
+
+def delivered_classes(item):
+    """Classes que o pedido entrega, por modelo; None quando ele entrega tudo o que saiu."""
+    if item.get('plan'):
+        return item['plan']['rois']
+    chosen = item.get('export_classes') or {}
+    if LESION in chosen.get(METASTASIS, ()):
+        chosen = {**chosen, METASTASIS: [*chosen[METASTASIS], VESSELS]}
+    return chosen
 
 
 def protocols_for(modality, catalog):

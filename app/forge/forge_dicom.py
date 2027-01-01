@@ -140,11 +140,12 @@ def para_indice(img, pontos_mm):
     return (inv @ (np.asarray(pontos_mm, float) - origem).T).T
 
 
-def conferir_instancias(refs, serie, img, k):
+def conferir_instancias(refs, serie, img, k=None):
+    """Cada imagem citada é da série e, com k, é a daquele corte."""
     for ref in refs:
         uid = str(ref.ReferencedSOPInstanceUID)
         pos = (serie or {}).get("instancias", {}).get(uid)
-        if pos is None or abs(para_indice(img, [pos])[0, 2] - k) > .01:
+        if pos is None or k is not None and abs(para_indice(img, [pos])[0, 2] - k) > .01:
             raise ValueError("Instância de referência não corresponde ao corte.")
 
 
@@ -205,6 +206,9 @@ def seg_para_mascaras(arquivo, img, serie=None, falhas=None):
     compartilhado = (getattr(ds, "SharedFunctionalGroupsSequence", None) or [None])[0]
     direcao = np.array(img.GetDirection()).reshape(3, 3)[:, :2].T.ravel()
     nx, ny, nz = img.GetSize()
+    # GUARDA: a referência comum a todos os quadros cita a série inteira; só a do próprio quadro aponta o corte dele.
+    for derivacao in getattr(compartilhado, "DerivationImageSequence", None) or []:
+        conferir_instancias(getattr(derivacao, "SourceImageSequence", []), serie, img)
     mapas, recusados = {}, set()
     for i, fg in enumerate(ds.PerFrameFunctionalGroupsSequence):
         def grupo(chave):
@@ -228,7 +232,7 @@ def seg_para_mascaras(arquivo, img, serie=None, falhas=None):
             h, w = pix[i].shape
             if not (0 <= z < nz and 0 <= x <= nx - w and 0 <= y <= ny - h):
                 raise ValueError("Quadro fora da grade da imagem.")
-            for derivacao in getattr(fg, "DerivationImageSequence", None) or getattr(compartilhado, "DerivationImageSequence", []):
+            for derivacao in getattr(fg, "DerivationImageSequence", None) or []:
                 conferir_instancias(getattr(derivacao, "SourceImageSequence", []), serie, img, z)
             if num not in mapas:
                 mapas[num] = np.zeros((nz, ny, nx), bool)

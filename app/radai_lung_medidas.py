@@ -198,6 +198,13 @@ def sem_micronodulos(rotulos, espacamento, nodulo=2, pulmao=1):
     return rotulos, len(lista) - len(fora), len(fora)
 
 
+def _vizinho(v, ex):
+    saida = dict(distancia_mm=_dez(v["distancia_mm"]), calibre_mm=_dez(v["calibre_mm"]), contato=bool(v["contato"]))
+    if "ponto_zyx" in v:
+        saida["ponto_lps_mm"] = [_dez(k) for k in ex.lps(v["ponto_zyx"])]
+    return saida
+
+
 def medir(nod, hu, ref, pulmoes=None, lobos=None, vasos=(), lados=None):
     """Um item por nódulo, do maior para o menor, com medidas, posição no pulmão e vasos próximos."""
     import numpy as np
@@ -234,7 +241,10 @@ def medir(nod, hu, ref, pulmoes=None, lobos=None, vasos=(), lados=None):
             for nome in ("arteria", "veia"):
                 v = perto.get(nome)
                 if v:
-                    item[nome] = dict(distancia_mm=_dez(v["distancia_mm"]), calibre_mm=_dez(v["calibre_mm"]), contato=bool(v["contato"]))
+                    item[nome] = _vizinho(v, ex)
+            # GUARDA: a chave só existe para quem mandou via aérea; o arquivo do motor por comando não a tem.
+            if "via_aerea" in perto:
+                item["via_aerea"] = perto["via_aerea"] and _vizinho(perto["via_aerea"], ex)
         itens.append(item)
     ordem = sorted(range(len(itens)), key=lambda i: -itens[i]["volume_mm3"])
     novo = {velho: i for i, velho in enumerate(ordem)}

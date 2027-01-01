@@ -84,6 +84,8 @@ _CRITERIO = u"""
  a mesma licença.</li>
  <li><b>JHU-MICA</b> — a arquitetura do modelo pélvico tem licença MIT.
  A publicação oficial dos checkpoints não declara licença separada para os pesos.</li>
+ <li><b>MuscleMap</b> — pesos sob <b>MIT</b>: uso comercial permitido. É a rede
+ de músculos que limita as drenagens da mama.</li>
  <li><b>MOOSE</b> — <b>CC BY 4.0</b>: comercial, sem ShareAlike, e <b>exige
  atribuição</b> — ela está no <code>NOTICE</code> que viaja no pacote.</li>
  <li><b>Cubero et al.</b> — pesos da Task355_CTseg de cabeça e pescoço sob <b>CC BY 4.0</b>.
@@ -156,12 +158,12 @@ específicos.</p>
  usável" como "liberado para rotina" é a leitura que esta linha impede. A
  licença íntegra viaja na pasta do modelo.</li>
  <li><b>CADS — variante <code>open</code>, tarefa 556</b> — <b>embarcado</b>,
- 761 MB. Código Apache-2.0, <b>pesos</b> sob <b>CC BY-SA 4.0</b>: permite uso
+ 413 MB. Código Apache-2.0, <b>pesos</b> sob <b>CC BY-SA 4.0</b>: permite uso
  comercial, com ShareAlike. É a variante <code>open</code> de propósito — a
  <code>reference</code> tem licença customizada cujo texto não está publicado,
  e a <code>research</code> é CC BY-NC-SA. No protocolo Próstata, a CADS 556
  fornece as vesículas seminais na caixa da pelve. O comparador da CADS continua disponível separadamente.</li>
- <li><b>MOOSE (ENHANCE.PET)</b> — os dois modelos de comparação somam 1,05 GiB.
+ <li><b>MOOSE (ENHANCE.PET)</b> — os dois modelos de comparação somam 305 MB.
  Código Apache-2.0, <b>pesos</b> sob <b>CC BY 4.0</b>: uso comercial
  permitido, sem ShareAlike, e <b>exige atribuição</b>. Câmaras cardíacas e
  composição corporal, em arquivo próprio: o protocolo de delineamento do grupo
@@ -171,6 +173,11 @@ específicos.</p>
  O preparador busca os arquivos na release oficial. O texto da licença MIT
  da arquitetura acompanha a instalação em <code>data/LICENCA-JHU-MICA.txt</code>.
  A release dos checkpoints não especifica uma licença própria para os pesos.</li>
+ <li><b>MuscleMap 1.4</b> (McKay, Weber, Wesselink e colaboradores,
+ <a href="https://doi.org/10.3390/jimaging10110262" target="_blank" rel="noopener">J Imaging 2024;10(11):262</a>) —
+ rede de músculos do corpo inteiro, <a href="https://zenodo.org/records/21929873" target="_blank" rel="noopener">publicada no Zenodo</a>.
+ Código e pesos sob <b>MIT</b>. O texto da licença acompanha a instalação em <code>data/LICENCA-MUSCLEMAP.txt</code>.
+ Ela só roda quando uma drenagem da mama é pedida, e os músculos limitam os níveis.</li>
  <li><b>Drenagens pélvicas, pacote à parte</b> — cinco redes, nos arquivos originais dos autores.
  <a href="https://doi.org/10.5281/zenodo.19889617" target="_blank" rel="noopener">Cervix-Cancer-CBCT-Segmentator</a>
  (Simon e Han, Université de Rennes) e
@@ -181,7 +188,7 @@ específicos.</p>
  (Tata Medical Center, IIT Kharagpur, iniciativa CHAVI): Apache-2.0 no catálogo dos autores, sem licença no repositório dos
  arquivos.</li>
  <li><b>Níveis linfonodais de cabeça e pescoço (Weissmann et al., 2023)</b> —
- <b>embarcado</b>, 2,26 GB. <b>CC0-1.0</b>, domínio público: código e pesos, a
+ <b>embarcado</b>, 1,22 GB. <b>CC0-1.0</b>, domínio público: código e pesos, a
  licença mais permissiva deste pacote — não exige sequer a atribuição, que
  damos assim mesmo. O modelo foi treinado pelo consenso de Grégoire et al.
  2014 (a atualização de 2013), e os vinte níveis saem com os nomes desse
@@ -192,7 +199,7 @@ específicos.</p>
  <li><b>Cubero et al.</b> — a Task355_CTseg fornece as parótidas do STUDY de cabeça e pescoço.
  A suíte separa os lados, suaviza cada glândula e recorta as interseções com os ossos já segmentados.</li>
  <li><b>Buti et al. — estruturas do encéfalo em TC</b> — <b>embarcado</b>,
- 247 MB. <b>Pesos</b> sob <b>MIT</b>: uso comercial permitido. Treinado em TC
+ 124 MB. <b>Pesos</b> sob <b>MIT</b>: uso comercial permitido. Treinado em TC
  do conjunto GLIS-RT (The Cancer Imaging Archive). O tronco encefálico e o
  quiasma entram no conjunto completo e no entregue; o cerebelo, os
  ventrículos e a linha média, só no conjunto completo. O encéfalo e os nervos
@@ -206,12 +213,12 @@ e não numa lista escrita à mão. Os pesos do TotalSegmentator, desde a v8.2,
 o preparador também baixa por conta própria, dos endereços que a
 biblioteca fixada monta, e confere o tamanho, o CRC e — onde a origem o
 publica — o SHA-256 de cada arquivo antes de extrair. Nos pacotes montados
-a partir da versão 8.7, os checkpoints dos níveis cervicais, do encéfalo em
+e na instalação direta, os checkpoints dos níveis cervicais, do encéfalo em
 TC, do MOOSE e do CADS também saem sem o estado do otimizador, com cerca de
 metade do tamanho de cada checkpoint e a rede idêntica byte a byte, e o
 NOTICE declara a modificação de cada um. Os três motores de
 comparação só rodam quando pedidos, na comparação de modelos do PERSONALIZADO
-do «Rodar agora», e só em TC; o vigia não os roda. Os níveis cervicais rodam
+do «Rodar agora», e só em TC; o Vigia não os roda. Os níveis cervicais rodam
 no AUTO quando o pescoço é detectado e no PERSONALIZADO quando pedidos.
 A chave de suavização controla o acabamento das estruturas selecionadas.</p>
 

@@ -1,6 +1,7 @@
 """Monta o ZIP por fluxo. Só arquivos de dependência identificados pela versão podem vir da estação."""
 from collections import defaultdict
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from functools import lru_cache
 import gzip
 import hashlib
 import json
@@ -11,6 +12,7 @@ import tempfile
 import zipfile
 
 MIB = 1 << 20
+MARCA = '.montador-local-suite'
 BUILD = Path(__file__).resolve().parent
 
 
@@ -59,6 +61,28 @@ def inventario(ctx, motor):
 def catalogo_runtime():
     with gzip.open(BUILD / 'inventario-portatil.json.gz', 'rt', encoding='utf8') as reader:
         return json.load(reader)
+
+
+@lru_cache(maxsize=1)
+def inteiros():
+    """Do checkpoint sem o estado do otimizador para o publicado: soma -> (bytes, soma)."""
+    catalogo = catalogo_runtime()
+    return {catalogo['files'][rel][1]: tuple(info) for rel, info in catalogo['inteiros'].items()}
+
+
+@lru_cache(maxsize=1)
+def limpos():
+    """A soma, por arquivo do pacote, do checkpoint sem o estado do otimizador."""
+    catalogo = catalogo_runtime()
+    return {rel: catalogo['files'][rel][1] for rel in catalogo['inteiros']}
+
+
+def identidade(origem, info):
+    """Soma que a origem tem de ter: a da lista ou, no checkpoint inteiro, a do arquivo publicado."""
+    inteiro = inteiros().get(info[1])
+    if inteiro and (origem[1].file_size if isinstance(origem, tuple) else tamanho(origem)) == inteiro[0]:
+        return inteiro[1]
+    return info[1]
 
 
 def complemento_python(motor, rows, disponiveis, tmp, ctx, estacao, caches):
@@ -147,19 +171,43 @@ def verificar_local(rel, info, pastas, zips, projeto):
                     return f
         except (OSError, PermissionError):
             continue
-    return None
+    inteiro = inteiros().get(expected)
+    return verificar_local(rel, inteiro, pastas, zips, projeto) if inteiro else None
+
+
+def abrir(origem):
+    return origem[0].open(origem[1]) if isinstance(origem, tuple) else origem.open('rb')
 
 
 def escrever(z, nome, origem, sha=None):
-    if isinstance(origem, tuple):
-        reader = origem[0].open(origem[1])
-    else:
-        reader = origem.open('rb')
-    with reader, z.open(nome, 'w', force_zip64=True) as out:
+    with abrir(origem) as reader, z.open(nome, 'w', force_zip64=True) as out:
         result = digest(reader, out)
     if sha and result != sha:
         raise ValueError('O arquivo foi alterado durante a montagem: ' + nome)
     return result
+
+
+def enxugar(motor, py, rel, origem, sha, limpo, copia):
+    """Faz a cópia sem o estado do otimizador. Falso: não deu, e o pacote leva o arquivo inteiro."""
+    try:
+        conferir_espaco(copia.parent, copia.parent, 0, 2 * inteiros()[limpo][0])
+        with abrir(origem) as reader, copia.open('wb') as out:
+            if digest(reader, out) != sha:
+                raise OSError('the file changed during the check')
+    except OSError as erro:
+        motor.log(f'  !! {rel}: the training data was KEPT ({erro}).')
+        return False
+    return motor._enxugar_e_relatar(py, copia, rel, esperado=limpo)[1].get('estado') == 'enxugado'
+
+
+def extrair_python(z, prefixo, rows, pasta):
+    """Uma estação de preparo nova pode não ter torch. O runtime já conferido e gravado no próprio ZIP tem a versão correta."""
+    for rel in rows:
+        dst = pasta / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with z.open(prefixo+rel) as entrada, dst.open('wb') as saida:
+            shutil.copyfileobj(entrada, saida, 4*MIB)
+    return pasta / 'python/python.exe'
 
 
 def conferir_espaco(destino, temporario, final, extra):
@@ -220,9 +268,8 @@ def complemento_modelo(motor, grupo, rows, disponiveis, tmp, python_conversao=No
             target = tmp / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             source = disponiveis[rel]
-            reader = source[0].open(source[1]) if isinstance(source, tuple) else source.open('rb')
-            with reader, target.open('wb') as out:
-                if digest(reader, out) != rows[rel][1]:
+            with abrir(source) as reader, target.open('wb') as out:
+                if digest(reader, out) != identidade(source, rows[rel]):
                     raise ValueError('Cópia local do modelo mudou: ' + rel)
     anterior = os.environ.get('RADAI_MODELOS_DIR')
     python_anterior = os.environ.get('RADAI_PY_CONVERSAO')
@@ -238,18 +285,7 @@ def complemento_modelo(motor, grupo, rows, disponiveis, tmp, python_conversao=No
         motor.conferir_modelos_exigidos(tmp, [ident])
         for rel in rows:
             if rel not in disponiveis:
-
-
-                modelo = radai_models.MODELOS[ident]
-                local = tmp/rel
-                esperado = rows[rel][1]
-                relativo = rel.split('/',2)[2]
-                oficial = (modelo.get('sha256') or {}).get(relativo)
-                if oficial and oficial != esperado:
-                    with local.open('rb') as fp:
-                        if digest(fp) == oficial:
-                            esperado = oficial
-                yield rel, local, esperado
+                yield rel, tmp/rel, identidade(tmp/rel, rows[rel])
     finally:
         if python_anterior is None:
             os.environ.pop('RADAI_PY_CONVERSAO', None)
@@ -259,6 +295,31 @@ def complemento_modelo(motor, grupo, rows, disponiveis, tmp, python_conversao=No
             os.environ.pop('RADAI_MODELOS_DIR', None)
         else:
             os.environ['RADAI_MODELOS_DIR'] = anterior
+
+
+def limpar_sobras(base, prefixo):
+    """Apaga as pastas de trabalho que uma montagem interrompida deixou em `base`."""
+    for pasta in Path(base).glob(prefixo + '*'):
+        marca = pasta / MARCA
+        if pasta.is_symlink() or not marca.is_file():
+            continue
+        try:
+            # GUARDA: a montagem em andamento mantém a marca aberta, e o Windows recusa apagá-la.
+            marca.unlink()
+        except OSError:
+            continue
+        shutil.rmtree(pasta, ignore_errors=True)
+        if pasta.is_dir():
+            marca.touch()
+
+
+@contextmanager
+def pasta_de_trabalho(base, prefixo):
+    """Pasta temporária marcada como do montador: a próxima montagem limpa o que esta deixar se for interrompida."""
+    limpar_sobras(base, prefixo)
+    with tempfile.TemporaryDirectory(prefix=prefixo, dir=base) as pasta:
+        with open(Path(pasta) / MARCA, 'x'):
+            yield pasta
 
 
 def exigir_destino_local(*pastas):
@@ -272,6 +333,7 @@ def exigir_destino_local(*pastas):
 
 def montar(motor, ctx, estacao=None, caches=()):
     import artefatos
+    import radai_models
     exigir_destino_local(ctx["preparo"], ctx["saida"], tempfile.gettempdir())
     grupos = inventario(ctx, motor)
     base = Path(ctx['preparo'])
@@ -296,7 +358,7 @@ def montar(motor, ctx, estacao=None, caches=()):
         caches_ts.append(estacao / '_instalacao/cache/pesos_ts')
     scratch_base = Path(tempfile.gettempdir())
     with ExitStack() as life:
-        scratch = Path(life.enter_context(tempfile.TemporaryDirectory(prefix='suite-portatil-', dir=scratch_base)))
+        scratch = Path(life.enter_context(pasta_de_trabalho(scratch_base, 'suite-portatil-')))
 
         zips = []
         for p in sorted(arquivos):
@@ -308,15 +370,20 @@ def montar(motor, ctx, estacao=None, caches=()):
         faltas = {}
         final = 0
         extra = 0
+        componentes = 0
         for grupo, rows in grupos.items():
-            size = sum(r[0] for r in rows.values())
-            final += size + len(rows) * 400
+            # GUARDA: o disco tem de caber os checkpoints inteiros, porque a limpeza pode não acontecer.
+            tamanhos = {rel: inteiros().get(sha, (n,))[0] for rel, (n, sha) in rows.items()}
             for numero, (rel, info) in enumerate(rows.items(), 1):
                 if numero % 2500 == 0:
                     motor.log(f'  {grupo}: conferindo arquivo {numero} de {len(rows)}.')
                 f = verificar_local(rel, info, pastas, zips, ctx['projeto'])
                 if f is not None:
                     fontes[rel] = f
+                    if identidade(f, info) == info[1]:
+                        tamanhos[rel] = info[0]
+            size = sum(tamanhos.values())
+            final += size + len(rows) * 400
             faltas[grupo] = sum(r[0] for rel, r in rows.items() if rel not in fontes)
             if faltas[grupo]:
                 if grupo == 'python':
@@ -331,23 +398,23 @@ def montar(motor, ctx, estacao=None, caches=()):
                             donos_ausentes.add(dono)
                     extra = max(extra, max(por_dono[k] for k in donos_ausentes) * 2)
                 elif grupo.startswith('ts_weights/'):
-                    archive_size = artefatos.PESOS_TS[grupo.split('/')[1]+'.zip']['bytes']
-                    extra = max(extra, archive_size)
-                    final += archive_size
+                    componentes = max(componentes, artefatos.PESOS_TS[grupo.split('/')[1]+'.zip']['bytes'])
                 else:
-                    extra = max(extra, size * 2)
+                    baixados = sum(n for _, n in radai_models.MODELOS[grupo.split('/')[1]]['arquivos'])
+                    componentes = max(componentes, size + max(size, baixados))
             motor.log(f'  {grupo}: {sum(rel in fontes for rel in rows)}/{len(rows)} arquivos locais conferidos.')
         python_local = estacao / 'python/python.exe' if estacao else None
         if not python_local or not python_local.is_file():
             python_local = None
-        if faltas.get('modelos/cubero_hn'):
-            conversao = 3 * 1024**3
-            if python_local is None:
-                conversao += sum(n for n, _ in grupos['python'].values())
-            extra = max(extra, conversao)
+        runtime = 0 if python_local else sum(n for n, _ in grupos['python'].values())
+        conversao = 3 * 1024**3 if faltas.get('modelos/cubero_hn') else 0
+        ao_lado = max(componentes, conversao) + runtime
+        extra = max(extra, componentes, conversao and conversao + runtime)
         motor.log(f'ZIP no destino ~{final/2**30:.2f} GiB. Temporários em {scratch.anchor} '
                   f'~{extra/2**30:.2f} GiB + código e galeria.')
         conferir_espaco(target.parent, scratch, final + 128*MIB, extra + 128*MIB)
+        limpar = any(sha in inteiros() and (rel not in fontes or identidade(fontes[rel], (n, sha)) != sha)
+                     for rows in grupos.values() for rel, (n, sha) in rows.items())
         work = dict(ctx, destino=scratch, bundle=scratch/'app', cache=scratch/'cache',
                     reutilizar_instalacao=estacao)
         work['cache'].mkdir()
@@ -363,16 +430,33 @@ def montar(motor, ctx, estacao=None, caches=()):
         motor._montar_codigo(work)
         motor._gravar_selecao_modelos(work, work['bundle'])
         instaladores = motor._avulsos_do_pacote(work)
-        with tempfile.TemporaryDirectory(prefix='.suite-zip-', dir=target.parent) as output_tmp:
+        with pasta_de_trabalho(target.parent, '.suite-zip-') as output_tmp:
             partial = Path(output_tmp) / target.name
             hashes = {}
             with zipfile.ZipFile(partial, 'w', allowZip64=True) as out:
                 prefixo = ctx['projeto'] + '/'
+                copia = scratch / 'peso.pth'
+
+                def gravar(rel, origem, sha, limpo):
+                    if limpar and sha != limpo and limpo in inteiros() and enxugar(
+                            motor, python_local, rel, origem, sha, limpo, copia):
+                        origem, sha = copia, limpo
+                    hashes[rel] = escrever(out, prefixo+rel, origem, sha)
+                    copia.unlink(missing_ok=True)
+
                 for grupo in ['python', *(g for g in grupos if g != 'python')]:
                     rows = grupos[grupo]
-                    for rel, (size, sha) in rows.items():
+                    if grupo != 'python' and limpar and python_local is None:
+                        try:
+                            conferir_espaco(target.parent, scratch, final - tamanho(partial), ao_lado + 128*MIB)
+                            python_local = extrair_python(out, prefixo, grupos['python'], scratch/'runtime')
+                        except OSError as erro:
+                            motor.log(f'  !! The training data will be KEPT in the models ({erro}).')
+                            shutil.rmtree(scratch/'runtime', ignore_errors=True)
+                            limpar = False
+                    for rel, info in rows.items():
                         if rel in fontes:
-                            hashes[rel] = escrever(out, prefixo+rel, fontes[rel], sha)
+                            gravar(rel, fontes[rel], identidade(fontes[rel], info), info[1])
                     if not faltas[grupo]:
                         continue
                     motor.log('  Completando recursos ausentes de ' + grupo)
@@ -386,17 +470,10 @@ def montar(motor, ctx, estacao=None, caches=()):
                         else:
                             conversor = python_local
                             if grupo == 'modelos/cubero_hn' and conversor is None:
-
-
-                                for rel in grupos['python']:
-                                    dst = sub / rel
-                                    dst.parent.mkdir(parents=True, exist_ok=True)
-                                    with out.open(prefixo+rel) as entrada, dst.open('wb') as saida:
-                                        shutil.copyfileobj(entrada, saida, 4*MIB)
-                                conversor = sub / 'python/python.exe'
+                                conversor = extrair_python(out, prefixo, grupos['python'], sub)
                             novos = complemento_modelo(motor, grupo, rows, fontes, sub, conversor, config)
                         for rel, src, sha in novos:
-                            hashes[rel] = escrever(out, prefixo+rel, src, sha)
+                            gravar(rel, src, sha, rows[rel][1])
                 with (work['bundle']/'plugins.txt').open('a', encoding='utf8') as fp:
                     fp.write('LEVADO='+','.join(motor.tasks_do_perfil(ctx))+'\n')
                     fp.write('MODELOS_LEVADOS='+','.join(sorted(g.split('/')[1] for g in grupos if g.startswith('modelos/')))+'\n')
@@ -409,6 +486,10 @@ def montar(motor, ctx, estacao=None, caches=()):
                             fp.write('Local Suite '+ctx['versao']+'\nComponentes conferidos e gravados no pacote:\n')
                             for rel, sha in sorted(hashes.items()):
                                 fp.write(sha+'  '+rel+'\n')
+                            fp.write('\nCheckpoints sem o estado do otimizador, com a soma do arquivo publicado:\n')
+                            for rel, sha in sorted(hashes.items()):
+                                if sha in inteiros():
+                                    fp.write(inteiros()[sha][1]+'  '+rel+'\n')
                     out.write(source, name)
 
             motor.etapa_distribuir(dict(ctx, pacote=partial))

@@ -69,9 +69,6 @@ CARTOES = {
         u"Realiza segmentação de imagens de Tomografia e Ressonância. "
         u"Personalize o seu estudo de acordo com topografias, tasks (plugins) "
         u"e diferentes modelos."),
-    (u"autocontorno", u"Ver segmentações"): (
-        u"Avalie os resultados comparando diferentes processamentos em cortes "
-        u"axiais lado a lado, e veja como eles se comportam."),
     (u"bridge", u"Converter imagens para o TPS"): (
         u"TPS não lê o exame externo? Carregue o estudo, escolha as séries e a "
         u"segmentação de cada uma, veja o diagnóstico e receba a série DICOM "
@@ -96,6 +93,7 @@ SAIRAM = {
                 u"Escolha o que exportar", u"Conversão de imagens"),
     u"recon3d": (u"Oncologia torácica",),
     u"neuro": (u"Trilha de ensino",),
+    u"lung": (u"Contorno de Nódulo Pulmonar",),
     u"elastic": (u"Onde a fusão falha",),
 }
 
@@ -569,7 +567,7 @@ def teste_os_componentes_no_navegador():
             (u"visor sem a roda", [(u"ir(i + rumoCaudal(e.deltaY > 0 ? 1 : -1));", u"")],
              lambda pg, reg: _medir_visor(pg, reg)[1] == 5),
             (u"explorador que devolve vazio",
-             [(u"try{ if(o.aoUsar) o.aoUsar(c) }", u"try{ if(o.aoUsar) o.aoUsar('') }")],
+             [(u"try{ if(o.aoUsar) o.aoUsar(c,referencia) }", u"try{ if(o.aoUsar) o.aoUsar('') }")],
              lambda pg, reg: _medir_explorador(pg, reg)[1] == u"C:\\EXAMES"),
         )
         for nome, trocas, passa in iscas:
@@ -637,9 +635,9 @@ def teste_a_porta():
     n = len(re.findall(r'class="ls-card tool-card', m))
     checar(u"  com os seis módulos", n == 6, str(n))
     import radai_menu
-    checar(u"a porta inclui NEURO RT e Pulmão",
-           radai_menu.MODULOS_HOME == ("bridge", "autocontorno", "neuro", "lung", "bolus", "forge")
-           and u'href="/neuro"' in m and u'href="/lung"' in m)
+    checar(u"a porta inclui NEURO RT e Estudo Anatômico",
+           radai_menu.MODULOS_HOME == ("bridge", "autocontorno", "neuro", "estudo", "bolus", "forge")
+           and u'href="/neuro"' in m and u'href="/estudo"' in m and u'href="/lung"' not in m)
     t = u" ".join(_texto(p).split())
     checar(u"o rodapé traz a fronteira do autor, com «sugestão não aprovada»",
            _fronteira() in t and u"sugestão não aprovada" in t.lower())
@@ -726,9 +724,9 @@ def teste_as_mini_paginas():
                            achou[0][2] == TAGS_DOS_CARTOES[(mod, nome)], repr(achou[0][2]))
         for nome in SAIRAM.get(chave, ()):
             checar(u"  o cartão «%s» saiu" % nome, nome not in nomes, repr(nomes))
-    checar(u"o ContourLab abre Reconstruções 3D e o Pulmão reúne nódulos e TC 4D",
-           u"Reconstruções 3D" in [c[0] for c in _cartoes(_mini(u"autocontorno"))]
-           and {u"Contorno de Nódulo Pulmonar", u"4D CT & ITV"} <= {c[0] for c in _cartoes(_mini(u"lung"))})
+    checar(u"o ContourLab traz o 4D, que era do Pulmão, e o Estudo Anatômico traz as duas telas dele",
+           u"4D CT & ITV" in [c[0] for c in _cartoes(_mini(u"autocontorno"))]
+           and [c[0] for c in _cartoes(_mini(u"estudo"))] == [u"Rodar segmentação anatômica", u"Estudo de caso"])
     checar(u"o primeiro cartão do DicomBridge é a conversão",
            M.FERRAMENTAS[u"bridge"][0][2] == u"Converter imagens para o TPS")
     bol = [f for f in M.FERRAMENTAS[u"bolus"] if f[0] == u"bolus_gerar"][0]
@@ -909,7 +907,7 @@ def teste_a_geometria_no_navegador():
                        u"%r contra %r" % (v[u"h1"], ref[u"h1"]))
                 checar(u"  o nome em Anton e o resto não", v[u"fonte"].startswith(u"Anton")
                        and u"Anton" not in v[u"fonteCartao"], repr((v[u"fonte"], v[u"fonteCartao"])))
-                n = min(3, v[u"n"])
+                n = min(4, v[u"n"])
                 alturas_por_linha = {}
                 for topo, altura in zip(v[u"tops"], v[u"alturas"]):
                     alturas_por_linha.setdefault(topo, set()).add(altura)

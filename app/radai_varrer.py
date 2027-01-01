@@ -12,6 +12,7 @@ DIAS_PADRAO = 7
 
 TETO_PASTAS = 20000
 TETO_SERIES = 500
+TETO_RECUSADAS = 40
 TETO_ARQUIVOS = 200000
 TETO_GUARDADAS = 8
 TETO_RODANDO = 3
@@ -117,6 +118,13 @@ def dentro_da_data(pasta, limite, fim=None):
         return True
 
 
+def _carimbo(pasta):
+    try:
+        return os.stat(pasta).st_mtime
+    except OSError:
+        return 0.0
+
+
 def _novo(nome, pasta, dias, opcoes):
     from radai_archive import _parece_rede
     rede = _parece_rede(pasta)
@@ -129,7 +137,7 @@ def _novo(nome, pasta, dias, opcoes):
             "inicio": time.time(), "fim_em": None, "fim": False,
             "parado": False, "leitura": Leitura(), "concluida": threading.Event(),
             "ultimo_contato": time.monotonic(), "erro": None, "pastas": 0, "arquivos": 0,
-            "fora_da_data": 0, "falhas": 0, "zips": 0, "cortada": None,
+            "fora_da_data": 0, "no_periodo": None, "falhas": 0, "zips": 0, "cortada": None,
             "versao": 0, "linhas": [], "extra": {}, "final": False,
             "etapa": "lendo", "dados": {}, "trava": threading.Lock()}
 
@@ -256,6 +264,26 @@ def _percorrer(job, u):
             except LeituraCancelada:
                 return
 
+        antigas = []
+
+        def mandar(atual, arqs):
+            nonlocal pendentes
+            if pool is None:
+                ler_pasta(atual, sorted(arqs))
+                return
+            pendentes.add(pool.submit(ler_pasta, atual, sorted(arqs)))
+            if len(pendentes) >= 6:
+                feitos, pendentes = wait(pendentes, return_when=FIRST_COMPLETED)
+                for futuro in feitos:
+                    futuro.result()
+
+        def no_teto():
+            if job["arquivos"] >= job["teto_arquivos"]:
+                job["cortada"] = "arquivos"
+            elif len(job["linhas"]) >= TETO_SERIES:
+                job["cortada"] = "series"
+            return job["cortada"] in ("arquivos", "series")
+
         for atual, arqs in _pastas_para_ler(job, raiz, u):
             if job["parado"]:
                 break
@@ -269,25 +297,31 @@ def _percorrer(job, u):
             if arqs:
                 if not dentro_da_data(atual, limite, job["limite_fim"]):
                     job["fora_da_data"] += 1
-                elif pool is None:
-                    ler_pasta(atual, sorted(arqs))
+                    antigas.append((atual, arqs))
                 else:
-                    pendentes.add(pool.submit(ler_pasta, atual, sorted(arqs)))
-                    if len(pendentes) >= 6:
-                        feitos, pendentes = wait(pendentes, return_when=FIRST_COMPLETED)
-                        for futuro in feitos:
-                            futuro.result()
+                    mandar(atual, arqs)
             if job["parado"]:
                 break
             if job["pastas"] >= job["teto_pastas"]:
                 job["cortada"] = "pastas"
                 break
-            if job["arquivos"] >= job["teto_arquivos"]:
-                job["cortada"] = "arquivos"
+            if no_teto():
                 break
-            if len(job["linhas"]) >= TETO_SERIES:
-                job["cortada"] = "series"
-                break
+        if antigas and not job["parado"] and not no_teto():
+            # GUARDA: a data da pasta não é a do exame. Quando a pasta de cima muda de nome todo dia, só ela fica recente, e a busca pelo
+            # período não acha nada. O que ficou de fora é lido em seguida, do mais novo para o mais antigo, até acabar ou a pessoa interromper.
+            for futuro in pendentes:
+                futuro.result()
+            pendentes = set()
+            job["no_periodo"] = len(job["linhas"])
+            with job["trava"]:
+                job["etapa"] = "antigas"
+                job["versao"] += 1
+            for atual, arqs in sorted(antigas, key=lambda p: _carimbo(p[0]), reverse=True):
+                if job["parado"] or no_teto():
+                    break
+                mandar(atual, arqs)
+                job["fora_da_data"] -= 1
         if pool is not None:
             try:
                 for futuro in pendentes:
@@ -327,6 +361,9 @@ def avisos(job):
         fora.append(ZIPS_NAO_ABERTOS % int(job["zips"]))
     if job.get("falhas"):
         fora.append(PASTAS_ILEGIVEIS % int(job["falhas"]))
+    if any(l.get("arquivo_unico") for l in job.get("linhas") or ()):
+        import radai_multiquadro
+        fora.append(radai_multiquadro.FRASE_ABRIR)
     return fora
 
 
@@ -391,7 +428,7 @@ def estado(v, versao=None):
              "erro": job["erro"], "etapa": job["etapa"],
              "pastas": job["pastas"],
              "arquivos": job["arquivos"], "fora_da_data": job["fora_da_data"],
-             "dias": job["dias"], "series": len(job["linhas"]),
+             "no_periodo": job["no_periodo"], "dias": job["dias"], "series": len(job["linhas"]),
              "versao": job["versao"], "avisos": avisos(job),
              "segundos": round(time.time() - job["inicio"], 1)}
         if versao is None or str(versao) != str(job["versao"]):
@@ -459,7 +496,8 @@ def linha_da_serie(pasta, s, bilhete):
     return linha
 
 
-def _aceitar_series(job, pasta, r, enriquecer=None, carregando=False):
+def _aceitar_series(job, pasta, r, enriquecer=None, carregando=False, recusar=None):
+    import radai_multiquadro
     import radai_thumbnail
     d = job["dados"]
     irmas = tuple(str(x.get("uid") or u"") for x in r.get("series") or ())
@@ -469,19 +507,27 @@ def _aceitar_series(job, pasta, r, enriquecer=None, carregando=False):
         uid = serie["uid"]
         mod = str(serie.get("modalidade") or u"").upper()
         cortes = int(serie.get("cortes") or 0)
+        quadros = 0 if carregando else radai_multiquadro.quadros_num_arquivo_so(serie, d["piso"])
+        cortes = quadros or cortes
+        motivo = recusar(serie) if recusar is not None and not carregando else u""
         with d["trava"]:
             velha = d["por_uid"].get(uid)
-            if mod not in d["mods"] or cortes < (2 if carregando else d["piso"]):
+            if not motivo and (mod not in d["mods"] or cortes < (2 if carregando else d["piso"])):
                 if not carregando and velha and velha.get("carregando") and velha["cortes"] <= cortes:
                     d["por_uid"].pop(uid, None)
                 continue
             if velha and not velha.get("carregando") and (carregando or velha["cortes"] >= cortes):
                 continue
-        b = None if carregando else radai_thumbnail.registrar_series(pasta, [serie]).get(uid)
+        b = None if carregando or quadros or motivo else radai_thumbnail.registrar_series(pasta, [serie]).get(uid)
         linha = linha_da_serie(pasta, serie, b)
         linha["carregando"] = carregando
         if carregando:
             linha["recusa"] = u"Lendo os cortes da série…"
+        elif motivo:
+            linha.update(recusa=motivo, nunca_abre=True)
+        elif quadros:
+            linha.update(cortes=quadros, arquivo_unico=True,
+                         recusa=radai_multiquadro.FRASE_ABRIR)
         elif enriquecer is not None and enriquecer(linha, pasta, dict(serie, irmas=irmas)) is False:
             with d["trava"]:
                 velha = d["por_uid"].get(uid)
@@ -497,7 +543,7 @@ def _aceitar_series(job, pasta, r, enriquecer=None, carregando=False):
             d["por_uid"][uid] = linha
 
 
-def _ler_series(job, pasta, nomes, enriquecer=None):
+def _ler_series(job, pasta, nomes, enriquecer=None, recusar=None):
     import radai_dicom
 
     def parcial(r):
@@ -515,18 +561,22 @@ def _ler_series(job, pasta, nomes, enriquecer=None):
         job["falhas"] += 1
     job["zips"] += sum(1 for n, _p in r.get("ignorados") or ()
                        if str(n).lower().endswith(u".zip"))
-    _aceitar_series(job, pasta, r, enriquecer=enriquecer)
+    _aceitar_series(job, pasta, r, enriquecer=enriquecer, recusar=recusar)
     return True
 
 
 def _linhas_series(job):
     with job["dados"]["trava"]:
-        return [dict(l) for l in job["dados"].get("por_uid", {}).values()]
+        linhas = [dict(l) for l in job["dados"].get("por_uid", {}).values()]
+
+    return ([l for l in linhas if not l.get("nunca_abre")]
+            + [l for l in linhas if l.get("nunca_abre")][:TETO_RECUSADAS])
 
 
-def registrar_series_de_pasta(nome, enriquecer=None, resolver=None):
+def registrar_series_de_pasta(nome, enriquecer=None, resolver=None, recusar=None):
+
     u = registrar(
-        nome, lambda job, pasta, nomes: _ler_series(job, pasta, nomes, enriquecer),
+        nome, lambda job, pasta, nomes: _ler_series(job, pasta, nomes, enriquecer, recusar),
         _linhas_series, iniciar=lambda job: _iniciar_series(job, resolver))
     u.paralela = True
     return u

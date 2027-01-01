@@ -156,7 +156,9 @@ JS = r"""
    if(body.protocolo){protFechar();protCarregar()}
    if(body.nomes){EST.salvo={modo:EST.modo,nomes:copia(EST.nomes),cores:copia(EST.cores)};estPintar();resumo()}
    if(d.salvos.length){
-    if(d.salvos.some(k=>!['FAST_NIVEL','FAST_TC_MM','ESFORCO_PADRAO','DICAS_AO_INICIAR','PRIORIDADE_BAIXA_CPU'].includes(k)))$('btrei_cfg').style.display='';
+    if(d.salvos.some(k=>!['FAST_NIVEL','FAST_TC_MM','ESFORCO_PADRAO','DICAS_AO_INICIAR','PRIORIDADE_BAIXA_CPU'].includes(k))){
+     $('btrei_cfg').style.display='';window.radaiFala?.dizer('config.reiniciar');
+    }
     carregar(true);
    }
    texto($('msg'),d.nada_mudou?'Nada mudou.':'Gravado: vale para a próxima série.','ok');

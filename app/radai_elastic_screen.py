@@ -257,6 +257,9 @@ def assentar_varredura(pastas, pasta, estado_da_varredura, acumular, resolver):
     por_uid = dict((a["uid"], a["b"]) for a in achadas)
     lista, avisos = acumular_pasta(
         base, pasta, achadas, lambda _p, uid: por_uid.get(uid) or u"")
+    if any(l.get("arquivo_unico") for l in d.get("linhas") or ()):
+        import radai_multiquadro
+        avisos = list(avisos) + [radai_multiquadro.FRASE_ABRIR]
     return lista, avisos, None
 
 

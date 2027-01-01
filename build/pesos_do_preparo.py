@@ -33,6 +33,9 @@ def confere(alvo, tamanho, sha):
 def confere_variante(alvo, rel, info, modelo):
     if confere(alvo, *info):
         return True
+    inteiro = bundle_portatil.inteiros().get(info[1])
+    if inteiro and confere(alvo, *inteiro):
+        return True
     reduzido = (modelo.get("enxuto") or {}).get(rel)
     if reduzido and tuple(reduzido) != info and confere(alvo, *reduzido):
         return True
@@ -146,7 +149,7 @@ class CacheDoPreparo:
                     with leitor, tempfile.NamedTemporaryFile(dir=alvo.parent, delete=False) as saida:
                         parcial = Path(saida.name)
                         sha = bundle_portatil.digest(leitor, saida)
-                    if sha != info[1]:
+                    if sha != bundle_portatil.identidade(origem, info):
                         raise ValueError("O arquivo do cache mudou durante a leitura: " + rel)
                     os.replace(parcial, alvo)
                 finally:

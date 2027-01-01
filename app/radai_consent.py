@@ -11,11 +11,12 @@ import radai_menu
 import radai_web
 import radai_termos_catalogo as catalogo_termos
 
-VERSAO_DOCS = "3.14"
-DATA_DOCS = "2026-12-28"
+VERSAO_DOCS = "3.15"
+DATA_DOCS = "2026-12-31"
 ARQUIVO_ACEITE = "aceite.json"
 
 IMPRESSOES_PUBLICADAS = {
+    "3.15": "0413d38564087b03a562505ff8405f25f9dfcaac71f1472edd6e80d26de972e9",
     "3.14": "ac2714ba193578cfa4cb649ee4f9d0ca66e3c1efccaf804a77224633eb4e1a4c",
     "3.13": "f9d515ffb69214dd31dba61c5eba94cd8e8406e0af1f96b8d950af33ad43c964",
     "3.12": "b9c8a2f3c038b6ef2cbeee1824ac557c5f108c7e8102cb93e40ae906b6eaf704",
@@ -54,7 +55,7 @@ IMPRESSOES_PUBLICADAS = {
 # abaixo, com o que entrou no texto.
 RESSELAGENS_ANTES_DA_PUBLICACAO = {"1.4": 2, "1.5": 3, "1.6": 4, "1.7": 3,
                                    "1.8": 6, "1.9": 2,
-                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0, "3.13": 0, "3.14": 0}
+                                   "2.0": 2, "2.1": 2, "2.2": 0, "2.3": 0, "2.4": 0, "2.5": 0, "2.6": 4, "2.7": 0, "2.8": 0, "2.9": 1, "3.0": 0, "3.1": 0, "3.2": 0, "3.3": 0, "3.4": 8, "3.5": 0, "3.6": 2, "3.7": 0, "3.8": 0, "3.9": 0, "3.10": 0, "3.11": 0, "3.12": 0, "3.13": 0, "3.14": 0, "3.15": 0}
 
 IMPRESSOES_TROCADAS_ANTES_DA_PUBLICACAO = {
     "3.6": (("4259ed118c24", u"autorização separada, diagnóstico técnico e destino privado dos relatos de falha"), ("d770484f6af6", u"retenção local da escolha e falhas de inferência com recuperação")),
@@ -276,7 +277,7 @@ PONTOS = [
      u"Ela não tem registro na ANVISA, marcação CE nem autorização da FDA e não tem validação clínica. Os testes automatizados conferem só o funcionamento do código. Quem monta, altera ou usa um build responde por ele, e quem reempacota, registra ou vende um produto derivado responde por ele como fabricante. Os autores de cada modelo definem as condições de uso do código e dos pesos. Consulte as licenças na ficha do componente."),
     ("unapproved",
      u"Nenhuma estrutura gerada aqui pode ser usada para tratar.",
-     u"Toda estrutura é uma sugestão de IA não aprovada (ApprovalStatus = UNAPPROVED). Os comparadores identificam o modelo no nome da ROI dentro do RTSTRUCT escolhido. Com nomes próprios da estação, a descrição conserva o nome padrão e a indicação de sugestão não aprovada. A aprovação médica ocorre no sistema de planejamento."),
+     u"Toda estrutura é uma sugestão de IA não aprovada (ApprovalStatus = UNAPPROVED). Cada comparador grava um RTSTRUCT próprio, com o modelo no nome de cada estrutura. Com nomes próprios da estação, a descrição conserva o nome padrão e a indicação de sugestão não aprovada. A aprovação médica ocorre no sistema de planejamento."),
     ("revisao",
      u"A revisão é ato médico, feita no sistema de planejamento.",
      u"O contorno que trata um paciente é revisado e aprovado por quem "
@@ -294,23 +295,21 @@ PONTOS = [
      u"que é uma peça só, o pedaço desenhado fora do corpo, e, numa série "
      u"que não mostra a região deles, o coração, o crânio, o encéfalo ou um "
      u"órgão sólido do abdome. Cada remoção vai ao log e ao registro do caso, com o nome, o volume e a "
-     u"regra, e não ao RTSTRUCT. O TotalSegmentator cru, quando pedido, sai "
-     u"sem elas, e é nele que se confere o que o modelo desenhou. A revisão "
-     u"confere também o que falta."),
+     u"regra, e não ao RTSTRUCT. A revisão confere também o que falta."),
     ("local",
      u"O processamento é local, e nenhuma imagem vai para servidor externo.",
-     u"Os modelos rodam nesta estação. Abrir a suíte dispensa consulta externa de versão. "
+     u"Os modelos rodam nesta estação. Com as conexões externas permitidas, abrir a tela inicial consulta se há versão nova. "
      u"O registro de casos guarda a conexão como «não verificada». Verificar atualizações ou obter componentes "
      u"aciona as origens descritas na Política. Uma tarefa solicitada pode tentar obter um peso ausente. "
      u"Essas operações não enviam imagens, nomes ou identificadores de pacientes."),
     ("exportar",
      u"O que você exporta pode identificar o paciente.",
-     u"O envio de falhas técnicas requer autorização própria em Configurações. As exportações descritas a seguir dependem da sua ação. O "
+     u"O registro da instalação e o relato de erro só saem quando você abre a folha no navegador e clica em Enviar. As exportações descritas a seguir também dependem da sua ação. O "
      u"DicomBridge grava a série como ela veio, com nome, registro e "
      u"nascimento do paciente, numa pasta nova dentro da que você escolher — "
      u"a Downloads do usuário, de partida — e recusa a "
      u"pasta que o programa reconhece como sincronizada com a nuvem e a pasta "
-     u"que o vigia processa; a imagem convertida (JPEG, PNG, TIFF ou BMP) "
+     u"que a Ronda Automática processa; a imagem convertida (JPEG, PNG, TIFF ou BMP) "
      u"sai como "
      u"paciente DESCONHECIDO, e atribuí-la ao paciente certo é ato de quem a "
      u"importa no TPS. O vídeo do visor das Reconstruções 3D, o STL do bólus "
@@ -322,12 +321,12 @@ PONTOS = [
      u"— e o vídeo dela também. A Política de Privacidade lista todas."),
     ("deteccao",
      u"Quando a segmentação pesquisa achados.",
-     'No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido. A busca de nódulos pulmonares roda em toda TC de tórax no AUTO, no Vigia e nos protocolos de tórax; no PERSONALIZADO, você pode tirá-la. Na RM abdominal, a identificação do fígado pode acionar segmentos e lesões hepáticas. O registro identifica as tarefas executadas. Um resultado sem nódulo não exclui nódulo na imagem. Todo achado requer revisão médica.'),
+     'No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido. A busca de nódulos pulmonares roda em toda TC de tórax no AUTO, no Vigia e nos protocolos de tórax; no PERSONALIZADO, você pode tirá-la. Na RM abdominal, a identificação do fígado pode acionar segmentos e lesões hepáticas. Sem pedido para cada exame, o Vigia procura também lesões do fígado na TC de abdome e, com o NEURO RT, tumores do encéfalo na RM de crânio. O registro identifica as tarefas executadas. Um resultado sem nódulo não exclui nódulo na imagem. Todo achado requer revisão médica.'),
 
     ("responsavel",
      u"O serviço é o controlador dos dados.",
      u"O programa roda na infraestrutura do serviço, com dados do serviço. "
-     u"Base legal, consentimento e retenção são responsabilidade dele."),
+     u"Base legal, consentimento e retenção são responsabilidade dele. Com o Vigia ligado, arquivos de trabalho ficam na pasta do paciente, sem prazo, sob responsabilidade de quem opera a estação."),
     ("licenca_pesos",
      u"Cada modelo e biblioteca de terceiros tem autoria e condições de uso próprias.",
      u"As licenças abaixo são DO PESO, e não do código: o NV-Segment-CT da "
@@ -441,7 +440,8 @@ except Exception:
             u"margin:0;padding:18px;line-height:1.65}"
             u".env{max-width:820px;margin:0 auto}")
 
-CONEXOES_AUTOMATICAS = ()
+# GUARDA: o que a suíte consulta sem pedido, só com a permissão das conexões externas; a Política descreve cada destino.
+CONEXOES_AUTOMATICAS = ({"quando": u"ao abrir a tela inicial", "destinos": ("api.github.com", "drhenriquebraga.com.br", "github.com", "release-assets.githubusercontent.com")},)
 
 
 POLITICA = u"""<!doctype html><html><head><meta charset="utf-8">
@@ -461,7 +461,7 @@ desta versão. Não é parecer jurídico e não substitui a avaliação do encar
 de dados do seu serviço.</p>
 <p><b>Em resumo:</b> o programa trata imagem de paciente dentro da
 infraestrutura do serviço. Os dados, depois de segmentados, <b>ficam ali</b>. O
-que sai depende das suas escolhas. A seção 5 descreve cada saída e a autorização separada para relatar falhas automaticamente.</p>
+que sai depende das suas escolhas. A seção 5 descreve cada saída. O registro de quem instalou e o relato de erro ficam na estação. Só saem se a folha trouxer o botão Enviar e você clicar nele, pelo seu navegador. Sem esse botão, nada disso é enviado.</p>
 </div>
 
 <h2>1 · Quem é responsável pelos dados</h2>
@@ -470,9 +470,11 @@ radioterapia</b>, sobre imagens do próprio serviço. Para efeito da LGPD
 (Lei 13.709/2018), o <b>serviço é o controlador</b> dos dados pessoais tratados.
 O código é aberto, sob a licença Apache-2.0: quem o escreve e quem o publica
 não opera, não hospeda e não acessa os dados de nenhum serviço.</p>
+<p>Os dados do registro da instalação e dos relatos de erro que você envia são outra coisa: não são dados de paciente, e o controlador deles é Henrique Braga, autor do projeto original. Ele usa o registro para saber quem instalou o programa, em que versão e com que Termos, e para contato sobre a instalação. Usa o relato para corrigir falhas. Não os usa para publicidade nem os repassa.</p>
 
 <h2>2 · Que dados o programa trata</h2>
 <ul>
+ <li><b>Quem instala o programa ou prepara um pacote:</b> nome, e-mail e instituição. Função, cidade, país e finalidade são opcionais (seção 3).</li>
  <li><b>Imagens DICOM</b> das séries que você aponta, e os cabeçalhos delas.</li>
  <li><b>Identificadores</b>, para organizar o trabalho: o PatientID; o UID da
  série — inteiro no nome dos marcadores e dentro do de conclusão, no nome do
@@ -587,7 +589,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  marcador, e nada o lê. O log da série
  (<code>_RadAI\\&lt;UID&gt;.log.txt</code>, e o
  <code>_RadAI\\&lt;UID&gt;.log.anterior.txt</code>) recebe cada linha do log
- daquela série no momento em que ela é escrita, no vigia e no «Rodar agora»,
+ daquela série no momento em que ela é escrita, no Vigia e no «Rodar agora»,
  com o PatientID, o nome e o caminho trocados por
  <code>&lt;paciente&gt;</code> e <code>&lt;caminho&gt;</code>; o UID inteiro
  fica no nome do arquivo, como nos marcadores. Ele tem teto de 4 MB: cheio,
@@ -613,12 +615,13 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  <code>_RadAI</code> como dado de paciente, junto com a série. Para um
  exame que chegou em <code>.zip</code>, a pasta dos DICOMs é a extração dele,
  dentro da pasta de trabalho (o item «A pasta de trabalho», abaixo).</li>
+ <li><b>Arquivos de trabalho do Vigia e do Estudo Anatômico.</b> Com o Vigia autorizado nesta estação, a subpasta <code>_RadAI</code> da série recebe também os mapas das redes e os RTSTRUCT já preparados, compactados (<code>_RadAI\\redes</code>), e as estruturas prontas em NIfTI (<code>_RadAI\\estudo</code>). O Estudo Anatômico grava as estruturas na mesma pasta quando você o pede. O RTSTRUCT compactado leva a identificação do paciente. Esses arquivos ficam na pasta do paciente, sem prazo, sob responsabilidade de quem opera a estação.</li>
  <li><b>O índice das pastas</b>, em
  <code>%LOCALAPPDATA%\\RadAI_Watcher\\index.json</code>, no perfil do usuário
  do Windows: por pasta de série, o PatientID, o UID da série e o do estudo, as
  datas e os primeiros 64 caracteres da descrição da série — que é texto livre,
- onde há serviço que digita nome ou iniciais. O índice ajuda a reconhecer fases de TC 4D e a reaproveitar leituras. Ao iniciar o Vigia contínuo, a suíte tenta inscrever as pastas nos avisos de alteração do Windows antes da primeira varredura. Depois, ela verifica os caminhos afetados. Se perder avisos, a inscrição cair ou a origem não os oferecer, pode voltar a varrer a pasta para recuperar o que chegou. Ao pausar ou desligar o Vigia, essas leituras param. O Overnight Run conserva a descoberta própria do turno.</li>
- <li><b>Índices locais do Vigia.</b> Na mesma pasta de <code>index.json</code>, o arquivo <code>vigia-consulta.sqlite3</code> associa o UID da série à pasta e ao identificador do paciente. O arquivo <code>vigia-turno.sqlite3</code> reúne datas, descrições e cabeçalhos de série usados pela triagem, caminhos, alterações pendentes, decisões da fila e registros de falhas. Caminhos e descrições podem conter nomes, e os índices exigem a mesma proteção que os exames. São metadados locais. Nenhum pixel DICOM é gravado nesses índices. A pasta habitual é <code>%LOCALAPPDATA%\\RadAI_Watcher</code>. Se for inadequada, a suíte tenta uma pasta local <code>RadAI_Watcher</code> na área temporária ou na pasta do programa. Os índices podem permanecer em disco após o fechamento. O índice do turno renova seus dados de trabalho quando é reconstruído.</li>
+ onde há serviço que digita nome ou iniciais. O índice ajuda a reconhecer fases de TC 4D e a reaproveitar leituras. Ao iniciar o Vigia contínuo, a suíte tenta inscrever as pastas nos avisos de alteração do Windows antes da primeira varredura. Depois, ela verifica os caminhos afetados. Se perder avisos, a inscrição cair ou a origem não os oferecer, pode voltar a varrer a pasta para recuperar o que chegou. Ao pausar ou desligar o Vigia, essas leituras param. A Ronda Automática conserva a descoberta própria do turno.</li>
+ <li><b>Índices locais do Vigia.</b> Na mesma pasta de <code>index.json</code>, o arquivo <code>vigia-consulta.sqlite3</code> associa o UID da série à pasta e ao identificador do paciente. O arquivo <code>vigia-turno.sqlite3</code> reúne datas, descrições e cabeçalhos de série usados pela triagem, caminhos, alterações pendentes, decisões da fila e registros de falhas. Caminhos e descrições podem conter nomes, e os índices exigem a mesma proteção que os exames. São metadados locais. Nenhum pixel DICOM é gravado nesses índices. A pasta habitual é <code>%LOCALAPPDATA%\\RadAI_Watcher</code>. Se for inadequada, a suíte tenta uma pasta local <code>RadAI_Watcher</code> na área temporária ou na pasta do programa. Os índices podem permanecer em disco após o fechamento. O índice do turno renova seus dados de trabalho quando é reconstruído. A lista das séries que o Vigia preparou (<code>watcher_series.json</code>, na pasta da fila) guarda de cada uma o UID, a pasta, o PatientID e a data do exame.</li>
 <li><b>A pasta de trabalho</b>: a que tem mais espaço livre entre a pasta
  <code>tmp</code> da instalação (numa estação instalada no caminho padrão,
  <code>C:\\RADIOTERAPIA_AI\\tmp</code>), o <code>%TEMP%</code> do Windows e a
@@ -658,7 +661,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  (<code>ROOT</code>), a pasta favorita (<code>PASTA_FAVORITA</code>) e a marca de que o guia já
  foi visto nesta estação (<code>GUIA_VISTO</code>). A opção de oferecer o processamento
  dedicado (<code>MODO_DEDICADO</code>) e a escolha das conexões externas
- (<code>ENVIO_EXTERNO</code>) pertencem à estação. A permissão separada para relatos de falha (<code>RELATOS_FALHA_ESCOPO</code>) também é local. A exportação omite essas
+ (<code>ENVIO_EXTERNO</code>) pertencem à estação, assim como a autorização do Vigia (<code>WATCHER_APROVADO</code>). A permissão antiga para relatos de falha (<code>RELATOS_FALHA_ESCOPO</code>) não tem mais efeito. A exportação omite essas
  preferências, e a importação preserva o valor local mesmo ao ler um arquivo antigo.</li>
  <li><b>O acervo</b> (<code>calibracao\\</code>, na pasta do programa, ou onde o
  <code>_dados.txt</code> ou a variável <code>RADAI_CALIB_DIR</code> apontarem):
@@ -735,13 +738,13 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  disco do sistema — a variável <code>RADAI_FILA_DIR</code> a põe em outro
  lugar, e, com o acervo apontado por <code>RADAI_CALIB_DIR</code>, ela mora
  na pasta <code>fila</code> dele: de cada cartão, um identificador, de onde
- ele veio (o «Rodar agora», o DicomBridge, o Nidus RT ou o vigia), o estado
+ ele veio (o «Rodar agora», o DicomBridge, o Nidus RT ou o Vigia), o estado
  e as horas em que entrou e terminou, o UID inteiro da série, a escolha que
  você fez — o modo, as tarefas, os protocolos e, quando você confirmou que a
  entrega anterior da série seja substituída, essa escolha — e, quando outra estação está
  com a série, o nome dela. Sem nome
  de paciente e sem caminho: esses moram no índice da fila, no acervo (acima).
- As séries que o vigia achou e que ainda esperam não são gravadas, porque ele
+ As séries que o Vigia achou e que ainda esperam não são gravadas, porque ele
  as acha de novo. Ao fechar o programa, os cartões que terminaram com sucesso
  saem do arquivo; ao reabrir, os outros voltam à barra, e o que estava
  rodando volta como falha. A fila vazia não cria arquivo, e o programa não
@@ -757,7 +760,7 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  gravado também ao começar, em
  <code>registro\\em_andamento\\&lt;pseudônimo&gt;_&lt;processo&gt;.json</code>:
  o pseudônimo da série e o da máquina, a versão e o build do programa, o
- número do processo, por onde a série entrou (o vigia ou o «Rodar agora»), o
+ número do processo, por onde a série entrou (o Vigia ou o «Rodar agora»), o
  modo, a última etapa e a hora — sem nome, PatientID nem UID —, e esse
  arquivo sai quando a série termina; na manutenção do primeiro processamento, o caso em andamento de um processo que não existe mais pode virar um caso «interrompido»,
  com a última etapa e a hora. Na gravação, o programa
@@ -813,6 +816,8 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  do Windows até sua remoção local, sem prazo automático de expiração. A suíte não os envia
  aos fornecedores dos modelos nem os inclui no pacote de transferência ou na exportação
  das configurações. O recibo do aceite feito no aplicativo está descrito no item sobre o acervo.</li>
+ <li><b>Registro de quem instalou.</b> O instalador pede nome, e-mail e instituição ao instalar, ao atualizar uma estação que ainda não tem esse registro e ao preparar um pacote para levar. Função, cidade, país e finalidade são opcionais. O registro da instalação fica em <code>registro\\instalacao.json</code>, na pasta do programa. Ele guarda também um número sorteado, a data e a hora, a versão, as condições aceitas no instalador, a impressão SHA-256 do código do instalador e dados do computador: versão do Windows, processador, memória, placa de vídeo, espaço livre no disco e idioma. Ficam de fora o nome do computador, o usuário do Windows, os endereços de rede, a lista de programas, as pastas e qualquer dado de exame.
+ <br>O que você digitou fica também em <code>%LOCALAPPDATA%\\LocalSuite\\Registro</code>, para não digitar de novo, ao lado da folha. O registro de um pacote leva a instituição e a cidade de destino, fica só nessa pasta e não entra no pacote. Para corrigir, abra Configurações, Diagnósticos e Registros, «Registro de quem instalou». A correção troca só quem instalou e guarda a data em que foi feita. Esses arquivos ficam até alguém os apagar.</li>
  <li><b>Histórico do esforço e das tentativas.</b> O card de entrega no acervo mostra o esforço registrado pelo motor. Para entregas antigas sem esse dado, o esforço aparece como desconhecido. Os registros locais de retomada identificam a série pelo UID, a tarefa, a rota de execução e quantas vezes a série voltou sozinha à fila. Um UID pode identificar um exame e requer a mesma proteção que o acervo. A liberação de memória, uma pausa ou a retomada em outro dispositivo preservam o esforço escolhido.</li>
  <li><b>Histórico dos aceites.</b> Ao confirmar a nova edição, o recibo anterior da própria estação fica na subpasta <code>historico</code>, junto ao recibo atual. O arquivo anterior conserva data, versão, impressão e os demais campos originais.</li>
  <li><b>Registro local do processamento dedicado.</b> Ao confirmar o modo, a Suite grava
@@ -829,14 +834,14 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  o lançador abre no navegador antes de o programa responder
  (<code>radai_carregando_&lt;porta&gt;.html</code>, e o
  <code>radai_carregando_&lt;porta&gt;.js</code> com o estado da abertura), sem
- nada da estação nem de paciente; e, quando você pede o «Atualizar agora» (seção 4), a
+ nada da estação nem de paciente; e, quando você pede a atualização (seção 4), a
  pasta <code>radai_atualizar</code>, com o instalador baixado, que sai no
  arranque seguinte, e a extração dele, que fica. O registro dessa
  atualização (<code>radai_atualizar.log</code>, na pasta do programa) guarda
  o que o atualizador mostra na janela dele, sem nada de paciente, e recomeça
  quando passa de 1 MB.</li>
  <li><b data-radai-t="1">Na central de notificações do Windows.</b> Quando uma série termina,
- falha ou é adiada, o programa mostra uma notificação do Windows — no vigia e
+ falha ou é adiada, o programa mostra uma notificação do Windows — no Vigia e
  no «Rodar agora» —, e a página aberta, se você permitiu, uma do navegador.
  As duas levam só os oito últimos dígitos do UID e o que aconteceu (o que foi
  gravado, a tentativa) — nunca o nome, o PatientID, um caminho ou o texto do
@@ -863,8 +868,10 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  ou no canto das telas do
  aceite e do primeiro uso, onde ele é gravado antes mesmo do aceite, como o
  idioma; se o menu da esquerda fica expandido; se os avisos já foram
- pedidos; o filtro de data das leituras de pasta —, um contador de entregas e os
- últimos 256 avisos da fila. Para evitar repetir o som e a notificação, cada
+ pedidos; o filtro de data das leituras de pasta —, os
+ últimos 256 avisos da fila, até 300 avisos do sininho que você já viu e, se
+ você escolher «Depois» no aviso de versão nova, a versão e o dia. Para evitar
+ repetir o som, a notificação e a contagem do sininho, cada
  aviso registra o identificador do cartão (ou o trecho final do UID da série)
  e o tipo de evento. O armazenamento da aba, que
  o navegador apaga quando a aba fecha, guarda a pasta varrida no «Rodar agora»
@@ -883,9 +890,12 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
  curso —, sob uma impressão SHA-256 do UID da série, de 24 caracteres, sem
  caminho e sem UID: ela é a mesma enquanto a aba estiver aberta, até depois
  de o programa reiniciar.
+ O armazenamento local guarda também a última pasta lida no Click AI Studio,
+ para o campo da pasta já vir preenchido, e, do editor, a espessura da linha, o
+ preenchimento, o arranjo dos visores e o último tamanho do pincel.
  O navegador do painel guarda esses itens e o cache em seu perfil próprio, <code>%LOCALAPPDATA%\\RADIOTERAPIA_AI\\janela</code>. Em uma atualização a suíte reconhece o perfil anterior em <code>%TEMP%\\radai_janela</code> e tenta migrá-lo quando ele está livre. Se estiver em uso ou a migração não puder terminar, a suíte pode continuar com o perfil anterior.</li>
 </ul>
-<p>Os arquivos desta lista ficam na estação. A seção 5 descreve os campos técnicos que a estação pode selecionar para um relato de falha autorizado.</p>
+<p>Os arquivos desta lista ficam na estação. A seção 5 diz o que vai em cada folha que você envia.</p>
 
 <p>O instalador da Local Suite inclui o código do NEURO RT e do Nidus. O uso do
  plugin exige aceite próprio. A estação lê localmente as séries de origem e as
@@ -896,16 +906,16 @@ tem armazenamento próprio fora dela. Os lugares, um por um:</p>
 <p>Os exames são processados na infraestrutura do serviço. Consultar atualizações e baixar componentes envia aos fornecedores os pedidos técnicos descritos abaixo. Uma origem na internet pode observar a hora, o endereço IP de saída e os cabeçalhos do pedido. Esses pedidos não levam imagens, nomes, identificadores de pacientes ou caminhos dos exames.</p>
 
 <h3>Ao abrir a suíte e ao registrar casos</h3>
-<p>A interface conversa com o motor nesta estação, pelo endereço local <code>127.0.0.1</code>. Abrir o painel e deixá-lo parado não inicia consulta de versões nem teste de internet. O registro de casos mantém a conexão como «não verificada». Ele não faz sondas DNS ou conexões TCP para preencher esse campo.</p>
+<p>A interface conversa com o motor nesta estação, pelo endereço local <code>127.0.0.1</code>. Com as conexões externas permitidas, abrir a tela inicial consulta se há versão nova, no máximo uma vez a cada 6 horas, ou 30 minutos depois de uma consulta que falhou. As outras telas e o painel parado não iniciam consulta de versões, e nenhuma tela testa a internet. O registro de casos mantém a conexão como «não verificada». Ele não faz sondas DNS ou conexões TCP para preencher esse campo.</p>
 <p>Na revisão do código da suíte, uma verificação procura chamadas de rede fora de uma lista curta de módulos autorizados. Ela examina o código Python da suíte e não o que faz um programa de terceiro que ele executa.</p>
 <h3>Código igual ao publicado</h3>
-<p>Ao abrir, o programa compara os próprios arquivos com a lista da versão publicada. A comparação é feita nesta estação, sem usar a rede. Se o código foi alterado, o app avisa quando há código novo e mostra o link do GitHub, não baixa nem instala versões novas e não envia relatos de falha.</p>
+<p>Ao abrir, o programa compara os próprios arquivos com a lista da versão publicada. A comparação é feita nesta estação, sem usar a rede. Se o código foi alterado, o app avisa quando há código novo e mostra o link do GitHub, não baixa nem instala versões novas e não oferece o envio do registro nem do relato de erro.</p>
 <h3>A pergunta das conexões externas</h3>
-<p>Na primeira abertura, o programa pergunta se esta estação pode fazer conexões externas. Sem o sim — inclusive quando a pergunta é fechada —, a verificação de atualizações, o espelho de atualização, a instalação de plugins pela internet e os downloads ficam desligados. A escolha muda em Configurações › Geral, é desta máquina e não vai na exportação das configurações.</p>
-<h3>Quando você escolhe Verificar atualizações em Configurações</h3>
-<p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho do autor em <code>drhenriquebraga.com.br</code>. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a porta de entrada pode indicá-la com um aviso e um ponto na engrenagem. A instalação começa quando você pede a atualização.</p>
+<p>Na primeira abertura, o programa pergunta se esta estação pode fazer conexões externas. Sem o sim — inclusive quando a pergunta é fechada —, a verificação de atualizações, o espelho de atualização, a instalação de plugins pela internet e os downloads ficam desligados. A escolha muda em Configurações › Geral, é desta máquina e não vai na exportação das configurações. A folha de registro e o relato de erro não dependem desta escolha: só saem pelo seu navegador, quando a folha traz o botão Enviar e você clica nele.</p>
+<h3>A consulta de versões: na tela inicial e em Verificar atualizações</h3>
+<p id="consulta-a-pedido">A suíte consulta <code>api.github.com</code> e o espelho do autor em <code>drhenriquebraga.com.br</code>. Ao abrir a tela inicial, pergunta ao GitHub. O espelho só é consultado nessa hora quando o GitHub não responde ou quando há versão nova, para ler o resumo em português. Quando há versão nova, a suíte também baixa o arquivo <code>LOCAL_SUITE_NOVIDADES.json</code> dela, com até 600 KB, que traz os textos e as imagens públicas do aviso. Ele vem do espelho ou, se o espelho falhar, da release no GitHub (<code>github.com</code>, que entrega o arquivo por <code>release-assets.githubusercontent.com</code>). A suíte confere o tamanho e a soma SHA-256 publicados, aceita só texto e imagem, guarda a página na memória até o app fechar e não envia nada da estação nem de paciente. Se essa busca falha, o aviso mostra só o texto. Na verificação explícita pode consultar as duas origens e mostrar o resultado de cada uma. A requisição HTTPS usa GET sem corpo, com <code>User-Agent: radioterapia-ai-local-suite</code>. O GitHub recebe <code>Accept: application/vnd.github+json</code>. O espelho recebe <code>Accept: application/json</code> e <code>Cache-Control: no-cache</code>. Para obter a versão recente, o verificador pode incluir um marcador de tempo para evitar resposta desatualizada. <code>RADAI_URL_VERSOES</code> permite configurar a origem de versões. O valor <code>0</code> desliga a consulta. O resultado mostra a versão disponível. Quando a consulta encontra uma nova versão, a tela inicial a indica com um aviso e um ponto na engrenagem, e ela fica na lista do sininho. «Depois» esconde o aviso até o dia seguinte ou até sair outra versão. A instalação começa quando você pede a atualização.</p>
 <p>As informações dos plugins disponíveis na estação podem ser verificadas localmente. Para consultar uma release ou baixar componentes de um plugin, use os controles do plugin em Configurações ou prepare o pacote pelo instalador. Na instalação por ZIP local, a suíte lê o pacote que você escolheu. A caixa de arquivo transmite o ZIP à própria estação pela conexão local. A atualização verifica o código e as dependências existentes. As configurações distinguem o espelho do código da disponibilidade de um pacote de pesos. Os pacotes de dependências e de pesos são obtidos pelas origens já indicadas ou pelo ZIP escolhido pelo operador. Os termos específicos continuam disponíveis em <a href="/licencas-ferramentas">Termos e licenças</a>.</p>
-<p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. No Overnight Run, a estação grava um arquivo de presença na subpasta <code>.radai-status</code> de cada pasta do turno e o apaga quando o turno termina. A janela do turno lê esses arquivos para dizer quais outras estações trabalham na mesma pasta. Se um arquivo ficar mais de 24 horas sem sinal, ela pergunta antes de apagá-lo. Pasta reconhecida como sincronizada com a nuvem não recebe esse arquivo. Fora do turno, a estação usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. Não há anúncio UDP. Os campos desse arquivo estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
+<p>Se você escolher uma pasta de rede, a leitura usa o servidor dessa pasta. Na Ronda Automática, a estação grava um arquivo de presença na subpasta <code>.radai-status</code> de cada pasta do turno e o apaga quando o turno termina. A janela do turno lê esses arquivos para dizer quais outras estações trabalham na mesma pasta. Se um arquivo ficar mais de 24 horas sem sinal, ela pergunta antes de apagá-lo. Pasta reconhecida como sincronizada com a nuvem não recebe esse arquivo. Fora do turno, a estação usa a pasta compartilhada definida em <code>STATUS_DIR</code>, quando configurada. Não há anúncio UDP. Os campos desse arquivo estão descritos na seção 5, em <code>STATUS_DIR</code>.</p>
 <p><b>A estatística de uso do TotalSegmentator fica desligada.</b> De fábrica,
 a biblioteca envia a <code>stats.totalsegmentator.com</code> um relatório de
 uso a cada predição. Este programa grava <code>send_usage_stats=false</code> no
@@ -946,8 +956,9 @@ Nada da estação e nenhum dado de paciente sobe.</p>
  <li><b>Os links</b> das telas e destes documentos (artigos, licenças, a
  página de versões, o instalador mais recente, a página do projeto e o relato
  de vulnerabilidade) abrem no seu navegador, como qualquer link.</li>
- <li><b>O «Atualizar agora»</b>, no aviso de versão nova da porta ou no
- cartão «Atualizar o programa» de Configurações: o programa baixa o
+ <li><b>O «Atualizar»</b>, no aviso de versão nova da tela inicial ou na lista do
+ sininho, <b>e o botão «Atualizar o código e remontar»</b>, no
+ cartão 6 de Configurações: a Suite baixa o código da versão nova, dentro do
  instalador da release mais nova do projeto (o
  <code>_SETUP_LATEST.zip</code>, do endereço que a consulta de versão
  devolveu — no GitHub, <code>github.com</code>, que entrega o arquivo por
@@ -957,7 +968,7 @@ Nada da estação e nenhum dado de paciente sobe.</p>
  não é <code>https</code> e o arquivo que passa do tamanho publicado; confere
  a soma antes de usar o arquivo, e recusa o pacote que grava fora da pasta da
  extração, que é de outro projeto ou que diz outra versão. Com a série do
- vigia, o lote do «Rodar agora» ou o turno da noite em andamento, ele espera
+ Vigia, o lote do «Rodar agora» ou a Ronda Automática em andamento, ele espera
  ou pergunta antes. Se só o código muda, uma janela de console mostra cinco
  etapas: conferir o pacote e o destino; testar a escrita e encerrar as janelas
  do perfil próprio do programa e seu motor; copiar o código e limpar seus
@@ -976,28 +987,18 @@ Nada da estação e nenhum dado de paciente sobe.</p>
  diálogo de mapeamento do próprio Windows, na sessão de quem está na estação.
  O endereço, o usuário e a senha que você digita ali ficam com o Windows, e o
  programa não os vê; depois, ele só lê de novo a lista de unidades.</li>
+ <li><b>A folha de registro e o relato de erro.</b> Quando a folha traz o botão Enviar, ele abre <code>https://drhenriquebraga.com.br/local-suite/registro/</code> no seu navegador, com os dados que a folha mostra. O programa não faz essa conexão por conta própria (seção 5).</li>
 </ul>
 <p>A instalação de recursos opcionais pode baixar pesos e dependências ao ser solicitada em Configurações. Para usar esses recursos em uma estação offline, importe o
 pacote, que o preparador monta.</p>
 
-<h2>5 · Exportações e relatos de falha autorizados</h2>
-<h3>Relatos técnicos de falha</h3>
-<p>A opção “Relatos técnicos de falha”, em Configurações, fica desligada até que
- o operador a selecione nesta estação. Permitir consultas de atualização ou
- aceitar os Termos não habilita essa opção. Falhas e entregas parciais podem
- disparar um relato em segundo plano, inclusive quando outro modelo recupera a entrega. A estação executa o mesmo diagnóstico
- disponível em Configurações e seleciona os campos técnicos antes do envio.</p>
-<p>O relato inclui um identificador aleatório da ocorrência, a versão da suíte,
- a etapa de origem, a categoria da falha, nomes padronizados de tarefas e
- estruturas afetadas, o estado da coleta, dados do sistema e do runtime,
- versões dos bundles, família de GPU, faixas de memória e espaço em disco e
- sinais de falha de escrita. O relatório integral, o texto do erro, os logs, os
- caminhos, as imagens, os UIDs e os nomes de pacientes, usuários e máquinas
- ficam fora do envio. O servidor de hospedagem pode observar o IP da conexão.</p>
-<p>O destino HTTPS é <code>drhenriquebraga.com.br</code>. Os relatos são destinados
- ao repositório privado <code>drhenriquebraga/local-suite-feedback</code>, para
- investigar falhas do programa. Desmarcar a opção em Configurações interrompe
- novos envios. Se o receptor estiver indisponível, o processamento da série continua.</p>
+<h2>5 · Exportações e folhas que você envia</h2>
+<h3>Registro da instalação e relato de erro</h3>
+<p>Nada disto sai sozinho. O programa monta uma folha: uma página comum, que mostra todos os dados. Você lê e pode salvar a folha. O botão Enviar só aparece na versão do programa em que a página de recebimento do autor já está no ar. Na versão sem o botão, nada disto é enviado. Com o botão, você confere a folha e, se quiser, clica em Enviar: os dados vão pelo seu navegador, por HTTPS, para <code>drhenriquebraga.com.br</code>, e a folha salva pode ser aberta em outro computador, se a estação não tem internet. Se você não enviar, o programa funciona do mesmo jeito.</p>
+<p>A folha de registro leva o que está em <code>registro\\instalacao.json</code> (seção 3) e os Termos aceitos no programa. A folha de um pacote leva os mesmos campos e o destino. A correção de um registro já enviado vai com o mesmo número.</p>
+<p>O relato de erro leva um número sorteado, a data e a hora, as versões da suíte, do NEURO RT e do pacote de pesos, a situação da série, o tipo da falha, o nome técnico do erro, a assinatura da falha (dez caracteres que resumem o erro), os nomes padronizados das tarefas e das estruturas afetadas e dados do computador em faixas: Windows, Python, memória, espaço no disco, marca e memória da placa de vídeo. Há um campo opcional para você contar o que estava fazendo. Não escreva nele nome, prontuário nem dado de paciente. O texto do erro, os logs, as pastas, as imagens, os UIDs e os nomes de pacientes, de usuários e do computador não vão.</p>
+<p>Quando você envia, o site guarda o que a folha mostra, a data e o endereço IP da conexão. Só o autor do projeto original lê. O registro de instalação e o de pacote ficam guardados por 5 anos, o relato por 1 ano e o endereço IP por 12 meses. Depois são apagados.</p>
+<p>Uma cópia com o código alterado mostra os dados e não oferece o envio.</p>
 <p>Exportar configurações cria um JSON das categorias selecionadas: preferências da estação,
 nomes e cores, protocolos próprios e aparência. Revise nomes livres e caminhos antes de compartilhar.
 O histórico de casos, os exames, as credenciais e os aceites de licenças não fazem parte dessa exportação.
@@ -1028,7 +1029,9 @@ A importação mostra uma prévia; o aplicativo mantém na estação a cópia da
  imagem — arrastada para a área de envio ou escolhida pelo «Importar
  imagem», que abre o explorador de arquivos do navegador — entra no mesmo
  pipeline, sem segmentação: o ajuste dela
- — a espessura, obrigatória, a escala, digitada ou medida numa distância
+ — a espessura e a escala, achadas pela comparação com a TC de simulação que
+ você escolher e confirmadas por você na fusão ou, sem ela, a espessura
+ digitada e a escala digitada ou medida numa distância
  conhecida da própria imagem, a ordem dos cortes, que você pode inverter, e
  a orientação, tirada da descrição da série, com a escala e a ordem
  conferidas ao lado do MPR antes de converter — fica na etapa do diagnóstico, e
@@ -1043,7 +1046,7 @@ A importação mostra uma prévia; o aplicativo mantém na estação a cópia da
  geometria que você deu, se a ordem dos cortes foi invertida e o ID gerado.
  Antes de gravar, o programa
  recusa o destino que ele reconhece como sincronizado com a nuvem e o que
- fica dentro da pasta que o vigia processa (o <code>ROOT</code>): gravar ali
+ fica dentro da pasta que a Ronda Automática processa (o <code>ROOT</code>): gravar ali
  seria escrever no compartilhamento de produção.</li>
  <li><b>O vídeo do visor das Reconstruções 3D</b> (Termos, seção 4.4): MP4 ou
  WebM, gravado pelo navegador e salvo na pasta de downloads dele: <b>o
@@ -1102,12 +1105,12 @@ A importação mostra uma prévia; o aplicativo mantém na estação a cópia da
  quando disponíveis. Os dados de pacientes, imagens, UIDs, caminhos, nomes da
  estação, credenciais e textos dos logs ficam fora desse arquivo. O
  compartilhamento do ZIP é manual, pela pessoa autorizada pelo serviço.
- O botão realiza a coleta e a gravação local.</li>
+ O botão realiza a coleta e a gravação local. Ao lado, «Relato de erro» abre a folha descrita acima.</li>
  <li><b>O arquivo das configurações</b>: o «Exportar» de Configurações
  baixa, para a pasta de downloads do navegador, um <code>.json</code> com as
  chaves do arquivo de configuração — as pastas configuradas inclusive —,
  menos as que são desta máquina (<code>DEVICE</code>, <code>PORT</code>, <code>MODO_DEDICADO</code>, <code>PRIORIDADE_BAIXA_CPU</code>,
- <code>GUIA_VISTO</code>, <code>ENVIO_EXTERNO</code>, <code>RELATOS_FALHA_ESCOPO</code>), os nomes e as cores das estruturas, os protocolos próprios e as preferências de aparência selecionadas.
+ <code>GUIA_VISTO</code>, <code>ENVIO_EXTERNO</code>, <code>RELATOS_FALHA_ESCOPO</code>, <code>WATCHER_APROVADO</code>), os nomes e as cores das estruturas, os protocolos próprios e as preferências de aparência selecionadas.
  Ele não leva a chave do pseudônimo, o acervo, a fila nem dado de paciente.
  Ao importar, você marca as seções; o programa mostra o que vai mudar e não
  grava o caminho que não existe nesta máquina, a pasta dos exames que não se
@@ -1123,7 +1126,7 @@ A importação mostra uma prévia; o aplicativo mantém na estação a cópia da
  grava o RTSTRUCT em outra árvore, repetindo as pastas a partir da pasta dos
  exames — o que inclui a pasta do paciente.</li>
  <li><b><code>STATUS_DIR</code></b> (arquivo de configuração, vazio de
- fábrica): cada máquina grava ali o seu sinal de vida. No Overnight Run, o mesmo registro vai para a subpasta <code>.radai-status</code> das pastas do turno, com a hora em que o turno abriu. Os campos são o nome da máquina,
+ fábrica): cada máquina grava ali o seu sinal de vida. Na Ronda Automática, o mesmo registro vai para a subpasta <code>.radai-status</code> das pastas do turno, com a hora em que o turno abriu. Os campos são o nome da máquina,
  versão, tamanho da fila, quantas séries estão adiadas (as que esperam a vez
  depois de uma falta de memória), o caminho da pasta dos exames e, da série
  em curso, os oito últimos dígitos do UID, o número de cortes, a data e a
@@ -1168,7 +1171,7 @@ todos declarados:</p>
  <b>a extração de um exame que chegou em <code>.zip</code> e os RTSTRUCT
  gravados nela</b>, depois que o lote dela terminou: para guardar esses
  RTSTRUCT, copie-os antes;</li>
- <li>na manutenção que acompanha o primeiro processamento, inclusive no Rodar Agora com a origem do Vigia vazia, o
+ <li>na manutenção que acompanha o primeiro processamento, inclusive no Rodar Agora com a origem da Ronda Automática vazia, o
  programa apaga de cada pasta de trabalho possível (a escolhida, o
  <code>%TEMP%</code> e a <code>RADIOTERAPIA_AI\\tmp</code> de cada disco)
  toda pasta cujo nome começa com <code>radai_</code> e que não é modificada
@@ -1196,7 +1199,7 @@ todos declarados:</p>
  que não foi pedido de novo, por exemplo). O marcador de conclusão anterior da
  série sai do lugar logo antes da gravação nova e é apagado quando ela
  termina; se a execução não entregar, ele volta. Se o programa cair nesse
- intervalo, a próxima varredura do vigia, ou o próximo «Rodar agora» da
+ intervalo, a próxima varredura do Vigia, ou o próximo «Rodar agora» da
  série, o devolve ao lugar, e o log manda conferir a pasta — ou o apaga, se
  o novo já foi gravado. <b>Refazer a série pode substituir a entrega anterior</b>. Se o entregue anterior já foi importado no sistema de
  planejamento, a cópia de lá não muda. Se a execução falhar no meio,
@@ -1218,7 +1221,7 @@ todos declarados:</p>
  <li>o <b>arquivo da fila</b> e o índice dela perdem, ao fechar o programa,
  os cartões que terminaram com sucesso; e o «Limpar» da barra tira cartões,
  e nenhum arquivo de série;</li>
- <li>o <b>log do vigia</b> (<code>radai_vigia.log</code>) passa por um rodízio:
+ <li>o <b>log do Vigia</b> (<code>radai_vigia.log</code>) passa por um rodízio:
  quando o programa o abre, no arranque, e ele passou de 8 MB, ele vira
  <code>radai_vigia.anterior.log</code>, e o anterior que existia é
  apagado;</li>
@@ -1242,10 +1245,11 @@ todos declarados:</p>
 <p>Os marcadores de conclusão, os contornos gravados ao lado das séries, os
 logs das séries, os mapas de rótulos dos estudos, os estudos cardíacos, o
 acervo, o registro e o log que não passou pelo rodízio permanecem até que o
-serviço os remova. A política de
+serviço os remova. Os arquivos de trabalho do Vigia também não têm prazo: desligá-lo não os apaga, e apagá-los cabe a quem opera a estação. O programa pode tirar de <code>_RadAI\\redes</code> o que não usa mais, para poupar espaço. A política de
 retenção é do serviço. O registro de validação
 (<code>VALIDACAO\\</code>) existe para a retenção de dez anos que a RDC
 657/2022 pede ao software de uso exclusivo do serviço.</p>
+<p>O registro de quem instalou, o que foi digitado no instalador e as folhas em <code>%LOCALAPPDATA%\\LocalSuite\\Registro</code> ficam até alguém os apagar. O desinstalador oferece guardar a pasta <code>registro\\</code> e não mexe em <code>%LOCALAPPDATA%\\LocalSuite</code>. O que você enviou ao site é apagado nos prazos da seção 5, ou antes, se você pedir (seção 7).</p>
 <p><b>O desinstalador.</b> Ele remove a pasta do programa — e com ela o
 cache por tarefa, quando ele mora lá, como de fábrica —, e antes oferece
 guardar o arquivo de configuração, os nomes próprios e os protocolos
@@ -1275,6 +1279,7 @@ do paciente, no índice local e no acervo; o registro de casos e o de validaçã
 usam pseudônimo, que só a estação que o gerou consegue recalcular — e,
 quando a pasta deles sincroniza com a nuvem, só enquanto o programa está
 aberto (seção 3).</p>
+<p>Para o registro da instalação e os relatos que você enviou, o pedido é feito em <code>drhenriquebraga.com.br/local-suite/registro</code>, com o número que aparece na folha e na página «Recebido». Ali você pede para corrigir ou apagar.</p>
 
 <h2>8 · Contato</h2>
 <p>Sobre o software: a página do projeto,
@@ -1283,7 +1288,7 @@ relata em particular, pelo relato privado do repositório do projeto no GitHub
 (<a href="https://github.com/drhenriquebraga/local-suite/security">drhenriquebraga/local-suite</a>,
 aba Security), e nunca numa issue pública — e nenhum relato leva dado de
 paciente. Sobre os dados do seu serviço: o encarregado de dados da sua
-instituição.</p>
+instituição. Sobre o registro da instalação e os relatos de erro que você enviou: drhenriquebraga.com.br/local-suite/registro.</p>
 
 <p class="sub" style="margin-top:22px">Ao mudar de versão ou de texto, este
 documento pede aceite de novo: o aceite guarda a versão e a impressão digital
@@ -1306,7 +1311,9 @@ TERMOS = u"""<!doctype html><html><head><meta charset="utf-8">
 <p data-radai-frase>Os contornos automáticos e as sugestões por clique exigem revisão médica. No STUDY, um órgão pode combinar resultados de vários modelos. O FULL inclui as estruturas das tarefas selecionadas. Consulte as fontes e licenças na bibliografia.</p>
 <p data-radai-frase>Os protocolos de cabeça e pescoço usam Cubero e CADS 558. A laringe combina as estruturas da suíte com glote, supraglote e aritenoides da CADS. A mandíbula da CADS serve de base às duas articulações temporomandibulares.</p>
 <p>Na junção entre tronco encefálico e medula espinhal, a suíte pode reconstruir
- o trecho entre contornos estáveis e repartir o volume em um plano axial. Confira
+ o trecho entre contornos estáveis e repartir o volume em um plano axial. Quando o
+ tronco não sai na entrega, a medula é completada pelo canal até o topo de C2 e
+ termina cheia num corte axial. Confira
  o limite nas imagens da série e no RTSTRUCT exportado. A reconstrução geométrica
  não calcula a dose. No Nidus, as projeções correspondentes gravadas pelo aparelho
  servem de referência visual. O traço se vincula à geometria do volume de origem.</p>
@@ -1336,6 +1343,8 @@ validação, pelo sistema de gestão da qualidade (ISO 13485, IEC 62304, ISO
 14971), pelo registro e pela vigilância pós-mercado. Nenhum teste, métrica ou
 publicação deste projeto valida o produto de terceiro nem constitui endosso.</p>
 
+<p><b>Quem instala se identifica.</b> O instalador pede nome, e-mail e instituição de quem instala e de quem prepara um pacote para levar, e não segue sem eles. Preencha com os seus dados, verdadeiros. O registro fica na estação. Enviar uma cópia ao autor do projeto original é opcional. A Política de Privacidade diz o que se guarda, onde e por quanto tempo. O registro documenta quem montou cada build. Ele não significa supervisão, suporte nem validação do build pelo autor.</p>
+
 <p><b>Autoria e identidade visual.</b> O código original é de Henrique Braga. Os
 nomes Local Suite e THE FORGE, o nome do autor, a foto, o avatar e a arte do
 app ficam fora da licença Apache-2.0 e acompanham só a cópia com o código igual
@@ -1351,7 +1360,7 @@ escolheu e a procedência guardada na descrição de cada estrutura (seção 1.6
 <b>A revisão e a aprovação são ato médico</b>, dentro do sistema de
 planejamento. Nada é aprovado automaticamente, e nenhuma configuração deste
 programa remove essa fronteira. E a fila não começa sem dizê-lo: o diálogo do
-«Iniciar», em toda tela que tem a fila, e a folha do turno da noite repetem
+«Iniciar», em toda tela que tem a fila, e a folha da Ronda Automática repetem
 que tudo o que é gravado sai como sugestão não aprovada.</p>
 
 <p><b>E nenhum conjunto entregue declara contorno externo.</b> Nenhum traz
@@ -1387,11 +1396,13 @@ e desenha também um aplicador de superfície para braquiterapia
 (seção 4.2).</p>
 
 <h2>1.1 · Modos de execução e acabamento</h2>
-<p>O AUTO e o Vigia entregam o <code>RadAI_STUDY</code> conforme a modalidade e a anatomia identificadas.
+<p>O AUTO e a Ronda Automática entregam o <code>RadAI_STUDY</code> conforme a modalidade e a anatomia identificadas.
 No PERSONALIZADO, a seleção de protocolos, tarefas e estruturas determina a entrega. Em chamadas por script sem modo, a ausência de lista seleciona AUTO; uma lista fornecida torna obrigatórias as tarefas indicadas.
 A chave «Anatomia Geral (FULL)» entrega apenas o <code>RadAI_FULL</code> das tarefas escolhidas.
 Quando o pedido inclui os dois conjuntos, a suíte grava primeiro o STUDY. O FULL reaproveita o acabamento das estruturas já entregues e processa as complementares das tarefas selecionadas. Para uma anatomia que tenha várias fontes, o FULL conserva a ROI clínica eleita para o STUDY. Se nenhuma fonte tiver sido eleita, os nomes no FULL distinguem as fontes.
 Os resultados de comparação pedidos explicitamente recebem identificação da origem.</p>
+<p><b>Vigia.</b> Com a autorização dada nesta estação, o Vigia segmenta exames recentes da pasta favorita antes de alguém pedir, inclusive as buscas de achado da região, e guarda os resultados na pasta do paciente. Ele não grava RTSTRUCT. O que ele prepara ainda não foi revisado por ninguém: confira a série e o contorno antes de usar.</p>
+<p><b>Estrutura corrigida à mão.</b> O Vigia não passa por cima da estrutura que você editou no Click AI Studio, e o RTSTRUCT pedido depois leva a sua versão, salvo quando você pede só o contorno automático. As estruturas que dependem dela podem continuar com o contorno automático: confira-as antes de usar.</p>
 <p><span data-radai-frase>Os seis níveis de esforço da TC são Leve, Médio, Alto, Extra, Máximo e Ultra.</span> O esforço de processamento usa a preferência da estação. No PERSONALIZADO, o operador pode alterá-lo para o caso. Em TC, o esforço pode mudar a resolução da rede e a densidade dos vértices. O gravador pode usar menos vértices quando a forma o permite. As bolsas intestinais admitem simplificação maior em alguns níveis de esforço. O acabamento pode alterar a borda do contorno. Nos esforços Extra, Máximo e Ultra, os pulmões recebem a suavização aplicada aos vasos. Os recortes, margens e uniões usam os insumos das estruturas selecionadas. Revise o acabamento na imagem de origem.</p>
 <p>Em TC de cabeça e pescoço, os protocolos Simples, Avançado e AUTO solicitam os 18 níveis cervicais individualmente.
 Na RM craniana T1 compatível, o SNC usa o SynthSeg
@@ -1483,16 +1494,19 @@ seção 4.1 diz como tirar essa busca.</p>
  Em bordas pequenas, côncavas ou compartilhadas, mais vértices podem ser necessários.
  O esôfago final mantém prioridade sobre a aorta e as grandes artérias. Arquivos <code>RadAI_STUDY_Fast</code> de versões anteriores permanecem disponíveis para leitura.</li>
  <li><b>Fontes dos protocolos de TC.</b> Nos protocolos de cabeça e pescoço, o Cubero fornece parótidas, submandibulares, constritores, lábios, cavidade oral, nervos ópticos e tronco encefálico. Olhos e cristalinos vêm do TotalSegmentator. Na junção entre olho e nervo pode haver sobreposição de poucos voxels. No protocolo Crânio, o TotalSegmentator também fornece os nervos ópticos. A CADS 558 fornece as cócleas e a mandíbula usada também nas ATMs. Os dois protocolos incluem cócleas. O Avançado acrescenta os ouvidos internos. O STUDY do Avançado inclui dez contornos musculares do TotalSegmentator. Em cada lado, são o esternocleidomastoideo, o platisma e os escalenos anterior, médio e posterior. A porção cervical do esôfago (<code>Esophagus_C_ai</code>) se separa apenas quando a série traz o pescoço identificado pela anatomia ou quando o protocolo é de pescoço, e fica acima do primeiro plano superior do esterno. O próprio plano e os voxels caudais pertencem a <code>Esophagus_ai</code>. Sem referência esternal válida, o esôfago permanece inteiro. Nos protocolos de tórax, mama e SBRT de tórax, o esôfago sai inteiro em <code>Esophagus_ai</code>. No SBRT de tórax, o STUDY inclui também o fígado.</li>
- <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita os dois ventrículos, o fígado e o baço. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
+ <li><b>Mama e estruturas cardíacas.</b> O protocolo Mama solicita o ventrículo esquerdo, o fígado e o baço, conforme o lado escolhido. A tarefa cardíaca do MOOSE usa um recorte orientado pelo coração. Os protocolos pessoais permitem escolher os destinos separadamente.</li>
  <li><b>PRV_DA e estudo cardíaco.</b> Em TC, todo protocolo que entrega o <code>Heart_ai</code> entrega também a <code>PRV_DA_ai</code>. Só o protocolo próprio em que você desmarca a PRV_DA sai sem ela. Ela cobre a artéria descendente anterior e o tronco da coronária esquerda. Quando a raiz da aorta não aparece na série, sai sem o tronco, e a descrição da estrutura e o log dizem isso. Se o traçado falhar, a estrutura não sai e o log informa o motivo. A mesma série recebe o estudo cardíaco, um arquivo à parte que o Click AI Studio mostra em contornos ou em volumes. Ele não vai ao RTSTRUCT, e a <a href="/politica-privacidade">Política de Privacidade</a> diz o que ele guarda.</li>
  <li><b>Vias ópticas em TC.</b> Com o encéfalo no campo, os protocolos Crânio e de cabeça e pescoço entregam os nervos, o quiasma, os tratos, a hipófise e a haste ligados entre si. A suíte localiza o quiasma e a hipófise pelo osso da sela, completa o trecho do nervo que o modelo perdeu e desenha o começo de cada trato, cerca de 15 mm. A haste e os tratos raramente aparecem na TC: a posição deles é estimada pela anatomia vizinha e precisa ser conferida na RM. Quando o osso não confirma a posição, fica o quiasma do modelo de encéfalo, ligado aos nervos, e os tratos, a hipófise e a haste não saem.</li>
- <li><b>Nódulos e vasos do pulmão.</b> Nos protocolos de tórax, no AUTO e no Vigia, o entregue traz os nódulos pulmonares encontrados. O protocolo SBRT de tórax acrescenta, em volta de cada nódulo, as artérias e as veias do pulmão num cubo de 10 cm. Fora do cubo não há contorno de vaso. Nos outros pedidos com nódulo, os vasos em volta dele só saem quando você marca «Vasos e vias aéreas do pulmão» no PERSONALIZADO ou os inclui num protocolo próprio. Essa tarefa traz também as vias aéreas, no mesmo cubo. Anatomia Torácica e o FULL levam a árvore inteira. As artérias e as veias do pulmão param na borda do <code>Heart_ai</code>. Um resultado sem nódulo não exclui nódulo na imagem.</li>
- <li><b>Vasos completados na TC.</b> As artérias e veias do pescoço, do mediastino e ilíacas passam por um refinamento que preenche cortes vazios e corrige trechos estreitados entre partes que o modelo já encontrou. Ele não cria vaso onde o modelo não achou nenhum. Junto do músculo psoas, o voxel em disputa fica com o vaso ilíaco.</li>
+ <li><b>Nódulos e vasos do pulmão.</b> Nos protocolos de tórax, no AUTO e na Ronda Automática, o entregue traz os nódulos pulmonares encontrados. O protocolo SBRT de tórax acrescenta, em volta de cada nódulo, as artérias e as veias do pulmão num cubo de 10 cm. Fora do cubo não há contorno de vaso. Nos outros pedidos com nódulo, os vasos em volta dele só saem quando você marca «Vasos e vias aéreas do pulmão» no PERSONALIZADO ou os inclui num protocolo próprio. Essa tarefa traz também as vias aéreas, no mesmo cubo. Anatomia Torácica e o FULL levam a árvore inteira. As artérias e as veias do pulmão param na borda do <code>Heart_ai</code>. Um resultado sem nódulo não exclui nódulo na imagem.</li>
+ <li><b>Mama com drenagens.</b> Quando você inclui drenagens, o protocolo Mama acrescenta, em cada lado pedido, os níveis I a IV da axila, com o interpeitoral no nível II, a mamária interna e a união deles. Não há rede treinada para esses níveis: eles são montados por regras sobre as estruturas vizinhas. São volumes que se parecem com alvo, e o que entra no tratamento é decisão médica.</li>
+ <li><b>Achados do encéfalo em RM.</b> Com o plugin NEURO RT, o PERSONALIZADO de uma RM oferece a busca de metástases, gliomas e meningiomas, que o Vigia também roda quando as sequências do exame permitem. A borda das metástases é refinada por regras da suíte, e <code>BrainVessels_ai</code> traz os vasos em volta delas. A ausência de contorno não exclui lesão.</li>
+ <li><b>Vasos completados na TC.</b> As artérias e veias do pescoço, do mediastino e ilíacas passam por um refinamento que preenche cortes vazios e corrige trechos estreitados entre partes que o modelo já encontrou. Ele não cria vaso onde o modelo não achou nenhum. Junto do músculo psoas, o voxel em disputa fica com o vaso ilíaco. As carótidas e as jugulares levam 0,5 mm de margem. O esôfago e a veia porta com a esplênica também têm as falhas ligadas por regras. O trecho completado é estimado e precisa ser conferido na imagem.</li>
+ <li><b>Níveis cervicais.</b> Os níveis são refeitos depois dos vasos do pescoço. A submandibular fica inteira no nível Ib, e o nível cede à parótida.</li>
  <li><b>Coluna.</b> O protocolo Coluna entrega cada vértebra do campo numa estrutura própria. As que você marca como alvo saem em tons de vermelho, com o osso inteiro e sem margem. A cor identifica a sua escolha e não indica doença.</li>
- <li><b>Drenagens pélvicas e alvos montados.</b> Com o patch Pelve C19 instalado, os protocolos Próstata com Pelve, Pelve Ginecológica, Reto e Loja Prostática entregam as cadeias linfonodais separadas e a união delas. O mesorreto do protocolo Reto e a loja do protocolo Loja Prostática são montados por regras sobre os órgãos vizinhos, sem rede própria. São volumes que se parecem com alvo: escolher o que entra no volume de tratamento, e com que limites, é decisão médica.</li>
- <li><b>Próstata e vesículas seminais.</b> Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. No AUTO de pelve, a glândula mantém a fonte <code>total_v3</code>. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
+ <li><b>Drenagens pélvicas e alvos montados.</b> Com o patch Pelve C19 instalado, os protocolos Próstata com Pelve, Pelve Ginecológica, Reto e Loja Prostática entregam as cadeias linfonodais separadas e a união delas. O mesorreto do protocolo Reto e a loja do protocolo Loja Prostática são montados por regras sobre os órgãos vizinhos, sem rede própria. Conforme a sua escolha, somam-se a eles os ilíacos comuns e externos, os inguinais (<code>LN_Inguinal_R_ai</code> e <code>LN_Inguinal_L_ai</code>) e o canal anal (<code>AnalCanalVol_ai</code>), e <code>PELVIS_UNION_ai</code> junta tudo. Com drenagens, da pelve ou da mama, as artérias e as veias da região saem somadas em <code>GreatArteries_ai</code> e <code>GreatVeins_ai</code>. Os limites das drenagens, inclusive o começo em cima e a faixa obturatória, são regras da suíte. São volumes que se parecem com alvo: escolher o que entra no volume de tratamento, e com que limites, é decisão médica.</li>
+ <li><b>Próstata e vesículas seminais.</b> Ao escolher o protocolo Próstata no PERSONALIZADO, a CADS 556 vem ligada para entregar as vesículas seminais juntas no STUDY. A tarefa usa uma caixa que abrange a pelve, definida pela anatomia da série. Quando solicitada, a glândula <code>ProstaticArea_ai</code> reúne a próstata do <code>total_v3</code> e a da CADS 556 antes de um único acabamento. A descrição DICOM informa as fontes utilizadas. O operador pode desligar a CADS. Próstata, vesículas seminais, loja prostática e útero só saem quando você os escolhe, num protocolo ou no Estudo Anatômico: o AUTO e o FULL não os levam. Se faltar cobertura para a caixa, a suíte informa a limitação e preserva as demais entregas.</li>
  <li><b>Tarefas avulsas.</b> Ao selecionar Cubero ou CADS 558 no PERSONALIZADO, o usuário escolhe os rótulos que entram no STUDY com os sufixos <code>_cub</code> ou <code>_558</code>. As fontes dos protocolos usam os nomes clínicos da estação.</li>
- <li><b>Comparações e tarefas opcionais.</b> Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT e recebem prefixos de procedência (<code>TS_</code>, <code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). O Vigia roda as fontes previstas no AUTO. Para obter as saídas de comparação, abra Comparar modelos no PERSONALIZADO. O FULL reúne a anatomia após o processamento. Os modelos de apoio podem rodar sem gerar contornos separados. O TS cru preserva as máscaras do modelo, com a fusão sacral descrita abaixo. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
+ <li><b>Comparações e tarefas opcionais.</b> Cada comparador pedido grava o seu próprio RTSTRUCT, e o nome de cada estrutura leva o prefixo do modelo (<code>NV_</code>, <code>CADS_</code>, <code>MOOSE_</code>). A Ronda Automática roda as fontes previstas no AUTO. Para obter as saídas de comparação, abra Comparar modelos no PERSONALIZADO. O FULL reúne a anatomia após o processamento. Os modelos de apoio podem rodar sem gerar contornos separados. As tarefas anatômicas marcadas alimentam a entrega escolhida.</li>
  <li><b>Os rótulos de antes.</b> Os conjuntos que uma versão anterior gravou,
  com os rótulos <code>STUDY_full</code>, <code>RadAI_OAR</code>,
  <code>RadAI_OAR_Fast</code> e <code>STUDY_</code> com o código, continuam
@@ -1533,8 +1547,7 @@ união não se torna um alvo aprovado.</p>
 próprio a uma vértebra de transição lombossacra — o índice 26,
 <code>vertebrae_L6</code> na versão 3 e <code>vertebrae_S1</code> na 2. Por
 decisão do serviço, esse rótulo é fundido ao sacro antes de qualquer
-pós-processamento, em todo arquivo — no conjunto completo, no entregue e
-também no TotalSegmentator cru —, e nenhum arquivo grava
+pós-processamento, em todo arquivo — no conjunto completo e no entregue —, e nenhum arquivo grava
 <code>Vertebrae_L6</code>; a descrição do sacro diz isso. O
 sacro sozinho (<code>Sacrum_ai</code>) sai só no completo; no entregue, ele
 vai dentro do osso da pelve.</p>
@@ -1550,12 +1563,14 @@ Reconstruções 3D ou pela chave dela, no PERSONALIZADO.</p>
 cavidade abdominal da tarefa da cavidade do tronco e tira dela o fígado, a
 vesícula, a bexiga, a próstata, o baço, os rins, as adrenais, os órgãos do
 tórax, os vasos, os músculos (o psoas com 20 mm a mais para trás), os ossos e
-a pele; tira também 5 mm em volta das grandes veias, das grandes artérias, do
-iliopsoas e do baço, a loja perirrenal, o retroperitônio atrás dos grandes
+a pele; tira também 7 mm em volta das grandes veias e das grandes artérias — a
+margem da drenagem pélvica —, 5 mm em volta do iliopsoas e do baço, a loja
+perirrenal, o retroperitônio atrás dos grandes
 vasos, o compartimento mesorretal e, abaixo da borda inferior da articulação
 sacroilíaca — sem ela, do polo da cabeça femoral —, o que passa de 50 mm da
 parede anterior. A veia porta fica fora de toda conta. Depois de suavizada em
-20 mm, ela recebe de volta, inteiros, o estômago, o duodeno, o pâncreas e o
+20 mm e com os cantos de cada corte arredondados em 5 mm, ela recebe de volta,
+inteiros, o estômago, o duodeno, o pâncreas e o
 delgado, e o cólon sem o reto, e sai como um volume só; por último, depois
 de todas as subtrações, o furo de cada corte axial é preenchido; a
 cartilagem costal é retirada também depois desse preenchimento. Segue o
@@ -1621,13 +1636,13 @@ sair trocado, e o log da série diz qual referência valeu. A soma dos pulmões
 (<code>Lungs_ai</code>) é o pulmão esquerdo e o direito do completo, como
 saíram, sem o derrame pleural.</p>
 <p><b>A medula e a cauda equina são uma partição por marco.</b> A
-<code>SpinalCord_ai</code> fica cranial ao primeiro corte de L2 encontrado
-a partir da extremidade cranial. Desse corte
-para caudal, incluindo o próprio corte de L2, a porção existente é entregue
+<code>SpinalCord_ai</code> vai até o fim do corpo de L2, medido logo à frente
+do canal. Do corte seguinte
+para caudal, a porção existente é entregue
 como <code>CaudaEquina_ai</code>, no conjunto solicitado. A divisão
 usa a medula já finalizada, não acrescenta voxels nem chama outro modelo, e
 sua procedência diz que é derivada por marco anatômico. O limite é reaplicado
-no acabamento para não misturar as duas porções. Sem L2 válida na mesma grade,
+no acabamento para não misturar as duas porções. Sem L2 válida na mesma grade, ou sem o fim dela no campo,
 a medula permanece inteira e não se cria uma cauda equina por aproximação; se
 não houver medula caudal ao marco, essa porção pode sair vazia. O nome não
 substitui a revisão médica do marco e da extensão.</p>
@@ -1642,8 +1657,7 @@ fora dele sai, e o log diz.</p>
 parecia errado era marcado no log e entregue, porque omitir é o erro menos
 visível. Por decisão do autor, isso mudou, com escopo: <b>quatro regras tiram
 estrutura do conjunto completo antes do pós-processamento</b> — e por isso
-também da seleção do STUDY. O TotalSegmentator
-cru não passa por elas.</p>
+também da seleção do STUDY.</p>
 <ul>
  <li><b data-radai-t="1">A borda do campo</b> — um órgão grande (o pulmão de cada lado,
  fígado, encéfalo, crânio, coração e pericárdio, estômago, cólon, delgado,
@@ -1655,8 +1669,9 @@ cru não passa por elas.</p>
  além dela.</li>
  <li><b data-radai-t="1">As ilhas</b> — nas estruturas que são uma peça só (o pulmão de
  cada lado, fígado, encéfalo, coração, pericárdio, rins, estômago, vesícula,
- próstata, fêmures, ossos da pelve, glúteos, iliopsoas), um pedaço solto com
- menos de 5% do volume e menos de 10 cm³ sai. No pulmão, o pedaço solto é do
+ próstata, traqueia, fêmures, ossos da pelve, glúteos, iliopsoas), um pedaço solto com
+ menos de 5% do volume e menos de 10 cm³ sai. Na traqueia, fica o que estiver a até
+ 5 mm do tubo. No pulmão, o pedaço solto é do
  pulmão inteiro: o de um lobo encostado no lobo vizinho fica. Vasos, dentes,
  níveis cervicais, achados, o derrame,
  estruturas pequenas de cabeça e pescoço, adrenais, costelas, vértebras e o
@@ -1685,8 +1700,7 @@ nome, o volume, a regra e o motivo —; a dos arquivos de plugin e de
 comparação vai só ao log. E <b>nada disso é escrito no RTSTRUCT</b>: a estrutura que saiu
 simplesmente não está nele. Os avisos de volume que não tiram nada continuam
 como estavam: marcam no log, e a estrutura sai. <b>A revisão confere também o
-que falta</b>, e o TotalSegmentator cru, quando pedido, mostra o que o modelo
-desenhou.</p>
+que falta.</b></p>
 
 <h2>1.4 · Onde roda, e quando uma tarefa trava</h2>
 <p><b>Onde roda.</b> Na placa NVIDIA da estação quando o modelo cabe nela, e
@@ -1702,8 +1716,8 @@ em 95% ou mais — os três números são chaves do arquivo de configuração
 a lista segue, e ao fim dela a travada é refeita uma vez, com um plano de
 memória menor. Travou de novo: a série sai sem ela, e o log e o registro do
 caso dizem. Se a travada for a base — ou uma tarefa que vale como ela: no «Rodar
-agora», toda tarefa da lista de um roteiro; no vigia, nenhuma além da base —,
-a série não sai: o vigia a
+agora», toda tarefa da lista de um roteiro; no Vigia, nenhuma além da base —,
+a série não sai: o Vigia a
 devolve à fila sem gastar tentativa, e o «Rodar agora» a dá como falha, com o
 motivo. <code>TIMEOUT_TASK_H</code> continua sendo o teto de cada tarefa do
 TotalSegmentator, e também o do NV-Segment-CT e o do MOOSE; os níveis
@@ -1715,7 +1729,7 @@ memória livre da estação não roda naquela série: o resto segue e é entregu
 e o log, o cartão da fila e o marcador de conclusão dizem qual ficou de fora,
 quanto ela pedia e quanto havia — a série fecha como parcial. Se a que não
 cabe for a base, ou uma tarefa que vale como ela, a série não sai, como em
-toda falta de memória: o vigia a adia. A cada 5 minutos, com a estação ociosa
+toda falta de memória: o Vigia a adia. A cada 5 minutos, com a estação ociosa
 — nada rodando e nada pedido à mão esperando —, a série parcial cuja última
 tentativa tem mais de 1 hora volta sozinha à fila quando a tarefa que faltou
 passa a caber na memória livre, com a mesma escolha; o complemento grava os
@@ -1728,18 +1742,18 @@ arquivo existe, não está vazio e se deixa abrir. Sem arquivo, a série conta
 como falha, e o motivo diz o que foi anunciado sem arquivo e o que a entrega
 disse. Um marcador de pronta ou parcial que já está na pasta sem nenhum
 RTSTRUCT RadAI da série no disco — como os que a versão anterior gravava —
-não vale como pronta: o vigia o afasta para o marcador
+não vale como pronta: o Vigia o afasta para o marcador
 <code>done_sem_rtstruct</code> (o arquivo &lt;UID&gt;.done_sem_rtstruct.json
 em <code>_RadAI</code>), a série volta para a
 fila e é refeita, com a linha «marcador sem RTSTRUCT: refazendo» no cartão,
 e o «Rodar agora» mostra a série «a refazer». Numa estação com destino
 próprio (a chave <code>OUT_DIR</code>), só se afasta o marcador que esta
 estação gravou: o de outra estação fica como está, porque o RTSTRUCT dela foi
-para o destino dela, que daqui não se vê, e o plano do vigia diz que a série
+para o destino dela, que daqui não se vê, e o plano do Vigia diz que a série
 foi feita por ela. Quando a série é refeita, esse
 arquivo sai. Pasta que não se deixa listar (servidor fora do ar, acesso
 negado) não conta como ausência. Apagar os <code>RS_RadAI_*.dcm</code> de
-uma série pronta faz o vigia refazê-la — no mais tardar na próxima abertura
+uma série pronta faz o Vigia refazê-la — no mais tardar na próxima abertura
 do programa, porque a sessão aberta guarda as séries que já viu com o
 arquivo.</p>
 <p><b data-radai-t="1">Falta de recurso.</b> «can't start new thread» e as
@@ -1747,10 +1761,10 @@ mensagens de memória de commit esgotada (VirtualAlloc, <i>commit limit</i>,
 <i>memory allocation failed</i>) contam como falta de recurso, como a falta de
 memória: a série é adiada nesta máquina sem gastar tentativa. Com 3 faltas
 de recurso seguidas no mesmo processo, sem nenhuma série concluída entre
-elas, o vigia para de pegar série nova: o log e o cartão da próxima série
+elas, o Vigia para de pegar série nova: o log e o cartão da próxima série
 dizem «o processo parece sem recurso (memória ou threads): feche e abra o
 programa», o «Rodar agora» continua possível, e uma série concluída, do
-vigia ou do «Rodar agora», zera a conta.</p>
+Vigia ou do «Rodar agora», zera a conta.</p>
 <p><b data-radai-t="1">O arquivo de configuração de uma versão anterior</b> pode trazer chaves
 que saíram — <code>TASKS</code>, <code>INCLUIR_NV</code>,
 <code>INCLUIR_CADS</code>, <code>INCLUIR_MOOSE</code>,
@@ -1759,9 +1773,9 @@ que saíram — <code>TASKS</code>, <code>INCLUIR_NV</code>,
 delas. Elas não ligam nem desligam mais nada, e duas delas mudam o que sai:
 numa estação que tinha <code>INCLUIR_HNLNL=0</code>, o de fábrica de uma
 versão anterior, os níveis cervicais passam a rodar no AUTO e a entrar no
-conjunto completo quando o pescoço é detectado, nas condições da seção 4; e o
-vigia deixou de ler a lista <code>TASKS</code> — ele roda sempre o AUTO —,
-então uma tarefa que estava escrita nela só roda na noite se a anatomia a
+conjunto completo quando o pescoço é detectado, nas condições da seção 4; e a
+Ronda Automática deixou de ler a lista <code>TASKS</code> — ela roda sempre o AUTO —,
+então uma tarefa que estava escrita nela só roda na ronda se a anatomia a
 pedir, e fora disso se pede série a série, no PERSONALIZADO do «Rodar agora».
 O programa as ignora e diz no arranque, uma linha para cada, «chave obsoleta
 ignorada».</p>
@@ -1775,8 +1789,9 @@ primeiros passos sobre as telas de verdade, que se pula em qualquer passo,
 aparece uma vez por estação e se abre de novo em Configurações, na seção
 Geral («Ver o guia de novo»). As duas telas têm no canto o seletor de idioma
 e o de tema, e sem escolha o tema abre escuro. A pasta favorita é onde os
-seletores de pasta abrem, e a estrela de cada seletor a põe no campo; ela
-não muda a pasta que o vigia varre. <b>O primeiro uso não pergunta o sistema
+seletores de pasta abrem e onde o Vigia procura os exames, e a estrela de
+cada seletor a põe no campo; ela não muda a pasta que a Ronda Automática
+varre. <b>O primeiro uso não pergunta o sistema
 de planejamento</b>: com a chave <code>TPS_DESTINO</code> do arquivo de
 configuração vazia, ele grava nela o valor de «Eclipse / Monaco», e a
 estação que já tinha escolhido continua com a escolha. A troca — dois
@@ -1816,10 +1831,10 @@ RTSTRUCT:</p>
 Aberto pelo atalho, o programa se encerra quando a última aba dele se fecha e
 nenhuma outra responde em 10 segundos — ou, se o navegador fechar sem avisar,
 depois de três minutos sem sinal de nenhuma tela. Isso não interrompe a série
-em curso: o programa não começa outra série, nem do vigia nem do «Rodar
-agora», termina a que roda e só então se encerra; com o turno da noite
-aberto, segue o turno até o fim. Com o turno da noite agendado na fila e o
-lote do «Rodar agora» andando até ele, o fechar pelo X não segura a fila: o
+em curso: o programa não começa outra série, nem do Vigia nem do «Rodar
+agora», termina a que roda e só então se encerra; com a Ronda Automática
+aberta, segue o turno até o fim. Com a Ronda Automática agendada na fila e o
+lote do «Rodar agora» andando até ela, o fechar pelo X não segura a fila: o
 lote segue, o turno abre, e o programa se encerra no fim do turno; lote
 pausado ou parado não segura, porque o turno não abriria sozinho. Sem nada
 rodando, ele inicia o encerramento ao fim da tolerância de 10 segundos. No ensaio, o processo terminou em até 15 segundos ao todo. Se uma tela volta a responder antes do encerramento, ele é cancelado,
@@ -1829,12 +1844,12 @@ interrompida, e nenhum contorno pela metade é gravado. Na próxima abertura, a
 trava que uma série desta estação deixou, de um processo que não existe mais
 — ou cujo número um processo criado depois do último sinal da trava
 reaproveitou, e esse não é encerrado —,
-é solta, e a série volta para a fila do vigia, com uma linha no cartão; o
+é solta, e a série volta para a fila do Vigia, com uma linha no cartão; o
 cartão de uma série posta à mão na fila volta como falha, sem trava, para ir
 de novo à fila. Uma aba que o navegador apenas pôs para dormir não encerra
 nada. Abrir o
-programa com outra sessão dele processando uma série, ou com o turno da
-noite aberto ou agendado na fila, pergunta, no navegador, antes de
+programa com outra sessão dele processando uma série, ou com a Ronda
+Automática aberta ou agendada na fila, pergunta, no navegador, antes de
 encerrá-la; uma sessão parada e sem turno, ou que não responde, é encerrada
 sem pergunta. E o atualizador e o instalador do pacote, antes de trocar o
 código, encerram o programa aberto daquela pasta — só o Python dela —: pedem
@@ -1844,7 +1859,7 @@ aberto. O «Instalar / Atualizar app nesta máquina», ao abrir numa estação
 com o programa instalado, fecha as janelas do navegador do programa — só as
 do perfil próprio da suíte, atual ou anterior; o navegador da pessoa
 nunca é tocado — e o encerra; se o programa estiver processando — uma série,
-ou o turno da noite aberto ou agendado —, ele pergunta antes, e a série
+ou a Ronda Automática aberta ou agendada —, ele pergunta antes, e a série
 interrompida volta para a fila, sem contar como falha.</p>
 
 <h2>1.6 · As tags próprias e os protocolos próprios</h2>
@@ -1882,8 +1897,7 @@ completo ou o nome padrão.</p>
  desliga os protocolos RT e a seleção livre; as tarefas que as estruturas
  dele pedem ficam ligadas e travadas; e o entregue daquela série é a seleção
  dele, com a regra de região de sempre (o osso da pelve, por exemplo, só com
- a pelve identificada). O vigia não usa protocolo próprio — roda sempre o
- AUTO. <b>Um protocolo próprio pode incluir
+ a pelve identificada). O Vigia não usa protocolo próprio, e a Ronda Automática roda sempre o AUTO. <b>Um protocolo próprio pode incluir
  achado</b> (seção 4.1). O nódulo pulmonar roda quando está na seleção do
  protocolo. Para a lesão hepática, a declaração é pedida a cada envio à fila, e
  sem ela a tarefa não roda. O log anuncia a tarefa com a palavra <b data-radai-t="1">ACHADO</b>, e o resultado segue para a entrega escolhida.</li>
@@ -1931,7 +1945,7 @@ sanitária do país dele, conforme os três regimes do início destes termos.</p
 <p><b>E o que ele faz com detecção.</b> Os modelos de terceiros que ele executa
 trazem tarefas e classes que <b>procuram achado</b> — nódulo pulmonar,
 lesão hepática, tumor. Duas rodam pela anatomia da série: os nódulos
-pulmonares, em TC de tórax, e as lesões hepáticas, em RM com fígado. As outras
+pulmonares, em TC de tórax, e as lesões hepáticas, em RM com fígado. O Vigia roda também a de lesões hepáticas em TC de abdome e, com o NEURO RT, as de tumor do encéfalo em RM de crânio. As outras
 <b>não vêm ligadas, e ligar uma é ato de quem opera</b>. O que muda está em
 <a href="#ato">4.1 · O que exige um ato de quem opera</a>, e vale ler antes.</p>
 
@@ -1999,6 +2013,9 @@ estação de radioterapia.</p>
  <li><b>JHU-MICA</b> — a licença MIT acompanha o código. O release dos pesos
  pélvicos não declara uma licença separada para os checkpoints. A ficha
  no catálogo aponta para o repositório e a publicação dos autores.</li>
+ <li><b>MuscleMap</b> (McKay e colaboradores) — código e pesos sob <b>MIT</b>.
+ É a rede de músculos do ombro. Ela só roda quando uma
+ drenagem da mama é pedida por você ou preparada pelo Vigia, e os músculos limitam os níveis.</li>
  <li><b>MOOSE</b> — código Apache-2.0, pesos sob <b>CC BY 4.0</b>: uso
  comercial permitido, sem ShareAlike, e <b>exige atribuição</b> — ela está no
  <code>NOTICE</code> que viaja no pacote.</li>
@@ -2043,19 +2060,20 @@ estação de radioterapia.</p>
  modificação, e o <code>NOTICE</code> declara a modificação, como a licença
  pede; o peso que já estava na estação não é reescrito.</li>
 </ul>
-<p>Nos pacotes montados a partir da versão 8.7 — e não na instalação direta
-numa estação —, o preparador tira o estado do otimizador também dos
+<p>Nos pacotes montados e também na instalação direta numa estação, o
+preparador tira o estado do otimizador também dos
 checkpoints dos níveis cervicais, do modelo do encéfalo em TC, do MOOSE e do
-CADS, só dos que ele baixou naquela montagem. Cada arquivo enxuto é
+CADS. Cada arquivo enxuto é
 conferido pela soma SHA-256 que o registro de modelos guarda para ele, e o
 que não bate fica como veio da origem; os pesos da rede ficam idênticos byte
 a byte, cada arquivo leva dentro o aviso da modificação, e o
-<code>NOTICE</code> a declara, como pedem a CC BY e a CC BY-SA. A estação
+<code>NOTICE</code> a declara, como pedem a CC BY e a CC BY-SA. O peso que já
+estava na estação não é reescrito. A estação
 aceita, de cada um, o arquivo da origem ou o enxuto.</p>
 <p>Com encéfalo no campo, o Buti fornece o ponto de partida do quiasma nos protocolos Crânio e de cabeça e pescoço, e a suíte o redesenha com a via óptica (seção 1.2). No protocolo Crânio, fornece também o tronco encefálico. Na TC restrita ao pescoço, essa tarefa é dispensada.</p>
 <p><b>Editor de contornos com NV-Segment-CT.</b> Na TC, o operador pode indicar uma estrutura anatômica por pontos e pedir uma prévia. A identificação pode usar um rótulo local em cache. Em uma CPU lenta, a prévia pode levar vários minutos por clique. A tela permite cancelar a prévia. Aplicar a prévia altera o rascunho. Salvar cria uma cópia marcada <code>UNAPPROVED</code>, com procedência semiautomática. A ausência de finalidade médica e a revisão médica valem também para a segmentação interativa. A suavização do editor arredonda a superfície da estrutura em até 10 mm e pode ser desfeita. A sugestão aceita entra como estrutura nova, sem substituir uma existente; um nome repetido recebe um número entre parênteses.</p>
 <p>As comparações de NV-Segment-CT, CADS e MOOSE podem ser solicitadas no PERSONALIZADO. De forma independente, os protocolos usam as tarefas anatômicas identificadas na seção 1.2. Os níveis
-cervicais rodam no AUTO — no vigia e no «Rodar agora» — quando o pescoço é
+cervicais rodam no AUTO — no Vigia e no «Rodar agora» — quando o pescoço é
 detectado (as vértebras cervicais C2, C3 e C4, com 5 cm³ cada, na base, e a
 mandíbula no campo, com 80 cm³ ou mais, medida pelo crânio da base, que a
 contém, só na faixa do topo do C1 (sem ele, do topo do C2) ao fim do C4 — ou,
@@ -2111,8 +2129,8 @@ escritas por nós:</p>
 
 <p><b>As listas iniciais de anatomia vêm sem tarefas de achado, com uma exceção: o nódulo pulmonar.</b> O pacote traz as tarefas de achado. São
 <b>três lugares que têm de concordar</b> — a lista padrão de tarefas do
-programa, a base que o vigia põe na frente de toda série (o arquivo de
-configuração não escolhe tarefa), e a tabela por região que o vigia consulta,
+programa, a base que a Ronda Automática põe na frente de toda série (o arquivo de
+configuração não escolhe tarefa), e a tabela por região que a Ronda Automática consulta,
 quando ainda não há região nenhuma. Se os três divergirem, ou se a tabela, em
 qualquer região, o que um protocolo RT do PERSONALIZADO arrasta, cada chave
 que nasce ligada nele trouxer outra
@@ -2120,20 +2138,20 @@ tarefa de achado, a verificação do projeto reprova — e a função que monta 
 uma dessas listas recusa montá-la. O nódulo entra por uma regra própria, só em
 TC e só com o tórax identificado.</p>
 
-<p><b>O que o vigia roda, sozinho, durante a noite</b> — e o AUTO do «Rodar
+<p><b>O que a Ronda Automática roda, sozinha</b> — e o AUTO do «Rodar
 agora», que faz a mesma conta da anatomia. Primeiro a base de
-anatomia (a do TotalSegmentator para TC, ou a de RM). Depois ele olha a
+anatomia (a do TotalSegmentator para TC, ou a de RM). Depois ela olha a
 anatomia que a própria base desenhou: se a série tem pescoço (pelas vértebras
 cervicais C2, C3 e C4 e pela mandíbula na faixa do C1 ao C4, ou pelo crânio
 acima do C1), é cabeça e pescoço; se tem
 encéfalo sem o pescoço, é
 crânio; e há o tórax (pulmão, clavícula e escápula), o abdome e a pelve. Na
-TC, ele acrescenta as tarefas de anatomia de cada região — as que completam o
+TC, ela acrescenta as tarefas de anatomia de cada região — as que completam o
 conjunto completo e o entregue —, a cavidade do tronco quando o coração do
 modelo tem 100 cm³ ou mais sem o tórax identificado, e <b>nenhuma de
 achado</b> nessa tabela. Com o tórax identificado, a regra do nódulo acrescenta a busca de nódulos pulmonares, sem os vasos em volta deles. Ela roda em toda TC de tórax do AUTO e do Vigia, sem pergunta no início do turno e sem chave para desligar. Na RM abdominal, o Vigia e o «Rodar agora» acrescentam a segmentação dos segmentos e lesões hepáticas quando a base identifica fígado. No tórax, uma das tarefas de anatomia é a do derrame pleural e
 pericárdico, que é anatomia (abaixo). O texto do exame não acrescenta tarefa, e
-o arquivo de configuração também não: o vigia roda sempre o AUTO, e a fila também permite pedir as tarefas de cabeça e
+o arquivo de configuração também não: a Ronda Automática roda sempre o AUTO, e a fila também permite pedir as tarefas de cabeça e
 pescoço, quando você marca essa região para a série. A tarefa muscular do Avançado requer anatomia de pescoço no campo. O Cubero fornece as parótidas e os três
 constritores da faringe. O AUTO e o protocolo Simples dispensam <code>headneck_muscles</code>.
 Tarefa avulsa e
@@ -2147,13 +2165,14 @@ série?" não dependa da memória de ninguém. O segundo é escolher um
 protocolo próprio da estação que inclua lesão hepática (seção 1.6): a declaração é
 pedida a cada envio à fila, e o que a tarefa devolve segue a regra da chave.
 O protocolo Anatomia Torácica solicita as tarefas torácicas, inclusive nódulos. A chave Anatomia Geral (FULL) entrega apenas o conjunto completo das tarefas selecionadas.
-Rodar somente nódulos no módulo Pulmão não marca a anatomia como concluída.</p>
+O bloco Protocolos de achados grava só as tarefas marcadas nele. O arquivo novo substitui o anterior da série, e a série fica como concluída.</p>
 
-<p>No módulo Pulmão, o usuário pede o contorno de nódulos de um caso ou das
+<p>No 4D CT &amp; ITV, o usuário pede o contorno de nódulos nas
 fases de uma TC 4D. O resultado é uma sugestão não aprovada; uma
 fase sem contorno não exclui nódulos. O ITV sugerido é a união geométrica dos
 contornos das fases selecionadas. Ele não confirma que os achados pertencem à
-mesma lesão e não constitui um alvo de tratamento validado.</p>
+mesma lesão e não constitui um alvo de tratamento validado. Ao gravar, sai um RTSTRUCT ao lado da
+série de referência que você escolheu, com o ITV e, se você marcar, o contorno de cada fase.</p>
 
 <p><b>Os cistos renais são a exceção, e ela é da anatomia.</b> O modelo de
 anatomia do TotalSegmentator, que roda de fábrica, desenha os cistos renais
@@ -2334,17 +2353,17 @@ Navegadores exigem seleção própria. O navegador da Suite, os sistemas clínic
 o acesso remoto, a segurança do Windows e as conexões de rede ficam protegidos.</p>
 <p>Ao confirmar o <b>processamento dedicado</b>, você autoriza as ações exibidas na prévia. A segmentação pode usar prioridade acima do normal. Com permissão de administrador, o programa pode parar temporariamente serviços selecionados e previamente ativos, entre eles Windows Search (<code>WSearch</code>), <code>SysMain</code> e os serviços de atualização ou transferência <code>wuauserv</code>, <code>UsoSvc</code>, <code>DoSvc</code> e <code>BITS</code>, quando a situação do serviço permite. Transferências em andamento do BITS e do DoSvc e atualizações do sistema em andamento são preservadas. Pode reduzir a prioridade de aplicativos elegíveis e fechar aplicativos autorizados. O Windows continua gerenciando a memória dos demais programas. A rede da estação permanece disponível para acessar os exames e gravar as entregas. O diário registra as ações que precisam ser revertidas.</p>
 <p>Os recursos disponíveis determinam quando e em qual dispositivo uma tarefa pode prosseguir. O esforço de processamento escolhido para a série continua valendo nas retomadas. A suíte registra o esforço da entrega para consulta no acervo local.</p>
-<p>Quando a fila termina, ou fica pausada sem trabalho em curso, a sessão dedicada termina automaticamente. O turno Overnight acionado pelo operador permanece ativo até seu encerramento. Ao encerrar a sessão dedicada, a suíte tenta restaurar as prioridades, iniciar os serviços que parou e reabrir os sincronizadores que fechou. Os demais aplicativos fechados podem ser reabertos pelo resumo. Se o motor cair, o supervisor tenta a restauração. Um erro transitório permite até duas novas tentativas após esperas de 3 e 10 segundos. O diário local guarda o que ficou pendente, inclusive de versões anteriores. O auxiliar encerra e a suíte pode retomar a devolução em uma próxima abertura.</p>
+<p>Quando a fila termina, ou fica pausada sem trabalho em curso, a sessão dedicada termina automaticamente. A Ronda Automática acionada pelo operador permanece ativa até seu encerramento. Ao encerrar a sessão dedicada, a suíte tenta restaurar as prioridades, iniciar os serviços que parou e reabrir os sincronizadores que fechou. Os demais aplicativos fechados podem ser reabertos pelo resumo. Se o motor cair, o supervisor tenta a restauração. Um erro transitório permite até duas novas tentativas após esperas de 3 e 10 segundos. O diário local guarda o que ficou pendente, inclusive de versões anteriores. O auxiliar encerra e a suíte pode retomar a devolução em uma próxima abertura.</p>
 <p>O botão Diagnosticar fica em Configurações, em Diagnósticos e Registros, e grava as medidas de memória e de disco
 em Downloads. Numa estação que usou uma versão anterior, ele apaga no arranque
 o arquivo em que o otimizador de antes anotava o que tinha fechado (a
-Política de Privacidade, seção 3) e o registro de um turno da noite que
+Política de Privacidade, seção 3) e o registro de uma Ronda Automática que
 pausava serviços (<code>_overnight_servicos.json</code>, na pasta do
 programa), com uma linha no log: o programa que foi fechado volta no
 próximo logon, e o serviço que ficou parado, no próximo arranque do
 Windows.</p>
 <ul>
- <li><b data-radai-t="1">O Overnight Run</b> — o turno da noite — entra na fila
+ <li><b data-radai-t="1">A Ronda Automática</b> entra na fila
  como o último cartão. «Cancelar» fecha a folha sem mudar nada. Ao abrir a
  folha, o programa só confere que as pastas existem e leem, sem gravar nelas.
  «Salvar e incluir na fila» guarda as pastas, as
@@ -2360,12 +2379,12 @@ Windows.</p>
  enquanto as outras são descobertas, preservando a triagem por exame, o
  intervalo de espera de arquivos em trânsito e as travas entre estações.
  No AUTO, a fila usa a TC de simulação do exame ou, num exame sem TC,
- a RM do exame, pela mesma regra do vigia e do «Rodar agora». Trocar ROOT ou
+ a RM do exame, pela mesma regra do Vigia e do «Rodar agora». Trocar ROOT ou
  ROOTS com o turno aberto vale a partir do turno seguinte: o turno atual
  mantém as origens capturadas ao abrir. O pedido ao Windows para não
  suspender a estação vale mesmo com a fila vazia.
  Uma lista parcial nunca autoriza segmentar um volume incompleto. O botão
- «Interromper Overnight Run» para a descoberta e solicita o cancelamento da
+ «Interromper Ronda Automática» para a descoberta e solicita o cancelamento da
  série em curso; as entregas já concluídas são preservadas. Encerrar o turno
  sem cancelar deixa a série em curso terminar. Nenhum outro programa é
  fechado e nenhum serviço de terceiros é pausado.</li>
@@ -2379,8 +2398,9 @@ Windows.</p>
  da pessoa é tocada; a janela guardada é reconferida pelo processo e classe.
  O F11 só é enviado por pedido explícito. «Minimizar» afeta apenas a janela
  do programa. O log informa o método de identificação sem título nem ficha.</li>
- <li><b>A atualização com um clique.</b> O «Atualizar agora» — no aviso de
- versão nova da porta e no cartão «Atualizar o programa» de Configurações —
+ <li><b>A atualização com um clique.</b> O «Atualizar» (no aviso de
+ versão nova da tela inicial e na lista do sininho) e o «Atualizar o código e
+ remontar» (no cartão 6 de Configurações) fazem o mesmo: a Suite
  baixa o instalador da release, confere a soma SHA-256 que a release publica
  e, se só o código muda, abre uma console com cinco etapas: pacote e destino,
  teste de escrita e encerramento das janelas próprias e do motor, cópia e
@@ -2390,7 +2410,7 @@ Windows.</p>
  após 5 segundos. Se falhar, o diagnóstico fica na console. Uma cópia
  incompleta não é reaberta automaticamente: é preciso corrigir o motivo e
  executar o instalador novamente. Com
- a série do vigia, o lote do «Rodar agora» ou o turno da noite em andamento,
+ a série do Vigia, o lote do «Rodar agora» ou a Ronda Automática em andamento,
  ele espera ou pergunta antes; e, quando a versão nova precisa de um pacote
  novo de modelos, a tela diz o tamanho e o tempo estimado e pede uma segunda
  confirmação antes de abrir o preparador da versão nova. A Política de
@@ -2417,6 +2437,7 @@ série com a cabeça no campo pode mostrar o rosto</b>: é uma biometria, e vai
 para a pasta de downloads do navegador — a
 <a href="/politica-privacidade">Política de Privacidade</a> diz o que isso
 implica.</p>
+<p>O <b>Estudo Anatômico</b> segmenta a anatomia da série e a guarda em NIfTI, ao lado dela, sem mudar o RTSTRUCT que já existe. Um RTSTRUCT novo só sai quando você clica em «Exportar RTSTRUCT», como sugestão não aprovada. Ele ocupa o lugar do FULL, que só aparece em pedido antigo.</p>
 <p>A angiotomografia sintética das Reconstruções 3D (o «Vascular») tira o
 osso da projeção pela segmentação que o ContourLab gravou para a série — o
 RTSTRUCT dela, achado pelo UID, ou o mapa de rótulos —, lida só na memória
@@ -2442,8 +2463,9 @@ paciente <b>DESCONHECIDO</b>, com o seu próprio ID gerado
 que diz de onde veio (<code>EXTERNO-</code> com a data, a hora e um sufixo
 aleatório curto, que separa duas estações no mesmo segundo), e a pasta da
 entrega leva um <code>LEIA-ME.txt</code> de uma linha mandando atribuí-la ao
-paciente certo. A escala e a espessura dela vêm de você, e não do
-equipamento: digitadas, ou a escala medida por você com dois cliques numa
+paciente certo. A escala e a espessura dela não vêm do
+equipamento. Com a TC de simulação que você escolher, o programa procura os valores em que as duas
+imagens coincidem e só os usa depois que você confirma na fusão. Sem ela, são digitadas por você, ou a escala medida por você com dois cliques numa
 distância conhecida da própria imagem. A ordem dos cortes é a dos arquivos,
 e só você a inverte; a ordem trocada é um espelho que o registro com a TC não
 desfaz, e por isso a tela só converte depois que você confere, na
@@ -2498,13 +2520,14 @@ diferente do aceito pede aceite de novo.</p>
 <p>A página do projeto, <a href="https://github.com/drhenriquebraga/local-suite">Local Suite no GitHub</a>;
 uma vulnerabilidade, pelo relato privado do repositório do projeto no GitHub
 (<a href="https://github.com/drhenriquebraga/local-suite/security">drhenriquebraga/local-suite</a>,
-aba Security), nunca numa issue pública e nunca com dado de paciente.</p>
+aba Security), nunca numa issue pública e nunca com dado de paciente. Sobre o registro da instalação e os relatos de erro que você enviou: drhenriquebraga.com.br/local-suite/registro.</p>
 </div><p><b>NEURO RT opcional.</b> O plugin é instalado separadamente, por pedido
  explícito, com seus avisos e licenças próprios no instalador e no primeiro uso.
  O protocolo de SNC em RM exige série compatível, recursos instalados e o aceite próprio do NEURO RT. O Vigia pode acioná-lo no AUTO. Resultados continuam como sugestões
  não aprovadas e a aprovação pertence ao operador no TPS.</p>
-<p>Nas configurações, Verificar atualizações consulta a versão publicada sob
- demanda, sem iniciar a instalação. Se o decisor de atualização falhar, é
+<p>Com as conexões externas permitidas, a tela inicial consulta a versão publicada ao abrir.
+ Nas configurações, Verificar atualizações faz a consulta sob
+ demanda. Se há versão nova, a consulta também busca os textos e as imagens do aviso dela. Nenhuma das duas inicia a instalação. Se o decisor de atualização falhar, é
  possível abrir o instalador já baixado e verificado para seguir o preparo guiado.</p>
 </body></html>"""
 
@@ -2673,9 +2696,9 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 
 <div class="pontos" id="ac_pontos"></div>
 
-<p class="pp" data-radai-frase>Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
+<p class="pp" data-radai-frase>Com as conexões externas permitidas, a tela inicial avisa quando sai versão nova da suíte. Para procurar uma versão da suíte ou dos plugins, escolha Verificar atualizações em Configurações. O registro de casos não testa a conexão com a internet.</p>
 <p class="pp" data-radai-frase>O Vigia acompanha as pastas escolhidas enquanto está ligado. No modo dedicado, você autoriza as ações exibidas para os aplicativos e serviços da estação. O perfil da janela e o diário de recuperação ficam no perfil local do Windows.</p>
-<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.14 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
+<p class="pp" data-radai-frase>Ao confirmar, declaro que li os Termos de Uso e a Política de Privacidade 3.15 e estou ciente de que este programa não é dispositivo médico e de que toda saída é rascunho sujeito a revisão médica. As ferramentas opcionais mantêm suas condições e autorizações específicas.</p>
 
 <p class="docs">
  <a href="/termos" target="_blank" rel="noopener">Termos de uso</a>
@@ -2687,13 +2710,13 @@ na ficha. Para usos que dependem de autorização adicional, consulte o titular 
 </p>
 
 <div><button class="bt" id="ac_bt" disabled onclick="acEntrar()"
- data-radai-frase>Aceito os Termos e a Política 3.14</button></div>
+ data-radai-frase>Aceito os Termos e a Política 3.15</button></div>
 <p class="msg" id="ac_msg"></p>
 
 <p class="mini">O aceite fica registrado nesta esta&ccedil;&atilde;o, com data
-e nome da m&aacute;quina. <b>Ele n&atilde;o interrompe um vigia que j&aacute;
-esteja rodando</b> &mdash; travar o lote da noite por uma vers&atilde;o nova de
-documento derrubaria a esta&ccedil;&atilde;o de madrugada, em
+e nome da m&aacute;quina. <b>Ele n&atilde;o interrompe um Vigia que j&aacute;
+esteja rodando</b> &mdash; travar a Ronda Autom&aacute;tica por uma vers&atilde;o nova de
+documento derrubaria a esta&ccedil;&atilde;o em
 sil&ecirc;ncio.</p>
 
 </div><script>

@@ -104,6 +104,10 @@ ICONES = {
     u"elastic": (u"", u".85", u"", _malha_do_elastic()),
     u"lung": (u"", u"1.2", u' stroke-linecap="round"',
               u'<path d="M42 11v29M42 33 31 45m11-12 11 12M34 26C24 18 15 33 11 50S8 75 19 75c6 0 16-5 16-11V33m15-7c10-8 19 7 23 24s3 25-8 25c-6 0-16-5-16-11V33"/>'),
+    u"estudo": (u"", u"1.2", u' stroke-linecap="round" stroke-linejoin="round"',
+                u'<path d="M42 5c-5 0-8 4-8 9s3 9 8 9 8-4 8-9-3-9-8-9Z M38 22v4c-8 2-14 3-16 9L15 62M46 22v4c8 2 14 3 16 9l7 27"/>'
+                u'<path d="M42 28v28M41 32c-6-2-11 0-13 4m15-4c6-2 11 0 13 4M41 38c-5-2-9 0-11 3m13-3c5-2 9 0 11 3M41 44c-4-2-7 0-9 3m11-3c4-2 7 0 9 3M41 50c-3-1-5 0-7 2m9-2c3-1 5 0 7 2" opacity=".7"/>'
+                u'<path d="M42 57c-7-3-11 0-11 5s5 8 11 5c6 3 11 0 11-5s-4-8-11-5Z M27 40l-1 24 4 17M57 40l1 24-4 17"/>'),
     u"forge": (u"", u"1.15", u' stroke-linecap="round" stroke-linejoin="round"',
                u'<path d="M7 46H27V42H70V51H63Q49 52 49 61Q49 66 60 68V73H21V68Q31 66 31 61Q31 57 28 56C18 56 12 53 7 46Z"/>'
                u'<path d="M18 73H63V77H18Z M27 46H61 M35 54H50"/>'
@@ -189,9 +193,9 @@ def nome_com_fim(chave, nome):
 def ordem():
     try:
         import radai_menu
-        return tuple(radai_menu.MODULOS_HOME)
+        return radai_menu.modulos(radai_menu.MODULOS_HOME)
     except Exception:
-        return (u"bridge", u"autocontorno", u"neuro", u"lung", u"bolus",
+        return (u"bridge", u"autocontorno", u"neuro", u"estudo", u"bolus",
                 u"forge")
 
 
@@ -232,6 +236,12 @@ html @S{margin:0;padding-top:0!important;width:100%;min-height:100%;overflow-x:h
 @S .ls-ctl[open]>summary{border-color:rgba(159,185,220,.2);background:rgba(181,206,238,.024);color:var(--ls-ouro)}
 @S .ls-power[open]>summary{color:#e98d82;border-color:rgba(233,106,92,.3);background:rgba(233,106,92,.024)}
 @S .ls-ctl>summary:focus-visible{outline:2px solid var(--ls-ouro);outline-offset:3px}
+@S .ls-controles .ui-sino{width:35px;height:35px;border-radius:8px;color:#c0cee2}
+@S .ls-controles .ui-sino svg{width:21px;height:21px}
+@S .ls-controles .ui-sino:hover,@S .ls-controles .ui-sino[aria-expanded="true"]{border-color:rgba(159,185,220,.2);background:rgba(181,206,238,.024);color:var(--ls-ouro)}
+@S .ls-controles .ui-sino:focus-visible{outline:2px solid var(--ls-ouro);outline-offset:3px}
+@media(max-width:800px){@S .ls-controles .ui-sino{width:32px;height:32px}@S .ls-controles .ui-sino svg{width:19px;height:19px}}
+@media(max-width:420px){@S .ls-controles .ui-sino{width:29px;height:29px}@S .ls-controles .ui-sino svg{width:18px;height:18px}}
 @S .ls-rot{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 @S .ls-menu{position:absolute;right:0;top:calc(100% + 10px);width:max-content;min-width:157px;max-width:min(300px,calc(100vw - 32px));padding:8px;display:flex;flex-direction:column;gap:6px;border-radius:11px;background:rgba(12,25,43,.93);border:1px solid rgba(154,182,217,.23);box-shadow:0 13px 34px rgba(0,0,0,.4);-webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px)}
 @S .ls-ctl[open]>.ls-menu{animation:lsMenu 160ms var(--ls-saida)}

@@ -257,9 +257,30 @@ html.dir-recolhida .radai-tarefas{width:%(r)dpx}
  background:color-mix(in srgb,var(--ok,#12873F) 12%%,var(--bg-2,#0f172a))}
 .radai-tarefas .cd.skipped{opacity:.72}
 .radai-tarefas .cd.feito{opacity:.42}
+.radai-tarefas .cd.com-lado{opacity:1}
+.cd-lado-ic{display:inline-grid;flex:0 0 auto;color:var(--aviso,#E8A33D);font-weight:700}
+.cd-lado-ic .ui-ic{margin:0;width:15px;height:15px}
+.radai-tarefas .cd-lado{width:20px;height:20px;padding:0;margin:-3px 0;border:0;
+ border-radius:var(--r-sm,5px);background:none;color:var(--aviso,#E8A33D);
+ vertical-align:-3px;cursor:help}
+.radai-tarefas .cd-lado:hover{color:var(--aviso,#E8A33D);
+ background:color-mix(in srgb,var(--aviso,#E8A33D) 18%%,transparent)}
+.radai-tarefas .cd-lado:focus-visible{outline:2px solid var(--accent,#4DA3FF);
+ outline-offset:-2px;color:var(--aviso,#E8A33D)}
+.cd-lado-frase{display:flex;gap:7px;margin:0 0 10px;font-size:12px;line-height:1.45;
+ color:var(--text);overflow-wrap:anywhere}
 .radai-tarefas .cd .tag{display:inline-block;font-size:9px;padding:1px 5px;
  border-radius:99px;letter-spacing:.06em;text-transform:uppercase;
  border:1px solid var(--line,#1e293b);color:var(--text-muted,#a3b1c6)}
+.radai-tarefas .cd .tag.estudo{border-color:var(--mod-elastic-fraco);color:var(--mod-elastic)}
+.radai-tarefas .cd-regs{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 0}
+.radai-tarefas .cd-regs span{padding:1px 8px;border:1px solid var(--mod-recon,#31D0AA);border-radius:99px;
+ font-size:10.5px;color:var(--mod-recon,#31D0AA)}
+.radai-tarefas .cd-caso{display:inline-block;margin:7px 0 2px;padding:5px 10px;border:1px solid var(--mod-recon,#31D0AA);
+ border-radius:var(--r-md,6px);font-size:11.5px;font-weight:600;color:var(--mod-recon,#31D0AA);text-decoration:none}
+.radai-tarefas .cd-caso:hover{background:var(--mod-recon-fraco)}
+.radai-tarefas .cd-caso:focus-visible{outline:2px solid var(--accent,#4DA3FF);outline-offset:2px}
+.radai-tarefas .cd.com-caso{opacity:1}
 .radai-tarefas .cd .tag.skipped{border-color:var(--borda-aviso,#8a5a05);
  color:var(--aviso,#E8A33D)}
 .radai-tarefas .cd .tag.origem{border-color:var(--mod-bridge-fraco);
@@ -406,6 +427,7 @@ _FILA_HTML = u"""
     data-radai-frase>Cancelar</button>
   <span class="pipe-est" id="radai_pipe_est" role="status"></span>
  </div>
+@WATCHER@
   <div class="notif-pede" id="radai_notif_pede" hidden>
    <span data-radai-frase>Avisar com som e notificação quando uma série terminar ou falhar? O navegador pede a permissão uma vez.</span>
    <div class="otm-bts">
@@ -452,8 +474,9 @@ _BARRA = u"""
 
 
 def barra(com_pendencias=False):
+    import radai_watcher_tela
     return _BARRA % {
-        "fila": _FILA_HTML,
+        "fila": _FILA_HTML.replace(u"@WATCHER@", radai_watcher_tela.marca_da_fila_html()),
         "painel_p": _PAINEL_PENDENCIAS.replace(
             u'id="radai_tf_pn_p"', u'id="radai_tf_pn_p" hidden'),
         "icone_p": _ICONE_PENDENCIAS % {"titulo": u"Fila"},
@@ -468,7 +491,7 @@ var RADAI_FILA_TIPO = {
  overnight: {icone:'\u263E', tag:'turno',                 cls:'overnight'},
  serie:     {icone:'\u25A6', tag:'',                      cls:''}
 };
-var RADAI_FILA_ORIGEM = {vigia: 'Vigia', dicombridge: 'DicomBridge',
+var RADAI_FILA_ORIGEM = {watcher: 'Vigia', vigia: 'Ronda Automática', dicombridge: 'DicomBridge',
                          nidus: 'Nidus RT', neuro: 'NEURO RT'};
 var RADAI_FILA_TAG_DO_ESTADO = {pronto: 'feito', falhou: 'falhou',
                                 cancelado: 'cancelado'};
@@ -501,21 +524,118 @@ function atualizarRelogioFila(){
  tempoRelogio = setTimeout(atualizarRelogioFila, 1000);
 }
 
+// GUARDA: tarefa nova precisa de uma frase aqui; sem ela a fila mostra só a frase geral.
+var RADAI_FILA_FAZENDO = {
+ __ler:'Lendo a série', __pos:'Dando o acabamento dos contornos', __gravar:'Gravando estruturas',
+ total:'Identificando estruturas corporais', total_v2:'Identificando estruturas corporais', total_v3:'Identificando estruturas corporais',
+ total_mr:'Identificando estruturas corporais',
+ head_glands_cavities:'Segmentando glândulas e cavidades da cabeça', headneck_muscles:'Segmentando músculos do pescoço',
+ headneck_bones_vessels:'Segmentando ossos e vasos do pescoço', head_muscles:'Segmentando músculos da cabeça',
+ craniofacial_structures:'Segmentando mandíbula, crânio e seios da face', oculomotor_muscles:'Segmentando órbitas e nervos ópticos',
+ teeth:'Identificando cada dente', cubero_hn:'Segmentando órgãos da cabeça e do pescoço', cads_558:'Completando cabeça e pescoço',
+ hnlnl:'Delimitando níveis cervicais', cranio_ct:'Segmentando o encéfalo na TC', quiasma_hipofise:'Localizando quiasma óptico e hipófise',
+ SynthSeg:'Segmentando o encéfalo na RM',
+ lung_vessels:'Segmentando vasos e brônquios do pulmão', lung_nodules:'Procurando nódulos pulmonares',
+ trunk_cavities:'Definindo mediastino e cavidades do tronco', pleural_pericard_effusion:'Procurando derrame pleural e pericárdico',
+ breasts:'Definindo as mamas', moose_lv:'Definindo área cardíaca', coracao_completo:'Segmentando as câmaras do coração',
+ prv_da:'Localizando a coronária descendente anterior', musculos_ombro:'Identificando os músculos do ombro', drenagens_mama:'Desenhando as drenagens da mama', moose_ribs:'Completando os arcos costais',
+ vertebrae_body:'Definindo corpos vertebrais e discos', vertebrae_mr:'Identificando cada vértebra',
+ abdominal_muscles:'Segmentando músculos do abdome e do dorso', liver_segments:'Dividindo o fígado em segmentos',
+ liver_segments_mr:'Dividindo o fígado em segmentos', liver_lesions:'Procurando lesões no fígado', liver_lesions_mr:'Procurando lesões no fígado',
+ hip_implant:'Procurando prótese de quadril', jhu_rectum:'Definindo o reto', cads_556_prostate:'Definindo próstata e vesículas seminais',
+ lnl_pelvis_m:'Delimitando drenagens da pelve', lnl_pelvis_f:'Delimitando drenagens da pelve', lnl_pelvis_reto:'Delimitando drenagens da pelve',
+ lnl_pelvis_loja:'Delimitando a loja prostática', pelve_c19:'Delimitando drenagens da pelve',
+ body_composition:'Separando músculo e gordura', CADS:'Contornando com outro modelo', 'NV-Segment-CT':'Contornando com outro modelo',
+ MOOSE:'Contornando com outro modelo',
+ MRI_GBM:'Delimitando o glioblastoma', MRI_LGGlioma:'Delimitando o glioma', MRI_Meningioma:'Delimitando o meningioma',
+ MRI_Metastasis:'Procurando metástases no encéfalo', metastasis_qtim:'Procurando metástases no encéfalo',
+ MRI_GBM_Postop_FV_1p:'Delimitando o resto do tumor (1 sequência)', MRI_GBM_Postop_FV_3p:'Delimitando o resto do tumor (3 sequências)',
+ glioma_attention_unet3d:'Delimitando o glioma (4 sequências)', anatomy_synthseg:'Segmentando o encéfalo na RM',
+ anatomy_cerebra_ants:'Dividindo o encéfalo em regiões',
+ neuro_oars:'Segmentando o encéfalo na RM', neuro_hipocampos:'Segmentando os hipocampos', neuro_quiasma:'Localizando o quiasma óptico',
+ neuro_anatomia:'Segmentando o encéfalo na RM', neuro_atlas:'Dividindo o encéfalo em regiões',
+ neuro_metastases:'Procurando metástases no encéfalo', neuro_vasos:'Desenhando os vasos em volta das metástases',
+ neuro_meningioma:'Delimitando o meningioma', neuro_gbm:'Delimitando o glioblastoma', neuro_glioma_baixo_grau:'Delimitando o glioma',
+ neuro_glioma_4seq:'Delimitando o glioma (4 sequências)', neuro_gbm_pos:'Delimitando o resto do tumor (1 sequência)',
+ neuro_gbm_pos3:'Delimitando o resto do tumor (3 sequências)', cranio_buti:'Segmentando o encéfalo na TC', nidus_consensus:'Cruzando as incidências marcadas',
+ __estudo:'Gravando o estudo', __estudo_3d:'Montando o 3D'
+};
+var RADAI_FILA_FAZENDO_GERAL = 'Segmentando estruturas';
+function radaiFilaFazendo(nome){
+ return radaiFilaFrase(Object.prototype.hasOwnProperty.call(RADAI_FILA_FAZENDO, nome) ? RADAI_FILA_FAZENDO[nome] : RADAI_FILA_FAZENDO_GERAL);
+}
+// No estudo, várias tarefas somam uma etapa só, com o nome que o médico conhece.
+var RADAI_ESTUDO_ETAPA = {
+ total:'Regiões e órgãos', total_v2:'Regiões e órgãos', total_v3:'Regiões e órgãos', total_mr:'Regiões e órgãos',
+ trunk_cavities:'Cavidades e pericárdio', breasts:'Mamas', pleural_pericard_effusion:'Derrames', lung_nodules:'Nódulos pulmonares',
+ lung_vessels:'Vasos do pulmão', vertebrae_body:'Corpos vertebrais', vertebrae_mr:'Corpos vertebrais',
+ abdominal_muscles:'Músculos', headneck_muscles:'Músculos', head_muscles:'Músculos', moose_ribs:'Costelas',
+ moose_lv:'Câmaras do coração', coracao_completo:'Câmaras do coração', prv_da:'Câmaras do coração',
+ head_glands_cavities:'Glândulas e cavidades da cabeça', headneck_bones_vessels:'Ossos e vasos do pescoço',
+ hnlnl:'Níveis do pescoço', cubero_hn:'Órgãos da cabeça e do pescoço', cads_558:'Órgãos da cabeça e do pescoço',
+ quiasma_hipofise:'Vias ópticas e hipófise', oculomotor_muscles:'Órbita e face', craniofacial_structures:'Órbita e face', teeth:'Órbita e face',
+ liver_segments:'Segmentos do fígado', liver_segments_mr:'Segmentos do fígado', liver_lesions:'Lesões do fígado', liver_lesions_mr:'Lesões do fígado',
+ hip_implant:'Prótese de quadril', jhu_rectum:'Próstata e reto', cads_556_prostate:'Próstata e reto',
+ lnl_pelvis_m:'Cadeias da pelve', lnl_pelvis_f:'Cadeias da pelve', lnl_pelvis_reto:'Cadeias da pelve', lnl_pelvis_loja:'Cadeias da pelve', pelve_c19:'Cadeias da pelve',
+ SynthSeg:'Neuroanatomia', cranio_ct:'Neuroanatomia', __ler:'Lendo a série', __pos:'Acabamento', __gravar:'Acabamento',
+ __estudo:'Gravar o estudo', __estudo_3d:'Montar o 3D'
+};
+var RADAI_ESTUDO_PELVE = {prostata:'Próstata e vesículas', loja_prostatica:'Loja prostática', pelve_ginecologica:'Útero'};
+var RADAI_ESTUDO_REGIAO = {cranio:'crânio', cabeca_pescoco:'cabeça e pescoço', torax:'tórax', abdome:'abdome', pelve:'pelve', membros:'membros'};
+function radaiEstudoTempo(s){ return s < 60 ? s + 's' : Math.floor(s / 60) + 'm' + String(s % 60).padStart(2, '0') + 's' }
+function radaiEstudoEtapas(c){
+ var and = c.andamento || {}, tasks = Object.assign({}, and.tarefas || {}), gastos = (and.estudo || {}).gastos || {}, ordem = [], passos = {};
+ var fim = ['__pos', '__gravar', '__estudo', '__estudo_3d'];
+ if(!Object.keys(tasks).length) tasks.__ler = 'running';
+ else fim.forEach(function(k){ if(k !== '__gravar' && !tasks[k]) tasks[k] = 'queued' });
+ Object.keys(tasks).sort(function(a, b){ return fim.indexOf(a) - fim.indexOf(b) }).forEach(function(k){
+  var n = RADAI_ESTUDO_ETAPA[k] || 'Outras estruturas', p = passos[n];
+  if(!p){ p = passos[n] = {estados: [], seg: 0}; ordem.push(n) }
+  p.estados.push(tasks[k]); p.seg += Number(gastos[k]) || 0;
+ });
+ var viva = '';
+ var h = ordem.map(function(n){
+  var e = passos[n].estados, roda = e.some(function(x){ return ['running', 'restoring', 'preparing'].includes(x) });
+  var falta = e.some(function(x){ return x === 'queued' }), mal = e.some(function(x){ return ['failed', 'missing_weights'].includes(x) });
+  if(!roda && falta && e.some(function(x){ return x !== 'queued' })) roda = true;
+  if(roda) viva = n;
+  var cod = roda ? 'running' : falta ? 'queued' : mal ? 'failed' : 'completed';
+  var dir = cod === 'completed' && passos[n].seg ? radaiEstudoTempo(passos[n].seg) : radaiFilaFrase(RADAI_FILA_MODELO_ESTADO[cod]);
+  return '<li><span class="cd-step-ic' + (roda ? ' active' : '') + '" data-status="' + cod + '" aria-hidden="true">'
+   + (roda ? '' : cod === 'completed' ? '✓' : cod === 'failed' ? '!' : '○') + '</span><span>' + radaiTfEsc(radaiFilaFrase(n)) + '</span> <small>'
+   + radaiTfEsc(dir) + '</small></li>';
+ }).join('');
+ var seg = and.segundos, resta = Number((and.estudo || {}).restante) || 0;
+ return '<ul class="cd-steps">' + h + '</ul><div class="cd-and">'
+  + (seg != null ? '<span class="rel" data-s="' + Number(seg) + '" data-t0="' + Date.now() + '">' + radaiRelogio(seg) + '</span>' : '')
+  + (viva ? (seg != null ? ' · ' : '') + radaiTfEsc(radaiFilaFrase(viva)) : '') + '</div>'
+  + (resta ? '<div class="cd-and">' + radaiTfEsc(radaiFilaFrase('faltam cerca de %s min').replace('%s', Math.max(1, Math.round(resta / 60)))) + '</div>' : '');
+}
+function radaiEstudoPilulas(c){
+ var d = c.detalhe || {}, regs = (((c.andamento || {}).estudo || {}).regioes || []).map(function(r){ return radaiFilaFrase(RADAI_ESTUDO_REGIAO[r] || r) });
+ var p = RADAI_ESTUDO_PELVE[d.pelve_do_estudo];
+ if(p) regs.push(radaiFilaFrase('Pelve: %s').replace('%s', radaiFilaFrase(p)));
+ return regs.length ? '<div class="cd-regs">' + regs.map(function(r){ return '<span>' + radaiTfEsc(r) + '</span>' }).join('') + '</div>' : '';
+}
 function radaiFilaEtapas(c){
- var tasks=(c.andamento || {}).tarefas || {}, models=(c.detalhe || {}).modelos || [];
- var finais=['__pos','__gravar'], nomes={__pos:'Pós-processamento',__gravar:'Gravando estruturas',
-  hnlnl:'Níveis cervicais',cranio_ct:'Crânio em TC',quiasma_hipofise:'Quiasma óptico e hipófise',moose_ribs:'Arcos costais MOOSE',
-  jhu_rectum:'Reto Johns Hopkins',prv_da:'Coronária descendente anterior'};
- var rows=models.length ? models.map(m=>[m.rotulo,m.status]) : Object.entries(tasks).filter(row=>!finais.includes(row[0]));
- if(!models.length) rows.sort((a,b)=>Number(a[0] in nomes)-Number(b[0] in nomes));
- if(!models.length && (c.andamento || {}).entrega) finais.forEach(k=>rows.push([k,tasks[k] || 'queued']));
+ var and=c.andamento || {}, tasks=and.tarefas || {}, models=(c.detalhe || {}).modelos || [];
+ var finais=['__pos','__gravar'], depois=['hnlnl','cranio_ct','quiasma_hipofise','moose_ribs','jhu_rectum','prv_da','musculos_ombro','drenagens_mama'];
+ var rows=models.length ? models.map(m=>[m.id,m.status]) : Object.entries(tasks).filter(row=>!finais.includes(row[0]));
+ if(!models.length) rows.sort((a,b)=>Number(depois.includes(a[0]))-Number(depois.includes(b[0])));
+ if(!models.length && and.entrega) finais.forEach(k=>rows.push([k,tasks[k] || 'queued']));
+ if(!rows.length && and.etapa==='copiando a serie') rows.push(['__ler','running']);
  if(!rows.length)return '';
+ // GUARDA: duas linhas do cartão nunca dizem a mesma coisa; se uma falha, a pessoa precisa saber qual. O nome do modelo fica ao passar o mouse.
+ var vezes={}, nomes={};
+ models.forEach(function(m){ if(m.rotulo) nomes[m.id]=radaiFilaFrase(m.rotulo) });
  return '<ul class="cd-steps">' + rows.map(function(row){
+   var fazendo=radaiFilaFazendo(row[0]), vez=vezes[fazendo]=(vezes[fazendo] || 0)+1;
+   if(vez > 1) fazendo += ' (' + vez + ')';
    var status=row[1], mark=status==='completed'?'✓':['failed','missing_weights'].includes(status)?'!':['empty','not_applicable'].includes(status)?'−':'○';
-   var live=['running','restoring','preparing'].includes(status);
+   var live=['running','restoring','refining','preparing'].includes(status);
    var text=radaiFilaFrase(RADAI_FILA_MODELO_ESTADO[status] || 'na fila');
    return '<li><span class="cd-step-ic'+(live?' active':'')+'" data-status="'+radaiTfEsc(status)+'" aria-hidden="true">'+(live?'':mark)+'</span>'
-     +'<span>'+radaiTfEsc(radaiFilaFrase(nomes[row[0]] || row[0]))+'</span> <small>'+radaiTfEsc(text)+'</small></li>';
+     +'<span'+(nomes[row[0]] ? ' title="'+radaiTfEsc(nomes[row[0]])+'"' : '')+'>'+radaiTfEsc(fazendo)+'</span> <small>'+radaiTfEsc(text)+'</small></li>';
  }).join('') + '</ul>';
 }
 function radaiFilaAndamento(a){
@@ -556,6 +676,23 @@ function radaiFilaEtapa(etapa){
  return radaiFilaFrase(t);
 }
 window.radaiFilaEtapa = radaiFilaEtapa;
+function radaiLadoIcone(){
+ return '<span class="cd-lado-ic" aria-hidden="true">'
+  + ((document.getElementById('ui-ico-alerta') || {}).innerHTML || '!') + '</span>';
+}
+window.radaiFilaMostrar = function(id){
+ radaiFilaAbrirBarra();
+ if(!radaiFilaAbrirCartao(id)) window.RADAI_FILA_MOSTRAR = id;
+};
+function radaiFilaAbrirCartao(id){
+ var cd = [].filter.call(document.querySelectorAll('#radai_fila .cd'),
+  function(x){ return x.getAttribute('data-id') === id })[0], bt = cd && cd.querySelector('.ui-mais');
+ if(!bt) return false;
+ bt.scrollIntoView({block: 'center'});
+ bt.focus();
+ if(bt.getAttribute('aria-expanded') !== 'true') radaiFilaDetalheBt(bt);
+ return true;
+}
 function radaiFilaCard(c, i, n){
  var T = RADAI_FILA_TIPO[c.tipo] || RADAI_FILA_TIPO.serie;
  var A = c.acoes || {};
@@ -566,6 +703,7 @@ function radaiFilaCard(c, i, n){
       ? '<span class="ui-feito">\u2713</span>'
       : ((c.estado === 'falhou' || c.estado === 'cancelado')
          ? '<span class="ui-feito ui-falhou">\u2715</span>' : ''));
+ var lado = fim && c.lados ? radaiTfEsc(radaiLadoFrase(c.lados, 3)) : '';
  var sub = '';
  if(c.estado === 'pulado'){
   sub = '<span class="tag skipped" data-radai-frase>pulado</span> '
@@ -582,7 +720,7 @@ function radaiFilaCard(c, i, n){
       + radaiTfEsc(c.nao_contornavel) + '</span>';
  } else if(fim && c.faltou && c.faltou.length){
   var ftx = radaiFilaFrase('Faltou nesta série: %s').replace('%s',
-      c.faltou.join(', ').split('(incompleta)').join(radaiFilaFrase('(incompleta)')));
+      c.faltou.join(', ').replace(/\\([^)]+\\)/g, function(p){return radaiFilaFrase(p)}));
   sub = '<span class="tag parcial" data-radai-frase title="' + radaiTfEsc(ftx)
       + '">Parcial</span> <span class="cd-motivo" title="' + radaiTfEsc(ftx)
       + '">' + radaiTfEsc(ftx) + '</span>';
@@ -601,30 +739,49 @@ function radaiFilaCard(c, i, n){
   if(Number(d.cortes)>0) campos.push(radaiTfEsc(d.cortes)+' '+radaiTfEsc(radaiFilaFrase('cortes')));
   if(campos.length) sub=campos.join(' • ')+(sub?' · '+sub:'');
  }
+ var doWatcher = c.origem === 'watcher' && window.radaiWatcher ? radaiWatcher.doCartao(c) : null;
+ if(doWatcher && doWatcher.rodada) sub = radaiTfEsc(doWatcher.rodada) + (sub ? ' · ' + sub : '');
  var org = RADAI_FILA_ORIGEM[c.origem];
  if(org && c.tipo === 'serie'){
-  sub = '<span class="tag origem"' + (c.origem === 'vigia'
+  sub = '<span class="tag origem' + (doWatcher ? ' do-watcher' : '') + '"' + (c.origem === 'vigia' || c.origem === 'watcher'
         ? ' data-radai-frase' : ' data-radai-t="1"') + '>' + org + '</span> '
       + sub;
  }
+ var estudo = !!(c.detalhe || {}).estudo_anatomico;
+ if(estudo) sub = '<span class="tag estudo" data-radai-frase>Estudo Anatômico</span> ' + sub;
  if(fim && c.sem_estrutura && c.sem_estrutura.length){
-  sub += ' <span class="cd-motivo">' + radaiTfEsc(c.sem_estrutura.join(', '))
+  // A união ou margem a que faltou uma peça vem como «nome (falta peça)», com a frase na língua da tela.
+  var semPeca = [], semContorno = c.sem_estrutura.filter(function(n){
+   var m = /^(\S+) \(falta (.+)\)$/.exec(n);
+   if(m) semPeca.push(radaiFilaFrase('%s: falta a peça %s').replace('%s', m[1]).replace('%s', m[2]));
+   return !m;
+  });
+  if(semPeca.length) sub += ' <span class="cd-motivo">' + radaiTfEsc(semPeca.join(' · ')) + '</span>';
+  if(semContorno.length) sub += ' <span class="cd-motivo">' + radaiTfEsc(semContorno.join(', '))
        + ' — ' + radaiTfEsc(radaiFilaFrase('sem estrutura no campo'))
        + '</span>';
  }
- var msg = c.mensagem ? ('<div class="cd-msg">' + radaiTfEsc(radaiFilaFrase(c.mensagem))
-                         + '</div>') : '';
+ var frase = c.nao_contornavel ? '' : c.tela || c.mensagem || (doWatcher ? doWatcher.frase : '');
+ var msg = frase ? ('<div class="cd-msg">' + radaiTfEsc(radaiFilaFrase(frase))
+                    + '</div>') : '';
  var cls = 'cd' + (rodando ? ' rodando' : '')
          + (c.estado === 'pulado' ? ' skipped' : '')
          + (fim ? ' ' + c.estado + (c.estado === 'pronto' ? ' feito' : '') : '')
-         + (c.origem === 'vigia' && !fim && !rodando ? ' vigia' : '');
+         + (c.origem === 'vigia' && !fim && !rodando ? ' vigia' : '') + (doWatcher ? ' watcher' : '') + (lado ? ' com-lado' : '') + (c.caso ? ' com-caso' : '');
  var id = radaiTfEsc(c.id || '');
  return '<div class="' + cls + '" data-id="' + id + '">'
   + '<div><div class="cd-rot">' + (marca || T.icone) + ' '
+  + (lado ? '<button type="button" class="ui-ajuda cd-lado" aria-label="' + lado + '">' + radaiLadoIcone()
+     + '<span class="ui-balao">' + lado + '</span></button> ' : '')
   + radaiTfEsc(c.rotulo || '') + '</div>'
   + (sub ? ('<div class="cd-sub">' + sub + '</div>') : '')
   + msg
-  + (rodando ? radaiFilaEtapas(c) + radaiFilaAndamento(c.andamento) : '') + '</div>'
+  + (fim ? radaiCorrigidasFrases(c.corrigidas, 4).map(function(t){ return '<div class="cd-msg cd-corrigidas">' + radaiTfEsc(t) + '</div>' }).join('') : '')
+  + (estudo ? radaiEstudoPilulas(c) : '')
+  + (!fim && (c.detalhe || {}).neuro_min ? '<div class="cd-and">NEURO RT · ' + radaiTfEsc(radaiFilaFrase('cerca de %s min').replace('%s', c.detalhe.neuro_min))
+     + (c.detalhe.neuro_estimado ? ' <span class="cd-estim">· ' + radaiTfEsc(radaiFilaFrase('estimativa inicial')) + '</span>' : '') + '</div>' : '')
+  + (rodando ? (estudo ? radaiEstudoEtapas(c) : radaiFilaEtapas(c) + radaiFilaAndamento(c.andamento)) : '')
+  + (c.caso ? '<a class="cd-caso" href="/estudo/caso?b=' + encodeURIComponent(c.caso) + '" data-radai-frase>Abrir no Estudo de caso</a>' : '') + '</div>'
   + '<div class="bts">'
   + (c.tipo === 'serie' ? ('<button type="button" class="ui-mais" onclick="radaiFilaDetalheBt(this)"'
      + ' aria-expanded="false" title="detalhes do pedido" aria-label="detalhes do pedido">'
@@ -644,6 +801,11 @@ function radaiFilaCard(c, i, n){
 }
 
 var RADAI_FILA_MODO = {fast:'AUTO', auto:'AUTO', perso:'PERSONALIZADO', personalizado:'PERSONALIZADO'};
+var RADAI_PROTOCOLOS = @PROTOCOLOS@;
+function radaiNomeDoProtocolo(cod){
+ var partes = String(cod).split(/(?=[+-])/);
+ return (partes.every(function(c){return RADAI_PROTOCOLOS[c]}) ? partes : [cod]).map(function(c){return radaiFilaFrase(RADAI_PROTOCOLOS[c] || c)}).join(', ');
+}
 function radaiFilaCardDoId(id){
  var L = window.RADAI_FILA_L || [];
  for(var k = 0; k < L.length; k++) if(L[k] && L[k].id === id) return L[k];
@@ -661,7 +823,7 @@ function radaiFilaDetalheBt(bt){
 }
 var RADAI_FILA_MODELO_ESTADO = {
  queued: 'na fila', preparing: 'preparando', running: 'processando',
- restoring: 'restaurando resultados', completed: 'feito', empty: 'sem resultado',
+ restoring: 'restaurando resultados', refining: 'ajustando a borda e os vasos', completed: 'feito', empty: 'sem resultado',
  missing_weights: 'pacote incompleto', not_applicable: 'não se aplica a esta série',
  partial: 'Parcial', failed: 'falhou', cancelled: 'cancelado',
  interrupted: 'interrompido', not_run: 'não executado'
@@ -674,7 +836,7 @@ function radaiFilaAtualizarModelos(c, secao){
   if(!m || typeof m.id !== 'string' || !m.rotulo) return '';
   var estado = Object.prototype.hasOwnProperty.call(RADAI_FILA_MODELO_ESTADO, m.status)
     ? RADAI_FILA_MODELO_ESTADO[m.status] : RADAI_FILA_MODELO_ESTADO.queued;
-  var progresso = (m.status === 'running' && Number.isFinite(m.fraction))
+  var progresso = ((m.status === 'running' || m.status === 'refining') && Number.isFinite(m.fraction))
     ? ' · ' + Math.round(Math.max(0, Math.min(1, m.fraction)) * 100) + '%' : '';
   var roi = Number.isSafeInteger(m.roi_count) && m.roi_count >= 0
     ? '<p><span data-radai-frase>Estruturas entregues</span> ' + m.roi_count + '</p>' : '';
@@ -699,17 +861,22 @@ function radaiFilaDetalhe(c, bt){
  }
  par('Série', c.rotulo);
  if(c.uid) linhas.push('<dt>UID</dt><dd>\u2026' + radaiTfEsc(c.uid) + '</dd>');
- par('Modo', RADAI_FILA_MODO[e.modo] || e.modo);
+ par('Modo', e.estudo_anatomico ? radaiFilaFrase('Estudo Anatômico') : RADAI_FILA_MODO[e.modo] || e.modo);
+ if(e.estudo_anatomico && RADAI_ESTUDO_PELVE[e.pelve_do_estudo]) par('Na pelve, também', radaiFilaFrase(RADAI_ESTUDO_PELVE[e.pelve_do_estudo]));
  par('Modalidade', e.modalidade);
  par('Cortes', e.cortes);
  par('Espessura', e.espessura != null
   ? Number(e.espessura).toFixed(2).replace('.', ',') + ' mm' : null);
  par('Descrição', e.descricao);
- par('Protocolos', (e.protocolos || []).join(', '));
+ par('Protocolos', (e.protocolos || []).map(radaiNomeDoProtocolo).join(', '));
  par('Tasks', (e.tasks || []).join(', '));
  par('Estação', c.dono);
+ par('Mensagem técnica', c.tela && c.tela !== c.mensagem ? c.mensagem : '');
  var corpo = document.createElement('div');
- corpo.innerHTML = '<dl>' + linhas.join('') + '</dl>'
+ var lado = radaiTfEsc(radaiLadoFrase(c.lados));
+ corpo.innerHTML = (lado ? '<p class="cd-lado-frase">' + radaiLadoIcone() + '<span>' + lado + '</span></p>' : '')
+   + radaiCorrigidasFrases(c.corrigidas).map(function(t){ return '<p class="cd-lado-frase"><span>' + radaiTfEsc(t) + '</span></p>' }).join('')
+   + '<dl>' + linhas.join('') + '</dl>'
    + '<section class="radai-fila-modelos" hidden><h3 data-radai-frase>Modelos do pedido</h3><ul></ul></section>';
  var modelos = corpo.querySelector('.radai-fila-modelos');
  radaiFilaAtualizarModelos(c, modelos);
@@ -730,10 +897,25 @@ function radaiFilaChegouDoBridge(L){
  RADAI_FILA_IDS = agora;
  return novo;
 }
+var RADAI_FALA_RODANDO = null;
+function radaiFilaFalar(d){
+ var fala = window.radaiFala;
+ if(!fala || !fala.dizer || !d || !d.resumo) return;
+ var rodando = Number(d.resumo.rodando || 0) > 0;
+ if(rodando && RADAI_FALA_RODANDO === false) fala.dizer('fila.comecou');
+ if(rodando && fala.calar) fala.calar('lote.fila_parada');
+ RADAI_FALA_RODANDO = rodando;
+ var sem = (d.cards || []).filter(function(c){ return (c.pendentes_por_memoria || []).length })
+                          .map(function(c){ return c.id || c.uid });
+ // GUARDA: a ocorrencia e a serie mais nova da lista; tirar outra da fila nao repete o aviso.
+ if(sem.length) fala.dizer('fila.falta_memoria', null, {ocorrencia: sem[sem.length - 1]});
+ else if(fala.calar) fala.calar('fila.falta_memoria');
+}
 function radaiFilaPintar(d){
  try{ radaiAvisosDaFila(d) }catch(e){}
  var alvo = document.getElementById('radai_fila');
  if(!alvo) return;                      /* tela sem a fila: /config */
+ try{ radaiFilaFalar(d) }catch(e){}
  alvo.dataset.javeio = '1';
  var L = (d && d.cards) || [];
  window.RADAI_FILA_L = L;
@@ -757,28 +939,38 @@ function radaiFilaPintar(d){
  try{ if(radaiFilaChegouDoBridge(L)) radaiFilaAbrirBarra() }catch(e){}
  var aberto = alvo.querySelector('.ui-mais[aria-expanded="true"]');
  var abertoId = aberto ? radaiFilaIdDe(aberto) : '';
+ var lado = alvo.querySelector('.cd-lado[data-ui-flutuante],.cd-lado:focus');
+ var ladoId = lado ? radaiFilaIdDe(lado) : '', ladoFoco = lado === document.activeElement;
  if(!L.length){
   clearTimeout(tempoRelogio); tempoRelogio = null;
   radaiPipePintar(d);
-  alvo.innerHTML = '<div class="vazia" data-radai-frase>A fila est\u00e1 vazia. Ela se enche quando voc\u00ea pede s\u00e9ries em &laquo;Rodar agora&raquo;, ou quando o vigia encontra exames novos.</div>';
+  alvo.innerHTML = '<div class="vazia" data-radai-frase>A fila est\u00e1 vazia. Ela se enche quando voc\u00ea pede s\u00e9ries em &laquo;Rodar agora&raquo;, ou quando o Vigia encontra exames novos.</div>';
   radaiFilaManterDetalhe(alvo, aberto, abertoId);
+  if(lado) radaiFilaManterLado(alvo, lado, ladoId, ladoFoco);
   radaiFilaTraduzir();
   return;
  }
- var h = '', vigiaNaTela = 0;
+ var h = '', vigiaNaTela = 0, watcherNaTela = 0;
  for(var i=0;i<L.length;i++){
   h += radaiFilaCard(L[i], i, L.length);
   if(L[i].origem === 'vigia' && L[i].estado === 'esperando') vigiaNaTela++;
+  if(L[i].origem === 'watcher' && ['esperando', 'rodando'].includes(L[i].estado)) watcherNaTela++;
+ }
+ var restoWatcher = (r.watcher_na_fila || 0) - watcherNaTela;
+ if(restoWatcher > 0){
+  h += '<div class="vigia-mais">+' + restoWatcher + ' <span data-radai-frase>exames para o Vigia preparar</span></div>';
  }
  var resto = (r.vigia_na_fila || 0) - vigiaNaTela;
  if(resto > 0){
-  h += '<div class="vigia-mais">+' + resto + ' <span data-radai-frase>na fila do vigia</span></div>';
+  h += '<div class="vigia-mais">+' + resto + ' <span data-radai-frase>na fila do Vigia</span></div>';
  }
  alvo.innerHTML = h;
  atualizarRelogioFila();
  radaiFilaManterDetalhe(alvo, aberto, abertoId);
+ if(lado) radaiFilaManterLado(alvo, lado, ladoId, ladoFoco);
  radaiPipePintar(d);
  radaiFilaTraduzir();
+ if(window.RADAI_FILA_MOSTRAR){ radaiFilaAbrirCartao(window.RADAI_FILA_MOSTRAR); window.RADAI_FILA_MOSTRAR = '' }
 }
 
 // GUARDA: a repintura recria os cartoes; o botao + aberto volta ao lugar (o painel do detalhe aponta para ele), e some com o cartao que saiu.
@@ -798,12 +990,21 @@ function radaiFilaManterDetalhe(alvo, aberto, id){
  try{ if(window.uiMorfar) window.uiMorfar(aberto) }catch(e){}
 }
 
+// GUARDA: a repintura também recria o ícone do lado; o balão aberto aponta para o botão antigo, que volta ao lugar.
+function radaiFilaManterLado(alvo, lado, id, foco){
+ var novo = [].filter.call(alvo.querySelectorAll('.cd-lado'), function(b){ return radaiFilaIdDe(b) === id })[0];
+ if(!novo){ if(window.uiFecharAjudaFlutuante) window.uiFecharAjudaFlutuante(); return }
+ novo.parentNode.replaceChild(lado, novo);
+ if(foco) lado.focus({preventScroll: true});
+}
+
 function radaiFilaTraduzir(){
  try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(e){}
 }
 
 var RADAI_PIPE_FRASE = '';
 function radaiPipePintar(d){
+ if(window.radaiWatcher) radaiWatcher.marca(d);
  var ini = document.getElementById('radai_pipe_ini');
  var pau = document.getElementById('radai_pipe_pau');
  var lim = document.getElementById('radai_pipe_lim');
@@ -815,6 +1016,7 @@ function radaiPipePintar(d){
  var vez = (d && d.vez) || {};
  var vigia = (vez.dono === 'vigia');
  var neuro = (vez.dono === 'neuro');
+ var watcher = (vez.dono === 'watcher');
  var rodando = neuro || (lote ? !!lote.rodando : ((r.rodando || 0) > 0));
  var espera  = (r.manuais_esperando != null) ? r.manuais_esperando
                                              : (r.esperando || 0);
@@ -827,13 +1029,15 @@ function radaiPipePintar(d){
  if(lim) lim.disabled = (cards - (r.rodando || 0) - (r.esperando || 0)
                          - (r.pulado || 0)) <= 0;
  if(can) can.disabled = !(rodando || vigia) || !!(lote && lote.cancelando);
- var txt = (!rodando && !vigia) ? RADAI_PIPE_FRASE
+ var txt = (!rodando && !vigia) ? (vez.dono === 'bridge-escala' ? 'detectando a escala no DicomBridge' : RADAI_PIPE_FRASE)
    : ((lote && lote.cancelando) ? 'cancelando a série atual'
    : ((lote && lote.pausa_pedida)
       ? 'pausa pedida: a série atual termina e a próxima não começa'
+      : ((rodando && watcher)
+         ? 'A tarefa em curso do Vigia termina, e a sua série começa em seguida.'
       : ((rodando && vigia)
-         ? 'a série do vigia em curso termina primeiro; as pedidas à mão começam em seguida'
-         : 'processando')));
+         ? 'a série do Vigia em curso termina primeiro; as pedidas à mão começam em seguida'
+         : 'processando'))));
  if(est){
   if(typeof uiTexto === 'function') uiTexto(est, txt);
   else est.textContent = txt;
@@ -841,7 +1045,7 @@ function radaiPipePintar(d){
 }
 
 function radaiPipePerguntar(o){
- if(window.uiPainel) return window.uiPainel(o);
+ if(window.uiConfirmar) return window.uiConfirmar(o);
  var ok = confirm([o.titulo, o.corpo].join(String.fromCharCode(10, 10)));
  try{ if(ok && o.aoSim) o.aoSim() }catch(e){}
  return null;
@@ -868,16 +1072,18 @@ function radaiPipe(acao){
   var loteEspera = !!((D.lote || {}).rodando);
   if(doVigia){
    radaiPipePerguntar({
-    titulo: 'Interromper a série do vigia',
+    fala: loteEspera ? 'fila.interromper_vigia_lote' : 'fila.interromper_vigia', sim: 'parar',
+    titulo: 'Interromper a série do Vigia',
     corpo: loteEspera
-     ? 'A série que o vigia está segmentando é interrompida e o que ela já fez é descartado; ela volta para a fila do vigia, sem contar como falha. As séries pedidas à mão começam em seguida.'
-     : 'A série que o vigia está segmentando é interrompida e o que ela já fez é descartado; ela volta para a fila do vigia, sem contar como falha, e o vigia fica pausado até o Iniciar.',
+     ? 'A série que o Vigia está segmentando é interrompida e o que ela já fez é descartado; ela volta para a fila do Vigia, sem contar como falha. As séries pedidas à mão começam em seguida.'
+     : 'A série que o Vigia está segmentando é interrompida e o que ela já fez é descartado; ela volta para a fila do Vigia, sem contar como falha, e o Vigia fica pausado até o Iniciar.',
     ok: 'Interromper a série', cancelar: 'Continuar rodando', perigo: true,
     aoSim: function(){ radaiPipeMandar('cancelar') }
    });
    return;
   }
   radaiPipePerguntar({
+   fala: 'fila.cancelar_serie', sim: 'cancelar',
    titulo: 'Cancelar a série em curso',
    corpo: 'A segmentação que está rodando é interrompida e o que ela já fez é descartado. As séries que esperam continuam na fila, e o Iniciar as retoma.',
    ok: 'Cancelar a série', cancelar: 'Continuar rodando', perigo: true,
@@ -955,6 +1161,7 @@ function radaiFilaLimpar(){
   var parciais = Number(d.parciais_restantes || 0);
   if(falhas > 0){
    radaiPipePerguntar({
+    fala: parciais ? 'fila.limpar_parciais' : 'fila.limpar_falhas', sim: 'tirar', valores: {n: falhas},
     titulo: parciais ? 'Tirar também o que não terminou inteiro?'
                      : 'Tirar também o que falhou?',
     corpo: parciais
@@ -1063,6 +1270,9 @@ function radaiForaDaFila(){
   if(window.uiHTML) window.uiHTML(tx, h);
   else tx.innerHTML = h;
   radaiTfPontoFila(!!h);
+  var g = (d.em_espera || [])[0], fala = window.radaiFala;
+  if(fala && fala.dizer && g) fala.dizer('fila.em_espera', {n: g.series || 0}, {ocorrencia: g.assinatura || g.frase});
+  else if(fala && fala.calar) fala.calar('fila.em_espera');
  });
 }
 // GUARDA: serie fora da fila com a aba escondida acende o ponto.
@@ -1173,7 +1383,7 @@ function radaiTfCarregar(){
   if(c){ c.textContent = String(L.length);
          c.className = 'cont' + (L.length ? '' : ' zero'); }
   if(!L.length){ uiHTML(alvo, '<div class="vazio" data-radai-frase>'
-    + 'Nada rodando nesta estação. Quando um lote ou o vigia estiverem trabalhando, eles aparecem aqui.'
+    + 'Nada rodando nesta estação. Quando um lote ou o Vigia estiverem trabalhando, eles aparecem aqui.'
     + '</div>'); return }
   alvo.innerHTML=L.map(function(t){
    var bt = '';
@@ -1289,8 +1499,8 @@ function radaiTfLogRecebeu(d){
  var pt = document.getElementById('radai_tf_pt');
  if(pt && d){
   pt.className = 'pt ' + (d.estado || '');
-  var PT_FRASE = {ok: 'o vigia está rodando', parado: 'o vigia está pausado',
-                  erro: 'o vigia parou com erro'};
+  var PT_FRASE = {ok: 'o Vigia está rodando', parado: 'o Vigia está pausado',
+                  erro: 'o Vigia parou com erro'};
   var fr = PT_FRASE[d.estado || ''];
   if(fr){
    if(pt.getAttribute('data-pt') !== d.estado){
@@ -1334,18 +1544,26 @@ document.addEventListener('DOMContentLoaded', function(){
   });
   radaiTfLog();
   radaiAvisosPedir();
+  // GUARDA: o sino das telas sem fila abre esta com o cartão no endereço; sem tirar a âncora, recarregar o abriria de novo.
+  var pedido = /^#fila=(\\w+)$/.exec(location.hash);
+  if(pedido){
+   history.replaceState(history.state, '', location.pathname + location.search);
+   window.radaiFilaMostrar(pedido[1]);
+  }
  }catch(e){}
 });
 
 var RADAI_AVISO_ANTES = null;
 var RADAI_AVISO_FINAIS = {pronto: 'ok', parcial: 'aviso', falhou: 'erro'};
 function radaiAvisosDaFila(d){
- var L = (d && d.cards) || [], agora = {}, uids = {};
+ var L = (d && d.cards) || [], agora = {}, uids = {}, lados = {}, estudos = {};
  L.forEach(function(c){
   if(c && c.tipo === 'serie' && (c.id || c.uid)){
    var k = c.id || c.uid;
    agora[k] = (c.ja_concluida || c.neuro_desfecho === 'empty') ? '' : (c.estado || '');
    uids[k] = c.uid || '';
+   lados[k] = !!(c.lados && c.lados.length);
+   if((c.detalhe || {}).estudo_anatomico) estudos[k] = {caso: c.caso || ''};
   }
  });
  if(RADAI_AVISO_ANTES !== null){
@@ -1353,7 +1571,7 @@ function radaiAvisosDaFila(d){
    var tipo = RADAI_AVISO_FINAIS[agora[k]];
    if(!tipo || RADAI_AVISO_ANTES[k] === agora[k]) return;
    var u = uids[k];
-   radaiAvisar(tipo, u, k);
+   radaiAvisar(tipo, u, k, lados[k], estudos[k]);
   });
  }
  RADAI_AVISO_ANTES = agora;
@@ -1371,7 +1589,7 @@ function radaiFraseNaLingua(frase){
   return t || frase;
  }catch(e){ return frase }
 }
-function radaiAvisar(tipo, uid, id){
+function radaiAvisar(tipo, uid, id, lado, estudo){
  var entregue = tipo === 'ok' || tipo === 'aviso';
  var k = 'radai_aviso_' + (id || uid) + '_' + (entregue ? 'entregue' : tipo);
  try{
@@ -1380,22 +1598,17 @@ function radaiAvisar(tipo, uid, id){
   vistos.push(k);
   localStorage.setItem('radai_entregas_avisadas', JSON.stringify(vistos.slice(-256)));
  }catch(e){}
- if(entregue && window.uiEntregue){
-  try{
-   var cont = Number(localStorage.getItem('radai_contador_entregas')) || 0;
-   window.uiEntregue(cont);
-   localStorage.setItem('radai_contador_entregas', String(cont+1));
-   window.uiEntregue(cont+1);
-  }catch(e){}
- }
  radaiSom(entregue ? 'ok' : 'erro');
  if(RADAI_TF_ABA !== 'log') radaiTfPontoLog(true, tipo);
  try{
   if(!window.Notification || Notification.permission !== 'granted') return;
-  var frase = (tipo === 'aviso') ? radaiFraseNaLingua('RTSTRUCT entregue com ressalvas. Consulte o log.')
+  var frase = estudo ? radaiFraseNaLingua(entregue ? 'Estudo pronto. Rascunho sujeito a revisão médica.' : 'O estudo anatômico não terminou. O motivo está no cartão da fila.')
+    : lado ? radaiFraseNaLingua('RTSTRUCT entregue com aviso. O que conferir está no cartão da fila.')
+    : (tipo === 'aviso') ? radaiFraseNaLingua('RTSTRUCT entregue com ressalvas. Consulte o log.')
     : (tipo === 'ok') ? radaiFraseNaLingua('RTSTRUCT entregue.')
     : radaiFraseNaLingua('a série falhou — o motivo está na aba Log');
-  new Notification('Local Suite', {body: '…' + uid + ' · ' + frase, tag: k});
+  var aviso = new Notification('Local Suite', {body: '…' + uid + ' · ' + frase, tag: k});
+  if(estudo && estudo.caso) aviso.onclick = function(){ window.focus(); location.href = '/estudo/caso?b=' + encodeURIComponent(estudo.caso) };
  }catch(e){}
 }
 var RADAI_AUDIO = null;
@@ -1474,7 +1687,15 @@ def folha():
 
 
 def _resto():
-    return _RESTO
+    import json
+    import radai_modes as md
+    import radai_axila
+    import radai_pelve
+    nomes = {c: p["rotulo"] for c, p in {**md.PROT_POR_COD, **md.PROT_3D_POR_COD}.items()}
+    nomes.update((c, radai_pelve.rotulo(c)) for c in (*radai_pelve.PERFIS, radai_pelve.SEM_DRENAGENS))
+    nomes.update(radai_axila.ETIQUETAS)
+    nomes.update(radai_pelve.ROTULOS_DAS_PECAS)
+    return _RESTO.replace("@PROTOCOLOS@", json.dumps(nomes, ensure_ascii=False))
 
 
 HTML = barra() + _resto()
@@ -1529,7 +1750,8 @@ def aplicar(pagina, com_pendencias=False, tela=u""):
     saida = marcar_html(saida, tela)
     # GUARDA: o Iniciar desta barra abre o dialogo com a frase da regra 1; ele mora onde a barra mora.
     import radai_review
-    return radai_review.aplicar(saida)
+    import radai_watcher_tela
+    return radai_review.aplicar(radai_watcher_tela.aplicar(saida))
 
 
 _NIVEL = (

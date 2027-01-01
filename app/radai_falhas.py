@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import functools
 import hashlib
 import os
 import re
@@ -354,3 +355,54 @@ def frase_curta(e, teto=140):
     tipo, msg, _onde_ = causa_da_falha(e)
     t = sem_caminho_nem_uid(u"%s: %s" % (tipo, _ESPACOS.sub(u" ", msg).strip()))
     return t if len(t) <= teto else t[:teto - 1] + u"…"
+
+
+FALTOU_MEMORIA = u"Faltou memória nesta estação. Feche outros programas e tente de novo."
+PASSOU_DO_TEMPO = u"O processamento passou do tempo limite. Tente de novo. Se repetir, abra o relato de erro."
+FALTA_COMPONENTE = u"O programa não consegue rodar os modelos nesta estação. Instale a Local Suite de novo."
+PAROU_POR_ERRO = u"O processamento parou por um erro do programa. Tente de novo. Se repetir, abra o relato de erro."
+PARTE_NAO_SAIU = u"Parte do resultado não saiu por um erro do programa. Tente de novo. Se repetir, abra o relato de erro."
+FRASES_DA_TELA = (
+    (r"nao achei a pasta da serie|achei so 0 corte|nao achei cortes da serie|^série não encontrada$|^(FileNotFound|NotADirectory)Error\b",
+     u"Não achei as imagens desta série. A pasta do exame pode ter mudado de lugar. Varra a pasta de novo."),
+    (r"achei so \d+ corte", u"A pasta tem cortes de menos desta série. Confira se a cópia do exame terminou e tente de novo."),
+    (r"o temporario tem .* GB livres|no space left on device|\[Errno 28\]|\[WinError 112\]",
+     u"Faltou espaço no disco desta estação. Libere espaço e tente de novo."),
+    (r"nao consigo gravar na pasta da serie|^PermissionError\b",
+     u"Falta permissão para usar a pasta do exame. Confira o acesso de leitura e escrita e tente de novo."),
+    (r"nao consegui abrir o pacote da serie", u"Não consegui abrir o ZIP desta série. Confira se o arquivo está completo e tente de novo."),
+    (r"^PesoIncompleto\b", u"O pacote de pesos desta estação está incompleto. Abra Configurações e instale o que falta."),
+    (r"nenhuma estrutura (gerada|das tasks)|nenhuma estrutura conhecida apareceu|nenhum contorno pronto|gerou contorno válido",
+     u"Nenhuma estrutura saiu desta série. Confira se o exame cobre a região das estruturas pedidas."),
+    (r"gantry inclinado|Geometria DICOM (incompleta|inválida)",
+     u"Os cortes desta série têm inclinação, posição ou orientação que o programa não aceita. Use outra série deste exame."),
+)
+_SEM_COMPONENTE = re.compile(r"(?i)no module named|dll load failed|finding module specification")
+_CLASSE_NO_COMECO = re.compile(r"(?=\w*[A-Z]\w*[A-Z])\w*[a-z](: |$)")
+
+
+@functools.lru_cache(maxsize=1)
+def _catalogo():
+    import radai_phrases as P
+    return frozenset(P.normalizar(linha[0]) for linha in P.TABELA)
+
+
+def frase_da_tela(texto, parcial=False):
+    """O que a tela diz no lugar da mensagem técnica; vazia quando a mensagem da entrega parcial já serve."""
+    t = (u"%s" % (texto or u"")).strip()
+    classe = _CLASSE_NO_COMECO.match(t)
+    if parcial and not classe:
+        return u""
+    # GUARDA: a ordem vale. Disco e permissão são da mesma classe da memória, e a falta dela também aparece como DLL que não carrega.
+    for marca, frase in FRASES_DA_TELA:
+        if re.search(marca, t):
+            return frase
+    dita = t[classe.end():] if classe else t
+    if dita in _catalogo():
+        return dita
+    grupo = classificar_falha(t)
+    if grupo in (RECURSO, TRAVOU):
+        return FALTOU_MEMORIA if grupo == RECURSO else PASSOU_DO_TEMPO
+    if _SEM_COMPONENTE.search(t):
+        return FALTA_COMPONENTE
+    return PARTE_NAO_SAIU if parcial else PAROU_POR_ERRO

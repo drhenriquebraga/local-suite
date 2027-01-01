@@ -7,20 +7,24 @@ verbatim (their DICOM values, references and contour coordinates are preserved).
 import copy
 import hashlib
 import io
+import logging
 import math
 import os
 from pathlib import Path
 import secrets
 import shutil
+import socket
 import tempfile
 import threading
 import time
+import zlib
 
 import numpy as np
 import pydicom
 from pydicom.sequence import Sequence
 from pydicom.uid import generate_uid, ImplicitVRLittleEndian
 import radai_estudo_cardiaco
+from radai_dicom import nome_de_pessoa
 
 
 MAX_VOXELS = 768 * 512 * 512
@@ -32,8 +36,15 @@ MAX_POINTS = 4096
 SUAVIZACAO_MAXIMA_MM = 10.0
 TTL = 3600
 MAX_SESSIONS = 2
+PREPARED = 'preparado'
+LEFT_SECONDS = 600
+LEFT_IDLE_SECONDS = 60
 PLANES = {'axial': 0, 'coronal': 1, 'sagittal': 2, 'sagital': 2}
+# GUARDA: a sessão do Estudo Anatômico só mostra. A lista é a do que se aceita: operação criada depois nasce recusada nela.
+READ_OPERATIONS = frozenset(('state', 'image', 'volume', 'roi-bits', 'overlay', 'center', 'scene', 'cardiac-study',
+                             'prepare-roi', 'close', 'estudo'))
 _SESSIONS = {}
+_LOCKED_NAMES = {}
 _LOCK = threading.RLock()
 
 
@@ -64,6 +75,18 @@ def fail(code, message, status=400):
     raise EditError(code, message, status)
 
 
+def folder_gone(folder):
+    """O erro de pasta fora do ar, ou None quando ela responde."""
+    # GUARDA: Path.is_dir levanta exceção quando a rede cai; os.path.isdir responde que não.
+    return None if os.path.isdir(folder) else EditError('SEM_PASTA', 'A pasta deste caso não está acessível.', 404)
+
+
+def study_error(refusal, folder):
+    """A recusa do arquivo do estudo como erro do editor, com o mesmo código e o mesmo texto."""
+    # GUARDA: com a pasta fora do ar todo arquivo parece faltar, e a recusa mandaria refazer um estudo que está inteiro.
+    return folder_gone(folder) or EditError(refusal.codigo, str(refusal), 404 if refusal.codigo in ('SEM_ESTUDO', 'SEM_IMAGENS') else 409)
+
+
 def _finite(value, size=None):
     try:
         a = np.asarray(value, dtype=float)
@@ -92,7 +115,7 @@ def resolve_ticket(ticket, source='thumbnail', uid=None):
         fail('INVALID_TICKET', 'Escolha a série novamente.')
     if source == 'archive':
         import radai_tabela_acervo as resolver
-    elif source in ('thumbnail', '', None):
+    elif source in ('thumbnail', 'estudo', 'exame', '', None):
         import radai_thumbnail as resolver
     else:
         fail('INVALID_TICKET', 'Origem da série inválida.')
@@ -104,9 +127,38 @@ def resolve_ticket(ticket, source='thumbnail', uid=None):
     return Path(folder).resolve(), str(selected), files
 
 
-def load_geometry(files, uid):
-    if len(files) < 2 or len(files) > 4096:
+def _single_file_series(files):
+    for path in files[:2]:
+        try:
+            ds = pydicom.dcmread(str(path), stop_before_pixels=True, force=True,
+                                 specific_tags=['NumberOfFrames', 'Modality'])
+            if int(ds.get('NumberOfFrames') or 1) > 1 and str(ds.get('Modality', '')) in ('CT', 'MR'):
+                return True
+        except (OSError, ValueError, TypeError):
+            continue
+    return False
+
+
+def _mask_sum(mask):
+    return zlib.crc32(np.packbits(mask))
+
+
+def header_geometry(files, uid):
+    """A grade da série e o motivo da recusa, só pelo cabeçalho. É o que `load_geometry` devolve, sem o volume."""
+    if _single_file_series(files):
+        from radai_multiquadro import FRASE_ABRIR
+        fail('SINGLE_FILE_SERIES', FRASE_ABRIR)
+    if len(files) == 1:
+        fail('ONE_IMAGE', 'A série tem uma imagem só.')
+    if not files or len(files) > 4096:
         fail('UNSUPPORTED_GEOMETRY', 'A série não possui uma grade de imagem compatível.')
+
+    def number(ds, tag, size):
+        try:
+            return _finite(ds.get(tag), size)
+        except EditError:
+            fail('NO_POSITION', 'A série não diz a posição das imagens no paciente.')
+
     headers = [pydicom.dcmread(str(p), stop_before_pixels=True, force=True) for p in files]
     unique={}
     for file, header in zip(files,headers):
@@ -118,21 +170,24 @@ def load_geometry(files, uid):
         if not sop:
             fail('UNSUPPORTED_GEOMETRY','Imagem sem identificador de instância.')
         unique[sop]=(file,header)
-    files,headers=map(list,zip(*unique.values()))
-    if len(files)<2:fail('UNSUPPORTED_GEOMETRY','São necessários ao menos dois planos distintos.')
+    # GUARDA: o topograma pode vir com o identificador dos cortes; só sai o de outra direção, para nenhum corte sumir calado.
+    scout=lambda h:'LOCALIZER' in (h.get('ImageType') or ())
+    plane=next((h.get('ImageOrientationPatient') for _,h in unique.values() if not scout(h)),None)
+    files,headers=map(list,zip(*[(f,h) for f,h in unique.values() if plane is None or not scout(h) or h.get('ImageOrientationPatient')==plane]))
+    if len(files)<2:fail('ONE_IMAGE','São necessários ao menos dois planos distintos.')
     first = headers[0]
     if str(first.get('Modality', '')) not in ('CT', 'MR'):
         fail('UNSUPPORTED_GEOMETRY', 'O editor aceita séries clássicas de TC ou RM.')
-    orientation = _finite(first.get('ImageOrientationPatient'), 6).reshape(2, 3)
+    orientation = number(first, 'ImageOrientationPatient', 6).reshape(2, 3)
     x, y = orientation
     if not (np.allclose(orientation @ orientation.T, np.eye(2), atol=1e-4)):
-        fail('UNSUPPORTED_GEOMETRY', 'Orientação DICOM inválida.')
+        fail('NO_POSITION', 'Orientação DICOM inválida.')
     z = np.cross(x, y)
-    spacing_yx = _finite(first.get('PixelSpacing'), 2)
+    spacing_yx = number(first, 'PixelSpacing', 2)
     rows, cols = int(first.get('Rows', 0)), int(first.get('Columns', 0))
     frame, study, patient = (str(first.get(k, '')) for k in ('FrameOfReferenceUID', 'StudyInstanceUID', 'PatientID'))
     if not frame or not study or rows < 2 or cols < 2 or np.min(spacing_yx) <= 0:
-        fail('UNSUPPORTED_GEOMETRY', 'A série não fornece referência espacial completa.')
+        fail('NO_POSITION', 'A série não fornece referência espacial completa.')
     if len(files) * rows * cols > MAX_VOXELS:
         fail('SERIES_LIMIT', 'Esta série excede o limite de voxels do editor. Escolha outra série.')
     positions, sops = [], set()
@@ -140,37 +195,50 @@ def load_geometry(files, uid):
         if (int(ds.get('NumberOfFrames', 1)) != 1 or 'PerFrameFunctionalGroupsSequence' in ds
                 or str(ds.get('SOPClassUID', '')) not in ('1.2.840.10008.5.1.4.1.1.2', '1.2.840.10008.5.1.4.1.1.4')
                 or str(ds.get('SeriesInstanceUID', '')) != uid
-                or str(ds.get('FrameOfReferenceUID', '')) != frame
+                or int(ds.get('SamplesPerPixel', 1)) != 1):
+            fail('UNSUPPORTED_GEOMETRY', 'Séries Enhanced ou de captura de tela não são editáveis.')
+        if (str(ds.get('FrameOfReferenceUID', '')) != frame
                 or str(ds.get('StudyInstanceUID', '')) != study
                 or str(ds.get('PatientID', '')) != patient
                 or str(ds.get('Modality', '')) != str(first.Modality)
                 or str(ds.get('PhotometricInterpretation', '')) != str(first.get('PhotometricInterpretation',''))
                 or int(ds.get('Rows', 0)) != rows or int(ds.get('Columns', 0)) != cols
-                or int(ds.get('SamplesPerPixel', 1)) != 1
-                or not np.allclose(_finite(ds.get('PixelSpacing'), 2), spacing_yx, atol=1e-5)
-                or not np.allclose(_finite(ds.get('ImageOrientationPatient'), 6), orientation.ravel(), atol=1e-5)):
-            fail('UNSUPPORTED_GEOMETRY', 'Séries Enhanced, misturadas ou com geometria variável ainda não são editáveis.')
+                or not np.allclose(number(ds, 'PixelSpacing', 2), spacing_yx, atol=1e-5)
+                or not np.allclose(number(ds, 'ImageOrientationPatient', 6), orientation.ravel(), atol=1e-5)):
+            fail('MIXED_SERIES', 'Séries misturadas ou com geometria variável não são editáveis.')
         sop = str(ds.get('SOPInstanceUID', ''))
         if not sop or sop in sops:
             fail('UNSUPPORTED_GEOMETRY', 'A série contém imagens repetidas ou sem identificador.')
         sops.add(sop)
-        positions.append(_finite(ds.get('ImagePositionPatient'), 3))
+        positions.append(number(ds, 'ImagePositionPatient', 3))
     order = np.argsort(np.asarray(positions) @ z)
     headers = [headers[i] for i in order]
     files = [Path(files[i]) for i in order]
     positions = np.asarray(positions)[order]
     projections = positions @ z
     dz = float(np.median(np.diff(projections))) if len(files) > 1 else float(first.get('SliceThickness', 1))
-    if (not np.isfinite(dz) or dz <= 0 or (len(files) > 1 and
-            not np.allclose(np.diff(projections), dz, atol=max(.01, dz * .001), rtol=0))
-            or not np.allclose(positions, positions[0] + np.arange(len(files))[:, None] * dz * z, atol=.01)):
-        fail('UNSUPPORTED_GEOMETRY', 'Cortes irregulares, repetidos ou inclinados não serão reamostrados automaticamente.')
+    if not np.isfinite(dz) or dz <= 0 or not np.allclose(np.diff(projections), dz, atol=max(.01, dz * .001), rtol=0):
+        fail('UNEVEN_SLICES', 'Cortes irregulares ou repetidos não serão reamostrados automaticamente.')
+    if not np.allclose(positions, positions[0] + np.arange(len(files))[:, None] * dz * z, atol=.01):
+        fail('TILTED_SLICES', 'Cortes inclinados não serão reamostrados automaticamente.')
+    return dict(headers=headers, files=files, spacing=(dz, *spacing_yx),
+                origin=positions[0], direction=np.column_stack((x, y, z)), frame=frame,
+                study=study, patient=patient, uid=uid, mono1=str(first.get('PhotometricInterpretation', '')) == 'MONOCHROME1')
+
+
+def load_geometry(files, uid, geo=None):
+    geo = geo or header_geometry(files, uid)
+    files = geo['files']
+    rows, cols = int(geo['headers'][0].Rows), int(geo['headers'][0].Columns)
 
 
     volume = np.empty((len(files), rows, cols), dtype=np.int16)
     for i, path in enumerate(files):
         ds = pydicom.dcmread(str(path), force=True)
-        raw = np.asarray(ds.pixel_array)
+        try:
+            raw = np.asarray(ds.pixel_array)
+        except (AttributeError, ValueError, RuntimeError):
+            fail('NO_PIXELS', 'Um arquivo da série está sem a imagem, ou ela não pôde ser lida.')
         if raw.shape != (rows, cols):
             fail('UNSUPPORTED_GEOMETRY', 'Dimensões de pixel incompatíveis.')
         scale, intercept = float(ds.get('RescaleSlope', 1)), float(ds.get('RescaleIntercept', 0))
@@ -184,13 +252,17 @@ def load_geometry(files, uid):
             bigger[:i] = volume[:i]
             volume = bigger
         volume[i] = pixels
-    return dict(volume=volume, headers=headers, files=files, spacing=(dz, *spacing_yx),
-                origin=positions[0], direction=np.column_stack((x, y, z)), frame=frame,
-                study=study, patient=patient, uid=uid, mono1=str(first.get('PhotometricInterpretation', '')) == 'MONOCHROME1')
+    return dict(volume=volume, **geo)
 
 
 def _plane(a, axis, index):
     return (a[index, :, :] if axis == 0 else a[:, index, :] if axis == 1 else a[:, :, index])
+
+
+def _polygons(bits):
+    from skimage.measure import find_contours
+    h,w=bits.shape
+    return [np.column_stack(((c[:,1]-.5)/w,(c[:,0]-.5)/h)).tolist() for c in find_contours(np.pad(bits.astype(np.uint8),1),.5)]
 
 
 def writer_add_roi(engine,rt,mask,name,color,geometry):
@@ -280,10 +352,33 @@ def _polygon_mask(points, shape, edge_tolerance=1e-7):
     return result
 
 
+class _Ring(dict):
+    __getattr__ = dict.__getitem__
+
+
+class _Trace:
+    """O traço de uma estrutura do estudo, lido como um item de ROIContourSequence. Só abre os anéis quando alguém os pede."""
+    def __init__(self, geo, packed):
+        self.geo, self.packed = geo, packed
+
+    def get(self, name, default=None):
+        if name != 'ContourSequence':
+            return default
+        from radai_estudo_formato import desempacotar, em_mm
+        # GUARDA: no estudo o anel de dentro é furo; sem o tipo XOR, o 3D não aceitaria a paridade.
+        return [_Ring(ContourData=em_mm(self.geo, z, xy), ContourGeometricType='CLOSEDPLANAR_XOR')
+                for z, xy in desempacotar(self.packed, self.geo['spacing'])]
+
+
 class Session:
-    def __init__(self, folder, uid, files):
+    estudo, leitura, preparada, unnamed, tem_estudo = None, False, False, (), False
+    locked, stopped = frozenset(), ()
+    left, page, screen, ticket, click = None, 1, None, (None, 'thumbnail'), None
+
+    def __init__(self, folder, uid, files, estudo=None):
         self.id, self.csrf = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
-        self.folder, self.geo = Path(folder), load_geometry(files, uid)
+        self.folder, self.geo = Path(folder), load_geometry(files, uid, estudo and estudo.geo)
+        self.listed = str(self.folder)
         from radai_mpr_geometry import PatientGrid
         self.display = PatientGrid(self.geo['volume'].shape,self.geo['spacing'],self.geo['origin'],self.geo['direction'])
         self.lock = threading.RLock()
@@ -292,15 +387,22 @@ class Session:
         self.rois, self.masks, self.dirty, self.undo_stack, self.redo_stack = {}, {}, set(), [], []
         self.previews, self.saved, self.renamed, self.anchors = {}, {}, set(), {}
         self.recolored = set()
+        self.in_study = set()
+        self.from_code = {}
+        self.copied = None
+        self.other = None
         self.mesh_cache = {}
         self.prepared = {}
         self.geo_epoch, self.roi_geo, self._volume_info = 0, {}, None
         self.source_signatures = {str(p): _signature(p) for p in self.geo['files']}
         a=self.geo['volume'];sample=a.ravel()[::max(1,a.size//200000)]
         lo,hi=np.percentile(sample,[1,99]);self.window={'center':float((hi+lo)/2),'width':float(max(1,hi-lo))}
-        self.rs_files = self._find_rs()
+        self.rs_files = {} if estudo else self._find_rs()
+        if estudo: self.import_estudo(estudo)
 
     def _find_rs(self):
+        from radai_estudo_formato import existe
+        self.tem_estudo = existe(self.folder, self.geo['uid'])
         out = {}
         for p in sorted(self.folder.iterdir()):
             if not p.is_file() or p.suffix.lower() not in ('.dcm', '.dicom', ''):
@@ -322,14 +424,20 @@ class Session:
                 continue
         return out
 
+    def _rs_list(self):
+        return ([dict(id=PREPARED,name=PREPARED,label=PREPARED)] if self.tem_estudo else [])+[
+            dict(id=k,name=v['name'],label=v['label']) for k,v in self.rs_files.items()]
+
     def state(self):
+        from radai_copiloto import papel_da_roi
         a = self.geo['volume']
         h = self.geo['headers'][0]
         identity = {key:str(h.get(tag,'')) for key,tag in (
             ('patient_name','PatientName'),('patient_id','PatientID'),('birth_date','PatientBirthDate'),
             ('study_description','StudyDescription'),('study_date','StudyDate'),
             ('series_description','SeriesDescription'),('series_number','SeriesNumber'),('modality','Modality'))}
-        return dict(session=self.id, csrf=self.csrf, revision=self.revision,
+        identity['patient_name'] = nome_de_pessoa(identity['patient_name'])
+        shown = dict(session=self.id, csrf=self.csrf, revision=self.revision, page=self.page,
                     identity=identity, uid=self.geo['uid'], frame_uid=self.geo['frame'],
                     shape=list(a.shape), spacing=[float(v) for v in self.geo['spacing']],
                     origin=self.geo['origin'].tolist(), direction=self.geo['direction'].tolist(),
@@ -337,12 +445,27 @@ class Session:
                     display_origin=[float(v) for v in self.display.lower],
                     center=self.window['center'], width=self.window['width'],window=dict(self.window),
                     rois=[dict(id=i, name=v['name'], color=v['color'], edited=i in self.dirty|self.renamed|self.recolored,
-                               editable=v.get('editable',True), display_only=bool(v.get('rings')), reason=v.get('reason',''),
+                               editable=v.get('editable',True), locked=i in self.locked, display_only=bool(v.get('rings')), reason=v.get('reason',''),
+                               role=self._role(i), lung=papel_da_roi(self,i),
                                geometry=self.geometry_key(i)) for i,v in self.rois.items()],
-                    rs_files=[dict(id=k,name=v['name'],label=v['label']) for k,v in self.rs_files.items()],
-                    source_rtstruct=self.source_path.name if self.source_path else '',
-                    cardiac_study=radai_estudo_cardiaco.existe(self.folder,self.geo['uid']),
+                    rs_files=self._rs_list(),
+                    source_rtstruct=self.source_path.name if self.source_path else PREPARED if self.preparada else '',
+                    cardiac_study=bool(self.estudo and self.estudo.coracao) if self.leitura else radai_estudo_cardiaco.existe(self.folder,self.geo['uid']),
                     can_undo=bool(self.undo_stack), can_redo=bool(self.redo_stack))
+        if self.preparada:
+            shown['prepared']=True
+            for roi in shown['rois']:
+                item=self.rois[roi['id']].get('estudo') or {}
+                roi.update(key=item.get('chave',''),finding=bool(item.get('achado')),hand_edited=bool(item.get('editada')))
+        if self.stopped: shown['stopped']=list(self.stopped)
+        if self.leitura:
+            shown.update(read_only=True,unnamed=self.unnamed)
+            for roi in shown['rois']:
+                item=self.rois[roi['id']]['estudo']
+                # GUARDA: altered é None até a camada ser lida; só os voxels dizem se outro programa mudou a máscara.
+                roi.update(key=item['chave'],mesh='%d:%d'%(item['camada'],item['rotulo']),volume_ml=item['volume_ml'],
+                           finding=item['achado'],altered=item['alterada'],trace_only=self._trace_only(roi['id']))
+        return shown
 
     def check(self, csrf, revision):
         if not isinstance(csrf,str) or not secrets.compare_digest(csrf,self.csrf):
@@ -405,6 +528,25 @@ class Session:
                 np.round(np.column_stack(((grid[:, 2] + .5) / w, (grid[:, 1] + .5) / h)), 6).tolist())
         return out
 
+    def _trace_only(self, number):
+        """Peça do estudo menor que um voxel: tem traço e nenhum voxel."""
+        item = self.rois[number].get('estudo')
+        return bool(item and not item['voxels'] and not item['alterada'])
+
+    def _trace_crop(self, number):
+        """Os pontos da grade de exibição por onde passa o traço, na forma de `display_crop`."""
+        g, points = self.display, []
+        for contour in self.study_layer(number)['contours'].get('ContourSequence'):
+            a = (contour.ContourData - g.lower)[:, ::-1] / g.spacing
+            step = np.roll(a, -1, axis=0) - a
+            # GUARDA: passo menor que um ponto da tela; só com os vértices, a peça comprida sairia em pedaços.
+            points += [a + step * t for t in np.linspace(0, 1, int(np.abs(step).max() * 2) + 2)]
+        at = np.clip(np.rint(np.concatenate(points)).astype(int), 0, np.array(g.shape) - 1)
+        lo = at.min(0)
+        crop = np.zeros(at.max(0) + 1 - lo, bool)
+        crop[tuple((at - lo).T)] = True
+        return [int(v) for v in (*lo, *crop.shape)], crop
+
     def roi_bits(self, number):
         """Bits da ROI na grade de exibição, para o navegador desenhar sem ida ao servidor."""
         if type(number) is not int or number not in self.rois:
@@ -416,12 +558,13 @@ class Session:
         if not roi.get('editable', True):
             fail('UNSUPPORTED_CONTOUR', roi.get('reason') or 'O contorno não pode ser editado nesta grade.')
         ready = self.prepare_roi(number)
+        if self.leitura: header.update(altered=roi['estudo']['alterada'], trace_only=self._trace_only(number))
         if ready.get('display_only'):
             return dict(header, display_only=True, reason=ready.get('reason', '')), b''
         was_loaded = number in self.masks
         try:
             from radai_mpr_geometry import display_crop
-            box, crop = display_crop(self.display, self.mask(number), self._memory)
+            box, crop = self._trace_crop(number) if header.get('trace_only') else display_crop(self.display, self.mask(number), self._memory)
             rings = None if number in self.dirty else self._axial_rings(number)
         finally:
             if not was_loaded and number not in self.dirty:
@@ -438,11 +581,17 @@ class Session:
             fail('INVALID_SOURCE','Selecione um RTSTRUCT da lista da série.')
         return found['path']
 
+    def _refresh_rs(self,key):
+        if key not in self.rs_files and all(v['name']!=key for v in self.rs_files.values()): self.rs_files=self._find_rs()
+
     def import_rs(self,key,discard=False):
         if (self.dirty or self.undo_stack or self.renamed or self.recolored) and not discard:
             fail('UNSAVED_CHANGES','Abra uma nova sessão para trocar o RTSTRUCT e preservar esta edição.',409)
         if key == '':
             return self._replace_source({}, None, None, None)
+        if key == PREPARED:
+            return self.import_estudo(open_study(self.folder,self.geo['uid'],self.geo['files']),editar=True)
+        self._refresh_rs(key)
         path=self._rs(key)
         ds=pydicom.dcmread(str(path),force=True)
         if (str(ds.get('Modality',''))!='RTSTRUCT' or str(ds.get('StudyInstanceUID',''))!=self.geo['study']
@@ -523,18 +672,90 @@ class Session:
             rois[number]=dict(name=str(roi.get('ROIName','ROI %s'%number)),color=color,original=roi,contours=rc,editable=not reason,reason=reason,rings=rings)
         return self._replace_source(rois, ds, path, _digest(path))
 
+    def import_estudo(self,estudo,editar=False):
+        """As estruturas do NIfTI da série, só para ver ou, com `editar`, para mexer e gravar.
+
+        A tabela entra agora; voxels e traço, por camada, em `study_layer`."""
+        if editar: self._replace_source({},None,None,None)
+        self.estudo,self.leitura,self.preparada,self.unnamed=estudo,not editar,editar,[]
+        self.rois={i:dict(name=e['nome'],color=list(e['cor']),editable=True,reason='',estudo=e) for i,e in enumerate(estudo.estruturas,1)}
+        self.bump()
+        return self.state()
+
+    def study_layer(self,number,again=False):
+        """A ROI, já com os voxels e o traço quando é do estudo. A camada inteira entra de uma vez e sai da memória."""
+        roi=self.rois[number]
+        if 'estudo' not in roi or 'voxels' in roi: return roi
+        from radai_estudo_formato import Recusa
+        n=roi['estudo']['camada']
+        self._memory(self.geo['volume'].size)
+        try: layer=self.estudo.ler(n)
+        except Recusa as refusal:
+            if not self.preparada or refusal.codigo!='TROCADO' or again: raise study_error(refusal,self.folder) from refusal
+
+            self.trocar_estudo(open_study(self.folder,self.geo['uid'],self.geo['files']))
+            if number not in self.rois: raise study_error(refusal,self.folder) from refusal
+            return self.study_layer(number,True)
+        except OSError:
+            # GUARDA: o texto do erro de disco traz a pasta, que pode ter o nome do paciente; ele não segue para o registro.
+            raise folder_gone(self.folder) or EditError('LER_ESTUDO','Não foi possível ler o arquivo do estudo. Tente de novo.',409) from None
+        read={e['rotulo']:e for e in layer.estruturas}
+        self.unnamed=self.unnamed+['%d:%d'%(n,label) for label in layer.sem_nome]
+        for other in self.rois.values():
+            if 'voxels' in other or other.get('estudo',{}).get('camada')!=n: continue
+            e=read[other['estudo']['rotulo']];mask=layer.mascara(e)
+            other['voxels']=((slice(0,0),)*3,np.zeros((0,0,0),np.uint8)) if mask.caixa is None else (mask.caixa,np.packbits(mask.recorte(mask.caixa),axis=2))
+            # GUARDA: máscara mudada em outro programa vale mais que o traço, que é o de antes da mudança.
+            other['contours']=None if e['alterada'] else _Trace(self.geo,layer.traco(e))
+        return roi
+
+    def trocar_estudo(self,estudo):
+        """Aponta a sessão preparada para outro conjunto da mesma série. O que já foi lido ou mexido fica como está na tela."""
+        from radai_entrega_pronta import identidade,quem_e
+        items={identidade(e):e for e in estudo.estruturas}
+        self.estudo=estudo
+        for number,roi in list(self.rois.items()):
+            item=items.get(quem_e(roi))
+            if item: roi['estudo']=item
+            elif 'estudo' in roi and 'voxels' not in roi: del self.rois[number]
+
+    def compare(self,key):
+        """Outro RTSTRUCT da mesma série, só para ver por cima: fica fora da edição e do que se salva."""
+        self.other=None
+        if key in (None,''):
+            self.rs_files=self._find_rs()
+            return dict(self.state(),compare=None)
+        self._refresh_rs(key)
+        # GUARDA: volume e grade são os mesmos objetos; tudo o que muda com a leitura tem de ser novo, senão a edição é afetada.
+        other=object.__new__(Session); other.__dict__.update(self.__dict__)
+        other.id=self.id+':compare'
+        for name in ('rois','masks','previews','saved','anchors','mesh_cache','prepared','roi_geo'): setattr(other,name,{})
+        for name in ('dirty','renamed','recolored'): setattr(other,name,set())
+        other.undo_stack,other.redo_stack=[],[]
+        shown=other.import_rs(key)
+        self.other=other
+        return dict(self.state(),compare=dict(name=other.source_path.name,rois=shown['rois']))
+
+    def compared(self,wanted):
+        if wanted and self.other is None: fail('INVALID_ROI','Estrutura não encontrada.')
+        return self.other if wanted else self
+
     def _replace_source(self, rois, ds, path, digest):
         from radai_nv_click import invalidate
         invalidate(self)
         self.rois,self.original,self.source_path,self.source_hash=rois,ds,path,digest
+        self.estudo,self.preparada,self.in_study,self.from_code=None,False,set(),{}
         self.masks.clear(); self.redo_stack.clear(); self.undo_stack.clear();self.previews.clear()
         self.dirty.clear();self.renamed.clear();self.recolored.clear();self.anchors.clear()
+        names=_LOCKED_NAMES.get((self.geo['uid'],path.name if path else ''),())
+        self.locked=frozenset(i for i,v in rois.items() if v['name'] in names and v.get('editable',True))
         self.bump()
         return self.state()
 
     def _memory(self, extra=0):
         used=(self.geo['volume'].nbytes+sum(m.nbytes for m in self.masks.values())
               +sum(a.nbytes for roi in self.rois.values() for a in roi.get('rings',[]))
+              +sum(roi['voxels'][1].nbytes for roi in self.rois.values() if 'voxels' in roi)
               +sum(p['mask'].nbytes for p in self.previews.values())
               +sum(p['bits'].nbytes for p in getattr(self,'nv_results',{}).values())
               +sum(packed.nbytes for _,packed in getattr(self,'prepared',{}).values())
@@ -589,7 +810,7 @@ class Session:
             return dict(roi=number, revision=self.revision, display_only=True, reason=self.rois[number]['reason'])
         if not self.rois[number].get('editable',True):
             fail('UNSUPPORTED_CONTOUR','O contorno não pode ser editado nesta grade.')
-        if number not in self.prepared and number not in self.dirty:
+        if number not in self.prepared and number not in self.dirty and 'voxels' not in self.study_layer(number):
             was_loaded = number in self.masks
             try:
                 check_preview()
@@ -629,7 +850,7 @@ class Session:
             return self.masks[number]
         self._memory(self.geo['volume'].size)
         m=np.zeros(self.geo['volume'].shape,bool)
-        cached = getattr(self, 'prepared', {}).get(number)
+        cached = getattr(self, 'prepared', {}).get(number) or self.study_layer(number).get('voxels')
         if cached is not None:
             box, bits = cached
             if bits.size:
@@ -741,7 +962,6 @@ class Session:
         return out.getvalue()
 
     def overlay(self,number,plane,index,preview_id=None):
-        from skimage.measure import find_contours
         axis,index=self.plane(plane,index)
         if preview_id and int(number)==0:
             from radai_nv_click import overlay
@@ -787,15 +1007,17 @@ class Session:
                         rings.append(np.column_stack(((x+.5)/w,(y+.5)/h)).tolist())
                     if aligned:
                         return dict(width=w,height=h,polygons=rings,color=self.rois[int(number)]['color'],revision=self.revision)
-                a=self.display.sample(mask,axis,index)
+                if self._trace_only(int(number)):
+                    (z,y,x,*size),crop=self._trace_crop(int(number))
+                    a=np.zeros(self.display.shape[:axis]+self.display.shape[axis+1:],bool)
+                    at=index-(z,y,x)[axis]
+                    if 0<=at<size[axis]: a[tuple(slice(o,o+n) for k,(o,n) in enumerate(zip((z,y,x),size)) if k!=axis)]=crop.take(at,axis=axis)
+                else: a=self.display.sample(mask,axis,index)
                 if axis: a=np.flipud(a)
             else:
                 a=_plane(mask,axis,index)
             h,w=a.shape
-            polygons=[]
-            for c in find_contours(np.pad(a.astype(np.uint8),1),.5):
-                polygons.append(np.column_stack(((c[:,1]-.5)/w,(c[:,0]-.5)/h)).tolist())
-            return dict(width=w,height=h,polygons=polygons,color=self.rois[int(number)]['color'],revision=self.revision)
+            return dict(width=w,height=h,polygons=_polygons(a),color=self.rois[int(number)]['color'],revision=self.revision)
         finally:
             if not was_loaded and int(number) not in self.dirty:
                 self.masks.pop(int(number),None)
@@ -826,8 +1048,47 @@ class Session:
         old=self.rois[number]['name']
         if name==old:return self.state()
         self._push_history((number,None,old,name,number in self.renamed))
-        self.rois[number]['name']=name;self.renamed.add(number);self.bump(number,geometry=False)
+        self.rois[number]['name']=name;self.renamed.add(number);self.bump(number,geometry=False);self._keep_locks()
         return self.state()
+
+    def lock_roi(self,number,locked):
+        """Trava ou destrava uma estrutura. Não muda contorno nenhum, por isso não mexe na revisão nem no histórico."""
+        if type(number) is not int or number not in self.rois:
+            fail('INVALID_ROI','Estrutura não encontrada.')
+        if type(locked) is not bool:
+            fail('INVALID_INPUT','Solicitação inválida.')
+        if locked: self._bounds(number)
+        self.locked=self.locked|{number} if locked else self.locked-{number}
+        self._keep_locks()
+        return self.state()
+
+    def _keep_locks(self,file=None):
+        """Guarda os nomes travados deste arquivo enquanto o app está aberto, para a série reabrir com eles."""
+        name=file or (self.source_path.name if self.source_path else '')
+        names={self.rois[i]['name'] for i in self.locked if i in self.rois}
+        if names: _LOCKED_NAMES[self.geo['uid'],name]=names
+        else: _LOCKED_NAMES.pop((self.geo['uid'],name),None)
+
+    def _free(self,number):
+        if int(number) in self.locked:
+            fail('LOCKED_ROI','A estrutura está travada. Destrave na lista para mudar.',409)
+
+    def _spare(self,added,window,number=None,before=None):
+        """Tira do recorte `added` o que cairia numa estrutura travada, e devolve o nome de cada uma que segurou."""
+        names=[];total=int(np.count_nonzero(before)) if before is not None else 0
+        new=int(np.count_nonzero(added))
+        for other in sorted(self.locked-{number}):
+            try: box=self._bounds(other) if other in self.rois else None
+            except EditError: continue
+            if box is None: continue
+            held=self._cut(other,window)&added
+            hit=int(np.count_nonzero(held))
+            if not hit: continue
+            # GUARDA: quem já mora dentro da travada é parte dela, como a lesão no pulmão; barrar isso impediria desenhar com o corpo travado.
+            inside=int(np.count_nonzero(before[box]&self._cut(other,box)))*2>total if total else hit>=new*.99
+            if inside: continue
+            added&=~held;names.append(self.rois[other]['name'])
+        return names
 
     @staticmethod
     def _color(color):
@@ -846,7 +1107,20 @@ class Session:
         self.rois[number]['color']=color;self.recolored.add(number);self.bump(number,geometry=False)
         return self.state()
 
+    def _hold(self,number,before,after):
+        """O que a edição acrescenta para nas estruturas travadas; o que já estava sobre elas fica como está."""
+        if not self.locked-{number}: return
+        self._memory(after.nbytes*2)
+        added=after&~before
+        z=np.flatnonzero(added.any(axis=(1,2)))
+        if not len(z): return
+        window=(slice(int(z[0]),int(z[-1])+1),slice(0,after.shape[1]),slice(0,after.shape[2]))
+        part=added[window];asked=part.copy()
+        self.stopped=self._spare(part,window,number,before)
+        if self.stopped: after[window]&=~(asked&~part)
+
     def _record(self,number,before,after,anchor=None):
+        self._hold(number,before,after)
 
 
         old_flat,new_flat=before.ravel(),after.ravel()
@@ -855,7 +1129,7 @@ class Session:
             count+=int(np.count_nonzero(old_flat[start:start+block]!=new_flat[start:start+block]))
             if count*6+128>MAX_HISTORY:
                 fail('RESOURCE_LIMIT','Esta ação é grande demais para desfazer com segurança. Edite uma região menor.')
-        if not count:return
+        if not count:return 0
         self._memory(count*6+block*9)
         changes=np.empty(count,dtype=np.uint32);offset=0
         for start in range(0,old_flat.size,block):
@@ -868,8 +1142,10 @@ class Session:
         before.ravel()[changes]=after.ravel()[changes]
         self.anchors[number]=updated
         self.dirty.add(number); self.bump(number)
+        return count
 
     def stroke(self,number,plane,index,points,diameter_mm=5,operation='brush'):
+        self._free(number)
         axis,index=self.plane(plane,index)
         if operation not in ('brush','erase','polygon','polygon-erase'):
             fail('INVALID_OPERATION','Ferramenta inválida.')
@@ -912,11 +1188,86 @@ class Session:
         self._record(int(number),m,after,anchor=(axis+3 if physical else axis,index))
         return self.state()
 
+    def pull(self,number,plane,index,start,end,radius_mm=15,reach_mm=15):
+        """Um arrasto: a borda perto de start acompanha o ponteiro até end, e os cortes vizinhos vão com menos força."""
+        import radai_deformar
+        self._free(number)
+        axis,index=self.plane(plane,index)
+        ends=_finite([start,end])
+        if ends.shape!=(2,2) or ends.min()<0 or ends.max()>1:
+            fail('INVALID_INPUT','Traçado inválido.')
+        physical=plane.startswith('lps_')
+        shape=self.display.shape if physical else self.geo['volume'].shape
+        row,col=(k for k in range(3) if k!=axis)
+        at=np.full((2,3),float(index))
+        at[:,col]=ends[:,0]*shape[col]-.5
+        at[:,row]=ends[:,1]*shape[row]-.5
+        normal=np.eye(3)[axis]
+        if physical:
+            # GUARDA: coronal e sagital da tela têm as linhas invertidas, como em image().
+            if axis: at[:,row]=shape[row]-1-at[:,row]
+            at=at@self.display.matrix.T+self.display.offset
+            normal=self.display.matrix[:,axis]*self.geo['spacing']
+        m=self.mask(number); self._memory(m.nbytes*2)
+        try:
+            box,piece=radai_deformar.Puxao(m,self.geo['spacing'],at[0],normal,radius_mm,reach_mm).ate(at[1])
+        except radai_deformar.Longe:
+            fail('FAR_FROM_CONTOUR','A borda do contorno está fora do círculo.')
+        except (TypeError,ValueError):
+            fail('INVALID_INPUT','Solicitação inválida.')
+        after=m.copy();after[box]=piece
+        self._record(int(number),m,after,anchor=(axis+3 if physical else axis,index))
+        return self.state()
+
+    def copy_slice(self,number,plane,index,step,mode=None):
+        """Copia o contorno do corte para o vizinho. Sem mode, destino ocupado só avisa."""
+        self._free(number)
+        axis,index=self.plane(plane,index)
+        if type(step) is not int or step not in (1,-1) or mode not in (None,'replace','add'):
+            fail('INVALID_INPUT','Solicitação inválida.')
+        physical=plane.startswith('lps_')
+        target=index+step
+        if not 0<=target<(self.display.shape if physical else self.geo['volume'].shape)[axis]:
+            fail('NO_NEIGHBOR_SLICE','Não há corte vizinho deste lado.')
+        oblique=physical and self.display.axes is None
+        m=self.mask(number); self._memory(m.nbytes)
+        # GUARDA: em série oblíqua a grade arredonda na mesma direção a cada corte; a sequência reusa a forma da primeira cópia para não andar.
+        if oblique and self.copied and self.copied[0]==(int(number),axis,index,self.revision):
+            source=self.copied[1]
+        else:
+            source=self.display.trace(m,axis,index) if physical else _plane(m,axis,index)
+        if not source.any():
+            fail('EMPTY_SLICE','Este corte não tem contorno desta estrutura.')
+        def polygons(a): return _polygons(np.flipud(a) if physical and axis else a)
+        # GUARDA: em série oblíqua a fatia guarda voxels que o plano amostrado não mostra; quem diz se há o que perder são os voxels.
+        if physical:
+            where,y,x=self.display.slab(axis,target)
+            old,new=m.ravel()[where],source[y,x]
+        else:
+            old,new=_plane(m,axis,target),source
+        if not new.any():
+            fail('UNWRITABLE_ROI','O contorno é pequeno demais para o corte vizinho. Nada foi copiado.')
+        # GUARDA: contorno de arquivo menor que um voxel aparece na tela e não tem voxel; sem isto a cópia o apagaria sem perguntar.
+        occupied=old.any() or (physical and not oblique and int(number) not in self.dirty
+                               and bool(self.overlay(number,plane,target)['polygons']))
+        if mode is None and occupied and not np.array_equal(old,new):
+            return dict(occupied=True,target=target,polygons=polygons(source),session=self.id,revision=self.revision)
+        after=m.copy()
+        if mode=='add': new=new|old
+        if physical: after.ravel()[where]=new
+        else: _plane(after,axis,target)[:]=new
+        changed=self._record(int(number),m,after,anchor=(axis+3 if physical else axis,target))
+        self.copied=((int(number),axis,target,self.revision),source) if oblique and mode!='add' else None
+        return dict(self.state(),copied={'from':index,'to':target,'changed':changed},
+                    polygons=polygons(self.display.sample(m,axis,target) if physical else _plane(m,axis,target)))
+
     def history(self,redo=False):
         source=self.redo_stack if redo else self.undo_stack
         target=self.undo_stack if redo else self.redo_stack
         if source:
-            record=source.pop(); number,indices,old,new,was_dirty=record[:5]
+            number,indices,old,new,was_dirty=source[-1][:5]
+            if indices is not None or old is None: self._free(number)
+            record=source.pop()
             if indices is None:
                 value=new if redo else old
                 if value is None:
@@ -945,9 +1296,11 @@ class Session:
                 if len(record)>5:self.anchors[number]=set(record[6 if redo else 5])
                 if len(record)>8:self.rois[number]['nv_clicks']=record[8 if redo else 7]
             target.append(record); self.bump(number,geometry=not (indices is None and isinstance(value,(str,tuple))))
+            if number in self.locked: self._keep_locks()
         return self.state()
 
     def interpolate(self,number,plane=None,start=None,end=None,apply=False,preview_id=None):
+        self._free(number)
         if apply:
             p=self.previews.get(preview_id)
             if not p or p['revision']!=self.revision or p['roi']!=int(number):
@@ -964,7 +1317,8 @@ class Session:
         manual=self.anchors.get(int(number),set())
         if automatic:
             anchors=sorted(i for p,i in manual if p==anchor_axis and read(i).any())
-            if len(anchors)<2:
+            # GUARDA: cópias em sequência deixam só âncoras coladas; sem intervalo entre elas valem todos os cortes com contorno.
+            if not any(b-a>1 for a,b in zip(anchors,anchors[1:])):
                 anchors=([i for i in range(self.display.shape[axis]) if read(i).any()] if physical else
                          np.flatnonzero(np.any(m,axis=tuple(i for i in range(3) if i!=axis))).tolist())
         else:
@@ -996,6 +1350,7 @@ class Session:
                 self.display.apply_plane(result,pa,index,np.ones(shape,bool),m)
             else:
                 _plane(result,protected_axis,index)[:]=_plane(m,protected_axis,index)
+        self._hold(int(number),m,result)
         key=secrets.token_urlsafe(20)
         self.previews={key:dict(mask=result,roi=int(number),revision=self.revision)}
         return dict(preview_id=key,revision=self.revision,start=anchors[0],end=anchors[-1],plane=plane,
@@ -1003,6 +1358,7 @@ class Session:
                     changed_voxels=int(np.count_nonzero(result!=m)),session=self.id)
 
     def smooth(self,number,mm):
+        self._free(number)
         mm=validar_suavizacao(mm)
         m=self.mask(number)
         if not m.any():fail('EMPTY_STRUCTURE','A estrutura ainda não tem volume.')
@@ -1010,21 +1366,103 @@ class Session:
         self._record(int(number),m,suavizar_mascara(m,mm,self.geo['spacing']))
         return self.state()
 
+    def to_code(self,number):
+        """A estrutura volta ao desenho do código, tirado da última entrega guardada ao lado da série. Dá para desfazer."""
+        import radai_corrigidas
+        self._free(number)
+        number=int(number); before=self.mask(number); item=self.rois[number].get('estudo') or {}
+        drawn=radai_corrigidas.do_codigo(str(self.folder),self.geo['uid'],str(item.get('chave') or ''),str(item.get('nome') or self.rois[number]['name']))
+        if drawn is None: fail('NO_CODE_VERSION','O contorno automático desta estrutura não está guardado ao lado da série.')
+        self._memory(before.nbytes*4)
+        after=np.array(drawn,dtype=bool)
+        self._record(number,before,after)
+        self.from_code[number]=_mask_sum(after); self.dirty.add(number)
+        return self.state()
+
+    def is_from_code(self,number):
+        """A estrutura está, voxel por voxel, como o código a desenhou: gravada, ela deixa de contar como corrigida à mão."""
+        return number in self.from_code and number in self.masks and self.from_code[number]==_mask_sum(self.masks[number])
+
     def center(self,number):
         rings=self.rois.get(int(number),{}).get('rings')
+        if self.leitura and int(number) in self.rois:
+            roi=self.study_layer(int(number))
+            # GUARDA: peça menor que um voxel tem traço e não tem voxel; o centro dela sai do traço.
+            if self._trace_only(int(number)): rings=[c.ContourData for c in roi['contours'].get('ContourSequence')]
         if rings:
             lo=np.min([ring.min(axis=0) for ring in rings],axis=0)
             hi=np.max([ring.max(axis=0) for ring in rings],axis=0)
             center=(lo+hi)/2
             idx=np.linalg.solve(self.display.original_to_world,center-self.geo['origin'])
             return dict(session=self.id,revision=self.revision,roi=int(number),indices_zyx=idx.tolist(),display_indices=self.display.indices(center).tolist(),center_lps=center.tolist())
-        m=self.mask(number)
-        count=int(np.count_nonzero(m))
-        if not count:fail('EMPTY_STRUCTURE','A estrutura ainda não tem volume.')
+        was_loaded=int(number) in self.masks
+        try:
+            m=self.mask(number)
+            count=int(np.count_nonzero(m))
+            if not count:fail('EMPTY_STRUCTURE','A estrutura ainda não tem volume.')
 
-        indices=np.array([np.dot(np.arange(m.shape[i]),m.sum(axis=tuple(j for j in range(3) if j!=i),dtype=np.int64))/count for i in range(3)])
+            indices=np.array([np.dot(np.arange(m.shape[i]),m.sum(axis=tuple(j for j in range(3) if j!=i),dtype=np.int64))/count for i in range(3)])
+        finally:
+            if not was_loaded and int(number) not in self.dirty: self.masks.pop(int(number),None)
         center=self.geo['origin']+self.geo['direction']@(indices[::-1]*np.asarray(self.geo['spacing'][::-1]))
         return dict(session=self.id,revision=self.revision,roi=int(number),indices_zyx=indices.tolist(),display_indices=self.display.indices(center).tolist(),center_lps=center.tolist())
+
+    def _role(self,number):
+        """Linfonodo, vaso ou drenagem, pelo nome de fábrica quando a clínica usa outro; trocado nesta edição, vale o novo."""
+        from radai_axila import nome_da_descricao
+        from radai_linfonodo import papel
+        from radai_sets import nome_padrao_da_descricao
+        roi=self.rois[number];source=roi.get('original')
+        text=source.get('ROIDescription','') if source is not None else roi.get('estudo',{}).get('descricao_roi','') if self.preparada else ''
+        descricao='' if number in self.renamed else text
+        return papel(roi['name'],nome_padrao_da_descricao(descricao) or nome_da_descricao(descricao))
+
+    def _bounds(self,number):
+        """Caixa ocupada, None se a estrutura está vazia e erro se esta grade não a lê."""
+        if number not in self.masks and number not in self.prepared and self.prepare_roi(number).get('display_only'):
+            fail('AMBIGUOUS_HOLES','Geometria original disponível para visualização.')
+        if number in self.prepared:
+            box,bits=self.prepared[number]
+            return box if bits.size else None
+        mask=self.masks[number]
+        z=np.flatnonzero([plane.any() for plane in mask])
+        if not len(z):return None
+        flat=mask[z[0]:z[-1]+1].any(axis=0)
+        return tuple(slice(int(v[0]),int(v[-1])+1) for v in (z,np.flatnonzero(flat.any(axis=1)),np.flatnonzero(flat.any(axis=0))))
+
+    def _cut(self,number,window):
+        """A máscara só na janela, sem montar a grade inteira da estrutura guardada em bits."""
+        if number not in self.masks and number not in self.prepared:self.prepare_roi(number)
+        if number not in self.prepared:return self.masks[number][window]
+        box,bits=self.prepared[number]
+        out=np.zeros([w.stop-w.start for w in window],bool)
+        z,y,x=[(max(w.start,b.start),min(w.stop,b.stop)) for w,b in zip(window,box)]
+        if z[0]<z[1] and y[0]<y[1] and x[0]<x[1]:
+            rows=np.unpackbits(bits[z[0]-box[0].start:z[1]-box[0].start,y[0]-box[1].start:y[1]-box[1].start],axis=2,count=box[2].stop-box[2].start)
+            out[tuple(slice(a-w.start,b-w.start) for (a,b),w in zip((z,y,x),window))]=rows[:,:,x[0]-box[2].start:x[1]-box[2].start]
+        return out
+
+    def nodes(self):
+        """Linfonodos a até 1 cm de um vaso e com parte fora das drenagens. A conta só vê o recorte em volta de cada um."""
+        import radai_linfonodo as conta
+        spacing=[float(v) for v in self.geo['spacing']]
+        groups={'no':{},'vaso':{},'drenagem':{}};unread=set();found=[]
+        for number in self.rois:
+            role=self._role(number)
+            if not role:continue
+            try:box=self._bounds(number)
+            except EditError:unread.add(role);continue
+            if box:groups[role][number]=box
+        # GUARDA: sem ler uma das drenagens, o linfonodo que está dentro dela pareceria fora.
+        able=bool(groups['vaso'] and groups['drenagem']) and 'drenagem' not in unread
+        for number,box in groups['no'].items() if able else ():
+            window=tuple(slice(max(0,b.start-n),min(size,b.stop+n)) for b,n,size in zip(box,conta.alcance(spacing),self.geo['volume'].shape))
+            vessels,drains=[((n,self._cut(n,window)) for n in groups[role]) for role in ('vaso','drenagem')]
+            for item in conta.conferir(self._cut(number,window),vessels,drains,spacing):
+                indices=np.array([w.start+c for w,c in zip(window,item['centro'])])
+                center=self.geo['origin']+self.geo['direction']@(indices[::-1]*np.asarray(self.geo['spacing'][::-1]))
+                found.append(dict(roi=number,vessel=item['vaso'],drainage=item['drenagem'],mm=item['mm'],ml=item['ml'],part=item['parte'],center_lps=center.tolist()))
+        return dict(session=self.id,revision=self.revision,checked=able and 'vaso' not in unread,nodes=found)
 
     def scene(self,known=None,rois=None,studio=None):
         from radai_contour_scene import scene
@@ -1033,11 +1471,24 @@ class Session:
     def cardiac_study(self):
         from radai_leitura_ativa import LeituraCancelada
         try:
+            if self.leitura: return self._study_heart()
             return radai_estudo_cardiaco.cena(self.folder,self.geo['uid'],check_preview)
         except LeituraCancelada:
             raise
         except (OSError,EOFError,ValueError,KeyError,ImportError) as exc:
+            if self.leitura and folder_gone(self.folder): raise folder_gone(self.folder) from None
+            if getattr(exc,'codigo','INCOMPLETO')!='INCOMPLETO': raise study_error(exc,self.folder) from exc
             raise EditError('CARDIAC_STUDY','Não foi possível abrir o estudo cardíaco desta série.',409) from exc
+
+    def _study_heart(self):
+        """As câmaras guardadas no próprio estudo, com o prefixo que as separa da aorta e das outras estruturas dele."""
+        from radai_estudo_modos import CORACAO
+        if not self.estudo.coracao: raise ValueError('Estudo sem coração.')
+        with tempfile.TemporaryDirectory(prefix='radai_estudo_') as stage:
+            radai_estudo_cardiaco.publicar(self.estudo.ler_coracao(),stage,self.geo['uid'])
+            shown=radai_estudo_cardiaco.cena(stage,self.geo['uid'],check_preview)
+        for item in shown['meshes']+shown['curves']: item['roi']=CORACAO+item['roi']
+        return shown
 
     def _verify_sources(self):
         for path,signature in self.source_signatures.items():
@@ -1092,35 +1543,109 @@ class Session:
         finally:
             if part.exists(): part.unlink()
 
-    def save(self):
+    def _draw(self,stage,numbers):
+        """As máscaras de `numbers` pelo gravador da suíte: (imagens, dataset lido de volta, {número no arquivo: ROI})."""
+        import engine
+        from rt_utils import ds_helper,image_helper
+        from rt_utils.rtstruct import RTStruct
+        clean=Path(stage)/'series'; clean.mkdir()
+        for i,src in enumerate(self.geo['files']):
+            engine.copiar_como_parte_10(src,clean/('slice_%05d.dcm'%i))
+        images=image_helper.load_sorted_image_series(str(clean))
+        for key in ('StudyDate','StudyTime','StudyID'):
+            # GUARDA: podem faltar em imagem anonimizada, e o rt_utils os lê sem conferir.
+            if key not in images[0]: setattr(images[0],key,'')
+        rt=RTStruct(images,ds_helper.create_rtstruct_dataset(images))
+        if not numbers: return images,rt.ds,{}
+        mapping={}
+        for number in sorted(numbers):
+            mask=self.mask(number)
+            label='ROI_EDIT_%d'%number
+            writer_add_roi(engine,rt,mask,label,self.rois[number]['color'],self.geo)
+            mapping[len(rt.ds.StructureSetROISequence)]=number
+        generated=Path(stage)/'generated.dcm'
+        plane=engine.plano_da_serie(clean)
+        engine.para_o_plano_da_serie(rt.ds,plane)
+        def closed_types(dataset,report):
+
+
+            if report.get('tps') != engine.TPS_MONACO:
+                for rc in dataset.get('ROIContourSequence',[]):
+                    for c in rc.get('ContourSequence',[]): c.ContourGeometricType='CLOSEDPLANAR_XOR'
+        engine.gravar_rtstruct(rt.ds,str(generated),plano=plane,
+                              dxdy=tuple(self.geo['spacing'][1:][::-1]),finalizar=closed_types)
+        return images,pydicom.dcmread(str(generated)),mapping
+
+    def compor(self,stage,numbers):
+        """RTSTRUCT temporário só com `numbers`, para entrar no NIfTI da série. A que não foi redesenhada leva o traço que já tinha."""
+        import engine
+        from pydicom.dataset import Dataset
+        traced=[i for i in numbers if i not in self.dirty and self.study_layer(i).get('contours')]
+        _images,out,mapping=self._draw(stage,[i for i in numbers if i not in traced])
+        for seq,attr in (('StructureSetROISequence','ROINumber'),('ROIContourSequence','ReferencedROINumber'),('RTROIObservationsSequence','ReferencedROINumber')):
+            items=[r for r in out.get(seq,[]) if int(getattr(r,attr)) in mapping]
+            for r in items: setattr(r,attr,mapping[int(getattr(r,attr))])
+            for number in traced:
+                r=Dataset(); setattr(r,attr,number)
+                if seq=='ROIContourSequence':
+                    r.ContourSequence=Sequence([])
+                    for ring in self.rois[number]['contours'].get('ContourSequence'):
+                        c=Dataset(); c.ContourGeometricType=ring.ContourGeometricType
+                        c.NumberOfContourPoints=len(ring.ContourData)
+                        c.ContourData=[format(v,'.4f') for v in np.asarray(ring.ContourData,float).ravel()]
+                        r.ContourSequence.append(c)
+                elif seq=='StructureSetROISequence': r.ReferencedFrameOfReferenceUID=self.geo['frame']
+                else: r.ObservationNumber=number;r.ROIInterpreter=''
+                items.append(r)
+            for r in items:
+                number=int(getattr(r,attr));roi=self.rois[number];item=roi.get('estudo',{})
+                if seq=='StructureSetROISequence':
+                    r.ROIName=roi['name'];r.ROIGenerationAlgorithm='MANUAL'
+                    r.ROIDescription=item.get('descricao_roi','')
+                    r.ROIGenerationDescription=(item.get('descricao','') if number in traced else
+                                                'NV-Segment-CT (VISTA-3D), point-guided' if roi.get('nv_clicks') else
+                                                'Local Suite contour editor; manual edits; unapproved')
+                elif seq=='ROIContourSequence': r.ROIDisplayColor=list(roi['color'])
+                else:
+                    r.RTROIInterpretedType=item.get('tipo_rt','')
+                    r.ROIObservationDescription=item.get('observacao','')
+            setattr(out,seq,Sequence(items))
+        out.SpecificCharacterSet='ISO_IR 192'
+        out.file_meta.TransferSyntaxUID=ImplicitVRLittleEndian
+        path=Path(stage)/'mudadas.dcm'
+        engine.gravar_dicom_em_fluxo(out,str(path),implicit_vr=True,little_endian=True)
+        checked=pydicom.dcmread(str(path))
+        written={int(r.ReferencedROINumber) for r in checked.get('ROIContourSequence',[]) if r.get('ContourSequence')}
+        if set(numbers)-written:
+            fail('UNWRITABLE_ROI','Uma estrutura é pequena demais para gerar contorno fechado. Nada foi gravado.')
+        self._verify_written_masks(checked)
+        return path
+
+    def recibo(self,dest,structures,fallback=False,rois=False):
+        """O que a tela recebe depois de gravar. `dest` entra na lista da série e no download."""
+        key=secrets.token_urlsafe(20); self.saved[key]=dest
+        self._keep_locks(dest.name)
+        if not fallback: self.rs_files[secrets.token_urlsafe(12)]=dict(path=dest,name=dest.name,label='RADAI_EDIT')
+        from radai_archive import PREFIXO_DA_EXTRACAO
+        from radai_series_source import PREFIX
+        # GUARDA: a faxina apaga a pasta extraída de um .zip depois de algumas horas, com a cópia dentro.
+        from_zip=any(p.startswith((PREFIXO_DA_EXTRACAO,PREFIX)) for p in self.folder.parts)
+        return dict(session=self.id,revision=self.revision,basename=dest.name,structures=structures,rs_files=self._rs_list(),
+                    download_url='/api/contour-edit/download?s=%s&file=%s'%(self.id,key),from_zip=from_zip,
+                    **(dict(rois=self.state()['rois']) if rois else {}),
+                    fallback=fallback,message=('A pasta original não permite gravação. Baixe a cópia pelo botão de download.' if fallback else
+                        'A série veio de um .zip, e a cópia está numa pasta temporária. Baixe-a para guardar.' if from_zip else 'Nova cópia gravada ao lado da série. O original foi preservado.'))
+
+    def save(self,rois=None):
+        if self.preparada:
+            from radai_entrega_pronta import salvar_da_sessao
+            return salvar_da_sessao(self,rois)
         if not (self.dirty or self.renamed or self.recolored):
             fail('NO_CHANGES','Não há alterações para gravar.')
         self._verify_sources()
         import engine
-        from rt_utils import RTStructBuilder
         with tempfile.TemporaryDirectory(prefix='radai_edit_writer_') as stage:
-            clean=Path(stage)/'series'; clean.mkdir()
-            for i,src in enumerate(self.geo['files']):
-                engine.copiar_como_parte_10(src,clean/('slice_%05d.dcm'%i))
-            rt=RTStructBuilder.create_new(dicom_series_path=str(clean))
-            mapping={}
-            for number in sorted(self.dirty):
-                mask=self.mask(number)
-                label='ROI_EDIT_%d'%number
-                writer_add_roi(engine,rt,mask,label,self.rois[number]['color'],self.geo)
-                mapping[len(rt.ds.StructureSetROISequence)]=number
-            generated=Path(stage)/'generated.dcm'
-            plane=engine.plano_da_serie(clean)
-            engine.para_o_plano_da_serie(rt.ds,plane)
-            def closed_types(dataset,report):
-
-
-                if report.get('tps') != engine.TPS_MONACO:
-                    for rc in dataset.get('ROIContourSequence',[]):
-                        for c in rc.get('ContourSequence',[]): c.ContourGeometricType='CLOSEDPLANAR_XOR'
-            engine.gravar_rtstruct(rt.ds,str(generated),plano=plane,
-                                  dxdy=tuple(self.geo['spacing'][1:][::-1]),finalizar=closed_types)
-            new=pydicom.dcmread(str(generated))
+            images,new,mapping=self._draw(stage,self.dirty)
             out=copy.deepcopy(self.original if self.original is not None else new)
             if self.original is None:
                 for seq in ('StructureSetROISequence','ROIContourSequence','RTROIObservationsSequence'): out[seq].value=Sequence()
@@ -1166,6 +1691,10 @@ class Session:
             out.StructureSetDescription='Manual contour editing; original preserved. Review required.'
             out.decode()
             out.SpecificCharacterSet='ISO_IR 192'
+            # GUARDA: o padrão DICOM exige os três mesmo vazios, e o rt_utils não grava nenhum. O operador da imagem não é o deste RTSTRUCT.
+            for key in ('AccessionNumber','ReferringPhysicianName'):
+                if key not in out: setattr(out,key,images[0].get(key) or '')
+            if 'OperatorsName' not in out: out.OperatorsName=''
             now=time.localtime(); out.StructureSetDate=time.strftime('%Y%m%d',now); out.StructureSetTime=time.strftime('%H%M%S',now)
             out.InstanceCreationDate=out.StructureSetDate; out.InstanceCreationTime=out.StructureSetTime
             for key in ('ReviewDate','ReviewTime','ReviewerName','DigitalSignaturesSequence','MACParametersSequence'):
@@ -1186,34 +1715,149 @@ class Session:
                 target_dir=Path(tempfile.gettempdir())/'radai_contour_edits'; target_dir.mkdir(exist_ok=True)
                 dest=target_dir/filename; fallback=True
                 self._publish_copy(tmp,dest)
-            key=secrets.token_urlsafe(20); self.saved[key]=dest
-            return dict(session=self.id,revision=self.revision,basename=filename,
-                        download_url='/api/contour-edit/download?s=%s&file=%s'%(self.id,key),
-                        fallback=fallback,message=('A pasta original não permite gravação. Baixe a cópia pelo botão de download.' if fallback else 'Nova cópia gravada ao lado da série. O original foi preservado.'))
+            try:
+                from radai_entrega_pronta import levar_do_rtstruct
+                if not fallback: levar_do_rtstruct(self,tmp,self.dirty|self.renamed|self.recolored)
+            except Exception:
+
+                logging.getLogger(__name__).warning('A edição não entrou nas estruturas preparadas da série.',exc_info=True)
+            return self.recibo(dest,len(written),fallback)
 
 
-def open_session(ticket,source='thumbnail',uid=None,rs=None):
+def open_study(folder,uid,files):
+    """O estudo da série, conferido contra os cabeçalhos antes de ler um pixel."""
+    import radai_estudo_formato as formato
+    try:
+        if not files: raise formato.Recusa('SEM_IMAGENS')
+        formato._atual(formato.base(folder,uid))
+        try: geo=header_geometry(files,uid)
+        except EditError as exc: raise formato.Recusa('IMAGENS_MUDARAM',exc.code) from exc
+        return formato.abrir(folder,uid,geo)
+    except formato.Recusa as refusal:
+        raise study_error(refusal,folder) from refusal
+    except OSError:
+        raise folder_gone(folder) or EditError('LER_ESTUDO','Não foi possível ler o arquivo do estudo. Tente de novo.',409) from None
+
+
+def list_in_archive(session,receipt):
+    """A série gravada aqui entra no Acervo Local, com o tempo e o esforço que a fila já tiver anotado dela."""
+    import radai_archive
+    from radai_dicom import sem_prefixo
+    if receipt['fallback'] or receipt['from_zip']: return
+    place=lambda folder:os.path.normcase(os.path.abspath(sem_prefixo(folder)))
+    h,uid=session.geo['headers'][0],session.geo['uid']
+    try:
+        old=next((r for r in radai_archive.iterar_acervo() if r.get('uid')==uid and place(r.get('pasta') or '')==place(session.listed)),{})
+        if not radai_archive.registrar_serie(uid=uid,pasta=session.listed,rs=receipt['basename'],date=h.get('SeriesDate') or h.get('StudyDate'),pid=h.get('PatientID'),
+                estruturas=receipt['structures'],secs=old.get('secs'),maquina=os.environ.get('RADAI_MACHINE') or socket.gethostname(),ver='Click AI Studio',
+                modalidade=h.get('Modality'),esforco=old.get('esforco')): raise OSError('O índice não pôde ser escrito.')
+    except Exception:
+
+        logging.getLogger(__name__).warning('A série gravada não entrou no acervo.',exc_info=True)
+
+
+def _working(session):
+    """Desenho não gravado, ou sugestão do Click AI à espera."""
+    from radai_nv_click import _queue_of
+    return bool(session.dirty or session.renamed or session.recolored or getattr(session,'nv_progress',None) or getattr(_queue_of(session.id),'jobs',None))
+
+
+def _room(drafts=None):
+    """Fecha as sessões vencidas e recusa quando não cabe mais uma. Chamar com `_LOCK`."""
+    now=time.monotonic()
+
+    for key in drafts if isinstance(drafts,list) else ():
+        if str(key) in _SESSIONS: _SESSIONS[str(key)].touched=now
+    for s in list(_SESSIONS.values()):
+        if now-s.touched>TTL and not _working(s): close_session(s.id)
+    if len(_SESSIONS)>=MAX_SESSIONS:
+        # GUARDA: navegador fechado à força não avisa o servidor; sem ceder a vaga parada, ninguém mais abre outra série.
+        idle=[s for s in _SESSIONS.values() if now-s.touched>TTL or s.left is not None or not _working(s)]
+        if idle: close_session(min(idle,key=lambda s:(_working(s),s.left is None,s.touched)).id)
+    if len(_SESSIONS)>=MAX_SESSIONS:
+        fail('SESSION_LIMIT','Há desenhos não salvos em outras séries. Salve ou descarte um deles para abrir esta.',409)
+
+
+def open_session(ticket,source='thumbnail',uid=None,rs=None,drafts=None):
+    if source in ('estudo','exame'):
+        with _LOCK: _room(drafts)
     folder,uid,files=resolve_ticket(ticket,source,uid)
+    estudo=open_study(folder,uid,files) if source=='estudo' else None
     with _LOCK:
-        now=time.monotonic()
-        for key in list(_SESSIONS):
-            if now-_SESSIONS[key].touched>TTL: close_session(key)
-        if len(_SESSIONS)>=MAX_SESSIONS:
-            fail('SESSION_LIMIT','Feche uma sessão de edição antes de abrir outra.',409)
-        session=Session(folder,uid,files)
+        _room(drafts)
+        session=Session(folder,uid,files,estudo)
+        # GUARDA: o exame sem estudo também só se vê; a trava vem antes de a sessão ser alcançada.
+        if source=='exame': session.leitura,session.unnamed,session.rs_files,session.tem_estudo=True,[],{},False
+        import radai_thumbnail
+        session.listed=str(radai_thumbnail.resolver(ticket)[0] or folder)
+        session.ticket=(ticket,source)
         if rs: session.import_rs(rs)
+        elif estudo is None and session.tem_estudo and not session.rs_files:
+            try: session.import_rs(PREPARED)
+            except EditError:
+
+                logging.getLogger(__name__).info('As estruturas preparadas desta série não abriram.')
         _SESSIONS[session.id]=session
         return session.state()
 
 
-def get_session(key):
+def get_session(key,operation=None):
+    """A sessão aberta. Quem não diz a operação, ou diz uma fora de READ_OPERATIONS, não alcança a que só mostra."""
     with _LOCK:
         session=_SESSIONS.get(str(key))
-        if session is None or time.monotonic()-session.touched>TTL:
+        if session is None or time.monotonic()-session.touched>TTL and not _working(session):
             close_session(key)
             fail('SESSION_EXPIRED','A sessão expirou. Abra a série novamente.',404)
+        if session.leitura and operation not in READ_OPERATIONS:
+            fail('READ_ONLY','Este caso só pode ser visto. Para editar, exporte o RTSTRUCT e abra no Click AI Studio.',409)
         session.touched=time.monotonic()
         return session
+
+
+def _pending(session):
+    """O que se perderia ao fechar: desenho, sugestão pronta ou clique em andamento."""
+    return _working(session) or bool((session.click or {}).get('state')=='running' or any('nv' in p for p in list(session.previews.values())))
+
+
+def leave(key,csrf,page,screen=None):
+    """A página saiu do ar. A sessão espera alguns minutos por ela, com o que estiver em andamento."""
+    with _LOCK:
+        session=_SESSIONS.get(str(key))
+        # GUARDA: o aviso da página antiga pode chegar depois de a nova já ter retomado; o número da página separa as duas.
+        if session is None or session.leitura or page!=session.page: return
+        if not isinstance(csrf,str) or not secrets.compare_digest(csrf,session.csrf):
+            fail('INVALID_TOKEN','A sessão de edição expirou.',403)
+        session.left=stamp=time.monotonic()
+        session.screen=screen if isinstance(screen,dict) else None
+        wait=LEFT_SECONDS if _pending(session) else LEFT_IDLE_SECONDS
+    def expire():
+        with _LOCK:
+            if _SESSIONS.get(session.id) is session and session.left==stamp: close_session(session.id)
+    timer=threading.Timer(wait,expire); timer.daemon=True; timer.start()
+
+
+def attach(keys,reload=False):
+    """Devolve à página as sessões que ela deixou abertas. Sem recarga, só volta a que tem algo por terminar."""
+    if not isinstance(keys,list) or type(reload) is not bool: fail('INVALID_INPUT','Solicitação inválida.')
+    found=[]
+    until=time.monotonic()+1
+    for key in keys[:MAX_SESSIONS]:
+        while True:
+            with _LOCK:
+                session=_SESSIONS.get(str(key));now=time.monotonic()
+                if session is None or session.leitura: session=None;break
+                # GUARDA: na recarga a página nova pode chegar antes do aviso da antiga; é ele que traz a tela.
+                if session.left is not None or reload and now>=until:
+                    if not reload and not _pending(session): session=None;break
+                    away=now-session.left if session.left is not None else 0.
+                    session.left=None;session.page+=1;session.touched=now
+                    break
+                if not reload: session=None;break
+            time.sleep(.05)
+        if session:
+            with session.lock:
+                found.append(dict(session.state(),b=session.ticket[0],source=session.ticket[1],away=round(away,2),screen=session.screen))
+    return {'sessions':found}
 
 
 def close_session(key):

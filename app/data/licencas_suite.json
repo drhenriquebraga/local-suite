@@ -528,6 +528,41 @@
       "sha256": "21eeb77ed84ba6d5c20518ea8673a6359010198ac25453ff972db9afdcc1522c"
     },
     {
+      "id": "musculos_ombro",
+      "titulo": "MuscleMap · músculos do ombro",
+      "finalidade": "Músculos que limitam os níveis das drenagens da mama na TC.",
+      "autoria": "Marnee J. McKay, Kenneth A. Weber II, Evert O. Wesselink, James M. Elliott e colaboradores, MuscleMap",
+      "licenca_codigo": "MIT",
+      "licenca_pesos": "MIT, conforme o repositório do modelo.",
+      "fontes": [
+        {
+          "rotulo": "Projeto dos autores",
+          "url": "https://github.com/MuscleMap/MuscleMap"
+        },
+        {
+          "rotulo": "Termos ou distribuição dos pesos",
+          "url": "https://zenodo.org/records/21929873"
+        }
+      ],
+      "integracao": "Integração e empacotamento pela Local Suite.",
+      "origem": "Software de terceiros",
+      "ambientes": [
+        "Modelos da suíte"
+      ],
+      "versoes": [
+        "1.4 · Zenodo 21929873"
+      ],
+      "perfis": [
+        "full"
+      ],
+      "ferramenta": "musculos_ombro",
+      "observacoes": "Só roda quando uma drenagem da mama é pedida. Os músculos limitam os níveis e não são entregues como contorno.",
+      "evidencia_versao": "Revisão, release ou digest fixado no registro de downloads da suíte.",
+      "dados_treinamento": "O pacote distribui modelos. Acesso e uso das imagens originais dependem do titular do conjunto de dados.",
+      "opcional": false,
+      "sha256": "258742dfd409f6dbf410b5cb804243a678db3c2d9a7160473052ee8938a8167d"
+    },
+    {
       "id": "neuro-anatomy-cerebra-ants",
       "titulo": "CerebrA, MNI-ICBM152 e ANTsPy",
       "finalidade": "Transferência dos rótulos anatômicos do atlas para a RM do indivíduo por registro.",
@@ -968,7 +1003,7 @@
       ],
       "versoes": [
         "4067bddc3c875af62c6917362661d3d3d1d0036b",
-        "NEURO RT 1.3.23"
+        "NEURO RT 1.4.0"
       ],
       "observacoes": "A ferramenta usa os traçados manuais e o algoritmo geométrico. O aviso Apache-2.0 do Nidus acompanha o plugin.",
       "perfis": [
@@ -978,7 +1013,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "b90bbbcedd1bf87c30fef53be0a77486e0d9a9b02f2df48c132a0c6364793698"
+      "sha256": "a86c91acf6fb322f525cd740a7c70eb8e1293d9045c917e44e728d79b38f4098"
     },
     {
       "id": "neuro-python-aenum",
@@ -1672,7 +1707,7 @@
         "Windows x64 · plugin opcional"
       ],
       "versoes": [
-        "1.3.23"
+        "1.4.0"
       ],
       "observacoes": "O SETUP é disponibilizado como opção. As dez entradas de recursos do plugin se preparam separadamente do código. A instalação presente na estação pode ter versão diferente.",
       "perfis": [
@@ -1682,7 +1717,7 @@
       "selecao_plugin": "base",
       "opcional": false,
       "evidencia_versao": "Versão da distribuição de referência ou da receita de instalação. A instalação da estação é verificada separadamente.",
-      "sha256": "3fba22a901bf194910e9cc79cbf56f25cdde86a3f0e46190fb31c5bcbc61f8e3"
+      "sha256": "baae1f188b8dc56e309ced633336d479087c0be87b501c2ca60ad7b0e256cdea"
     },
     {
       "id": "nv_segment_ct",

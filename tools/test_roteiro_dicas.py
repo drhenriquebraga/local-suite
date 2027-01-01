@@ -28,7 +28,7 @@ class TestDicas(unittest.TestCase):
         for lang, dados in entradas.items():
             with self.subTest(lang=lang):
                 self.assertEqual(set(dados["tips"]), set(guia.DESTINOS))
-                self.assertEqual(len(set(dados["tips"].values())), 29)
+                self.assertEqual(len(set(dados["tips"].values())), len(guia.DESTINOS))
                 self.assertEqual(set(dados["labels"]), set(entradas["en"]["labels"]))
                 self.assertTrue(all(x.strip() for x in dados["labels"].values()))
                 for passo in guia.PASSOS:
@@ -36,6 +36,23 @@ class TestDicas(unittest.TestCase):
                     self.assertTrue(dados["tips" if "dica" in passo else "labels"][passo.get("dica", passo.get("texto"))])
                 if lang != "pt-BR":
                     self.assertTrue(all(dados["tips"][k] != entradas["pt-BR"]["tips"][k] for k in guia.DESTINOS))
+
+    def test_guia_das_telas_por_idioma(self):
+        telas = json.loads((guia.DATA / "guias-telas.json").read_text(encoding="utf8"))
+        listas = json.loads((guia.DATA / "guias-telas-linguas.json").read_text(encoding="utf8"))
+        self.assertEqual(listas["pt"], list(dict.fromkeys(f for tela in telas.values() for f in tela)))
+        self.assertEqual({idiomas.canonico(c) for c in listas}, {item[0] for item in idiomas.IDIOMAS})
+        for c, lista in listas.items():
+            self.assertEqual(len(lista), len(listas["pt"]), c)
+        curta = {"pt": ["Tela", "Passo"], "en": ["Screen", None], "zh": ["屏幕"], "ar": ["شاشة", "خطوة"]}
+        guia._guias.cache_clear()
+        self.addCleanup(guia._guias.cache_clear)
+        with tempfile.TemporaryDirectory() as pasta, patch.object(guia, "DATA", Path(pasta)):
+            (guia.DATA / "guias-telas.json").write_text(json.dumps({"/x": ["Tela", "Passo"]}), encoding="utf8")
+            (guia.DATA / "guias-telas-linguas.json").write_text(json.dumps(curta), encoding="utf8")
+            for lingua, frases, saiu in (("en", ["Screen", "Passo"], "en"), ("ar", curta["ar"], "ar"),
+                                         ("zh-CN", curta["pt"], "pt-BR"), ("fr", curta["pt"], "pt-BR")):
+                self.assertEqual(guia.guias_na_lingua(lingua), ({"/x": frases}, saiu))
 
     def test_uma_por_abertura_e_apenas_apos_renderizar(self):
         s = guia.Sessao(self.cfg)
@@ -59,12 +76,12 @@ class TestDicas(unittest.TestCase):
     def test_ciclo_e_preferencia(self):
         guia.gravar_marca(self.cfg)
         ids = []
-        for _ in range(29):
+        for _ in range(len(guia.DESTINOS)):
             s = guia.Sessao(self.cfg)
             prox = s.agir("inicio", self.tab)["id"]
             s.agir("exibida", self.tab, prox)
             ids.append(prox)
-        self.assertEqual(len(set(ids)), 29)
+        self.assertEqual(len(set(ids)), len(guia.DESTINOS))
         s = guia.Sessao(self.cfg)
         with self.assertRaises(ValueError):
             s.agir("preferencia", self.tab, "0")

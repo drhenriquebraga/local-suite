@@ -7,7 +7,7 @@
   const CAMINHOS = {
     pointer: 'M4 3l15 9-7 2-3 7z', pencil: 'M4 16L16 4l4 4L8 20H4zM14 6l4 4',
     brush: 'M14 4l6 6-8 8-6-6zM6 12c-5 0-1 8-5 9 6 1 11-1 11-3', eraser: 'M3 14L14 3l7 7-11 11H6zM8 9l7 7M10 21h11',
-    ruler: 'M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',
+    puxar: 'M3 20c5 0 5-8 9-8s4 8 9 8M12 12V3M9 6l3-3 3 3', ruler: 'M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',
     pan: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
     window: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M15 5v14M18 8v8',
     zoomIn: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15 15l6 6M10 7v6M7 10h6', zoomOut: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15 15l6 6M7 10h6',
@@ -15,15 +15,17 @@
     undo: 'M8 4L3 9l5 5M3 9h10a7 7 0 0 1 0 14', redo: 'M16 4l5 5-5 5M21 9H11a7 7 0 0 0 0 14',
     maximizar: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', olho: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12ZM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
     olhoFechado: 'M2 12s4 5 10 5 10-5 10-5M4 20 20 4', layout: 'M3 4h18v16H3zM14 4v16M14 12h7', voltar: 'M19 12H5M11 6l-6 6 6 6',
+    contornos: 'M4 7.5 12 4l8 3.5-8 3.5zM4 12l8 3.5 8-3.5M4 16.5 12 20l8-3.5',
     cadeado: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', aberto: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.5-2', anterior: 'M15 5l-7 7 7 7', proximo: 'M9 5l7 7-7 7',
     acima: 'M12 19V6M6 12l6-6 6 6', abaixo: 'M12 5v13M6 12l6 6 6-6', limpar: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', fechar: 'M6 6l12 12M18 6 6 18',
   };
   const NOMES = {
-    pointer: 'Navegar (V)', pencil: 'Lápis: contorno fechado (P; Alt retira)', brush: 'Pincel: inclui (B)', eraser: 'Borracha: retira (E)', ruler: 'Régua (R)', pan: 'Arrastar (H ou espaço)',
-    window: 'Janela e nível (W)', zoomIn: 'Aproximar (Ctrl+roda)', zoomOut: 'Afastar (Ctrl+roda)', fit: 'Enquadrar (F)', interpolate: 'Interpolar cortes vazios (I)',
-    undo: 'Desfazer (Ctrl+Z)', redo: 'Refazer (Ctrl+Y)',
+    pointer: 'Navegar (V)', pencil: 'Lápis (P; Alt retira)', brush: 'Pincel (B; Ctrl segurado: borracha)', eraser: 'Borracha (E)', puxar: 'Deformar contorno em 3D (D)', ruler: 'Medir distância (R)', pan: 'Arrastar (H ou espaço)',
+    window: 'Janela / nível (W)', zoomIn: 'Aproximar (Ctrl+roda)', zoomOut: 'Afastar (Ctrl+roda)', fit: 'Ajustar à tela (F)', interpolate: 'Interpolar contornos (I)',
+    undo: 'Desfazer (Ctrl+Z)', redo: 'Refazer (Ctrl+Y)', contornos: 'Contornos',
   };
-  const FERRAMENTAS = ['pointer', 'pencil', 'brush', 'eraser', 'ruler', 'pan', 'window'];
+  const FERRAMENTAS = ['pointer', 'pencil', 'brush', 'eraser', 'puxar', 'ruler', 'pan', 'window'];
+  const DESENHAM = ['brush', 'eraser', 'pencil', 'puxar'];
   const svg = (k, tam) => `<svg viewBox="0 0 24 24" ${tam ? `width="${tam}" height="${tam}"` : ''} fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${CAMINHOS[k]}"/></svg>`;
   const JANELAS = [['Partes moles', 400, 40], ['Gordura e fáscias', 300, -40], ['Osso', 1800, 400], ['Pulmão', 1500, -600], ['Angio', 800, 200]];
   const FAIXAS_HU = [['', 'Qualquer densidade', null], ['gordura', 'Gordura (−150 a −30 HU)', [-150, -30]], ['moles', 'Partes moles (0 a 100 HU)', [0, 100]],
@@ -55,16 +57,20 @@
   // GUARDA: a ampliação 2x mantém a extensão de um voxel isolado; sem ela, um vaso de 1 a 3 voxels encolhe pela metade.
   const SEG = { 8: [['L', 'T']], 4: [['T', 'R']], 2: [['R', 'B']], 1: [['B', 'L']], 7: [['T', 'L']], 11: [['R', 'T']], 13: [['B', 'R']], 14: [['L', 'B']],
     12: [['L', 'R']], 3: [['R', 'L']], 6: [['T', 'B']], 9: [['B', 'T']], 10: [['L', 'T'], ['R', 'B']], 5: [['T', 'R'], ['B', 'L']] };
-  function contornos(campo, w, h, F = 2) {
-    const W = w * F, H = h * F;
-    const v = (I, J) => (I < 0 || J < 0 || I >= W || J >= H) ? 0 : campo[Math.floor(J / F) * w + Math.floor(I / F)];
+  function contornos(campo, w, h, F = 2, fino = null) {
     const prox = new Map();
     const chave = (X, Y) => (X + 2) * 65536 + (Y + 2);
     const ponto = { T: (i, j) => chave(2 * i + 1, 2 * j), R: (i, j) => chave(2 * i + 2, 2 * j + 1), B: (i, j) => chave(2 * i + 1, 2 * j + 2), L: (i, j) => chave(2 * i, 2 * j + 1) };
-    for (let j = -1; j < H; j++) for (let i = -1; i < W; i++) {
-      const c = v(i, j) * 8 + v(i + 1, j) * 4 + v(i + 1, j + 1) * 2 + v(i, j + 1);
-      const s = SEG[c]; if (!s) continue;
-      for (const [a, b] of s) prox.set(ponto[a](i, j), ponto[b](i, j));
+    // Só a caixa do que está marcado: fora dela não há borda, e o resultado é o mesmo.
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o++) if (campo[o]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+    const q = x1 - x0 + 3, cheio = new Uint8Array(q * (y1 - y0 + 3)); for (let y = y0; y <= y1; y++) cheio.set(campo.subarray(y * w + x0, y * w + x1 + 1), (y - y0 + 1) * q + 1);
+    for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1, o = (y - y0 + 1) * q; x <= x1; x++, o++) {
+      const quatro = cheio[o] + cheio[o + 1] + cheio[o + q] + cheio[o + q + 1]; if (!quatro || quatro === 4) continue;
+      for (let j = F * y; j < F * y + F; j++) for (let i = F * x; i < F * x + F; i++) {
+        const b = i === F * x + F - 1 ? o + 1 : o, d = j === F * y + F - 1 ? q : 0, s = SEG[cheio[o] * 8 + cheio[b] * 4 + cheio[b + d] * 2 + cheio[o + d]];
+        if (s) for (const [de, ate] of s) prox.set(ponto[de](i, j), ponto[ate](i, j));
+      }
     }
     const laços = [], visto = new Set();
     for (const ini of prox.keys()) {
@@ -76,7 +82,9 @@
         laço.push([((Math.floor(k / 65536) - 2) / 2 + 0.5) / F - 0.5, (((k % 65536) - 2) / 2 + 0.5) / F - 0.5]);
         k = prox.get(k);
       }
-      if (laço.length > 2) laços.push(laço.length < 16 ? chaikin(chaikin(laço)) : alisarLinha(laço, Math.min(1.5 * F, laço.length / 14)));
+      if (laço.length < 3) continue;
+      const liso = laço.length < 16 ? chaikin(chaikin(laço)) : alisarLinha(laço, Math.min(1.5 * F, laço.length / 14));
+      laços.push(fino ? comFino(laço, liso, fino) : liso);
     }
     return laços;
   }
@@ -92,7 +100,7 @@
     const k = nucleo(s), r = (k.length - 1) / 2, n = p.length, q = new Array(n), volta = n * Math.ceil(r / n + 1);
     for (let i = 0; i < n; i++) {
       let x = 0, y = 0;
-      for (let j = -r; j <= r; j++) { const a = p[(i + j + volta) % n], f = k[j + r]; x += a[0] * f; y += a[1] * f; }
+      for (let j = 0, o = (i - r + volta) % n; j < k.length; j++) { const a = p[o], f = k[j]; x += a[0] * f; y += a[1] * f; if (++o === n) o = 0; }
       q[i] = [x, y];
     }
     return q;
@@ -103,6 +111,91 @@
       const a = p[i], b = p[(i + 1) % n];
       q.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
     }
+    return q;
+  }
+
+  // ---------------------------------------------------------------- borda fina
+  /* A máscara só guarda voxels inteiros, e o arrasto de menos de um voxel sumiria nela. Perto da linha puxada, cada voxel leva um bloco de
+     27 nós: nove em cada plano, três por eixo, com a distância até a linha daquele plano, em voxels e positiva do lado de dentro.
+     O desenho passa por onde ela é zero. Depois dos nós vem 1 se o voxel foi tomado da vizinha: ali a divisa é uma linha só. GUARDA: os nós correm no sentido da tela, que é o contrário do volume nos três eixos. */
+  const FAIXA = 1.5, UNIDADE = 126 / FAIXA, SEM_NO = -128;
+  /* De cada nó de uma caixa do corte, n por voxel em cada eixo: está dentro da linha? */
+  function dentroDaLinha(ls, u0, v0, w, h, n) {
+    const W = w * n, H = h * n, meio = (n - 1) / 2, r = new Uint8Array(W * H);
+    for (const l of ls) for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const xa = (l[j][0] - u0) * n + meio, ya = (l[j][1] - v0) * n + meio, xb = (l[i][0] - u0) * n + meio, yb = (l[i][1] - v0) * n + meio;
+      for (let y = Math.max(0, Math.ceil(Math.min(ya, yb))), f = Math.min(H, Math.ceil(Math.max(ya, yb))); y < f; y++) {
+        const x = Math.max(0, Math.ceil(xa + (xb - xa) * (y - ya) / (yb - ya))); if (x < W) r[y * W + x] ^= 1;
+      }
+    }
+    for (let y = 0, o = 0; y < H; y++) for (let x = 0, p = 0; x < W; x++, o++) r[o] = p ^= r[o];
+    return r;
+  }
+  function distanciaDaLinha(ls, u0, v0, w, h) {
+    const W = w * 3, H = h * 3, b = FAIXA * 3, longe = b * b, d = new Float32Array(W * H).fill(longe), r = new Int8Array(W * H), dentro = dentroDaLinha(ls, u0, v0, w, h, 3);
+    for (const l of ls) for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const xa = (l[j][0] - u0) * 3 + 1, ya = (l[j][1] - v0) * 3 + 1, dx = (l[i][0] - l[j][0]) * 3, dy = (l[i][1] - l[j][1]) * 3, q = dx * dx + dy * dy || 1;
+      const x0 = Math.max(0, Math.ceil(xa + Math.min(dx, 0) - b)), x1 = Math.min(W - 1, Math.floor(xa + Math.max(dx, 0) + b)), y1 = Math.min(H - 1, Math.floor(ya + Math.max(dy, 0) + b));
+      for (let y = Math.max(0, Math.ceil(ya + Math.min(dy, 0) - b)); y <= y1; y++) for (let x = x0, o = y * W + x0; x <= x1; x++, o++) {
+        const t = Math.max(0, Math.min(1, ((x - xa) * dx + (y - ya) * dy) / q)), s = (x - xa - t * dx) ** 2 + (y - ya - t * dy) ** 2; if (s < d[o]) d[o] = s;
+      }
+    }
+    for (let o = 0; o < r.length; o++) { const v = d[o] < longe ? Math.max(1, Math.round(Math.sqrt(d[o]) / 3 * UNIDADE)) : 126; r[o] = dentro[o] ? v : -v; }
+    return r;
+  }
+  /* De um ponto até a linha, em voxels. */
+  function longeDaLinha(ls, u, v) {
+    let d = Infinity;
+    for (const l of ls) for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const x = l[j][0] - u, y = l[j][1] - v, a = l[i][0] - l[j][0], b = l[i][1] - l[j][1], s = Math.max(0, Math.min(1, -(x * a + y * b) / (a * a + b * b || 1)));
+      d = Math.min(d, (x + s * a) ** 2 + (y + s * b) ** 2);
+    }
+    return Math.sqrt(d);
+  }
+  /* A distância entre quatro nós de um corte com W por H deles. */
+  function entreNos(d, W, H, x, y) {
+    x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y));
+    const a = Math.min(Math.floor(x), W - 2), b = Math.min(Math.floor(y), H - 2), s = x - a, t = y - b, o = b * W + a;
+    return (d[o] * (1 - s) + d[o + 1] * s) * (1 - t) + (d[o + W] * (1 - s) + d[o + W + 1] * s) * t;
+  }
+  /* Leva um ponto até a linha fina, seguindo a distância; null onde faltam nós em volta dele. */
+  function assentar(valor, [u, v]) {
+    for (let j = 0; j < 12; j++) {
+      const [f, a, b] = valor(u, v), g = a * a + b * b; if (!(g > 1e-3)) return null;
+      if (Math.abs(f) < 0.005) return [u, v];
+      const s = Math.min(1, 0.5 * Math.sqrt(g) / Math.abs(f)) * f / g; u -= s * a; v -= s * b;
+    }
+    return Math.abs(valor(u, v)[0]) < 0.1 ? [u, v] : null;
+  }
+  /* A linha de um laço: onde há borda fina, passa por ela; no resto, é a dos voxels, já alisada. */
+  function comFino(cru, liso, fino) {
+    const onde = cru.map(([u, v]) => fino(u, v)), p = cru.map((a, i) => onde[i] ? assentar(onde[i], a) : null), q = [];
+    if (cru.length !== liso.length && p.includes(null)) return liso;
+    /* O que falta da linha entre dois pontos está na perpendicular, para fora se o meio deles é de dentro. GUARDA: a ponta mais estreita do que
+       um voxel não tem outro caminho até ela; seguindo a distância, o meio cairia num dos lados e a ponta sairia cortada. */
+    const meio = (f, a, b, n) => {
+      const x = b[0] - a[0], y = b[1] - a[1], d = Math.hypot(x, y); if (!n || d < 0.3) return;
+      let u = (a[0] + b[0]) / 2, v = (a[1] + b[1]) / 2, falta = f(u, v)[0]; if (Math.abs(falta) < 0.02) return;
+      for (let j = 0; j < 20 && Math.abs(falta) > 0.005; j++) { const era = Math.abs(falta); u -= falta * y / d; v += falta * x / d; falta = f(u, v)[0]; if (Math.abs(falta) > era + 0.02) return; }
+      if (Math.abs(falta) < 0.1) { const m = [u, v]; meio(f, a, m, n - 1); q.push(m); meio(f, m, b, n - 1); }
+    };
+    p.forEach((a, i) => { const b = p[(i + 1) % p.length]; q.push(a || liso[i]); if (a && b) meio(onde[i], a, b, 3); });
+    return q;
+  }
+  /* A área dentro da linha, em voxels do corte, sem o que passa da borda da imagem. */
+  function areaDe(ls, w, h) {
+    const x = (p) => Math.max(-0.5, Math.min(w - 0.5, p[0])), y = (p) => Math.max(-0.5, Math.min(h - 0.5, p[1])); let s = 0;
+    for (const l of ls) for (let i = 0, j = l.length - 1; i < l.length; j = i++) s += x(l[j]) * y(l[i]) - x(l[i]) * y(l[j]);
+    return Math.abs(s / 2);
+  }
+  /* A linha depois do arrasto: anda diz para onde vai cada ponto, ou null se ele fica. O trecho que estica ganha pontos. */
+  function levarLaço(l, anda, passo) {
+    const foi = l.map(anda), q = [];
+    l.forEach((a, i) => {
+      const k = (i + 1) % l.length, b = l[k], p = foi[i], r = foi[k]; q.push(p || a); if (!p && !r) return;
+      const n = Math.ceil(Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot((p || a)[0] - (r || b)[0], (p || a)[1] - (r || b)[1])) / passo);
+      for (let j = 1; j < n; j++) { const m = [a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]; q.push(anda(m) || m); }
+    });
     return q;
   }
 
@@ -182,8 +275,8 @@
   // ---------------------------------------------------------------- editor
   function montar(raiz, pid, cid, opcoes) {
     const E = {
-      ferramenta: 'brush', diametro: 5, espessura: 1, wl: null, suave: true, cruz: true,
-      opacGuias: 0.9, linha: guardado('linha', 2.5), preenche: guardado('preenche', 0.2), visiveis: new Set(), travados: new Set(), travasEst: new Map(), dentro: '', faixa: '', hu: [-150, -30], desfazer: [], refazer: [], versao: 0,
+      ferramenta: 'brush', diametro: 5, espessura: 1, puxao: guardado('puxao', 30), alcance: guardado('alcance', 'raio'), wl: null, suave: true, cruz: true,
+      opacGuias: 0.9, linha: guardado('linha', 2.5), preenche: guardado('preenche', 0.2), visiveis: new Set(), travados: new Set(), travasEst: new Map(), dentro: '', faixa: '', hu: [-150, -30], desfazer: [], refazer: [], versao: 0, ctrl: false, copiando: null, respondeu: null,
       ativo: 'axial', layout: guardado('layout', 'quatro'), maximo: null, ocupado: false, salvando: null, sujoDesde: 0, fechado: false, ultimoToque: 0, regua: null,
       giro: 0.5, inclina: 0.25, zoom3: 1, quadro3: null, ossos3: guardado('ossos3', true),
     };
@@ -287,8 +380,38 @@
       return c.canvas;
     }
     const tem = (c, i) => c.tipo === 'org' ? org[i] === c.r : c.tipo === 'bit' ? (cam[i] >> c.r) & 1 : c.mask ? c.mask[i] : 0;
+    /* Quem diz, num ponto entre dois voxels, por onde passa a borda fina: a própria estrutura ou, onde a linha da vizinha entrou nesta, a vizinha.
+       O ponto vem contado a partir do voxel (u0, v0) do corte. */
+    function finoDe(e, k, corte, u0, v0) {
+      const donas = divisas(e).filter((o) => o.fina.size); if (!e.fina.size && !donas.length) return null;
+      const G = PL[k], w = G.w(), hh = G.h(), [i0, su, sv] = G.base(corte), n = 9 * G.fixo;
+      const valor = ({ fina }, lado) => {
+        let aqui = -1, c;
+        const no = (a, b) => {
+          const U = Math.floor(a / 3), V = Math.floor(b / 3), i = U >= 0 && V >= 0 && U < w && V < hh ? i0 + U * su + V * sv : -1; if (i !== aqui) { aqui = i; c = fina.get(i); }
+          const f = c ? c[n + 3 * (b - 3 * V) + a - 3 * U] : SEM_NO; return f === SEM_NO ? NaN : f;
+        };
+        // O nó que falta logo depois do último segue a reta dos dois antes dele, num eixo ou no outro.
+        const segue = (f, a, b, s, t) => { const g = f === f ? f : 2 * no(a + s, b) - no(a + 2 * s, b); return g === g ? g : 2 * no(a, b + t) - no(a, b + 2 * t); };
+        return (u, v) => {
+          const x = 3 * (u + u0) + 1, y = 3 * (v + v0) + 1, a = Math.floor(x), b = Math.floor(y), s = x - a, t = y - b; let p = no(a, b), q = no(a + 1, b), r = no(a, b + 1), z = no(a + 1, b + 1);
+          if (p !== p && q !== q && r !== r && z !== z) return [NaN];
+          p = segue(p, a, b, 1, 1); q = segue(q, a + 1, b, -1, 1); r = segue(r, a, b + 1, 1, -1); z = segue(z, a + 1, b + 1, -1, -1);
+          return [((p * (1 - s) + q * s) * (1 - t) + (r * (1 - s) + z * s) * t) * lado, ((q - p) * (1 - t) + (z - r) * t) * 3 * lado, ((r - p) * (1 - s) + (z - q) * s) * 3 * lado];
+        };
+      };
+      // O que é dentro da vizinha é fora desta. Entre as duas vale a linha dela onde entrou nesta e na face dos voxels que ela tomou desta.
+      const minha = valor(e, 1 / UNIDADE), outras = donas.map((o) => [valor(o, -1 / UNIDADE), o]);
+      return (u, v) => {
+        // O ponto fica na face entre dois voxels. GUARDA: o que foi pintado ou apagado não tem nós, e a linha na face dele é a dos voxels, ainda que o do lado tenha os seus.
+        const deitada = Math.abs(u % 1) === 0.5, dois = [-0.5, 0.5].map((d) => { const a = u0 + Math.round(deitada ? u + d : u), b = v0 + Math.round(deitada ? v : v + d); return a >= 0 && b >= 0 && a < w && b < hh ? i0 + a * su + b * sv : -1; });
+        const vale = ({ fina }) => dois.every((i) => fina.has(i) && fina.get(i)[n + 4] !== SEM_NO); if (vale(e)) return minha;
+        return (outras.find(([f, o]) => vale(o) && dois.some((i) => o.mask[i]) && (f(u, v)[0] < 0 || dois.some((i) => o.fina.get(i)[27] > 0))) || [null])[0];
+      };
+    }
     /* Os laços de uma camada num corte. Órgão e guia não mudam; estrutura em edição guarda uma versão por corte axial. */
     function laços(k, corte, c) {
+      if (resto && c.tipo === 'est' && corte !== resto.t.vistos[PL[k].fixo]) terminar();
       const G = PL[k], chaveC = `${k}|${corte}|${c.tipo === 'est' ? (k === 'axial' ? c.vz[corte] : c.versao) : ''}`;
       const pronto = c.cache.get(chaveC); if (pronto) return pronto;
       let u0 = 0, v0 = 0, u1 = G.w() - 1, v1 = G.h() - 1;
@@ -297,10 +420,10 @@
         if (corte < b[2 * G.fixo] || corte > b[2 * G.fixo + 1]) return [];
         u0 = dim(G.eu) - 1 - b[2 * G.eu + 1]; u1 = dim(G.eu) - 1 - b[2 * G.eu]; v0 = dim(G.ev) - 1 - b[2 * G.ev + 1]; v1 = dim(G.ev) - 1 - b[2 * G.ev];
       }
-      const w = u1 - u0 + 1, hh = v1 - v0 + 1, f = new Uint8Array(w * hh), [i0, su, sv] = G.base(corte);
+      const w = u1 - u0 + 1, hh = v1 - v0 + 1, f = new Uint8Array(w * hh), [i0, su, sv] = G.base(corte), m = c.tipo === 'est' && c.mask;
       let algum = 0;
-      for (let v = 0, o = 0; v < hh; v++) for (let u = 0, i = i0 + (v + v0) * sv + u0 * su; u < w; u++, i += su, o++) if (tem(c, i)) { f[o] = 1; algum = 1; }
-      const r = algum ? contornos(f, w, hh, c.tipo === 'est' ? 2 : 1) : [];
+      for (let v = 0, o = 0; v < hh; v++) for (let u = 0, i = i0 + (v + v0) * sv + u0 * su; u < w; u++, i += su, o++) if (m ? m[i] : tem(c, i)) { f[o] = 1; algum = 1; }
+      const r = algum ? c.tipo === 'est' ? contornos(f, w, hh, 2, finoDe(c, k, corte, u0, v0)) : contornos(f, w, hh, 1) : [];
       if (u0 || v0) for (const l of r) for (const p of l) { p[0] += u0; p[1] += v0; }
       if (c.cache.size > 1500) c.cache.clear();
       c.cache.set(chaveC, r);
@@ -323,7 +446,7 @@
     }
 
     // ------------------------------------------------ desenho
-    function desenhar() { if (!pedido && !E.fechado) { pedido = true; requestAnimationFrame(() => { pedido = false; if (meta && at) { for (const k in PL) desenharPlano(planos[k]); pintarCorte(); } }); } }
+    function desenhar() { if (!pedido && !E.fechado) { pedido = true; requestAnimationFrame(() => { pedido = false; if (meta && at) { for (const k in PL) desenharPlano(planos[k]); pintarCorte(); if (tela3.z !== pos[2]) cortar3(); } }); } }
     function caminhoLaços(ctx, P, ls) {
       const G = PL[P.k], S = escala(P), [ox, oy] = origem(P), a = G.sw() * S, b = G.sh() * S;
       ctx.beginPath();
@@ -353,6 +476,11 @@
           preencher(ctx, e.cor, e === at ? E.preenche : E.preenche ** 1.6); riscar(ctx, e.cor, e === at ? E.linha * 1.15 : E.linha * 0.9);
         } else { ctx.imageSmoothingEnabled = false; ctx.drawImage(imagemMascara(P.k, e), ...quadro); }
       }
+      if (at.sug?.visivel && at.sug.mask && !E.copiando) {
+        const ls = laços(P.k, corte, at.sug);
+        if (ls.length) { ctx.save(); ctx.setLineDash([7, 4]); caminhoLaços(ctx, P, ls); riscar(ctx, '#ffffff', Math.max(1.4, E.linha * 0.8)); ctx.restore(); }
+      }
+      if (E.copiando?.k === P.k) { ctx.save(); ctx.setLineDash([6, 4]); caminhoLaços(ctx, P, E.copiando.ls); riscar(ctx, '#ffffff', 1.6); ctx.restore(); }
       if (E.cruz) {
         ctx.save(); ctx.setLineDash([4, 5]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(216,180,106,.45)';
         const [cu, cv] = G.uv(pos[0], pos[1], pos[2]), [X, Y] = uvParaTela(P, cu, cv);
@@ -373,12 +501,12 @@
       if (hover && hover.P === P) {
         const [X, Y] = uvParaTela(P, hover.u, hover.v);
         const medindo = direito?.moveu && !direito.solto;
-        if (medindo || E.ferramenta === 'brush' || E.ferramenta === 'eraser') {
-          const raio = Math.max((E.diametro / 2) * S, 1.5);
+        if (medindo || E.ferramenta === 'brush' || E.ferramenta === 'eraser' || puxando()) {
+          const raio = Math.max((tamanho() / 2) * S, 1.5);
           ctx.beginPath(); ctx.arc(X, Y, raio, 0, Math.PI * 2);
           if (medindo) preencher(ctx, at.cor, 0.22);
-          riscar(ctx, E.ferramenta === 'eraser' ? '#ffffff' : at.cor, 1.4);
-          if (medindo) { ctx.font = '600 13px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(`${num(E.diametro, 1)} mm`, X + 6, Y - 8); }
+          riscar(ctx, apagando() ? '#ffffff' : at.cor, 1.4);
+          if (medindo) { ctx.font = '600 13px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(`${num(tamanho(), 1)} mm`, X + 6, Y - 8); }
           ctx.beginPath(); ctx.arc(X, Y, 1.2, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
         } else if (E.ferramenta === 'pencil') {
           ctx.beginPath(); ctx.moveTo(X - 6, Y); ctx.lineTo(X + 6, Y); ctx.moveTo(X, Y - 6); ctx.lineTo(X, Y + 6);
@@ -395,50 +523,87 @@
       let g = null;
       P.canvas.style.cursor = 'grab';
       P.rotulo.innerHTML = '<b>3D</b> &nbsp;arraste para girar';
-      P.canvas.addEventListener('pointerdown', (e) => { g = { X: e.clientX, Y: e.clientY, a: E.giro, b: E.inclina, px: P.panX, py: P.panY, mover: e.button !== 0 || espaço }; P.canvas.setPointerCapture(e.pointerId); });
+      P.canvas.addEventListener('pointerdown', (e) => { g = { X: e.clientX, Y: e.clientY, a: E.giro, b: E.inclina, px: P.panX, py: P.panY, mover: e.button !== 0 || e.shiftKey || espaço }; P.canvas.setPointerCapture(e.pointerId); });
       P.canvas.addEventListener('pointermove', (e) => {
         if (!g) return; const dx = e.clientX - g.X, dy = e.clientY - g.Y;
         if (g.mover) { P.panX = g.px + dx; P.panY = g.py + dy; } else { E.giro = g.a + dx * 0.01; E.inclina = Math.max(-1.55, Math.min(1.55, g.b + dy * 0.01)); }
-        desenhar3();
+        girar3();
       });
       for (const t of ['pointerup', 'pointercancel']) P.canvas.addEventListener(t, () => { g = null; });
       P.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-      P.canvas.addEventListener('wheel', (e) => { e.preventDefault(); E.zoom3 = Math.max(0.4, Math.min(8, E.zoom3 * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); desenhar3(); }, { passive: false });
-      P.canvas.addEventListener('dblclick', () => { E.giro = 0.5; E.inclina = 0.25; E.zoom3 = 1; E.quadro3 = null; P.panX = P.panY = 0; desenhar3(); });
+      P.canvas.addEventListener('wheel', (e) => { e.preventDefault(); E.zoom3 = Math.max(0.4, Math.min(8, E.zoom3 * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); girar3(); }, { passive: false });
+      P.canvas.addEventListener('dblclick', () => { E.giro = 0.5; E.inclina = 0.25; E.zoom3 = 1; E.quadro3 = null; P.panX = P.panY = 0; girar3(); });
     }
-    function desenhar3() { if (!pedido3 && !E.fechado && planos.tresd) { pedido3 = true; requestAnimationFrame(() => { pedido3 = false; pintar3(); }); } }
-    function pintar3() {
-      const P = planos.tresd, ctx = P.ctx; if (!meta || !at || P.el.offsetParent === null) return;
-      ctx.setTransform(P.dpr, 0, 0, P.dpr, 0, 0); ctx.fillStyle = '#02050b'; ctx.fillRect(0, 0, P.cw, P.ch);
-      const camadas = [...CAM.values()].filter((c) => c.em_3d === 'contexto' ? E.ossos3 : c.em_3d !== 'nao' && E.visiveis.has(c.id)).concat([...EST.values()].filter((e) => e.visivel && e.mask && e.n && e !== at), at.visivel && at.n ? [at] : []);
-      if (!camadas.length) return;
-      const { C, tam, perto } = quadro3(), S = Math.min(P.cw, P.ch) / tam * E.zoom3;
-      const ca = Math.cos(E.giro), sa = Math.sin(E.giro), cb = Math.cos(E.inclina), sb = Math.sin(E.inclina);
-      const passo = Math.max(1, Math.round(3 / sp[2])), limite = performance.now() + 18; let falta = false;
-      ctx.lineJoin = 'round';
-      for (const c of camadas) {
-        const est = c.tipo === 'est', b = c.caixa, z0 = est ? 0 : Math.max(perto[0], b ? b[4] : 0), z1 = est ? nz - 1 : Math.min(perto[1], b ? b[5] : nz - 1);
-        ctx.strokeStyle = c.cor;
-        for (let z = z0; z <= z1; z++) {
-          if (z % passo && z !== pos[2]) continue;
-          const chaveC = `axial|${z}|${est ? c.vz[z] : ''}`;
-          if (!c.cache.has(chaveC) && performance.now() > limite) { falta = true; continue; }
-          for (const l of laços('axial', z, c)) {
-            const n = l.length, salto = Math.max(1, Math.floor(1.6 / Math.max(0.2, Math.hypot((l[1][0] - l[0][0]) * sp[0], (l[1][1] - l[0][1]) * sp[1])))), zr = z * sp[2] - C[2];
-            let fundo = 0, cont = 0; ctx.beginPath();
-            for (let i = 0; i < n; i += salto) {
-              const x = (nx - 1 - l[i][0]) * sp[0] - C[0], y = (ny - 1 - l[i][1]) * sp[1] - C[1], xr = ca * x + sa * y, yr = -sa * x + ca * y;
-              const X = P.cw / 2 + P.panX - xr * S, Y = P.ch / 2 + P.panY - (zr * cb - yr * sb) * S; fundo += yr * cb + zr * sb; cont++;
-              i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
-            }
-            ctx.closePath();
-            const p = Math.max(0, Math.min(1, 0.5 + fundo / Math.max(cont, 1) / (tam * 0.9)));
-            ctx.globalAlpha = z === pos[2] ? 1 : (est ? 0.35 + 0.6 * p : 0.12 + 0.4 * p) * (est || E.opacGuias); ctx.lineWidth = (z === pos[2] ? 1 : est ? 0.65 : 0.45) * E.linha; ctx.stroke();
-          }
+    /* GUARDA: trocar de corte e pintar não refazem o 3D. As silhuetas ficam prontas numa tela à parte, e o corte em tela é riscado por cima dela.
+       Quando a estrutura muda, a tela é refeita depois que a mão para, um pouco por quadro, e só então trocada. */
+    const tela3 = { pronta: null, obra: null, espera: 0, mexeu: 0, z: -1 };
+    function camadas3() {
+      return [...CAM.values()].filter((c) => c.em_3d === 'contexto' ? E.ossos3 : c.em_3d !== 'nao' && E.visiveis.has(c.id)).concat([...EST.values()].filter((e) => e.visivel && e.mask && e.n && e !== at), at.visivel && at.n ? [at] : []);
+    }
+    function alturas3(c, perto) { const b = c.caixa; return c.tipo === 'est' ? [0, nz - 1] : [Math.max(perto[0], b ? b[4] : 0), Math.min(perto[1], b ? b[5] : nz - 1)]; }
+    function vista3(P) {
+      const { C, tam, perto } = quadro3();
+      return { P, C, tam, perto, S: Math.min(P.cw, P.ch) / tam * E.zoom3, ca: Math.cos(E.giro), sa: Math.sin(E.giro), cb: Math.cos(E.inclina), sb: Math.sin(E.inclina) };
+    }
+    const visivel3 = () => { const P = planos.tresd; return P && meta && at && !E.fechado && P.el.offsetParent !== null ? P : null; };
+    function silhueta(ctx, V, c, z, noCorte) {
+      const { P, C, tam, S, ca, sa, cb, sb } = V, est = c.tipo === 'est', zr = z * sp[2] - C[2];
+      ctx.strokeStyle = c.cor;
+      for (const l of laços('axial', z, c)) {
+        const n = l.length, salto = Math.max(1, Math.floor((V.grosso ? 4 : 1.6) / Math.max(0.2, Math.hypot((l[1][0] - l[0][0]) * sp[0], (l[1][1] - l[0][1]) * sp[1]))));
+        let fundo = 0, cont = 0; ctx.beginPath();
+        for (let i = 0; i < n; i += salto) {
+          const x = (nx - 1 - l[i][0]) * sp[0] - C[0], y = (ny - 1 - l[i][1]) * sp[1] - C[1], xr = ca * x + sa * y, yr = -sa * x + ca * y;
+          const X = P.cw / 2 + P.panX - xr * S, Y = P.ch / 2 + P.panY - (zr * cb - yr * sb) * S; fundo += yr * cb + zr * sb; cont++;
+          i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
         }
+        ctx.closePath();
+        const p = Math.max(0, Math.min(1, 0.5 + fundo / Math.max(cont, 1) / (tam * 0.9)));
+        ctx.globalAlpha = noCorte ? 1 : (est ? 0.35 + 0.6 * p : 0.12 + 0.4 * p) * (est || E.opacGuias); ctx.lineWidth = (noCorte ? 1.3 : est ? 0.65 : 0.45) * E.linha; ctx.stroke();
       }
+    }
+    function novaObra(P, grosso) {
+      const tela = document.createElement('canvas'), ctx = tela.getContext('2d'), V = { ...vista3(P), grosso }, passo = Math.max(1, Math.round((grosso ? 9 : 3) / sp[2])), fila = [];
+      tela.width = P.canvas.width; tela.height = P.canvas.height;
+      ctx.setTransform(P.dpr, 0, 0, P.dpr, 0, 0); ctx.lineJoin = 'round';
+      for (const c of camadas3()) { const [z0, z1] = alturas3(c, V.perto); for (let z = Math.ceil(z0 / passo) * passo; z <= z1; z += passo) fila.push([c, z]); }
+      return { tela, ctx, V, fila, i: 0 };
+    }
+    function andarObra(o, ate) { while (o.i < o.fila.length && performance.now() < ate) { const [c, z] = o.fila[o.i++]; silhueta(o.ctx, o.V, c, z); } return o.i >= o.fila.length; }
+    function seguirObra() {
+      const o = tela3.obra; if (!o) return;
+      if (!visivel3()) { tela3.obra = null; return; }
+      const pintando = traço && DESENHAM.includes(traço.ferramenta);
+      if (pintando || performance.now() - tela3.mexeu < 300) { setTimeout(() => { if (tela3.obra === o) requestAnimationFrame(seguirObra); }, 200); return; }
+      const acabou = andarObra(o, performance.now() + 9);
+      if (acabou) { tela3.pronta = o.tela; tela3.obra = null; }
+      if (acabou || !tela3.pronta) mostrar3(o.tela);
+      if (!acabou) requestAnimationFrame(seguirObra);
+    }
+    /* Refaz as silhuetas depois da espera, em ms; um pedido novo substitui o que ainda não terminou. */
+    function desenhar3(espera = 0) {
+      if (E.fechado) return;
+      clearTimeout(tela3.espera); tela3.obra = null;
+      tela3.espera = setTimeout(() => { const P = visivel3(); if (!P) return; tela3.obra = novaObra(P, false); requestAnimationFrame(seguirObra); }, espera);
+    }
+    function mostrar3(parcial) {
+      const P = visivel3(); if (!P) return;
+      const ctx = P.ctx, tela = parcial || tela3.pronta, V = vista3(P), z = pos[2];
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#02050b'; ctx.fillRect(0, 0, P.canvas.width, P.canvas.height);
+      if (tela) ctx.drawImage(tela, 0, 0, P.canvas.width, P.canvas.height);
+      ctx.setTransform(P.dpr, 0, 0, P.dpr, 0, 0); ctx.lineJoin = 'round';
+      for (const c of camadas3()) if (c.tipo === 'est') silhueta(ctx, V, c, z, true);
       ctx.globalAlpha = 1;
-      if (falta) desenhar3();
+    }
+    /* Outro corte: só o anel dele muda de lugar. */
+    function cortar3() { tela3.mexeu = performance.now(); tela3.z = pos[2]; if (!pedido3) { pedido3 = true; requestAnimationFrame(() => { pedido3 = false; mostrar3(); }); } }
+    /* Girando com a mão: menos cortes e menos pontos, para acompanhar o mouse; a imagem inteira volta quando a mão para. */
+    function girar3() {
+      if (pedido3) return; pedido3 = true;
+      requestAnimationFrame(() => {
+        pedido3 = false; const P = visivel3(); if (!P) return;
+        const o = novaObra(P, true); andarObra(o, performance.now() + 60); tela3.pronta = o.tela; mostrar3(); desenhar3(220);
+      });
     }
     /* O enquadramento segue a estrutura em edição e fica parado enquanto ela é pintada; dos órgãos aparecem só os cortes perto dela.
        Estrutura vazia usa a vizinhança do ponto onde o caso abriu. */
@@ -449,16 +614,19 @@
         tam: b ? Math.max(70, 1.25 * Math.hypot((b[1] - b[0]) * sp[0], (b[3] - b[2]) * sp[1], (b[5] - b[4]) * sp[2])) : 260 });
     }
     function caixaDe(e) {
-      const b = [nx, 0, ny, 0, nz, 0];
-      for (let z = 0, i = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) if (e.mask[i]) { if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y; if (z < b[4]) b[4] = z; if (z > b[5]) b[5] = z; }
+      const b = [nx, 0, ny, 0, nz, 0], m = e.mask;
+      for (let i = m ? m.indexOf(1) : -1; i >= 0;) { const f = Math.floor(i / nx) * nx; crescer(b, i); crescer(b, m.lastIndexOf(1, f + nx - 1)); i = m.indexOf(1, f + nx); }
       return b;
     }
+    function crescer(b, i) { [i % nx, ((i / nx) | 0) % ny, (i / nxy) | 0].forEach((c, d) => { if (c < b[2 * d]) b[2 * d] = c; if (c > b[2 * d + 1]) b[2 * d + 1] = c; }); }
+    /* O centro do volume de uma estrutura, de um órgão ou de uma guia. */
     function centro(e) {
       if (e.centro && e.centroVersao === e.versao) return e.centro;
-      let sx = 0, sy = 0, sz = 0, n = 0;
-      for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y += 2) for (let x = 0, i = idx(0, y, z); x < nx; x += 2) if (e.mask[i + x]) { sx += x; sy += y; sz += z; n++; }
+      let sx = 0, sy = 0, sz = 0, n = 0; const [x0, x1, y0, y1, z0, z1] = e.caixa || [0, nx - 1, 0, ny - 1, 0, nz - 1];
+      // De dois em dois voxels basta, menos no que é pequeno a ponto de escapar.
+      for (let p = 2; p && !n; p--) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y += p) for (let x = x0, i = idx(0, y, z); x <= x1; x += p) if (tem(e, i + x)) { sx += x; sy += y; sz += z; n++; }
       e.centroVersao = e.versao;
-      return (e.centro = n ? [sx / n, sy / n, sz / n] : [nx / 2, ny / 2, nz / 2]);
+      return (e.centro = n ? [sx / n, sy / n, sz / n] : null);
     }
 
     // ------------------------------------------------ edição
@@ -467,9 +635,13 @@
        fora; a que o projeto declara dentro da outra, ou que pode cobrir a outra, começa aberta. */
     const deEstrutura = (id) => id.startsWith('editavel:');
     /* Estruturas que repartem o mesmo volume, como as cadeias de linfonodos: cada voxel é de uma só. Pintar uma leva a divisa junto, porque o voxel
-       sai da vizinha no mesmo traço e volta se o traço for desfeito. A vizinha com o cadeado fechado não cede. */
+       sai da vizinha no mesmo traço e volta se o traço for desfeito. A vizinha com o cadeado fechado não cede. A estrutura que fica dentro da vizinha
+       cede junto: sem isso ela sobraria para fora da outra, e a exportação recusaria o caso. */
     const reparte = (e) => (meta.reparte || []).includes(e.id) ? meta.reparte.filter((id) => id !== e.id) : [];
-    const vizinhasDe = (e) => reparte(e).map((id) => EST.get(id)).filter((o) => o && !o.erro);
+    const dentroDeUma = (o, ids) => { for (; o; o = EST.get(o.dentro_de)) if (ids.includes(o.id)) return true; return false; };
+    const vizinhasDe = (e) => { const ids = reparte(e); return [...EST.values()].filter((o) => o !== e && !o.erro && dentroDeUma(o, ids)); };
+    /* Quem tem divisa com esta estrutura: entre as duas passa uma linha só, e a borda fina de uma pode ser a da outra. */
+    const divisas = (e) => (meta.reparte || []).length ? [...EST.values()].filter((o) => o !== e && o.mask && (vizinhasDe(e).includes(o) || vizinhasDe(o).includes(e))) : [];
     function travasDe(e) {
       if (!E.travasEst.has(e.id)) {
         // O que a pessoa escolheu vale para as estruturas que ela já viu; estrutura nova no projeto entra travada, como as outras.
@@ -487,11 +659,13 @@
       for (const id of asTravas()) {
         const c = camada(id);
         L.nomes.push(id);
+        if (c.tipo === 'guardada' && !c.mask) L.espera = true;
         if (c.tipo === 'org') (L.org || (L.org = new Uint8Array(256)))[c.r] = 1; else if (c.tipo === 'bit') L.bits |= 1 << c.r; else if (c.mask) L.est.push(c.mask);
       }
       return L;
     }
     function permitido(i, valor, L) {
+      if (L.espera) return false;
       if (L.hu && (vol[i] < L.hu[0] || vol[i] > L.hu[1])) return false;
       if (L.dentro && !tem(L.dentro, i)) return false;
       if (valor) {
@@ -502,21 +676,40 @@
       return true;
     }
     const novaAcao = (L) => {
-      const vizinhas = vizinhasDe(at).filter((o) => o.mask), presa = (o) => travado('editavel:' + o.id);
-      return { est: at, mudou: new Map(), L: L || null, cortes: [Infinity, -Infinity], cedem: vizinhas.filter((o) => !presa(o)), presas: vizinhas.filter(presa), cedeu: new Map() };
+      terminar(); const vizinhas = vizinhasDe(at).filter((o) => o.mask), presa = (o) => travado('editavel:' + o.id);
+      return { est: at, mudou: new Map(), L: L || null, cedem: vizinhas.filter((o) => !presa(o)), presas: vizinhas.filter(presa), cedeu: new Map(), tomou: new Set(), finos: new Map(), divisas: divisas(at) };
     };
-    function marcar(acao, i, valor) {
-      const e = acao.est, m = e.mask;
-      if (m[i] === valor) return;
-      if (acao.L && !permitido(i, valor, acao.L)) { acao.barrou = true; return; }
+    function pode(acao, i, valor) {
+      if (acao.L && !permitido(i, valor, acao.L)) { acao.barrou = true; return false; }
       // Copiar corte, interpolar e as operações não passam pelos limites do pincel, e nem por isso um voxel fica com duas donas.
-      if (valor && acao.presas.some((o) => o.mask[i])) { acao.presa = true; return; }
+      if (valor && acao.presas.some((o) => o.mask[i])) { acao.presa = true; return false; }
+      return true;
+    }
+    function marcar(acao, i, valor) {
+      const e = acao.est, m = e.mask, igual = m[i] === valor;
+      if (igual && !e.fina.has(i) || !pode(acao, i, valor)) return;
+      // Pintar por cima da borda fina deixa valer a da pintura, mesmo onde o voxel já tinha este valor.
+      trocarFino(acao, e, i); if (igual) return;
       if (!acao.mudou.has(i)) acao.mudou.set(i, m[i]);
       m[i] = valor; e.n += valor ? 1 : -1; e.vz[(i / nxy) | 0]++;
+      // GUARDA: a caixa só cresce. O desfazer traz de volta o voxel apagado, e fora dela ele não seria desenhado.
+      if (valor) crescer(e.caixa, i);
       if (valor) for (const o of acao.cedem) if (o.mask[i]) {
-        o.mask[i] = 0; o.n--; o.vz[(i / nxy) | 0]++;
+        o.mask[i] = 0; o.n--; o.vz[(i / nxy) | 0]++; o.versao++; trocarFino(acao, o, i); acao.tomou.add(i);
         const l = acao.cedeu.get(o); l ? l.push(i) : acao.cedeu.set(o, [i]);
       }
+    }
+    /* O bloco fino de um voxel, ou nada. A linha de quem tem divisa com ela e algum voxel a até dois deste, no mesmo corte, pode mudar, e é redesenhada junto. */
+    const PASSOS = [-2, -1, 0, 1, 2].flatMap((z) => [-2, -1, 0, 1, 2].flatMap((y) => [-2, -1, 0, 1, 2].filter((x) => !(x * y * z)).map((x) => [x, y, z])));
+    const perto = (m, i) => { for (const [x, y, z] of PASSOS) if (m[i + z * nxy + y * nx + x]) return true; return false; };
+    function porFino(e, i, bloco, juntas) {
+      const z = (i / nxy) | 0; if (bloco) e.fina.set(i, bloco); else e.fina.delete(i);
+      e.vz[z]++; e.versao++; for (const o of juntas) if (perto(o.mask, i)) { o.vz[z]++; o.versao++; }
+    }
+    function trocarFino(acao, e, i, bloco) {
+      const era = e.fina.get(i); if (!era && !bloco) return;
+      let l = acao.finos.get(e); if (!l) acao.finos.set(e, l = new Map()); if (!l.has(i)) l.set(i, era);
+      porFino(e, i, bloco, acao.divisas);
     }
     /* O passo que fica no código da vizinha: para quem e quanto ela cedeu neste traço. */
     const cedido = (a, o) => ({ op: 'cedeu', para: a.est, ...(a.passo.plano ? { plano: a.passo.plano } : {}), ...(a.passo.cortes ? { cortes: a.passo.cortes } : {}), incluidos: 0, retirados: o.indices.length, minuto: a.passo.minuto });
@@ -529,8 +722,20 @@
       if (!pts.length) { const iu = Math.round(u), iv = Math.round(v); if (iu >= 0 && iv >= 0 && iu < w && iv < hh) pts.push([iu, iv]); }
       for (const c of fatias(P.k)) { const [i0, su, sv] = G.base(c); for (const [iu, iv] of pts) marcar(acao, i0 + iu * su + iv * sv, valor); }
     }
+    /* O pincel com Ctrl é borracha enquanto a tecla estiver apertada, também no meio do traço: o que já foi pintado fecha ali, e o resto é outro passo. */
+    const apagando = () => E.ferramenta === 'eraser' || E.ferramenta === 'brush' && E.ctrl;
+    const naMao = () => apagando() ? 'eraser' : E.ferramenta;
+    const mostrarFerramenta = () => { for (const b of FERRAMENTAS) botoes[b]?.setAttribute('aria-pressed', String(b === naMao())); };
+    function vigiarCtrl(e) {
+      const sim = e.type !== 'blur' && !!(e.ctrlKey || e.metaKey); if (E.ctrl === sim) return; E.ctrl = sim;
+      if (E.ferramenta !== 'brush' || !at) return;
+      mostrarFerramenta();
+      if (traço?.ferramenta === 'brush' || traço?.ferramenta === 'eraser') { fecharPintura(traço); traço.ferramenta = naMao(); traço.acao = novaAcao(traço.acao.L); }
+      desenhar();
+    }
+    const fecharPintura = (t) => { const inclui = t.ferramenta === 'brush'; return fecharAcao(t.acao, inclui ? 'pincel' : 'borracha', passoDoTraço(t, inclui ? 'incluir' : 'retirar')); };
     function pincelar(P, u, v) {
-      const valor = E.ferramenta === 'eraser' ? 0 : 1, G = PL[P.k];
+      const valor = traço.ferramenta === 'eraser' ? 0 : 1, G = PL[P.k];
       if (traço.ultimo) {
         const [u0, v0] = traço.ultimo, dist = Math.hypot((u - u0) * G.sw(), (v - v0) * G.sh()), passo = Math.max(Math.min(E.diametro / 3, 0.5 * Math.max(G.sw(), 1)), 0.2);
         const n = Math.max(1, Math.ceil(dist / passo));
@@ -557,30 +762,174 @@
       for (const c of fatias(P.k)) { const [i0, su, sv] = G.base(c); for (const [iu, iv] of alvo) marcar(acao, i0 + iu * su + iv * sv, valor); }
       at.versao++;
     }
-    function mudou(e) { e.versao++; e.sujo = true; E.ultimaMudanca = performance.now(); E.sujoDesde = E.sujoDesde || E.ultimaMudanca; pintarSalvo(); }
+    /* Puxar: enquanto a mão arrasta, cada movimento parte da linha do início, e só o último fica.
+       A borda fina vai SOBRA voxels além do que anda: até ali a linha é a de antes, e o alisamento do resto não sente o que mudou. */
+    const SOBRA = 3;
+    function pegarBorda(t, u, v) {
+      const G = PL[t.P.k], c = pos[G.fixo], fim = dim(G.fixo) - 1, raio = E.puxao / 2, alcance = E.alcance === 'raio' ? raio : Number(E.alcance), n = Math.floor(alcance / sp[G.fixo]);
+      if (!at.n) { aviso('Esta estrutura está vazia: desenhe um corte antes de puxar.'); return false; }
+      Object.assign(t, { puxao: new window.RadaiPuxao(at.mask, [nx, ny, nz], sp, G.vox(u, v), G.fixo, raio, alcance), de: [u, v], corte: c, cortes: [Math.max(0, c - n), Math.min(fim, c + n)], linhas: new Map(), eram: new Map(), outras: new Map(), finos: new Map() });
+      for (let z = Math.max(0, t.cortes[0] - SOBRA); z <= Math.min(fim, t.cortes[1] + SOBRA); z++) { t.linhas.set(z, laços(t.P.k, z, at)); t.finos.set(z, []); }
+      for (const i of at.fina.keys()) t.finos.get([i % nx, ((i / nx) | 0) % ny, (i / nxy) | 0][G.fixo])?.push(i);
+      const noCirculo = ([z, ls]) => z >= t.cortes[0] && z <= t.cortes[1] && ls.some((l) => l.some(([a, b]) => t.puxao.lado((a - u) * G.sw(), (b - v) * G.sh(), (z - c) * sp[G.fixo], 0) < 1));
+      if ([...t.linhas].some(noCirculo)) { aviso(''); return true; }
+      aviso('A borda do contorno precisa estar dentro do círculo. Chegue mais perto ou aumente o círculo.'); return false;
+    }
+    function devolver(acao) {
+      const e = acao.est;
+      for (const [i, v] of acao.mudou) { e.mask[i] = v; e.n += v ? 1 : -1; e.vz[(i / nxy) | 0]++; }
+      for (const [o, l] of acao.cedeu) { o.versao++; for (const i of l) { o.mask[i] = 1; o.n++; o.vz[(i / nxy) | 0]++; } }
+      for (const [o, l] of acao.finos) for (const [i, era] of l) porFino(o, i, era, acao.divisas);
+      acao.mudou.clear(); acao.cedeu.clear(); acao.tomou.clear(); acao.finos.clear(); acao.barrou = acao.presa = false; e.versao++;
+    }
+    /* A linha de cada corte anda o que a curva manda. A máscara é a linha nova arredondada: muda o voxel cujo centro ela atravessou, e a fração
+       que não coube fica na borda fina. Nos outros dois planos, cada nó vale o que a linha deles valia no lugar de onde ele veio.
+       Aqui a borda fina sai só nos cortes que estão na tela. A dos outros fica por fazer, em t.resto. */
+    function puxarAte(t, u, v, tudo) {
+      const a = t.acao, est = a.est, m = est.mask, prazo = performance.now() + 4; devolver(a); t.ate = [u, v]; t.andou = t.resto = null; t.falta = false; t.vistos = pos.slice();
+      const G = PL[t.P.k], { puxao, linhas, corte, cortes: [de, ate], de: [u0, v0] } = t, rumo = puxao.rumo(G.vox(u, v)); if (!rumo) return;
+      const { dir, total, passos, tam } = rumo, sw = G.sw(), sh = G.sh(), ru = puxao.raio / sw, rv = puxao.raio / sh, largura = G.w(), altura = G.h(), fundo = dim(G.fixo) - 1;
+      const U = Math.max(0, Math.floor(Math.min(u0, u) - ru) - SOBRA), V = Math.max(0, Math.floor(Math.min(v0, v) - rv) - SOBRA), passo = Math.min(0.51, ru / 16, rv / 16);
+      const w = Math.min(largura - 1, Math.ceil(Math.max(u0, u) + ru) + SOBRA) - U + 1, h = Math.min(altura - 1, Math.ceil(Math.max(v0, v) + rv) + SOBRA) - V + 1; if (w < 1 || h < 1) return;
+      let adiante, lado;
+      const alcanca = (x, y, mm) => { const p = (u0 - x) * sw, q = (v0 - y) * sh; adiante = p * dir[G.eu] + q * dir[G.ev]; lado = puxao.lado(p, q, mm, adiante); return puxao.alcanca(adiante, lado, total); };
+      const caixa = []; caixa[G.eu] = [U, w]; caixa[G.ev] = [V, h]; caixa[G.fixo] = [fundo - Math.max(...linhas.keys()), linhas.size];
+      const outros = Object.keys(PL).filter((k) => PL[k] !== G).map((k) => {
+        const Q = PL[k], e = Q.fixo, [ua, na] = caixa[Q.eu], [va, nb] = caixa[Q.ev], [p0, np] = caixa[e], tela = dim(e) - 1 - pos[e], vem = tela + total * dir[e] / sp[e], campos = new Map();
+        /* GUARDA: a linha de antes se lê aqui, enquanto a máscara é a de antes; no resto, ela já é a nova. Ler todos os cortes de uma vez prenderia
+           o primeiro movimento: os que a tela não pede vêm aos poucos, e ao soltar vem o que falta. */
+        for (let s = p0; s < p0 + np; s++) if (!t.outras.has(k + s)) {
+          if (!tudo && (s < Math.floor(Math.min(tela, vem)) || s > Math.ceil(Math.max(tela, vem))) && performance.now() > prazo) t.falta = true; else t.outras.set(k + s, laços(k, dim(e) - 1 - s, est));
+        }
+        const campo = (s) => { let d = campos.get(s); if (!d) campos.set(s, d = distanciaDaLinha(t.outras.get(k + s), ua, va, na, nb)); return d; };
+        const valor = (p) => {
+          const z = Math.max(p0, Math.min(p0 + np - 1, p[e])), s = Math.floor(z), f = z - s, no = (c) => entreNos(campo(c), 3 * na, 3 * nb, 3 * (p[Q.eu] - ua) + 1, 3 * (p[Q.ev] - va) + 1);
+          return Math.round(f ? no(s) * (1 - f) + no(s + 1) * f : no(s));
+        };
+        return { Q, tela, valor, campo, p0, np, faixa: e === G.eu ? [tela, V, 1, h] : [U, tela, w, 1] };
+      });
+      // GUARDA: a conta é feita duas vezes no mesmo voxel, na tela e no resto, e tem de dar o mesmo: ela parte do bloco de antes do arrasto, e não do que já foi trocado.
+      const velho = (i) => { const l = a.finos.get(est); return a.mudou.has(i) ? undefined : l?.has(i) ? l.get(i) : est.fina.get(i); };
+      // A divisa com a vizinha de cadeado fechado não avança.
+      const parada = (i, f, su, sv) => { const era = velho(i); return era?.[27] > 0 && f > era[9 * G.fixo + 4] && a.presas.some((z) => z.mask[i + su] || z.mask[i - su] || z.mask[i + sv] || z.mask[i - sv]); };
+      /* A borda fina de um pedaço do corte c: nos outros dois planos, só a dos cortes que estão na tela, ou tudo. */
+      const borda = (c, novas, mexe, [ua, va, na, nb], tudo) => {
+        const mm = (c - corte) * sp[G.fixo], [i0, su, sv] = G.base(c), d = distanciaDaLinha(novas, ua, va, na, nb), W = 3 * na;
+        for (let y = va; y < va + nb; y++) for (let x = ua; x < ua + na; x++) {
+          const o = (3 * (y - va) + 1) * W + 3 * (x - ua) + 1; if (d[o] === 126 || d[o] === -126) continue;
+          const i = i0 + x * su + y * sv, vai = mexe && alcanca(x, y, mm), era = velho(i); if (!vai && era) continue;
+          // A linha só entra no voxel que o pincel poderia mudar. Nos outros, a borda fina fica como estava.
+          const entra = vai && (d[o] > 0 !== !!m[i] || Math.abs(d[o]) <= UNIDADE / 2);
+          if (entra && !pode(a, i, m[i] ? 0 : 1)) continue;
+          if (vai && parada(i, d[o], su, sv)) { a.presa = true; continue; }
+          if (entra && !(t.andou && c >= t.andou[0] && c <= t.andou[1]) && puxao.anda(adiante, lado, passos, tam) > 0.01) t.andou = [Math.min(c, t.andou ? t.andou[0] : c), Math.max(c, t.andou ? t.andou[1] : c)];
+          const novo = new Int8Array(28).fill(SEM_NO), aqui = []; novo[27] = a.tomou.has(i) || era?.[27] > 0 ? 1 : 0; aqui[G.eu] = x; aqui[G.ev] = y; aqui[G.fixo] = fundo - c;
+          for (let j = 0; j < 9; j++) novo[9 * G.fixo + j] = d[o + (((j / 3) | 0) - 1) * W + j % 3 - 1];
+          for (const { Q, tela, valor } of outros) if (tudo || aqui[Q.fixo] === tela) for (let j = 0; j < 9; j++) {
+            const p = aqui.slice(); p[Q.eu] += (j % 3 - 1) / 3; p[Q.ev] += (((j / 3) | 0) - 1) / 3;
+            if (vai && alcanca(p[G.eu], p[G.ev], (fundo - p[G.fixo] - corte) * sp[G.fixo])) { const q = adiante - puxao.origem(adiante, lado, passos, tam); p[G.eu] += q * dir[G.eu] / sw; p[G.ev] += q * dir[G.ev] / sh; }
+            novo[9 * Q.fixo + j] = valor(p);
+          }
+          // Nas pontas os três planos discordam um pouco entre si: em nenhum deles a linha deixa mais de meio voxel do lado contrário ao da máscara.
+          for (let s = 4; s < 27; s += 9) {
+            const falta = novo[s] === SEM_NO ? 0 : m[i] ? Math.max(0, -UNIDADE / 2 - novo[s]) : Math.min(0, UNIDADE / 2 - novo[s]);
+            if (falta) for (let j = s - 4; j < s + 5; j++) novo[j] = Math.max(-126, Math.min(126, novo[j] + falta));
+          }
+          trocarFino(a, est, i, novo);
+          // A vizinha perde a borda fina que tinha onde esta linha entrou nela.
+          for (const z of a.divisas) if (z.fina.get(i)?.some((f, j) => j < 27 && f !== SEM_NO && novo[j] !== SEM_NO && f + novo[j] > 0.15 * UNIDADE)) trocarFino(a, z, i);
+        }
+        if (mexe) for (const i of t.finos.get(c)) {
+          const q = [i % nx, ((i / nx) | 0) % ny, (i / nxy) | 0], x = largura - 1 - q[G.eu] - ua, y = altura - 1 - q[G.ev] - va;
+          const f = x >= 0 && y >= 0 && x < na && y < nb ? d[(3 * y + 1) * W + 3 * x + 1] : 0;
+          if (Math.abs(f) === 126 && f > 0 === !!m[i] && !parada(i, f, su, sv)) trocarFino(a, est, i);
+        }
+      };
+      const cruzam = outros.filter(({ faixa: [x, y] }) => x >= U && y >= V && x < U + w && y < V + h).map((o) => o.faixa), feitas = []; est.versao++;
+      for (const [c, ls] of linhas) {
+        const mexe = c >= de && c <= ate, mm = (c - corte) * sp[G.fixo], [i0, su, sv] = G.base(c);
+        const leva = ([x, y]) => { if (!alcanca(x, y, mm)) return null; const q = puxao.anda(adiante, lado, passos, tam); return [x - q * dir[G.eu] / sw, y - q * dir[G.ev] / sh]; }, novas = mexe ? ls.map((l) => levarLaço(l, leva, passo)) : ls;
+        if (mexe) {
+          if (!t.eram.has(c)) t.eram.set(c, [dentroDaLinha(ls, 0, 0, largura, altura, 1), areaDe(ls, largura, altura)]);
+          const [antes, area] = t.eram.get(c), depois = dentroDaLinha(novas, U, V, w, h, 1), muda = new Map(); let cheios = 0, falta = areaDe(novas, largura, altura) - area;
+          for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j++) {
+            const fica = depois[j], i = i0 + (x + U) * su + (y + V) * sv; cheios += fica; if (m[i] === fica) continue;
+            if (fica !== antes[(y + V) * largura + x + U]) { falta -= fica - m[i]; muda.set(i, fica); continue; }
+            // O voxel que já estava do lado contrário, por um triz, vai junto quando a linha se afasta dele; ficando, sobraria solto.
+            const longe = longeDaLinha(novas, x + U, y + V); if (longe > 0.25 && longe > longeDaLinha(ls, x + U, y + V) + 0.005) muda.set(i, fica);
+          }
+          // GUARDA: estrutura de um ou dois voxels some ao andar meio voxel. Passando de 3% do volume, ela ganha ou perde os voxels mais perto da linha.
+          falta = Math.round(falta);
+          if (Math.abs(falta) > 0.03 * cheios) {
+            const d = distanciaDaLinha(novas, U, V, w, h), ganha = falta > 0 ? 1 : 0, perto = [];
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = i0 + (x + U) * su + (y + V) * sv, f = Math.abs(d[(9 * y + 3) * w + 3 * x + 1]); if (f < 126 && (muda.has(i) ? muda.get(i) : m[i]) !== ganha && depois[y * w + x] !== ganha && alcanca(x + U, y + V, mm)) perto.push([f, i]); }
+            perto.sort((p, q) => p[0] - q[0]).slice(0, Math.abs(falta)).forEach(([, i]) => { if (!muda.delete(i)) muda.set(i, ganha); });
+          }
+          for (const [i, v] of muda) marcar(a, i, v);
+        }
+        feitas.push([c, novas, mexe]); for (const pedaço of c === corte ? [[U, V, w, h]] : cruzam) borda(c, novas, mexe, pedaço, false);
+      }
+      t.resto = function* () {
+        for (const { campo, p0, np } of outros) for (let s = p0; s < p0 + np; s++) { campo(s); yield; }
+        for (const [c, novas, mexe] of feitas) { borda(c, novas, mexe, [U, V, w, h], true); yield; }
+      };
+      nadaAndou(t);
+    }
+    function nadaAndou(t) { const a = t.acao, { barrou, presa } = a; if (t.andou || a.mudou.size) return; devolver(a); Object.assign(a, { barrou, presa }); }
+    /* Ao soltar, o que está na tela já está pronto, e o resto da borda fina sai em pedaços curtos, um por quadro. GUARDA: quem lê a borda fina de outro corte,
+       começa outra ação, desfaz ou grava os passos chama terminar() antes, e o resto sai de uma vez. */
+    let resto = null;
+    function terminar(ate = Infinity) {
+      if (!resto) return;
+      while (!resto.passos.next().done) if (performance.now() > ate) return;
+      const { t, registro } = resto; resto = null;
+      registro.finos = finosDe(t.acao); registro.passo.cortes = passoDoTraço(t, 'puxar').cortes; desenhar();
+    }
+    function seguirResto() { terminar(performance.now() + 8); if (resto && !E.fechado) requestAnimationFrame(seguirResto); }
+    function fecharPuxao(t) {
+      const G = PL[t.P.k], [u, v] = t.vai;
+      // Um clique com a mão tremendo não é um arrasto.
+      if (Math.hypot((u - t.de[0]) * G.sw(), (v - t.de[1]) * G.sh()) < 0.2) return devolver(t.acao);
+      if (t.falta || t.ate?.[0] !== u || t.ate[1] !== v) puxarAte(t, u, v, true);
+      const passos = t.resto ? t.resto() : [].values();
+      // Nada andou nos cortes que estão na tela: só o resto diz se algum outro andou.
+      if (!t.andou && !t.acao.mudou.size) { while (!passos.next().done); nadaAndou(t); }
+      if (fecharAcao(t.acao, 'puxar em 3D', passoDoTraço(t, 'puxar'))) { resto = { t, passos, registro: E.desfazer.at(-1) }; requestAnimationFrame(seguirResto); }
+    }
+    function largarPuxao() { const t = traço; traço = null; devolver(t.acao); aviso('Nada mudou: o arrasto foi cancelado.'); desenhar(); }
+    function mudou(e) {
+      e.versao++; e.sujo = true; E.ultimaMudanca = performance.now(); E.sujoDesde = E.sujoDesde || E.ultimaMudanca; pintarSalvo();
+      if (e === at && e.sug?.mask) { clearTimeout(E.contaSug); E.contaSug = setTimeout(contarSugestao, 600); }
+    }
+    const finosDe = (acao) => [...acao.finos].map(([o, l]) => ({ est: o.id, indices: [...l.keys()], antes: [...l.values()], depois: Array.from(l.keys(), (i) => o.fina.get(i)) }));
     function fecharAcao(acao, nome, passo) {
       const e = acao.est;
-      if (!acao.mudou.size) {
+      if (!acao.mudou.size && !acao.finos.size) {
         if (acao.barrou || acao.presa) aviso(acao.barrou ? 'Nada mudou: os limites do pincel barraram estes voxels.' : 'Nada mudou: a estrutura vizinha está com o cadeado fechado.');
         return false;
       }
       const indices = Int32Array.from(acao.mudou.keys()), antes = Uint8Array.from(acao.mudou.values()), depois = new Uint8Array(indices.length);
       let entrou = 0; indices.forEach((i, k) => { depois[k] = e.mask[i]; entrou += e.mask[i]; });
       const L = acao.L, limites = L && (L.hu || L.dentro || L.nomes.length) ? { ...(L.dentro ? { dentro: L.dentro.id } : {}), ...(L.nomes.length ? { fora: L.nomes } : {}), ...(L.hu ? { hu: L.hu } : {}) } : undefined;
-      E.desfazer.push({ est: e.id, nome, indices, antes, depois, outras: [...acao.cedeu].map(([o, l]) => ({ est: o.id, indices: Int32Array.from(l) })), passo: { ...passo, ...(limites ? { limites } : {}), incluidos: entrou, retirados: indices.length - entrou, minuto: Math.round(minutos(e) * 10) / 10 } });
+      E.desfazer.push({ est: e.id, nome, indices, antes, depois, outras: [...acao.cedeu].map(([o, l]) => ({ est: o.id, indices: Int32Array.from(l) })), finos: finosDe(acao), passo: { ...passo, ...(limites ? { limites } : {}), incluidos: entrou, retirados: indices.length - entrou, minuto: Math.round(minutos(e) * 10) / 10 } });
       if (E.desfazer.length > 200) { const velha = E.desfazer.shift(); EST.get(velha.est)?.passos.push(velha.passo); for (const o of velha.outras) EST.get(o.est)?.passos.push(cedido(velha, o)); }
       for (const o of acao.cedeu.keys()) mudou(o);
-      E.refazer = []; mudou(e); pintarEstruturas(); pintarPassos(); desenhar3();
+      E.refazer = []; mudou(e); pintarEstruturas(); pintarPassos(); cortar3(); desenhar3(900);
       return true;
     }
     function passoDoTraço(t, op) {
       const f = PL[t.P.k].fixo, c = fatias(t.P.k), o = meta.caixa[f][0];
+      if (t.puxao) {
+        const naTc = ([u, v]) => PL[t.P.k].vox(u, v).map((x, d) => Math.round((x + meta.caixa[d][0]) * 100) / 100); let [menor, maior] = t.acao.mudou.size || !t.andou ? [Infinity, -Infinity] : t.andou;
+        for (const i of t.acao.mudou.keys()) { const k = [i % nx, ((i / nx) | 0) % ny, (i / nxy) | 0][f]; if (k < menor) menor = k; if (k > maior) maior = k; }
+        return { op, ferramenta: 'puxar', plano: t.P.k, cortes: [menor + o, maior + o], de: naTc(t.de), ate: naTc(t.ate), raio_mm: t.puxao.raio, alcance_mm: t.puxao.alcance };
+      }
       return { op, ferramenta: t.ferramenta === 'pencil' ? 'lapis' : 'pincel', plano: t.P.k, cortes: [c[0] + o, c[c.length - 1] + o], ...(t.ferramenta === 'pencil' ? {} : { diametro_mm: E.diametro }) };
     }
     function parado() { if (!E.ocupado && !traço) return true; aviso('Aguarde o que está em andamento terminar.'); return false; }
     function aplicar(pilhaDe, pilhaPara, campoValor) {
       if (!parado()) return;
-      const a = pilhaDe.pop(); if (!a) return;
+      terminar(); const a = pilhaDe.pop(); if (!a) return;
       const e = EST.get(a.est); if (e !== at) ativar(e.id);
       a.indices.forEach((i, k) => { const v = a[campoValor][k]; if (e.mask[i] !== v) { e.mask[i] = v; e.n += v ? 1 : -1; e.vz[(i / nxy) | 0]++; } });
       for (const o of a.outras) {
@@ -588,7 +937,8 @@
         for (const i of o.indices) if (viz.mask[i] !== v) { viz.mask[i] = v; viz.n += v ? 1 : -1; viz.vz[(i / nxy) | 0]++; }
         mudou(viz);
       }
-      pilhaPara.push(a); mudou(e); pintarEstruturas(); pintarPassos(); desenhar(); desenhar3();
+      for (const f of a.finos) { const o = EST.get(f.est), juntas = divisas(o); f.indices.forEach((i, k) => porFino(o, i, f[campoValor][k], juntas)); }
+      pilhaPara.push(a); mudou(e); pintarEstruturas(); pintarPassos(); desenhar(); cortar3(); desenhar3(900);
       aviso((campoValor === 'antes' ? 'Desfeito: ' : 'Refeito: ') + a.nome);
     }
     const desfazer = () => aplicar(E.desfazer, E.refazer, 'antes');
@@ -607,17 +957,94 @@
       trocarMascara(new Uint8Array(await r.arrayBuffer()), 'interpolação', { op: 'interpolar', plano: 'axial', cortes: cortes.map((z) => z + meta.caixa[2][0]) });
       aviso(cortes.length ? `Interpolação: ${quantos(cortes.length, 'corte axial preenchido', 'cortes axiais preenchidos')}: ${cortes.map((z) => z + meta.caixa[2][0] + 1).join(', ')}` : 'Nenhum corte vazio entre cortes desenhados.', 'ok');
     });
-    function doCorte(nome, op, valor) {
+    /* O corte para recebe o que está em de, ou fica vazio. A borda fina vem junto; nos outros dois planos, a linha dele passa a ser a dos voxels. */
+    function porNoCorte(k, para, de, nome, op, somar) {
+      const acao = novaAcao(), G = PL[k], [a, su, sv] = G.base(para), m = at.mask, n = 9 * G.fixo, b = de === null ? null : G.base(de)[0];
+      for (let v = 0; v < G.h(); v++) for (let u = 0; u < G.w(); u++) {
+        const i = a + u * su + v * sv, j = b + u * su + v * sv, vem = b === null ? 0 : m[j]; if (somar && !vem) continue;
+        marcar(acao, i, vem);
+        const fino = b !== null && !somar && m[i] === vem && at.fina.get(j); if (fino) trocarFino(acao, at, i, fino.map((x, q) => q === 27 ? acao.tomou.has(i) : q >= n && q < n + 9 ? x : SEM_NO));
+      }
+      const mudou = fecharAcao(acao, nome, { op, plano: k, cortes: [naTC(k, para), naTC(k, para)], ...(somar ? { modo: 'somar' } : {}) }); desenhar();
+      return mudou ? 'mudou' : acao.presa ? 'presa' : '';
+    }
+    function doCorte(de, nome, op) {
+      if (!parado() || de !== null && (de < 0 || de >= nz)) return;
+      const r = porNoCorte('axial', pos[2], de, nome, op); if (r === 'mudou') aviso(nome[0].toUpperCase() + nome.slice(1) + '.', 'ok'); else if (!r) aviso('Nada mudou neste corte.');
+    }
+    const copiarCorte = (d) => doCorte(pos[2] + d, `corte copiado do ${d > 0 ? 'de cima' : 'de baixo'}`, d > 0 ? 'copiar_de_cima' : 'copiar_de_baixo');
+    /* Leva o contorno do corte em tela para o vizinho e vai atrás dele. O plano é o último em que a mão mexeu, e para cima é o mesmo lado da roda. */
+    async function levarAoVizinho(d) {
       if (!parado()) return;
-      const acao = novaAcao(), z = pos[2], a = z * nxy;
-      for (let i = 0; i < nxy; i++) { const v = valor(i); if (at.mask[a + i] !== v) marcar(acao, a + i, v); }
-      if (fecharAcao(acao, nome, { op, plano: 'axial', cortes: [z + meta.caixa[2][0], z + meta.caixa[2][0]] })) aviso(nome[0].toUpperCase() + nome.slice(1) + '.', 'ok'); else if (!acao.presa) aviso('Nada mudou neste corte.');
-      desenhar();
+      const k = emUso(), G = PL[k], de = pos[G.fixo], para = de + d, ls = laços(k, de, at), [a, su, sv] = G.base(de), b = G.base(para)[0];
+      if (!ls.length) return aviso('Este corte não tem contorno desta estrutura.');
+      if (para < 0 || para >= dim(G.fixo)) return aviso('Não há corte vizinho deste lado.');
+      let ocupado = false, igual = true;
+      for (let v = 0; v < G.h(); v++) for (let u = 0; u < G.w(); u++) { const o = u * su + v * sv; if (at.mask[b + o]) ocupado = true; if (at.mask[a + o] !== at.mask[b + o]) igual = false; }
+      if (!at.visivel) { at.visivel = true; pintarEstruturas(); }
+      irPara(G.fixo, para);
+      const modo = ocupado && !igual ? await perguntarCopia(k, para, ls) : 'substituir'; if (!modo) return irPara(G.fixo, de);
+      const r = porNoCorte(k, para, de, 'corte copiado', d > 0 ? 'copiar_de_baixo' : 'copiar_de_cima', modo === 'somar');
+      if (r === 'mudou') aviso(`Contorno copiado do corte ${naTC(k, de) + 1} para o corte ${naTC(k, para) + 1}.`, 'ok'); else if (!r) aviso(`O corte ${naTC(k, para) + 1} já tem este contorno. Nada mudou.`);
     }
-    function copiarCorte(d) {
-      const z = pos[2] + d; if (z < 0 || z >= nz) return;
-      doCorte(`corte copiado do ${d > 0 ? 'de cima' : 'de baixo'}`, d > 0 ? 'copiar_de_cima' : 'copiar_de_baixo', (i) => at.mask[z * nxy + i]);
+    function perguntarCopia(k, corte, ls) {
+      return new Promise((responder) => {
+        const texto = `O corte ${naTC(k, corte) + 1} já tem contorno de ${at.nome}.`, fim = (modo, e) => { E.copiando = null; E.respondeu = e; d.remove(); desenhar(); responder(modo); };
+        const b = (nome, modo) => h('button', { class: 'botao mini-b', type: 'button', onclick: (e) => fim(modo, e) }, nome), desistir = b('Cancelar', '');
+        const d = h('dialog', { class: 'copia-corte', role: 'alertdialog', 'aria-label': texto, oncancel: (e) => { e.preventDefault(); fim('', e); } }, h('p', {}, texto), h('p', { class: 'nota' }, 'O tracejado branco é o contorno que vai ser copiado.'),
+          h('div', { class: 'linha-botoes' }, b('Substituir', 'substituir'), b('Somar', 'somar'), desistir));
+        // No lado oposto ao do plano, para não cobrir os dois contornos.
+        const q = area.getBoundingClientRect(), p = planos[k].el.getBoundingClientRect(), esquerda = p.left + p.right > q.left + q.right + 1;
+        Object.assign(d.style, { [esquerda ? 'left' : 'right']: (esquerda ? q.left : innerWidth - q.right) + 12 + 'px', bottom: innerHeight - q.bottom + 34 + 'px' });
+        E.copiando = { k, ls }; document.body.append(d); d.showModal(); desistir.focus(); desenhar();
+      });
     }
+    // ------------------------------------------------ sugestão do código, ao lado do desenho
+    // GUARDA: a sugestão mora em e.sug, fora de EST e de CAM: assim não entra nas medidas, nos cadeados, no 3D nem no que é gravado.
+    async function trazerSugestao(e) {
+      if (!e.sug.mask) {
+        const m = new Uint8Array(await (await pedir(rota('sugestao', e.id) + '&sha256=' + e.sug.sha256)).arrayBuffer());
+        if (m.length !== vol.length) throw new Error('Sugestão com tamanho inesperado.');
+        e.sug.mask = m; e.sug.caixa = caixaDe(e.sug);
+      }
+      return e.sug;
+    }
+    /* O acordo com o desenho que está na tela agora. */
+    function contarSugestao() {
+      const s = at?.sug, m = at?.mask; if (!s?.mask || !m || E.fechado) return;
+      let dois = 0, mais = 0, menos = 0; for (let i = 0; i < m.length; i++) if (s.mask[i]) m[i] ? dois++ : mais++; else if (m[i]) menos++;
+      Object.assign(s, { dice: dois + mais + menos ? 2 * dois / (2 * dois + mais + menos) : 1, acrescenta_ml: mais * mlPorVoxel(), tira_ml: menos * mlPorVoxel() }); pintarSugestao();
+    }
+    const acordoDe = (s) => `acordo ${Number(s.dice).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · acrescenta ${num(s.acrescenta_ml)} mL, tira ${num(s.tira_ml)} mL`;
+    function pintarSugestao() {
+      const s = at?.sug; faixaSug.hidden = !s; if (!s) return;
+      const b = (nome, dica, fazer, mais) => h('button', { class: 'botao mini-b', type: 'button', title: dica, onclick: fazer, ...mais }, nome), igual = !s.acrescenta_ml && !s.tira_ml;
+      faixaSug.replaceChildren(...limpos(h('p', {}, h('b', {}, 'Sugestão nova do código'), igual ? ' · igual ao seu desenho' : ' · ' + acordoDe(s)),
+        h('div', { class: 'linha-botoes' }, b(s.visivel ? 'Esconder' : 'Mostrar', 'Tracejado branco por cima do seu desenho, nos três planos. O desenho não muda.', verSugestao, { 'aria-pressed': String(s.visivel) }),
+          igual ? null : b('Usar neste corte', 'Põe a sugestão no lugar do seu contorno, só no corte do plano em uso. Ctrl+Z desfaz.', () => usarSugestao(false)),
+          igual ? null : b('Usar na estrutura toda', 'Põe a sugestão no lugar do seu desenho, em todos os cortes. Ctrl+Z desfaz.', () => usarSugestao(true)),
+          b('Dispensar', 'Tira esta sugestão da tela e da lista. O seu desenho não muda, e a próxima sugestão diferente aparece.', dispensarSugestao))));
+    }
+    const dispensarSugestao = () => ocupar('Dispensando a sugestão…', async () => {
+      const e = at; await pedir(rota('dispensar', e.id) + '&sha256=' + e.sug.sha256, { method: 'POST' });
+      e.sug = null; pintarEstruturas(); pintarSugestao(); desenhar(); aviso('Sugestão dispensada. O seu desenho não mudou.', 'ok');
+    });
+    const verSugestao = () => {
+      if (at.sug.visivel) { at.sug.visivel = false; pintarSugestao(); return desenhar(); }
+      return ocupar('Trazendo a sugestão…', async () => { (await trazerSugestao(at)).visivel = true; contarSugestao(); desenhar(); aviso('Sugestão do código em tracejado branco.', 'ok'); });
+    };
+    const usarSugestao = (toda) => {
+      // O corte é o que estava na tela no clique, e não o de quando a sugestão chegar.
+      const k = emUso(), G = PL[k], corte = pos[G.fixo], nome = toda ? 'sugestão do código na estrutura toda' : `sugestão do código no corte ${naTC(k, corte) + 1}`;
+      return ocupar('Trazendo a sugestão…', async () => {
+        const s = await trazerSugestao(at), acao = novaAcao(), passo = { op: 'sugestao', sugestao: s.sha256, plano: toda ? 'axial' : k, cortes: toda ? [meta.caixa[2][0], meta.caixa[2][1] - 1] : [naTC(k, corte), naTC(k, corte)], ...(toda ? { toda: true } : {}) };
+        if (toda) { for (let i = 0; i < s.mask.length; i++) if (s.mask[i] !== at.mask[i]) marcar(acao, i, s.mask[i]); }
+        else { const [a, su, sv] = G.base(corte); for (let v = 0; v < G.h(); v++) for (let u = 0; u < G.w(); u++) { const i = a + u * su + v * sv; marcar(acao, i, s.mask[i]); } }
+        const feito = fecharAcao(acao, nome, passo); contarSugestao(); desenhar();
+        if (feito) aviso(`${nome[0].toUpperCase() + nome.slice(1)}: ${num(acao.mudou.size * mlPorVoxel(), 2)} mL mudaram${acao.presa ? '; o que está em estrutura com cadeado ficou como estava' : ''}. Ctrl+Z desfaz.`, 'ok');
+        else if (!acao.presa) aviso('Neste corte a sugestão é igual ao seu desenho.');
+      });
+    };
     async function operar(passo, nome) {
       await ocupar('Calculando…', async () => {
         // O servidor faz a conta com o que está gravado: a outra estrutura com mudança na tela é salva antes.
@@ -632,22 +1059,30 @@
     function tocar() { const t = performance.now(); if (E.ultimoToque && at && t - E.ultimoToque < 60000) at.segundos += (t - E.ultimoToque) / 1000; E.ultimoToque = t; }
     const minutos = (e) => (e.minutos_anteriores || 0) + e.segundos / 60;
     function apertar(P, e) {
+      // GUARDA: o segundo clique de um clique duplo na resposta da cópia cai no visor que estava atrás dela, e pintaria nele.
+      if (E.respondeu && e.timeStamp - E.respondeu.timeStamp < 700 && Math.hypot(e.clientX - E.respondeu.clientX, e.clientY - E.respondeu.clientY) < 8) return;
       if (traço) { if (e.pointerId !== traço.ponteiro) return; soltar(traço.P, e); }
       // O que acabou de ser digitado num campo (diâmetro, densidade) entra em vigor antes do traço, e não no meio dele.
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) document.activeElement.blur();
-      fecharRadial(); E.ativo = P.k; tocar();
+      fecharRadial(); E.ativo = P.k; tocar(); esperada = null;
       if (!at) return;
-      const [X, Y] = ponteiro(P, e), [u, v] = telaParaUV(P, X, Y), ferr = (e.button === 1 || espaço) ? 'pan' : E.ferramenta;
+      vigiarCtrl(e);
+      const [X, Y] = ponteiro(P, e), [u, v] = telaParaUV(P, X, Y), ferr = (e.button === 1 || espaço) ? 'pan' : naMao();
       // Botão direito: arrastar para os lados muda o diâmetro, com o círculo à vista; clicar parado abre o menu.
-      direito = e.button === 2 ? { P, ponteiro: e.pointerId, X, u, v, d: E.diametro, moveu: false, solto: false, menu: null } : null;
+      direito = e.button === 2 ? { P, ponteiro: e.pointerId, X, u, v, d: tamanho(), moveu: false, solto: false, menu: null } : null;
       if (direito) { P.canvas.setPointerCapture(e.pointerId); return; }
-      if (E.ocupado && ['brush', 'eraser', 'pencil'].includes(ferr)) return;
+      if (E.ocupado && DESENHAM.includes(ferr)) return;
       P.canvas.setPointerCapture(e.pointerId);
       traço = { P, ponteiro: e.pointerId, ferramenta: ferr, X0: X, Y0: Y, panX: P.panX, panY: P.panY, wl: { ...E.wl }, pontos: [[u, v]], ultimo: null, acao: novaAcao(limitesDoPincel()), apagar: e.altKey };
-      if (['brush', 'eraser', 'pencil'].includes(ferr) && !at.visivel) { at.visivel = true; pintarEstruturas(); }
+      if (DESENHAM.includes(ferr) && !at.visivel) { at.visivel = true; pintarEstruturas(); }
       if (ferr === 'brush' || ferr === 'eraser') { pincelar(P, u, v); desenhar(); }
+      else if (ferr === 'puxar') { if (!pegarBorda(traço, u, v)) traço = null; }
       else if (ferr === 'pointer') navegar(P, u, v);
-      else if (ferr === 'ruler') E.regua = { k: P.k, corte: pos[PL[P.k].fixo], a: [u, v], b: [u, v] };
+      else if (ferr === 'ruler') {
+        // Arrastando, ou em dois cliques: o segundo fecha a medida que ainda é um ponto.
+        const R = E.regua, corte = pos[PL[P.k].fixo], segundo = R && R.k === P.k && R.corte === corte && R.a[0] === R.b[0] && R.a[1] === R.b[1];
+        E.regua = { k: P.k, corte, a: segundo ? R.a : [u, v], b: [u, v] };
+      }
     }
     function mover(P, e) {
       if (traço && e.pointerId !== traço.ponteiro) return;
@@ -656,17 +1091,21 @@
       const [X, Y] = ponteiro(P, e), [u, v] = telaParaUV(P, X, Y);
       if (direito && !direito.solto && e.pointerId === direito.ponteiro) {
         const dx = X - direito.X; if (Math.abs(dx) > 4) direito.moveu = true;
-        if (direito.moveu) { hover = { P, u: direito.u, v: direito.v }; porDiametro(Math.round((direito.d + 2 * dx / escala(P)) * 10) / 10); aviso(`Pincel ${num(E.diametro, 1)} mm`); }
+        if (direito.moveu) { hover = { P, u: direito.u, v: direito.v }; porDiametro(Math.round((direito.d + 2 * dx / escala(P)) * 10) / 10); mostrarTamanho(); }
         return;
       }
-      hover = { P, u, v }; leitura(P, u, v);
+      hover = { P, u, v }; vigiarCtrl(e); leitura(P, u, v);
       if (!traço || traço.P !== P) { desenhar(); return; }
       tocar();
       const f = traço.ferramenta;
       if (f === 'pan') { P.panX = traço.panX + X - traço.X0; P.panY = traço.panY + Y - traço.Y0; }
       else if (f === 'window') { E.wl = { w: Math.max(1, traço.wl.w + (X - traço.X0) * 4), l: traço.wl.l - (Y - traço.Y0) * 2 }; mostrarJanela(); }
       else if (f === 'brush' || f === 'eraser') pincelar(P, u, v);
-      else if (f === 'pencil') { const ul = traço.pontos[traço.pontos.length - 1]; if (Math.hypot(u - ul[0], v - ul[1]) > 0.15) traço.pontos.push([u, v]); }
+      else if (f === 'puxar') {
+        // O ponteiro anda mais depressa do que a conta: vale a última posição, uma vez por quadro da tela.
+        const t = traço; t.vai = [u, v]; if (t.espera) return; t.espera = true;
+        requestAnimationFrame(() => { t.espera = false; if (traço === t) { puxarAte(t, ...t.vai); desenhar(); cortar3(); } }); return;
+      } else if (f === 'pencil') { const ul = traço.pontos[traço.pontos.length - 1]; if (Math.hypot(u - ul[0], v - ul[1]) > 0.15) traço.pontos.push([u, v]); }
       else if (f === 'pointer') navegar(P, u, v);
       else if (f === 'ruler') E.regua.b = [u, v];
       desenhar();
@@ -679,9 +1118,21 @@
       }
       if (!traço || traço.P !== P || e.pointerId !== traço.ponteiro) return;
       const t = traço; traço = null;
-      if (t.ferramenta === 'brush' || t.ferramenta === 'eraser') fecharAcao(t.acao, t.ferramenta === 'brush' ? 'pincel' : 'borracha', passoDoTraço(t, t.ferramenta === 'brush' ? 'incluir' : 'retirar'));
-      else if (t.ferramenta === 'pencil' && t.pontos.length >= 3) { preencherPoligono(P, t.pontos, t.apagar ? 0 : 1, t.acao); fecharAcao(t.acao, t.apagar ? 'lápis (retirar)' : 'lápis', passoDoTraço(t, t.apagar ? 'retirar' : 'incluir')); }
+      if (t.ferramenta === 'brush' || t.ferramenta === 'eraser') fecharPintura(t);
+      else if (t.puxao) { if (t.vai) fecharPuxao(t); }
+      else if (t.ferramenta === 'pointer') {
+        // Um clique parado põe em edição o contorno que está sob o ponteiro.
+        const [X, Y] = ponteiro(P, e), aqui = Math.hypot(X - t.X0, Y - t.Y0) < 4 && sobPonteiro(P, X, Y);
+        if (aqui && aqui !== at) { ativar(aqui.id); if (aqui === at) aviso(`Em edição: ${aqui.nome}.`); }
+      } else if (t.ferramenta === 'pencil' && t.pontos.length >= 3) { preencherPoligono(P, t.pontos, t.apagar ? 0 : 1, t.acao); fecharAcao(t.acao, t.apagar ? 'lápis (retirar)' : 'lápis', passoDoTraço(t, t.apagar ? 'retirar' : 'incluir')); }
       desenhar();
+    }
+    /* A linha visível mais perto do ponteiro, até 6 px; longe de todas, o menor dos contornos que contêm o ponto. Fora da imagem, nada. */
+    function sobPonteiro(P, X, Y) {
+      const G = PL[P.k], [u, v] = telaParaUV(P, X, Y), p = G.vox(Math.round(u), Math.round(v)); if (!dentro(...p)) return null;
+      const a = G.sw() * escala(P), b = G.sh() * escala(P), i = idx(...p), px = (l) => l.map(([x, y]) => [x * a, y * b]);
+      return [...EST.values()].filter((o) => o.visivel && o.mask).map((o) => ({ o, tem: o.mask[i], longe: Math.min(7, Math.ceil(longeDaLinha(laços(P.k, pos[G.fixo], o).map(px), u * a, v * b))) }))
+        .filter((c) => c.tem || c.longe < 7).sort((c, d) => c.longe - d.longe || d.tem - c.tem || c.o.n - d.o.n)[0]?.o;
     }
     function navegar(P, u, v) { const [x, y, z] = PL[P.k].vox(Math.round(u), Math.round(v)); if (dentro(x, y, z)) { pos = [x, y, z]; desenhar(); } }
     function leitura(P, u, v) {
@@ -701,18 +1152,37 @@
       irPara(G.fixo, pos[G.fixo] + (sobe ? passo : -passo));
       if (hover && hover.P === P) leitura(P, hover.u, hover.v);
     }
-    function irPara(d, c) { if (traço && ['brush', 'eraser', 'pencil'].includes(traço.ferramenta)) return; pos[d] = Math.max(0, Math.min(dim(d) - 1, c)); desenhar(); if (d === 2) desenhar3(); }
+    /* O plano em que a mão mexeu por último; se ele está escondido, o que está à vista. */
+    const emUso = () => [E.ativo, ...Object.keys(PL)].find((k) => planos[k].el.offsetParent) || 'axial';
+    function irPara(d, c) { if (traço && DESENHAM.includes(traço.ferramenta)) return; pos[d] = Math.max(0, Math.min(dim(d) - 1, c)); desenhar(); }
     function zoomEm(P, X, Y, f) {
       const z = Math.max(0.5, Math.min(40, P.zoom * f)), f2 = z / P.zoom;
       P.panX = X - P.cw / 2 - (X - P.cw / 2 - P.panX) * f2; P.panY = Y - P.ch / 2 - (Y - P.ch / 2 - P.panY) * f2;
       P.zoom = z; status.zoom.textContent = `zoom ${z.toFixed(1)}×`; desenhar();
     }
+    /* Põe o cruzamento das três linhas no meio dos visores: em todos, ou só nos que têm zoom. */
+    function centralizar(todos) {
+      const aqui = hover && uvParaTela(hover.P, hover.u, hover.v);
+      for (const k in PL) { const P = planos[k], G = PL[k], S = escala(P), [u, v] = G.uv(...pos), anda = todos || P.zoom > 1; P.panX = anda ? ((G.w() - 1) / 2 - u) * G.sw() * S : 0; P.panY = anda ? ((G.h() - 1) / 2 - v) * G.sh() * S : 0; }
+      // A imagem andou debaixo do ponteiro: o círculo e a leitura são do lugar novo.
+      if (hover) [hover.u, hover.v] = telaParaUV(hover.P, ...aqui);
+      leitura(...(hover ? [hover.P, hover.u, hover.v] : [planos.axial, ...PL.axial.uv(...pos)]));
+      desenhar();
+    }
+    const irAoPonto = (p, todos) => { pos = p.map((c, d) => Math.max(0, Math.min(dim(d) - 1, Math.round(c)))); centralizar(todos); };
     function enquadrar() { for (const k in PL) Object.assign(planos[k], { zoom: 1, panX: 0, panY: 0 }); desenhar(); }
-    function porDiametro(mm) { E.diametro = Math.max(0.5, Math.min(60, Number(mm) || 5)); guardar(`diametro.${pid}.${at.id}`, E.diametro); for (const c of camposDiametro) c.value = String(E.diametro); desenhar(); }
+    const puxando = () => E.ferramenta === 'puxar', tamanho = () => puxando() ? E.puxao : E.diametro;
+    const mostrarDiametro = () => { for (const c of camposDiametro) c.value = String(tamanho()); };
+    function porDiametro(mm) {
+      if (puxando()) { E.puxao = Math.max(4, Math.min(120, Number(mm) || 30)); guardar('puxao', E.puxao); }
+      else { E.diametro = Math.max(0.5, Math.min(60, Number(mm) || 5)); guardar(`diametro.${pid}.${at.id}`, E.diametro); }
+      mostrarDiametro(); desenhar();
+    }
+    const mostrarTamanho = () => aviso(`${puxando() ? 'Círculo' : 'Pincel'} ${num(tamanho(), 2)} mm`);
     function mudarDiametro(sinal) {
-      const passos = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60];
-      let i = passos.findIndex((p) => p >= E.diametro - 1e-6); if (i < 0) i = passos.length - 1;
-      porDiametro(passos[Math.max(0, Math.min(passos.length - 1, i + sinal))]); aviso(`Pincel ${num(E.diametro, 2)} mm`);
+      const passos = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
+      let i = passos.findIndex((p) => p >= tamanho() - 1e-6); if (i < 0) i = passos.length - 1;
+      porDiametro(passos[Math.max(0, Math.min(passos.length - 1, i + sinal))]); mostrarTamanho();
     }
     function mostrarJanela() { status.wl.textContent = `J ${Math.round(E.wl.w)} / N ${Math.round(E.wl.l)}`; }
     const reajustar = () => requestAnimationFrame(() => { for (const p in planos) ajustarTamanho(planos[p]); desenhar(); desenhar3(); });
@@ -725,36 +1195,46 @@
     function alternarLayout() { const o = ['quatro', 'tres', 'axial']; E.layout = o[(o.indexOf(E.layout) + 1) % 3]; area.dataset.layout = E.layout; guardar('layout', E.layout); reajustar(); }
 
     // ------------------------------------------------ menu radial (mesmo gesto da Local Suite)
+    function abrirMenu(menu, x, y) {
+      document.body.append(menu); radial = menu;
+      menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4)) + 'px'; menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + 'px';
+      menu.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+        if (!e.key.startsWith('Arrow')) return;
+        // Sem parar aqui, a seta também trocaria o corte.
+        e.preventDefault(); e.stopPropagation(); const bs = [...menu.querySelectorAll('button:not(:disabled)')], i = bs.indexOf(document.activeElement);
+        bs[(i + bs.length + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1)) % bs.length]?.focus();
+      });
+      menu.dataset.aberto = 'true'; (menu.querySelector('[aria-selected=true]') || menu.querySelector('button:not(:disabled)'))?.focus();
+    }
     function abrirRadial(P, e) {
       fecharRadial(true); E.ativo = P.k;
-      const ox = e.clientX, oy = e.clientY, tam = 184, raio = 68;
-      const itens = [
-        ['brush', () => escolher('brush')], ['eraser', () => escolher('eraser')], ['pencil', () => escolher('pencil')], ['pointer', () => escolher('pointer')],
-        ['pan', () => escolher('pan')], ['zoomIn', () => { const [X, Y] = ponteiro(P, e); zoomEm(P, X, Y, 1.25); }], ['zoomOut', () => { const [X, Y] = ponteiro(P, e); zoomEm(P, X, Y, 0.8); }],
-        ['interpolate', interpolar], ['undo', desfazer]];
-      const menu = h('div', { class: 'radial', role: 'group', 'aria-label': 'Ferramentas' }), nome = h('span', { class: 'radial-nome' });
-      menu.style.setProperty('--s', tam + 'px'); menu.append(h('span', { class: 'radial-centro' }), nome);
-      itens.forEach(([k, acao], i) => {
+      const ox = e.clientX, oy = e.clientY, zoom = (f) => () => { const [X, Y] = ponteiro(P, e); zoomEm(P, X, Y, f); }, fecha = (f) => () => { fecharRadial(); f(); };
+      const acoes = { contornos: fecha(() => escolherContorno(ox, oy)), zoomIn: zoom(1.25), zoomOut: zoom(0.8), interpolate: fecha(interpolar), undo: fecha(desfazer) };
+      const itens = ['brush', 'eraser', 'puxar', 'contornos', 'pan', 'window', 'zoomIn', 'zoomOut', 'interpolate', 'pencil', 'pointer', 'undo'], raio = Math.max(64, Math.round(itens.length * 7.2)), tam = 2 * raio + 44;
+      // O miolo escreve o nome da ferramenta sob o ponteiro ou em foco: só com ícones ninguém adivinha.
+      const miolo = h('span', { class: 'radial-centro' }), nomear = (e) => { const b = e.target.closest('button'); if (b) miolo.textContent = b.getAttribute('aria-label'); };
+      const menu = h('div', { class: 'radial', role: 'group', 'aria-label': 'Ferramentas no cursor', style: `--s:${tam}px`, onpointermove: nomear, onfocusin: nomear }, miolo, itens.map((k, i) => {
         const ang = -Math.PI / 2 + i * 2 * Math.PI / itens.length;
-        const b = h('button', { type: 'button', title: NOMES[k], 'aria-label': NOMES[k], html: svg(k),
-          'aria-pressed': FERRAMENTAS.includes(k) ? String(E.ferramenta === k) : null, disabled: (k === 'undo' && !E.desfazer.length) ? true : null,
-          onclick: () => { fecharRadial(); acao(); }, onpointerenter: () => { nome.textContent = NOMES[k].split(' (')[0]; }, onpointerleave: () => { nome.textContent = ''; } });
-        b.style.setProperty('--x', (Math.cos(ang) * raio).toFixed(1) + 'px'); b.style.setProperty('--y', (Math.sin(ang) * raio).toFixed(1) + 'px');
-        b.style.setProperty('--i', i); b.style.setProperty('--r', itens.length - 1 - i); menu.append(b);
-      });
-      document.body.append(menu);
-      menu.style.left = Math.max(4, Math.min(ox - tam / 2, innerWidth - tam - 4)) + 'px';
-      menu.style.top = Math.max(4, Math.min(oy - tam / 2, innerHeight - tam - 4)) + 'px';
-      menu.getBoundingClientRect(); menu.dataset.aberto = 'true';
-      menu.addEventListener('keydown', (ev) => {
-        if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
-        ev.preventDefault(); const bs = [...menu.querySelectorAll('button:not(:disabled)')], i = bs.indexOf(document.activeElement);
-        bs[(i + bs.length + (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 1)) % bs.length]?.focus();
-      });
-      radial = menu;
+        return h('button', { type: 'button', title: NOMES[k], 'aria-label': NOMES[k].split(' (')[0], html: svg(k), style: `--x:${(Math.cos(ang) * raio).toFixed(1)}px;--y:${(Math.sin(ang) * raio).toFixed(1)}px;--i:${i};--r:${itens.length - 1 - i}`,
+          'aria-pressed': FERRAMENTAS.includes(k) ? String(E.ferramenta === k) : null, disabled: k === 'undo' && !E.desfazer.length, onclick: acoes[k] || fecha(() => escolher(k)) });
+      }));
+      abrirMenu(menu, ox - tam / 2, oy - tam / 2);
+    }
+    /* A lista do que há para ver nesta TC. Estrutura entra em edição; órgão ou guia só acende. Nos dois casos os três planos vão ao centro do volume. */
+    function escolherContorno(x, y) {
+      const linha = (c, escolher) => h('button', { type: 'button', role: 'option', 'aria-selected': String(c === at), title: c.nome, onclick: () => { fecharRadial(); if (parado()) escolher(c); } }, h('i', { style: `background:${c.cor}` }), h('span', {}, c.nome));
+      abrirMenu(h('div', { class: 'lista-contornos', role: 'listbox', 'aria-label': 'Contornos' }, [...EST.values()].filter((e) => !e.erro).map((e) => linha(e, () => { ativar(e.id); irAoCentro(e); })),
+        [...CAM.values()].filter((c) => !c.caixa || c.caixa[1] >= 0).map((c) => linha(c, () => { E.visiveis.add(c.id); lembrarCamadas(); pintarOrgaos(); irAoCentro(c); desenhar3(); }))), x, y);
+    }
+    /* A guardada escolhida ainda vem do servidor. Quando chega, os planos só vão a ela se a mão não fez outra coisa no caminho. */
+    let esperada = null;
+    function irAoCentro(c) {
+      esperada = c.tipo === 'guardada' && !c.mask ? { c, onde: pos.join() } : null; if (esperada) return;
+      const m = centro(c); if (m) irAoPonto(m); aviso(m ? `Planos no centro de ${c.nome}.` : `${c.nome}: nada para mostrar nesta TC.`);
     }
     function fecharRadial(imediato) {
-      if (!radial) return; const m = radial; radial = null;
+      if (!radial) return; const m = radial; radial = null; if (m.contains(document.activeElement)) document.activeElement.blur();
       if (imediato || matchMedia('(prefers-reduced-motion: reduce)').matches) { m.remove(); return; }
       m.dataset.fechando = 'true'; setTimeout(() => m.remove(), 340);
     }
@@ -766,25 +1246,33 @@
 
     // ------------------------------------------------ barra de ferramentas
     const botoes = {}, camposDiametro = [];
+    const espessura = h('select', { 'aria-label': 'Cortes pintados de uma vez', onchange: (e) => { E.espessura = Number(e.target.value); } }, [1, 3, 5, 7, 9].map((n) => h('option', { value: n }, n === 1 ? '1 corte' : `${n} cortes`)));
+    const seletorAlcance = h('select', { 'aria-label': 'Até onde os cortes vizinhos acompanham', onchange: (e) => { E.alcance = e.target.value; guardar('alcance', E.alcance); } },
+      [['raio', 'Igual ao círculo'], ['5', 'Até 5 mm'], ['10', 'Até 10 mm'], ['20', 'Até 20 mm'], ['0', 'Só este corte']].map(([v, t]) => h('option', { value: v }, t)));
+    seletorAlcance.value = E.alcance; if (seletorAlcance.selectedIndex < 0) seletorAlcance.value = E.alcance = 'raio';
+    const linhaAlcance = h('div', { class: 'par', hidden: true }, 'Cortes vizinhos', seletorAlcance);
     function escolher(k) {
-      E.ferramenta = k; for (const b of FERRAMENTAS) botoes[b]?.setAttribute('aria-pressed', String(b === k));
-      for (const p in PL) planos[p].canvas.style.cursor = (k === 'brush' || k === 'eraser') ? 'none' : k === 'pan' ? 'grab' : 'crosshair';
+      E.ferramenta = k; mostrarFerramenta();
+      for (const p in PL) planos[p].canvas.style.cursor = (k === 'brush' || k === 'eraser' || k === 'puxar') ? 'none' : k === 'pan' ? 'grab' : 'crosshair';
       if (k !== 'ruler') E.regua = null;
+      linhaAlcance.hidden = !puxando(); espessura.hidden = puxando(); mostrarDiametro();
+      if (puxando()) aviso('Deformar em 3D: aperte perto da borda e arraste. A força fica no centro do círculo, e os cortes vizinhos acompanham.');
       desenhar();
     }
     function campoDiametro(largo) {
-      const c = h('input', { type: 'number', min: 0.5, max: 60, step: 0.5, value: E.diametro, title: 'Diâmetro do pincel em mm · arraste com o botão direito · [ ]', 'aria-label': 'Diâmetro do pincel em mm', class: largo ? 'curto' : null, onchange: (e) => porDiametro(e.target.value) });
+      const c = h('input', { type: 'number', min: 0.5, max: 120, step: 0.5, value: tamanho(), title: 'Diâmetro do pincel em mm · segure o botão direito e arraste · , e . · [ ]', 'aria-label': 'Diâmetro do pincel em mm', class: largo ? 'curto' : null, onchange: (e) => porDiametro(e.target.value) });
       camposDiametro.push(c); return c;
     }
     function montarFerramentas() {
-      const grupos = [['pointer', 'pencil', 'brush', 'eraser', 'ruler'], ['pan', 'window', 'zoomIn', 'zoomOut', 'fit'], ['interpolate', 'undo', 'redo']];
-      const plano = () => planos[E.ativo] || planos.axial;
+      const grupos = [['pointer', 'pencil', 'brush', 'eraser', 'puxar', 'ruler'], ['pan', 'window', 'zoomIn', 'zoomOut', 'fit'], ['interpolate', 'undo', 'redo']];
+      const plano = () => planos[emUso()];
       const acoes = { zoomIn: () => { const P = plano(); zoomEm(P, P.cw / 2, P.ch / 2, 1.25); }, zoomOut: () => { const P = plano(); zoomEm(P, P.cw / 2, P.ch / 2, 0.8); },
         fit: enquadrar, interpolate: interpolar, undo: desfazer, redo: refazer };
+      const legenda = ({ currentTarget: b }) => { const r = b.getBoundingClientRect(); b.lastChild.style.top = (r.top + r.bottom) / 2 + 'px'; };
       grupos.forEach((g, gi) => {
         if (gi) ferramentas.append(h('div', { class: 'separador' }));
         for (const k of g) {
-          const b = h('button', { class: 'ferramenta', type: 'button', 'aria-label': NOMES[k], html: svg(k) + `<span class="dica">${NOMES[k]}</span>`, onclick: () => (acoes[k] ? acoes[k]() : escolher(k)) });
+          const b = h('button', { class: 'ferramenta', type: 'button', 'aria-label': NOMES[k], html: svg(k) + `<span class="dica">${NOMES[k]}</span>`, onpointerenter: legenda, onclick: () => (acoes[k] ? acoes[k]() : escolher(k)) });
           if (!acoes[k]) b.setAttribute('aria-pressed', 'false');
           botoes[k] = b; ferramentas.append(b);
         }
@@ -806,7 +1294,16 @@
       b.addEventListener('click', (ev) => { ev.stopPropagation(); travar(id, !travado(id)); pintar(); lembrarCamadas(); pintarTravas(); });
       pintar(); b.pintar = pintar; return b;
     }
+    /* As estruturas guardadas na TC chegam quando alguém as usa: lidas todas de uma vez, a TC demoraria a abrir. */
+    function buscarGuardadas() {
+      for (const c of CAM.values()) if (c.tipo === 'guardada' && !c.mask && !c.pedida && (E.visiveis.has(c.id) || E.travados.has(c.id) || E.dentro === c.id)) {
+        c.pedida = true;
+        pedir(rota('guardada', at.id) + '&camada=' + encodeURIComponent(c.id)).then((r) => r.arrayBuffer()).then((b) => { c.mask = new Uint8Array(b); c.cache.clear(); desenhar(); desenhar3(); if (esperada?.c === c && esperada.onde === pos.join()) irAoCentro(c); })
+          .catch((erro) => { if (erro.name === 'AbortError') return; E.visiveis.delete(c.id); E.travados.delete(c.id); c.pedida = false; if (E.dentro === c.id) E.dentro = ''; pintarOrgaos(); pintarTravas(); pintarSeletores(); aviso(`${c.nome}: ${erro.message}`, 'erro'); });
+      }
+    }
     const lembrarCamadas = () => {
+      buscarGuardadas();
       // Nem toda TC tem os mesmos órgãos: a escolha feita para os que esta não tem continua guardada.
       const g = guardado('camadas.' + pid, {});
       guardar('camadas.' + pid, { visiveis: [...E.visiveis, ...(g.visiveis || []).filter((id) => !CAM.has(id))], travados: [...E.travados], nomes: [...new Set([...(g.nomes || []), ...CAM.keys()])] });
@@ -816,7 +1313,7 @@
       const d = h('details', { class: 'bloco', open: guardado('bloco.' + chave, aberto) }, h('summary', {}, tituloBloco), corpo);
       d.addEventListener('toggle', () => guardar('bloco.' + chave, d.open)); return d;
     }
-    const lista = h('div', { class: 'estruturas' }), quadroCorte = h('div', {}), quadroPassos = h('div', {}), quadroTravas = h('div', { class: 'travas' }), quadroFicha = h('div', {}), ajudaEst = h('p', { class: 'aviso-ia' });
+    const lista = h('div', { class: 'estruturas' }), quadroCorte = h('div', {}), quadroPassos = h('div', {}), quadroTravas = h('div', { class: 'travas' }), quadroFicha = h('div', {}), ajudaEst = h('p', { class: 'aviso-ia' }), faixaSug = h('div', { class: 'faixa-sugestao', role: 'group', 'aria-label': 'Sugestão nova do código', hidden: true });
     const salvoEm = h('span', { class: 'salvo' }), campoObs = h('textarea', { placeholder: 'Observações desta estrutura (opcional)', 'aria-label': 'Observações desta estrutura' });
     campoObs.addEventListener('input', () => { if (at) { at.observacoes = campoObs.value; mudou(at); } });
     function pintarSalvo() {
@@ -826,7 +1323,7 @@
       const trava = (e) => { const b = cadeado('editavel:' + e.id, e.nome); if (e === at) { b.disabled = true; b.style.visibility = 'hidden'; } return b; };
       lista.replaceChildren(...[...EST.values()].map((e) => h('div', { class: 'linha-estrutura' + (e === at ? ' ativa' : ''), style: `--cor:${e.cor}` },
         h('button', { class: 'escolher', type: 'button', disabled: e.erro ? true : null, title: e.erro || (e === at ? 'Em edição' : `Editar ${e.nome}`), 'aria-pressed': String(e === at), onclick: () => ativar(e.id) },
-          h('span', { class: 'cor', style: `background:${e.cor}` }), h('span', { class: 'nome' }, e.nome),
+          h('span', { class: 'cor', style: `background:${e.cor}` }), h('span', { class: 'nome' }, e.nome), e.sug ? h('span', { class: 'marca-sugestao', title: 'Sugestão nova do código, ' + acordoDe(e.sug) }, 'nova') : null,
           h('span', { class: 'info' }, e.n ? emMl(e.n * mlPorVoxel()) : ''), h('span', { class: 'estado-ponto estado-' + (e.sujo ? 'em_edicao' : e.estado), title: (e.sujo ? 'Com mudanças não salvas' : ESTADOS[e.estado] || e.estado) })),
         trava(e), olho(e.visivel, (v) => { e.visivel = v; }, e.nome))));
       if (at) {
@@ -843,9 +1340,9 @@
       texto.value = at.comentarios[z] || '';
       const outros = Object.keys(at.comentarios).map(Number).sort((a, b) => b - a);
       quadroCorte.replaceChildren(...limpos(
-        h('div', { class: 'linha-botoes' }, h('button', { class: 'botao mini-b', type: 'button', html: svg('acima', 14) + 'Copiar do de cima', onclick: () => copiarCorte(1) }),
-          h('button', { class: 'botao mini-b', type: 'button', html: svg('abaixo', 14) + 'Copiar do de baixo', onclick: () => copiarCorte(-1) }),
-          h('button', { class: 'botao mini-b', type: 'button', html: svg('limpar', 14) + 'Limpar o corte', onclick: () => doCorte('corte limpo', 'limpar_corte', () => 0) })),
+        h('div', { class: 'linha-botoes' }, h('button', { class: 'botao mini-b', type: 'button', title: 'Traz para este corte o contorno do corte de cima. Para levar o deste ao vizinho: Ctrl+↑ ou Ctrl+↓', html: svg('acima', 14) + 'Copiar do de cima', onclick: () => copiarCorte(1) }),
+          h('button', { class: 'botao mini-b', type: 'button', title: 'Traz para este corte o contorno do corte de baixo. Para levar o deste ao vizinho: Ctrl+↑ ou Ctrl+↓', html: svg('abaixo', 14) + 'Copiar do de baixo', onclick: () => copiarCorte(-1) }),
+          h('button', { class: 'botao mini-b', type: 'button', html: svg('limpar', 14) + 'Limpar o corte', onclick: () => doCorte(null, 'corte limpo', 'limpar_corte') })),
         texto, outros.length ? h('div', { class: 'comentados' }, 'Comentados: ', outros.map((c) => h('button', { type: 'button', title: at.comentarios[c], onclick: () => irPara(2, c - meta.caixa[2][0]) }, String(c + 1)))) : null));
     }
     /* O que o pincel não invade. Com muita coisa travada (as costelas, por exemplo) a lista vem por grupo. */
@@ -881,14 +1378,15 @@
     }
     function pintarPassos() {
       if (!at) return;
-      const todos = passosDe(at), ops = todos.filter((p) => p.op === 'operacao'), mao = todos.length - ops.length;
+      const todos = passosDe(at), ops = todos.filter((p) => p.op === 'operacao'), doCodigo = todos.filter((p) => p.op === 'sugestao').length, mao = todos.length - ops.length - doCodigo;
       quadroPassos.replaceChildren(...limpos(
         ops.length ? h('ol', { class: 'passos' }, ops.map((p) => h('li', {}, textoDoPasso(p)))) : null,
         h('p', { class: 'nota' }, ops.length ? `${quantos(ops.length, 'operação', 'operações')} e ${quantos(mao, 'traço', 'traços')} à mão neste desenho. Tudo vai para o código ao salvar.` : mao ? `${quantos(mao, 'traço', 'traços')} à mão neste desenho. Tudo vai para o código ao salvar.` : 'Some, retire ou recorte com outra estrutura e margem. Cada operação fica no código do desenho e pode ser repetida nas outras TCs.'),
+        doCodigo ? h('p', { class: 'nota' }, `${quantos(doCodigo, 'parte veio', 'partes vieram')} da sugestão do código. A ficha do desenho guarda quais.`) : null,
         ops.length ? h('button', { class: 'botao mini-b', type: 'button', onclick: () => repetir(ops) }, 'Repetir nas TCs ainda sem desenho') : null));
     }
     async function repetir(ops) {
-      if (!confirm(`Repetir ${quantos(ops.length, 'operação', 'operações')} de «${at.nome}» nas outras TCs do projeto que ainda não têm desenho desta estrutura? O resultado entra como rascunho automático, para você revisar.`)) return;
+      if (!await perguntar(`Repetir ${quantos(ops.length, 'operação', 'operações')} de «${at.nome}» nas outras TCs do projeto que ainda não têm desenho desta estrutura? O resultado entra como rascunho automático, para você revisar.`, 'Repetir')) return;
       await ocupar('Repetindo nas outras TCs…', async () => {
         for (const e of EST.values()) if (e.sujo) await enviar('rascunho', e);
         const passos = ops.map(({ op, incluidos, retirados, minuto, ...p }) => p), r = { feitos: [], pulados: [] }, outros = meta.casos.filter((c) => c !== cid);
@@ -916,23 +1414,23 @@
       if (!grupos.size) quadroOrgaos.append(h('p', { class: 'nota' }, busca ? 'Nenhum órgão com esse nome.' : 'Este caso não traz órgãos segmentados.'));
     }
     const semAcento = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const daTC = (e) => (e.partida.arquivo || '').startsWith('guardada/');
     function pintarFicha() {
       const a = at.autoria || {}, i = meta.item || {}, partida = { vazio: 'do zero', rascunho_ia: 'rascunho automático', revisao_anterior: 'revisão anterior' }[at.partida.tipo] || at.partida.tipo;
       quadroFicha.replaceChildren(h('dl', {}, limpos(
         [h('dt', {}, 'TC'), h('dd', {}, meta.original)], [h('dt', {}, 'Paciente'), h('dd', {}, [{ m: 'homem', f: 'mulher' }[i.sexo], i.idade ? Math.round(i.idade) + ' anos' : null].filter(Boolean).join(', ') || 'não informado')],
         i.exame ? [h('dt', {}, 'Exame'), h('dd', {}, i.exame)] : null, i.nota ? [h('dt', {}, 'Nota'), h('dd', {}, i.nota)] : null,
         [h('dt', {}, 'Grade'), h('dd', {}, sp.map((s) => num(s, 2)).join(' × ') + ' mm')],
-        [h('dt', {}, 'Acervo'), h('dd', {}, `${meta.acervo} · ${meta.licenca_acervo}`)], [h('dt', {}, 'Partida'), h('dd', {}, partida)],
+        [h('dt', {}, 'Acervo'), h('dd', {}, `${meta.acervo} · ${meta.licenca_acervo}`)], [h('dt', {}, 'Partida'), h('dd', {}, daTC(at) ? 'guardada nesta TC' : partida)],
         a.desenho ? [h('dt', {}, 'Desenho'), h('dd', {}, a.desenho)] : null,
         [h('dt', {}, 'Revisão'), h('dd', {}, at.revisao_anterior ? `${(ESTADOS[at.revisao_anterior.status] || at.revisao_anterior.status).toLowerCase()} por ${at.revisao_anterior.revisor}` : `pendente · ${meta.revisor}`)],
         [h('dt', {}, 'Tempo ativo'), h('dd', {}, num(minutos(at)) + ' min')])));
     }
     function montarLateral() {
-      seletorDentro = h('select', { class: 'largo', 'aria-label': 'Pintar só dentro de', onchange: (e) => { E.dentro = e.target.value; } });
+      seletorDentro = h('select', { class: 'largo', 'aria-label': 'Pintar só dentro de', onchange: (e) => { E.dentro = e.target.value; buscarGuardadas(); } });
       const faixa = h('select', { class: 'largo', 'aria-label': 'Pintar só nesta densidade', onchange: (e) => { E.faixa = e.target.value; sua.hidden = E.faixa !== 'sua'; } }, FAIXAS_HU.map(([v, t]) => h('option', { value: v }, t)));
       const campoHU = (k) => h('input', { type: 'number', class: 'curto', value: E.hu[k], 'aria-label': k ? 'HU máximo' : 'HU mínimo', onchange: (e) => { E.hu[k] = Number(e.target.value) || 0; } });
       const sua = h('div', { class: 'par', hidden: true }, campoHU(0), 'a', campoHU(1), 'HU');
-      const espessura = h('select', { 'aria-label': 'Cortes pintados de uma vez', onchange: (e) => { E.espessura = Number(e.target.value); } }, [1, 3, 5, 7, 9].map((n) => h('option', { value: n }, n === 1 ? '1 corte' : `${n} cortes`)));
       // operação
       const op = h('select', { class: 'largo', 'aria-label': 'Operação', onchange: () => ajustarOp() }, OPERACOES.map(([v, t]) => h('option', { value: v }, t)));
       seletorOutra = h('select', { class: 'largo', 'aria-label': 'Com qual estrutura' });
@@ -959,7 +1457,7 @@
       const regular = (nome, chave, min, max, passo) => h('label', { class: 'regular' }, nome, h('input', { type: 'range', min, max, step: passo, value: E[chave], 'aria-label': nome,
         oninput: (e) => { E[chave] = Number(e.target.value); guardar(chave, E[chave]); desenhar(); desenhar3(); } }));
       lateral.replaceChildren(
-        h('div', { class: 'bloco fixo' }, h('h4', {}, 'Estruturas', h('span', { class: 'direita' }, salvoEm)), lista, ajudaEst,
+        h('div', { class: 'bloco fixo' }, h('h4', {}, 'Estruturas', h('span', { class: 'direita' }, salvoEm)), lista, ajudaEst, faixaSug,
           h('div', { class: 'contorno' }, regular('Espessura da linha', 'linha', 0.5, 6, 0.25), regular('Preenchimento', 'preenche', 0, 1, 0.05)),
           h('div', { class: 'salvar' },
             h('button', { class: 'botao', type: 'button', title: 'Ctrl+S. A Forja também salva sozinha enquanto você trabalha.', onclick: () => salvar('rascunho') }, 'Salvar rascunho'),
@@ -968,7 +1466,7 @@
             h('button', { class: 'botao', type: 'button', onclick: () => salvar('descartado') }, 'Descartar'),
             meta.reparte?.length ? h('button', { class: 'botao verde largo', type: 'button', title: 'Grava como revisadas todas as estruturas que repartem este volume', onclick: revisarTodas }, 'Revisadas: todas as cadeias') : null)),
         bloco('pincel', 'Pincel', true,
-          h('div', { class: 'par' }, 'Diâmetro', campoDiametro(true), 'mm', espessura), h('span', { class: 'rot' }, 'Pinta e retira só dentro de'), seletorDentro, h('span', { class: 'rot' }, 'Só nesta densidade'), faixa, sua, quadroTravas),
+          h('div', { class: 'par' }, 'Diâmetro', campoDiametro(true), 'mm', espessura), linhaAlcance, h('span', { class: 'rot' }, 'Pinta e retira só dentro de'), seletorDentro, h('span', { class: 'rot' }, 'Só nesta densidade'), faixa, sua, quadroTravas),
         bloco('corte', 'Corte atual', true, quadroCorte),
         bloco('operacao', 'Operações e código', true, op, linhaOutra, linhaMm, lados, linhaCortes, linhaRespeita, h('button', { class: 'botao primario largo', type: 'button', onclick: aplicarOp }, 'Aplicar'), quadroPassos),
         bloco('orgaos', 'Órgãos e guias', true, h('div', { class: 'par' }, h('input', { type: 'search', class: 'largo', placeholder: 'Procurar órgão', 'aria-label': 'Procurar órgão', oninput: (e) => { busca = e.target.value.trim(); pintarOrgaos(); } }), opac), quadroOrgaos),
@@ -984,7 +1482,7 @@
           h('div', { class: 'janelas', style: 'margin-top:8px' }, JANELAS.map(([n, w, l]) => h('button', { type: 'button', onclick: () => porJanela(w, l) }, n)))),
         bloco('ficha', 'Ficha', false, h('div', { class: 'ficha' }, quadroFicha), campoObs),
         h('div', { class: 'bloco aviso-ia' }, h('p', {}, 'Rascunho automático é sujeito a revisão médica. «Revisado» registra a sua decisão.'),
-          h('p', {}, 'Teclas: B pincel, E borracha, X alterna os dois, P lápis (Alt retira), R régua, S próxima estrutura, [ ] diâmetro, 1 a 5 janelas, I interpola, M layout. Roda muda o corte (Shift ×5); Ctrl+roda amplia no ponto do mouse. Segure o botão direito e arraste para os lados para mudar o diâmetro do pincel; um clique direito abre o menu.')));
+          h('p', {}, 'Teclas: B pincel (com Ctrl segurado, borracha), E borracha, X alterna os dois, P lápis (Alt retira), D deforma o contorno em 3D (Esc cancela o arrasto), V navega, R mede, S próxima estrutura, I interpola, M layout, 1 a 5 janelas. L centraliza os três planos no ponto do mouse. Diâmetro: , e . mudam meio milímetro, [ ] mudam mais. Ctrl+↑ e Ctrl+↓ copiam o contorno para o corte vizinho e perguntam antes se ele já tem contorno. Ctrl+Z desfaz, Ctrl+Y refaz, Ctrl+S salva. Roda muda o corte (Shift ×5); Ctrl+roda amplia no ponto do mouse. Segure o botão direito e arraste para os lados para mudar o diâmetro do pincel; um clique direito abre as ferramentas e a lista de contornos.')));
       ajustarOp(); pintarTravas(); pintarSeletores(); pintarOrgaos();
     }
     function porJanela(w, l) { E.wl = { w, l }; mostrarJanela(); desenhar(); }
@@ -998,15 +1496,15 @@
     function garantir(e) { if (!e.mask) e.mask = new Uint8Array(vol.length); }
     function ativar(id) {
       const e = EST.get(id); if (!e || e.erro || E.ocupado && at || traço) return;
-      garantir(e); at = e; e.visivel = true; if (E.dentro === 'editavel:' + id) E.dentro = '';
-      porDiametro(guardado(`diametro.${pid}.${id}`, e.pincel_mm || 5));
-      campoObs.value = e.observacoes || ''; pintarEstruturas(); pintarTravas(); pintarSeletores(); pintarPassos(); pintarCorte(true); pintarFicha();
+      garantir(e); at = e; e.visivel = true; esperada = null; if (E.dentro === 'editavel:' + id) E.dentro = '';
+      E.diametro = Math.max(0.5, Math.min(60, Number(guardado(`diametro.${pid}.${id}`, e.pincel_mm)) || 5)); mostrarDiametro();
+      campoObs.value = e.observacoes || ''; pintarEstruturas(); pintarTravas(); pintarSeletores(); pintarPassos(); pintarCorte(true); pintarFicha(); pintarSugestao();
       titulo.replaceChildren(...limpos(h('b', {}, meta.original), h('span', {}, `· ${meta.nome_projeto} · ${e.nome}`), meta.sala_limpa ? h('span', { class: 'chip ok' }, 'Sala limpa') : null));
       opcoes.aoTrocarEstrutura?.(id); desenhar(); desenhar3();
     }
     /* A ficha leva a TC, a gravação e a partida que esta tela conhece. Só outra TC no lugar desta, ou a mesma estrutura gravada em outra janela, recusam. */
     async function enviar(st, e, porCima, vazia) {
-      const enviada = e.versao;
+      terminar(); const enviada = e.versao;
       const ficha = encodeURIComponent(JSON.stringify({ sha256_tc: meta.sha256_tc, gravada: e.gravada, partida: e.partida, ...(porCima ? { por_cima: true } : {}), minutos: Math.round(minutos(e) * 10) / 10, observacoes: e.observacoes || '' }));
       garantir(e);
       const r = await pedir(rota('salvar', e.id) + '&status=' + st + (vazia ? '&vazia=1' : ''), { method: 'POST', body: new Blob([e.mask.slice(), JSON.stringify({ passos: passosDe(e), comentarios: e.comentarios })]), headers: { 'X-Forge-Ficha': ficha } });
@@ -1014,18 +1512,18 @@
       e.sujo = e.versao !== enviada; e.estado = st === 'rascunho' ? 'em_edicao' : st; e.salvo = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       E.sujoDesde = [...EST.values()].some((x) => x.sujo) ? performance.now() : 0;
       if (st !== 'rascunho') e.revisao_anterior = { status: st, revisor: meta.revisor };
-      pintarEstruturas(); return j;
+      pintarEstruturas(); if (j.anatomia) setTimeout(() => aviso(j.anatomia, 'erro'), 1500); return j;
     }
-    const salvar = (st, e = at) => {
-      if (st === 'descartado' && !confirm(`Descartar «${e.nome}» neste caso? Ela sai do treino.`)) return;
+    const salvar = async (st, e = at) => {
+      if (st === 'descartado' && !await perguntar(`Descartar «${e.nome}» neste caso? Ela sai do treino.`, 'Descartar')) return;
       // Um clique em 'Revisado' na estrutura errada ensinaria à rede que ela não existe nesta TC.
       const vazia = st === 'revisado' && !e.n;
-      if (vazia && !confirm(`«${e.nome}» está vazia nesta TC. Gravar como revisada, dizendo que ela não existe aqui?`)) return;
+      if (vazia && !await perguntar(`«${e.nome}» está vazia nesta TC. Gravar como revisada, dizendo que ela não existe aqui?`, 'Gravar como revisada')) return;
       return ocupar('Salvando…', async () => {
         for (const o of vizinhasDe(e)) if (o.sujo) await enviar('rascunho', o);
-        const j = await enviar(st, e, false, vazia).catch((erro) => {
+        const j = await enviar(st, e, false, vazia).catch(async (erro) => {
           if (!erro.dados?.gravada) throw erro;
-          if (!confirm(`«${e.nome}» foi gravada em outra janela depois de aberta nesta. Gravar este desenho por cima? O da outra janela fica guardado no histórico do caso.`)) throw new Error(`«${e.nome}» não foi salva: vale o desenho da outra janela.`);
+          if (!await perguntar(`«${e.nome}» foi gravada em outra janela depois de aberta nesta. Gravar este desenho por cima? O da outra janela fica guardado no histórico do caso.`, 'Gravar este')) throw new Error(`«${e.nome}» não foi salva: vale o desenho da outra janela.`);
           e.gravada = erro.dados.gravada; return enviar(st, e, true, vazia);
         });
         aviso(e.sujo ? 'Versão enviada salva. Há novas alterações.' : st === 'rascunho' ? `Rascunho de ${e.nome} salvo, com o código.` : `${e.nome}: ${ESTADOS[st].toLowerCase()}, ${num(j.volume_ml)} mL. NIfTI e código gravados.`, 'ok');
@@ -1033,9 +1531,9 @@
       });
     };
     /* As cadeias valem juntas: a divisa de uma é a da vizinha. */
-    function revisarTodas() {
+    async function revisarTodas() {
       const todas = meta.reparte.map((id) => EST.get(id)).filter((e) => e && !e.erro), vazias = todas.filter((e) => !e.n);
-      if (vazias.length && !confirm(`Vazias nesta TC: ${vazias.map((e) => e.nome).join(', ')}. Gravar também como revisadas, dizendo que não existem aqui?`)) return;
+      if (vazias.length && !await perguntar(`Vazias nesta TC: ${vazias.map((e) => e.nome).join(', ')}. Gravar também como revisadas, dizendo que não existem aqui?`, 'Gravar todas')) return;
       return ocupar('Salvando…', async () => {
         for (const e of todas) await enviar('revisado', e, false, !e.n);
         aviso(`${quantos(todas.length, 'estrutura revisada', 'estruturas revisadas')}. NIfTI e código gravados.`, 'ok'); pintarFicha();
@@ -1065,31 +1563,38 @@
     // ------------------------------------------------ teclado
     function tecla(e) {
       if (E.fechado || !at || document.querySelector('dialog[open]')) return;
-      const alvo = e.target; if (alvo && (alvo.isContentEditable || (alvo.tagName === 'INPUT' && alvo.type !== 'checkbox' && alvo.type !== 'range') || ['TEXTAREA', 'SELECT'].includes(alvo.tagName))) return;
-      const k = e.key.toLowerCase();
+      const alvo = e.target, k = e.key.toLowerCase(), combina = e.ctrlKey || e.metaKey || e.altKey;
+      // Depois de mexer num número ou numa lista o foco fica neles; só quem está escrevendo recebe o L.
+      if (k === 'l' && !combina && !alvo.isContentEditable && !alvo.matches?.('textarea,input:not([type=range],[type=number],[type=checkbox])')) {
+        if (!hover || traço || E.ocupado) return;
+        e.preventDefault(); irAoPonto(PL[hover.P.k].vox(hover.u, hover.v), true); return aviso('Planos centralizados no cursor (L).');
+      }
+      if (alvo && (alvo.isContentEditable || (alvo.tagName === 'INPUT' && alvo.type !== 'checkbox' && alvo.type !== 'range') || ['TEXTAREA', 'SELECT'].includes(alvo.tagName))) return;
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? refazer() : desfazer(); return; }
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); refazer(); return; }
       if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); salvar('rascunho'); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const mapa = { v: 'pointer', p: 'pencil', b: 'brush', e: 'eraser', r: 'ruler', h: 'pan', w: 'window', x: E.ferramenta === 'brush' ? 'eraser' : 'brush' };
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && (k === 'arrowup' || k === 'arrowdown')) { e.preventDefault(); if (!e.repeat) levarAoVizinho(k === 'arrowup' ? 1 : -1); return; }
+      if (combina) return;
+      const mapa = { v: 'pointer', p: 'pencil', b: 'brush', e: 'eraser', d: 'puxar', r: 'ruler', h: 'pan', w: 'window', x: E.ferramenta === 'brush' ? 'eraser' : 'brush' };
       if (mapa[k]) { escolher(mapa[k]); return; }
       if (k === 's') { const v = [...EST.values()].filter((x) => !x.erro); ativar(v[(v.indexOf(at) + 1) % v.length].id); return; }
       if (k === 'i') return interpolar();
       if (k === 'f') return enquadrar();
       if (k === 'm') return alternarLayout();
-      if (k === 'escape') { E.regua = null; desenhar(); return fecharRadial(); }
-      if (k === '[' || k === ',') return mudarDiametro(-1);
-      if (k === ']' || k === '.') return mudarDiametro(1);
+      if (k === 'escape') { if (traço?.puxao) return largarPuxao(); if (radial) return fecharRadial(); E.regua = null; return desenhar(); }
+      if (k === '[') return mudarDiametro(-1);
+      if (k === ']') return mudarDiametro(1);
+      const meio = e.code === 'Comma' || k === ',' || k === '<' ? -0.5 : e.code === 'Period' || k === '.' || k === '>' ? 0.5 : 0; if (meio) { porDiametro(Math.round(2 * (tamanho() + meio)) / 2); return mostrarTamanho(); }
       if ('12345'.includes(k)) return porJanela(JANELAS[Number(k) - 1][1], JANELAS[Number(k) - 1][2]);
       if (k === ' ') { espaço = true; e.preventDefault(); return; }
       if (['arrowup', 'pageup', 'arrowdown', 'pagedown'].includes(k)) {
-        e.preventDefault(); const d = (PL[E.ativo] || PL.axial).fixo;
+        e.preventDefault(); const d = PL[emUso()].fixo;
         irPara(d, pos[d] + (k === 'arrowup' || k === 'pageup' ? 1 : -1) * (k.startsWith('page') ? 5 : 1));
       }
     }
-    const teclaSolta = (e) => { if (e.key === ' ') espaço = false; };
-    document.addEventListener('keydown', tecla);
-    document.addEventListener('keyup', teclaSolta);
+    const teclaSolta = (e) => { if (e.key === ' ' || e.type === 'blur') espaço = false; vigiarCtrl(e); };
+    document.addEventListener('keydown', vigiarCtrl); document.addEventListener('keydown', tecla);
+    document.addEventListener('keyup', teclaSolta); window.addEventListener('blur', teclaSolta);
 
     // ------------------------------------------------ carga
     (async () => {
@@ -1106,10 +1611,13 @@
         for (const e of meta.estruturas) {
           const k = comMascara.indexOf(e), mask = k >= 0 ? new Uint8Array(bm[k]) : null; let n = 0; const porCorte = new Uint32Array(nz);
           if (mask) for (let i = 0; i < total; i++) n += mask[i];
-          EST.set(e.id, { ...e, tipo: 'est', mask, n, vz: porCorte, versao: 0, cache: new Map(), visivel: true, sujo: false, segundos: 0, passos: e.passos || [], comentarios: { ...(e.comentarios || {}) } });
+          EST.set(e.id, { ...e, tipo: 'est', mask, n, vz: porCorte, versao: 0, fina: new Map(), cache: new Map(), visivel: true, sujo: false, segundos: 0, passos: e.passos || [], comentarios: { ...(e.comentarios || {}) },
+            sug: e.sugestao ? { ...e.sugestao, id: 'sugestao', tipo: 'sugestao', mask: null, cache: new Map(), visivel: false } : null });
+          EST.get(e.id).caixa = caixaDe(EST.get(e.id));
         }
         for (const o of meta.orgaos) CAM.set(o.id, { ...o, tipo: 'org', r: o.rotulo, cache: new Map(), fonte: '' });
         for (const g of meta.guias) CAM.set(g.id, { ...g, tipo: 'bit', r: g.bit, cache: new Map(), grupo: 'Guias' });
+        for (const g of meta.guardadas || []) CAM.set(g.id, { ...g, tipo: 'guardada', mask: null, cache: new Map(), visivel: false, grupo: 'Guardadas nesta TC' });
         caixasDosOrgaos();
         // A escolha de olhos e cadeados vale para o projeto; órgão que a pessoa nunca viu entra como o projeto manda.
         const antes = guardado('camadas.' + pid, null), conhecidos = new Set(antes?.nomes || []);
@@ -1125,9 +1633,10 @@
           h('button', { class: 'botao fantasma', type: 'button', title: 'Próxima imagem do projeto', disabled: V.proximo ? null : true, html: svg('proximo', 16), onclick: () => opcoes.abrirCaso?.(V.proximo, at.id) })));
         carregando.remove();
         for (const k of ['axial', 'coronal', 'sagital', 'tresd']) criarPlano(k);
-        montarFerramentas(); montarLateral(); ativar(meta.estrutura); escolher(E.ferramenta); mostrarJanela();
-        if (motivo) aviso(motivo, 'erro');
+        montarFerramentas(); montarLateral(); ativar(meta.estrutura); escolher(E.ferramenta); mostrarJanela(); buscarGuardadas();
+        if (motivo || meta.aviso) aviso(motivo || meta.aviso, 'erro');
         else aviso(primeira.rascunho_em_curso ? `${primeira.nome}: continua do seu último rascunho salvo.` : primeira.partida.tipo === 'vazio' ? 'Camada vazia: desenho do zero.'
+          : daTC(primeira) ? `${primeira.nome}: parte do que esta TC já tinha guardado (${primeira.autoria?.desenho || 'outro projeto'}).`
           : `${primeira.nome}: carregada a partir ${{ rascunho_ia: 'do rascunho automático', revisao_anterior: 'da revisão gravada' }[primeira.partida.tipo]}.`);
       } catch (e) { if (e.name !== 'AbortError') { carregando.textContent = 'Não foi possível abrir o caso: ' + e.message; console.error(e); } }
     })();
@@ -1135,13 +1644,25 @@
     return {
       sujo: () => [...EST.values()].some((e) => e.sujo), salvarTudo,
       desmontar() {
-        E.fechado = true; clearInterval(relogio); controle.abort();
-        observadores.forEach((o) => o.disconnect()); fecharRadial(true); document.querySelectorAll('dialog.estudo').forEach((d) => d.remove());
-        document.removeEventListener('keydown', tecla); document.removeEventListener('keyup', teclaSolta); document.removeEventListener('visibilitychange', escondeu);
+        E.fechado = true; clearInterval(relogio); clearTimeout(E.contaSug); controle.abort();
+        observadores.forEach((o) => o.disconnect()); fecharRadial(true); document.querySelectorAll('dialog.estudo, dialog.copia-corte').forEach((d) => d.remove());
+        document.removeEventListener('keydown', vigiarCtrl); document.removeEventListener('keydown', tecla); document.removeEventListener('keyup', teclaSolta); window.removeEventListener('blur', teclaSolta); document.removeEventListener('visibilitychange', escondeu);
         document.removeEventListener('pointerdown', foraDoRadial, true); document.removeEventListener('contextmenu', menuCalado, true);
       },
     };
   }
 
-  window.Forja = { montar, abrirEstudoDoProjeto, _contornos: contornos };
+  /* Pergunta e aviso numa janela da própria Forja. O botão que não muda nada vem em foco, e Esc responde por ele. */
+  function perguntar(texto, sim, nao = 'Voltar') {
+    return new Promise((responder) => {
+      const antes = document.activeElement, fim = (r) => { d.remove(); antes?.focus?.(); responder(r); };
+      const b = (nome, r) => h('button', { class: 'botao mini-b', type: 'button', onclick: () => fim(r) }, nome), foco = b(nao || sim, !nao);
+      const d = h('dialog', { class: 'copia-corte janela-pergunta', role: 'alertdialog', 'aria-label': texto, oncancel: (e) => { e.preventDefault(); fim(false); } },
+        h('p', {}, texto), h('div', { class: 'linha-botoes' }, nao ? b(sim, true) : null, foco));
+      document.body.append(d); d.showModal(); foco.focus();
+    });
+  }
+  const avisar = (texto) => perguntar(texto, 'Entendi', '');
+
+  window.Forja = { montar, abrirEstudoDoProjeto, perguntar, avisar, _contornos: contornos };
 })();

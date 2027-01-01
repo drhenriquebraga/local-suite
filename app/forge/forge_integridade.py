@@ -107,7 +107,7 @@ def atlas_ok(aid, cid):
 
 def licenca_publica(texto):
     t = re.sub(r"[-\s]+", "", str(texto or "").lower())
-    return bool(re.fullmatch(r"(?:cc0|ccby(?:sa)?|creativecommons(?:attribution(?:sharealike)?|zero))(?:[1-4](?:\.0)?)?(?:international)?", t))
+    return bool(re.fullmatch(r"(?:cc0|ccby(?:sa)?|creativecommons(?:attribution(?:sharealike)?|zero))(?:[1-4](?:\.0)?)?(?:international|unported)?(?:license)?", t))
 
 
 def grupo_imagem(img):

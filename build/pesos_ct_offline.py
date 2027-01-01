@@ -47,7 +47,8 @@ def importar(origem, pesos):
         with tempfile.TemporaryDirectory(prefix=".import-ct-", dir=pesos) as tmp:
             novo = Path(tmp)
             with zipfile.ZipFile(arquivo) as z:
-                z.extractall(novo, [m for m in z.infolist() if m.filename.startswith(arquivo.stem + "/")])
+                z.extractall(novo, [m for m in z.infolist() if m.filename.startswith(arquivo.stem + "/")
+                                    and radai_tasks.PLANO_MENOR not in m.filename])
             exigir(mm, novo)
             destino = pesos / arquivo.stem
             reserva = novo / "anterior"

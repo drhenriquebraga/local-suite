@@ -4,7 +4,7 @@ MARCA = "radai-soltar-js"
 
 SO_O_NOME = (u"O navegador não entrega o caminho de uma pasta arrastada — "
              u"escolha-a aqui no explorador.")
-TITULO = u"Arraste aqui a pasta ou o .zip do exame, ou clique para procurar"
+TITULO = u"Clique para procurar, ou arraste aqui a pasta ou o .zip do exame"
 DICA = (u"o caminho vai para o campo acima; nada é copiado — o RTSTRUCT é "
         u"gravado ao lado da série")
 RECEBIDO = u"caminho recebido do Explorer"
@@ -49,7 +49,7 @@ JS = u"""<script id="radai-soltar-js">
   }
   try {
    var f = dt.files && dt.files[0];
-   if(f && f.name) return {caminho: '', certeza: false};
+   if(f && f.name) return {caminho: '', certeza: false, nome: f.name};
   } catch(e){}
   return t ? {caminho: '', certeza: false} : null;
  }
@@ -66,9 +66,9 @@ JS = u"""<script id="radai-soltar-js">
   var f = window[ALVOS[el.id]];
   if(typeof f === 'function') f(); else el.focus();
  }
- function explorar(el, area){
+ function explorar(el, area, nome){
   if(!window.uiExplorador) return;
-  window.uiExplorador({titulo: 'Escolher a pasta', origem: area,
+  window.uiExplorador({zip: true, procurar: nome || '', titulo: 'Escolher a pasta', origem: area,
    inicial: (el.value || '').trim(), aoUsar: function(c){ usar(el, c) }});
  }
  function icone(){
@@ -93,7 +93,10 @@ JS = u"""<script id="radai-soltar-js">
    + '<span class="ui-envio-dica"></span>'
    + '<span class="ui-envio-est" role="status"></span></span>';
   var tit = area.querySelector('.ui-envio-tit'), est = area.querySelector('.ui-envio-est');
-  escreve(tit, TITULO); escreve(area.querySelector('.ui-envio-dica'), DICA);
+  escreve(tit, TITULO);
+  /* A dica fala do campo de caminho: sem campo à vista, ela não aparece. */
+  if(el.type === 'hidden') area.querySelector('.ui-envio-dica').remove();
+  else escreve(area.querySelector('.ui-envio-dica'), DICA);
   area.setAttribute('aria-label', TITULO);
   ancora.parentNode.insertBefore(area, ancora.nextSibling);
   }else{
@@ -122,7 +125,7 @@ JS = u"""<script id="radai-soltar-js">
     if(!r) return;
     if(r.certeza){ escreve(est, RECEBIDO, false); usar(el, r.caminho); return }
     escreve(est, SO_O_NOME, true);
-    explorar(el, area);
+    explorar(el, area, r.nome);
    }, {passive:false});
   });
   if(!unido){

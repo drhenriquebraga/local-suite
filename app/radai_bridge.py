@@ -2439,8 +2439,10 @@ def montar(app):
 
     def _serie(pasta, b, parar=None):
         import radai_dicom
+        import radai_multiquadro
         import radai_thumbnail
-        r = radai_dicom.varrer(_pasta_real(pasta, parar), parar=parar)
+        r = radai_multiquadro.separar_varredura(
+            radai_dicom.varrer(_pasta_real(pasta, parar), parar=parar), parar)
         try:
             _p, uid = radai_thumbnail.resolver(b)
         except Exception:
@@ -2505,24 +2507,40 @@ def montar(app):
         radai_dicom.juntar_varredura(d["juncao"], r)
         uids = [s["uid"] for s in r.get("series") or ()]
         for uid in uids:
-            if uid not in d["linhas"]:
-                d["ordem"].append(uid)
-            uma = radai_dicom.varredura_da_juncao(
-                {"series": {uid: d["juncao"]["series"][uid]},
-                 "ignorados": []})["series"][0]
-            b = radai_thumbnail.registrar_series(job["raiz"], [uma]).get(uid)
-            d["linhas"][uid] = linha_da_serie(uma, b)
+            if not _varredura_por_na_lista(job, uid, False):
+                return False
         return bool(uids)
+
+    def _varredura_por_na_lista(job, uid, completa):
+        import radai_dicom
+        import radai_multiquadro
+        import radai_thumbnail
+        d = job["dados"]
+        uma = radai_dicom.varredura_da_juncao(
+            {"series": {uid: d["juncao"]["series"][uid]},
+             "ignorados": []})["series"][0]
+        try:
+            series = radai_multiquadro.separar_serie(uma, lambda: job["parado"], completa)
+        except InterruptedError:
+            return False
+        bilhetes = radai_thumbnail.registrar_series(job["raiz"], series)
+        if uid not in d["linhas"]:
+            d["ordem"].append(uid)
+        d["linhas"][uid] = [linha_da_serie(s, bilhetes[s["uid"]]) for s in series]
+        return True
 
     def _varredura_linhas(job):
         d = job["dados"]
-        return [d["linhas"][u] for u in list(d.get("ordem") or ())]
+        return [x for u in list(d.get("ordem") or ()) for x in d["linhas"][u]]
 
     def _varredura_fechar(job):
         import radai_dicom
         import radai_image
         d = job["dados"]
         raiz = job["raiz"]
+        for uid in list(d["ordem"]):
+            if any(a.get("quadros") for a in d["juncao"]["series"][uid]["arquivos"]):
+                _varredura_por_na_lista(job, uid, True)
         r = radai_dicom.varredura_da_juncao(d["juncao"])
         # GUARDA: busca cancelada ou cortada não vai ao cache; o diagnóstico leria uma série pela metade.
         if not job["parado"] and not job["cortada"]:
@@ -2558,6 +2576,7 @@ def montar(app):
             import radai_bridge_entrada as E
             import radai_dicom
             import radai_image
+            import radai_multiquadro
             import radai_thumbnail
             r = None
             if c.get("leitura"):
@@ -2565,6 +2584,7 @@ def montar(app):
             if r is None:
                 radai_dicom.esquecer_varredura(pasta)
                 r = radai_dicom.varrer(pasta, parar=parar)
+            r = radai_multiquadro.separar_varredura(r, parar)
             if parar():
                 raise InterruptedError("Leitura interrompida.")
             bilhetes = radai_thumbnail.registrar_series(pasta, r["series"])

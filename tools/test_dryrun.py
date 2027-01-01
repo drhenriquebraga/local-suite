@@ -310,7 +310,7 @@ def teste_a_conta_fecha_no_dicom():
                u"%d na fila" % len(fila))
         if fila:
             checar(u"com o motivo por escrito",
-                   u"simulacao" in (fila[0].get("porque") or u"").lower(),
+                   u"simulação" in (fila[0].get("porque") or u"").lower(),
                    fila[0].get("porque"))
 
         rev = W.plano_de_execucao()
@@ -386,7 +386,7 @@ def teste_a_mesma_regra_no_vigia_e_no_rodar_agora():
     pelo_vigia, pelo_lote = W.escolher_simulacao(vigia), sugeridas(lote)
     checar(u"(isca) a TC continua escolhendo a de simulacao nas duas portas",
            list(pelo_vigia) == [u"tc_5"] and pelo_lote == pelo_vigia
-           and pelo_vigia[u"tc_5"].startswith(u"TC de simulacao"),
+           and pelo_vigia[u"tc_5"].startswith(u"TC de simulação"),
            (pelo_vigia, pelo_lote))
 
     misto = [_rm(u"m_tc", 3.0, 100, True, u"ST_M", u"CT"),
@@ -432,8 +432,8 @@ def teste_o_4d_nao_elege_uma_fase():
         motivo = list(esc.values())[0]
         checar(u"e o motivo diz que foi a COBERTURA, e nao a espessura",
                u"cobre" in motivo.lower(), motivo)
-        checar(u"  e nao mente dizendo `a mais grossa`",
-               u"mais grossa" not in motivo.lower(), motivo)
+        checar(u"  e nao mente dizendo `a de corte mais espesso`",
+               u"mais espesso" not in motivo.lower(), motivo)
 
     normal = exame(serie(u"n1", 5.00), serie(u"n2", 2.00), serie(u"n3", 1.00))
     esc2 = W.escolher_simulacao(normal)

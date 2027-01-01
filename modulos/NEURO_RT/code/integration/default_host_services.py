@@ -112,6 +112,9 @@ def bindings_for_host(host_info, cfg=None):
         display = ({'picker_identity': {key:str(ds.get(tag, '')).strip()[:128] for key, tag in (
             ('patient_name','PatientName'),('patient_id','PatientID'),('study_date','StudyDate'))}}
             if picker else {})
+        if picker:
+            shown = display['picker_identity']
+            shown['patient_name'] = ' '.join(shown['patient_name'].replace('^', ' ').split())
         return {'ticket': ticket, 'series_uid': str(uid), 'subject_key': identity(subject), **display,
             'study_key': identity(study), 'modality': modality, 'source_format': 'dicom',
             'geometry': _picker_geometry(ds, series['arquivos']), 'metadata': metadata,

@@ -79,7 +79,7 @@ def teste_itens():
            str(sorted(set(M.MODULOS) ^ set(M.MODULOS_HOME))))
     checar("a porta tem a ordem aprovada (DicomBridge primeiro)",
            tuple(M.MODULOS_HOME) == ("bridge", "autocontorno", "neuro",
-                                     "lung", "bolus", "forge"),
+                                     "estudo", "bolus", "forge"),
            repr(M.MODULOS_HOME))
     checar("a Estacao FECHA o pe", M.NO_PE[-1] == "config", str(M.NO_PE))
     checar("e nenhum item do pe esta entre os modulos",
@@ -132,7 +132,7 @@ def teste_marcacao():
     import radai_modules as D
 
     for tela in (*M.MODULOS, "vigia", "lote", "ver", "elastic",
-                 "elastic_fusao", "recon_torax", "lung_nodulos", "lung_4d",
+                 "elastic_fusao", "recon_torax", "lung_4d",
                  "neuro_glioma", "neuro_meningioma", "neuro_metastasis",
                  "neuro_anatomia", "nidus_projecao", "bolus_gerar",
                  "bolus_aplicador", "procedencia"):
@@ -380,9 +380,9 @@ def _nome_na_porta(chave):
 
 
 def teste_os_nomes_dos_modulos_tem_o_espaco():
-    secao("NEURO RT com o espaco e Pulmão, na porta e no h1")
+    secao("NEURO RT com o espaco e Estudo Anatômico, na porta e no h1")
     import radai_modules as M
-    for chave, nome in (("neuro", "NEURO RT"), ("lung", "Pulmão")):
+    for chave, nome in (("neuro", "NEURO RT"), ("estudo", "Estudo Anatômico")):
         h2, h1 = _nome_na_porta(chave)
         checar("[%s] a porta diz «%s»" % (chave, nome), h2 == nome, repr(h2))
         checar("[%s]   e o h1 da mini-pagina tambem" % chave,
@@ -446,7 +446,7 @@ def teste_cards_de_trabalho():
     import radai_ui as U
 
     for modulo, esperados in (
-        ("autocontorno", ("lote", "vigia", "editor_contornos")),
+        ("autocontorno", ("lote", "editor_contornos", "vigia", "lung_4d")),
         ("bolus", ("bolus_gerar", "bolus_aplicador")),
         ("neuro", ("neuro_anatomia", "nidus")),
     ):
@@ -467,6 +467,8 @@ def teste_o_bolus_tem_icone_proprio():
     por = dict((i[0], i) for i in M.ITENS)
     checar("o item do bolus usa a chave `bolus`", por["bolus"][2] == u"bolus",
            por["bolus"][2])
+    checar("todo modulo da barra tem desenho, e nenhum mostra o nome do icone",
+           all(u"<svg" in U.icone_de(m[2]) for m in M.ITENS), repr([m[2] for m in M.ITENS if u"<svg" not in U.icone_de(m[2])]))
     svg = U.icone(u"bolus")
     checar("a chave `bolus` desenha com o envelope de radai_ui.icone",
            u'class="ui-ic"' in svg and u'viewBox="0 0 24 24"' in svg

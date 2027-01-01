@@ -339,7 +339,7 @@ class Clinica9(unittest.TestCase):
 
             vs = cube(4, 24, 18) | cube(6, 25, 19)
             vs[7:9, 28:31, 40:44] = True
-            mapas = {"total_v3": {"prostate": cube(5, 28, 29)},
+            mapas = {"total_v3": {"prostate": cube(5, 28, 29), "urinary_bladder": cube(5, 45, 29)},
                      "cads_556_prostate": {"seminal_vesicle": vs}}
             writer = OUTPUT.Saida(E, root/"tc", root, "RS_prostata.dcm", modalidade="CT",
                                   tasks=list(mapas), suavizar_mm=1.5)

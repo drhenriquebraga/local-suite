@@ -122,12 +122,14 @@ class Serie(unittest.TestCase):
         self.marcadores = _marcadores_em_disco()
         self.pedidos = []
         self.notas = {}
+        self.memoria = {}
 
     def rodar(self, serie, pelve, base=None, disponivel=True):
         """pelve recebe (pedido, motivos) e devolve as máscaras, como radai_pelve_exec.processar."""
-        def processar(ref, cruas, pedido, *resto, memoria=None, motivos=None, notas=None):
+        def processar(ref, cruas, pedido, *resto, memoria=None, motivos=None, notas=None, avisos=None):
             self.pedidos.append(dict(pedido))
             notas.update(self.notas)
+            memoria.update(self.memoria)
             return pelve(pedido, motivos)
         base = base or {"urinary_bladder": bloco(12, 60, 64)}
         rotulos = np.zeros(FORMA, np.uint8)
@@ -153,9 +155,12 @@ class Serie(unittest.TestCase):
         self.assertFalse(r.get("erro"), r.get("erro"))
         arquivos = [pydicom.dcmread(f) for f in sorted(Path(self.pasta).glob("RS_RadAI_*.dcm"))]
         rois = [{str(x.ROIName) for x in a.StructureSetROISequence} for a in arquivos]
-        self.notas_no_arquivo = {}
+        self.notas_no_arquivo, self.cores_no_arquivo, self.cortes_no_arquivo = {}, {}, {}
         for a in arquivos:
             nome = {x.ROINumber: str(x.ROIName) for x in a.StructureSetROISequence}
+            for x in a.ROIContourSequence:
+                self.cores_no_arquivo[nome[x.ReferencedROINumber]] = [int(v) for v in x.ROIDisplayColor]
+                self.cortes_no_arquivo[nome[x.ReferencedROINumber]] = {float(c.ContourData[2]) for c in x.ContourSequence}
             for x in a.RTROIObservationsSequence:
                 self.notas_no_arquivo[nome[x.ReferencedROINumber]] = str(x.get("ROIObservationDescription", ""))
         return r, self.marcadores["read_marker"](self.pasta, self.uid, "done"), rois
@@ -178,6 +183,50 @@ class Serie(unittest.TestCase):
         self.assertFalse(r.get("faltou") or r.get("tasks_falharam"))
 
         self.assertEqual(B.pos_refazivel(dict(pronta, modo="auto"))["motivo"], P.SEM_CACHE)
+
+    def test_as_arterias_e_as_veias_saem_somadas_com_as_drenagens(self):
+        base = {"urinary_bladder": bloco(12, 60, 64), "aorta": bloco(25, 90, 60, 4, 4, 4), "inferior_vena_cava": bloco(25, 90, 72, 4, 4, 4),
+                **{"iliac_%s_%s" % (v, l): bloco(15, 84 + dy, 64 + sinal * 22, 7, 3, 3)
+                   for v, dy in (("artery", 0), ("vena", 8)) for l, sinal in (("left", 1), ("right", -1))}}
+        vasos = {"GreatArteries_ai": [255, 0, 0], "GreatVeins_ai": [0, 64, 255]}
+        for cod, saem in (("loja_sem_drenagens", False), ("prostata_pelve", True), ("reto_pelve", True)):
+            with self.subTest(perfil=cod):
+                _, _, rois = self.rodar(tela([cod]), self.inteiro, base)
+                self.assertEqual({n: c for n, c in self.cores_no_arquivo.items() if n in vasos}, vasos if saem else {})
+                soltos = {E.nome_clinico(k) for k in base if k != "urinary_bladder"}
+                self.assertFalse(rois[0] & soltos)
+
+        sem, self.memoria = self.cortes_no_arquivo, {"Artérias femorais": {"iliac_artery_left": bloco(5, 84, 86, 3, 3, 3)}}
+        _, _, rois = self.rodar(tela(["reto_pelve"]), self.inteiro, base)
+        self.assertEqual(self.cortes_no_arquivo["GreatVeins_ai"], sem["GreatVeins_ai"])
+        self.assertLess(sem["GreatArteries_ai"], self.cortes_no_arquivo["GreatArteries_ai"])
+        self.assertIn("seguida pela imagem", self.notas_no_arquivo["GreatArteries_ai"])
+        self.assertFalse(rois[0] & soltos)
+
+    def test_a_conferencia_do_reto_sabe_do_protocolo_e_do_utero(self):
+        import json
+        import radai_pos_filho
+        inteira, vistos = radai_pos_filho.executar, []
+
+        def espia(saida, cruas, *a, **k):
+
+            with tempfile.TemporaryDirectory() as pasta:
+                ida, volta = radai_pos_filho.Mapas(pasta), radai_pos_filho.Mapas(pasta)
+                dado = json.loads(json.dumps(ida.preparar(k["conferir_reto"])))
+                ida.gravar()
+                lido = volta.ler(dado)
+                vistos.append((lido["tumor"], lido["utero"].cheia().copy() if "utero" in lido else None))
+                del lido, volta
+            return inteira(saida, cruas, *a, **k)
+        utero = bloco(12, 70, 64)
+        for cod, confirmado in (("reto_pelve", True), ("reto_pelve", False), ("loja_prostatica", False)):
+            self.memoria = {"Reto no útero": utero} if confirmado else {}
+            with self.subTest(perfil=cod, utero=confirmado), patch.object(radai_pos_filho, "executar", espia):
+                vistos.clear()
+                self.rodar(tela([cod]), self.inteiro)
+                self.assertEqual([v[0] for v in vistos], [cod == "reto_pelve"])
+                np.testing.assert_array_equal(vistos[0][1] if confirmado else utero, utero)
+                self.assertEqual(vistos[0][1] is None, not confirmado)
 
     def test_o_que_nao_saiu_fica_dito(self):
         def so_o_mesorreto(pedido, motivos):

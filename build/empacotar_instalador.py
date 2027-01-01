@@ -103,6 +103,7 @@ ARQUIVOS_DA_ESTACAO = {
     "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
     ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
     ".suite-config-anterior.json", "local-suite-dicas-vistas.json",
+    "local-suite-falas-vistas.json", "local-suite-novidades-vista.json",
 }
 
 
@@ -531,6 +532,8 @@ def conferir_montado(caminho, bundle_minimo):
             _fontes = {n: _z.read(n) for n in _originais if n.startswith("programa/app/") and n.endswith(".py")}
             _creditos = "programa/app/data/ajuda-tasks/fontes.json"
             _figuras = json.loads(_z.read(_creditos)) if _creditos in _originais else {}
+            _paginas = "programa/app/data/novidades.json"
+            _versoes = json.loads(_z.read(_paginas))["versoes"] if _paginas in _originais else []
             _ent = (_z.read("programa/entrega.txt").decode("utf-8", "replace")
                     if "entrega.txt" in _n else u"")
             conferir_iniciadores(_z, _ent)
@@ -543,21 +546,42 @@ def conferir_montado(caminho, bundle_minimo):
                          u"— `%s` esta corrompido dentro do .zip." % _ruim)
     _faltam = [x for x in ("START_HERE_TO_INSTALL_LOCAL_SUITE.cmd", "entrega.txt",
                            "LICENSE", "NOTICE", "PACKAGE_SIZE.txt",
-                           "build/requisitos.py", "build/patch_bundle.py", "build/galeria_publica.py", "app/radai_tasks.py",
+                           "build/requisitos.py", "build/patch_bundle.py", "build/galeria_publica.py", "build/novidades_pacote.py", "app/radai_tasks.py",
                            "app/radai_models.py", "app/radai_validar_pesos_instalacao.py",
                            "app/radai_batch.py", "app/radai_patch_adicional.py", "app/radai_patch_tela.py", "app/radai_prv_da.py", "app/prv_lad_coronary/da_sulco.py", "app/prv_lad_coronary/canonico.py",
                            "app/prv_lad_coronary/LICENSE", "app/radai_forge.py", "app/forge/forge_servidor.py",
                            "app/forge/web/index.html", "build/forge_fonte.py", "app/radai_plugins_ui.py",
                            "app/radai_pos_filho.py", "app/radai_rotas.py",
-                           "app/radai_roteiro.py", "app/data/dicas-suite.json",
-                           "app/radai_pelve.py", "app/radai_pelve_patch.py", "app/data/pelve-fontes.json",
+                           "app/radai_roteiro.py", "app/data/dicas-suite.json", "app/data/falas-suite.json",
+                           "app/radai_lado.py", "app/radai_registro.py", "app/radai_registro_i18n.py",
+                           "app/radai_linfonodo.py", "app/radai_image_escala.py",
+                           "app/radai_copiloto.py", "app/radai_copiloto_ui.py", "app/radai_pelve.py",
+                           "app/radai_pelve_patch.py", "app/data/pelve-fontes.json", "app/radai_neuro_rodar.py",
+                           "app/radai_neuro_rodar_i18n.py",
                            "app/radai_pelve_compor.py", "app/radai_pelve_inferir.py", "app/data/pelve-regras.json",
                            "app/radai_pelve_exec.py", "app/radai_pelve_cadeias.py", "app/radai_assoalho.py",
-                           "app/radai_pelve_reto.py", "app/radai_pelve_loja.py", "app/radai_anel.py", "app/radai_vertebras.py", "app/radai_vasos.py",
+                           "app/radai_pelve_reto.py", "app/radai_pelve_loja.py", "app/radai_anel.py",
+                           "app/radai_vertebras.py", "app/radai_esofago.py", "app/radai_constritores.py",
+                           "app/radai_vasos.py", "app/radai_vasos_rm.py", "app/radai_lesao_rm.py",
+                           "app/radai_recon3d_lesoes.py",
+                           "app/radai_reto_limite.py",
+                           "app/radai_pelve_margem.py", "app/radai_pelve_contorno.py", "app/radai_pelve_soma.py",
+                           "app/radai_alisa3d.py", "app/radai_deformar.py", "app/radai_lung_motor.py",
+                           "app/radai_estudo_cardiaco.py", "app/radai_estudo_export.py",
+                           "app/radai_estudo_formato.py", "app/radai_estudo.py", "app/radai_estudo_indice.py",
+                           "app/radai_estudo_i18n.py", "app/radai_estudo_ui.py",
+                           "app/radai_estudo_pagina.py", "app/radai_estudo_rodar_i18n.py",
+                           "app/radai_estudo_modos.py", "app/radai_guarda.py", "app/radai_rodadas.py",
+                           "app/radai_watcher_tela.py", "app/radai_entrega_pronta.py", "app/radai_corrigidas.py", "app/radai_lung_cine.py", "app/radai_lung_itv.py",
+                           "app/radai_lung_4d_ui.py",
+                           "app/radai_axila.py", "app/radai_axila_mapa.py", "app/radai_axila_vizinhas.py", "app/radai_axila_niveis.py",
+                           "app/radai_axila_iv.py", "app/radai_axila_mamaria.py", "app/radai_musculos_ombro.py",
                            "app/radai_quiasma.py", "app/radai_via_optica.py", "app/data/sela-modelo.json",
-                           "app/data/roteiro-suite.js", "app/data/roteiro-suite.css",
-                           "app/data/guias-telas.json", "app/data/guia-avatar.webp", "app/data/guia-atualizar.webp",
+                           "app/data/roteiro-suite.js", "app/data/roteiro-suite.css", "app/data/puxar.js",
+                           "app/data/guias-telas.json", "app/data/guias-telas-linguas.json", "app/data/guia-avatar.webp", "app/data/guia-atualizar.webp",
                            "app/data/guia-boas-vindas.webp", "app/data/guia-dicas.webp",
+                           "app/radai_novidades.py", "app/data/novidades-suite.js", "app/data/novidades-suite.css",
+                           "app/data/novidades.json", "app/data/novidades/fontes.json",
                            "app/radai_fast_config.py", "app/radai_fast_ui.py", "app/radai_fast_i18n.py",
                            "packager/PACOTES_PORTATEIS.ps1", "packager/BUNDLES_ESTACAO.ps1", "build/pacotes_portateis.py", "build/atualizar_carga_offline.py",
                            "build/pesos_ct_offline.py",
@@ -565,12 +589,16 @@ def conferir_montado(caminho, bundle_minimo):
                            "app/radai_catalogo_licencas_i18n.py", "app/radai_catalogo_notas_i18n.py",
                            "app/data/licencas_suite.json", "app/data/termos_instalador.json", "app/data/ajuda-tasks/fontes.json",
                            "app/data/ajuda-tasks/LICENSE-TotalSegmentator.txt",
+                           "app/data/LICENCA-JHU-MICA.txt", "app/data/LICENCA-MUSCLEMAP.txt",
                            "packager/TERMOS_SUITE.ps1", "build/consentimento_instalador.py",
                            "packager/catalogo.json", "app/maintenance/PLUGIN_INSTALL.ps1",
                            "app/maintenance/consentimento_instalador.py")
                if x not in _n and x.replace("/", "\\") not in _n]
     _faltam += modulos_que_faltam(_fontes)
-    _faltam += [x for x in ("app/data/ajuda-tasks/%s.png" % f for f in _figuras) if x not in _n]
+    _faltam += ["app/data/ajuda-tasks/" + f for f in _figuras
+                if not any("app/data/ajuda-tasks/%s.%s" % (f, t) in _n for t in ("webp", "png"))]
+    _imagens = {i["imagem"].removeprefix("../") for v in _versoes for i in v["itens"] if i.get("imagem")}
+    _faltam += sorted({"app/data/" + ("" if "/" in x else "novidades/") + x for x in _imagens} - _n)
     if _faltam:
         raise SystemExit(u"PAREI: nao consegui montar o pacote do preparador "
                          u"— faltam dentro do .zip: %s" % ", ".join(_faltam))
@@ -672,6 +700,8 @@ treinados, sobre as camaras do MOOSE (CC BY 4.0). No JHU pelvico,
 a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
 licenca separada para os pesos. Os termos originais ficam em:
   https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
+A rede de musculos MuscleMap (McKay e outros, MIT, 100 MB) entra para as
+drenagens da mama. O texto da licenca vai em data/LICENCA-MUSCLEMAP.txt.
 
 Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais
 entram conforme a selecao do operador. Na estacao de destino, o instalador
@@ -728,6 +758,8 @@ trained weights, built on the MOOSE cardiac chambers (CC BY 4.0).
 For the JHU pelvic model, MIT covers the code. The checkpoint release does
 not state a separate weight licence. See the authors' terms:
   https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
+The breast drainage levels use the MuscleMap muscle network (McKay et al., MIT, 100 MB).
+The licence text is in data/LICENCA-MUSCLEMAP.txt.
 
 Optional tools are included according to your selection. The destination
 workstation requires its own operator consent before installing or updating.

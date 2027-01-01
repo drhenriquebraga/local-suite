@@ -88,20 +88,20 @@ JS_DO_ESTADO = u"""
    if(quem){
     estado(cx, [((quem === 'lote')
                  ? 'O «Rodar agora» está segmentando agora (desde %s).'
-                 : 'O vigia está contornando uma série agora (desde %s).'
+                 : 'O Vigia está contornando uma série agora (desde %s).'
                 ).replace('%s', desde), INTERROMPE]);
    } else if(s && s.current){
     estado(cx, ['Uma série está sendo contornada agora (desde %s).'
                 .replace('%s', desde), INTERROMPE]);
    } else if(s && s.overnight){
-    estado(cx, ['O turno da noite está aberto nesta estação: encerrar o programa encerra o turno.']);
+    estado(cx, ['A Ronda Automática está aberta nesta estação: encerrar o programa encerra a ronda.']);
    } else if(s && s.turno_agendado){
-    estado(cx, ['O turno da noite está agendado na fila desta estação.']);
+    estado(cx, ['A Ronda Automática está agendada na fila desta estação.']);
    } else if(s && ('ocupado' in s)){
     cx.className = 'rx-agora livre';
     estado(cx, ['Nenhuma série está sendo contornada neste momento.']);
    } else {
-    estado(cx, ['Não consegui confirmar o que está em andamento (esta estação tem uma versão anterior do vigia). Se houver um lote rodando, Fechar tudo o interrompe.']);
+    estado(cx, ['Não consegui confirmar o que está em andamento (esta estação tem uma versão anterior do Vigia). Se houver um lote rodando, Fechar tudo o interrompe.']);
    }
   }).catch(function(){
    estado(cx, ['Não consegui conferir o que está em andamento.']);
@@ -142,7 +142,7 @@ _HTML_MODELO = u"""
    <b>Cancelar</b>
    <span>Volta para a tela. Nada é alterado.</span>
   </button>
-  <div class="rx-sub rx-nota">Fechar a janela do navegador também encerra tudo, mas só depois que a série em curso termina; com o turno da noite aberto, depois do turno; com o turno agendado e o «Rodar agora» andando até ele, o lote termina o que espera, roda o turno inteiro, e só então o programa se encerra.</div>
+  <div class="rx-sub rx-nota">Fechar a janela do navegador também encerra tudo, mas só depois que a série em curso termina; com a Ronda Automática aberta, depois da ronda; com a ronda agendada e o «Rodar agora» andando até ela, o lote termina o que espera, roda a ronda inteira, e só então o programa se encerra.</div>
  </div>
 </div>
 <script id="radai-encerrar-js">
@@ -156,7 +156,7 @@ _HTML_MODELO = u"""
   var b = document.createElement('button');
   b.type = 'button';
   b.className = 'rx-fechar';
-  b.title = 'Fechar o programa: o vigia e o motor rodam fora desta aba';
+  b.title = 'Fechar o programa: o Vigia e o motor rodam fora desta aba';
   b.innerHTML = ICONE;
   var t = document.createElement('span');
   t.className = 'rx-fechar-txt';

@@ -55,7 +55,7 @@ def _grade(ref):
     if (np.any(~np.isfinite(sp)) or np.any(sp <= 0) or not np.all(np.isfinite(origem))
             or not np.allclose(dir_.T @ dir_, np.eye(3), atol=1e-4)):
         raise ValueError("Geometria física da TC inválida.")
-    # As colunas abaixo recebem índices do array SimpleITK em ordem z, y, x.
+
     matriz = (dir_ * sp)[:, ::-1]
     return forma, sp[::-1], matriz, origem
 
@@ -82,8 +82,8 @@ def _pontas(mascaras, forma, esp, matriz, origem):
         parte = posterior & (xyz[:, 0] <= med if i < 13 else xyz[:, 0] >= med)
         ijk = np.median(coords[parte], axis=0)
         ponta = np.median(xyz[parte], axis=0)
-        # Qualquer face da aquisição pode truncar um extremo, inclusive FOV
-        # lateral/anterior ou volumes com ordem de aquisição invertida.
+
+
         borda = float(np.min(np.minimum(ijk, forma - 1 - ijk) * esp))
         pontas[i] = (ijk, ponta, borda)
     return pontas
@@ -114,7 +114,7 @@ def _ancoras(pred, base):
     votos = np.bincount(pred[juntos].astype(np.int32) * 27 + base[juntos],
                         minlength=27 * 27).reshape(27, 27)
     pares = []
-    # A 13ª costela eventual não deve ser incorporada à 12ª do outro modelo.
+
     for i in _NOME:
         total = int(votos[i].sum())
         if total < 20:
@@ -126,6 +126,48 @@ def _ancoras(pred, base):
         outro != src and (outro < 13) == (src < 13) and
         (alvo == dest or (outro - src) * (alvo - dest) < 0)
         for outro, alvo in pares)}
+
+
+def separar_vizinhas(mascaras):
+    """Tira a ponte entre costelas vizinhas do mesmo lado, em `mascaras`. Devolve os nomes das que mudaram.
+
+    O pedaço solto de uma costela que só encosta na vizinha passa para ela. Onde as duas se tocam, cada uma perde a camada do contato.
+    GUARDA: quando elas correm coladas em cortes seguidos, a camada seria o arco inteiro; aí só vale o contato dentro do corte.
+    """
+    from engine import MascaraCompacta
+    no_corte, mudaram = _ESTRUTURA.copy(), set()
+    no_corte[[0, 2]] = False
+    for lado in LADOS:
+        for n in range(1, 12):
+            nomes = ["rib_%s_%d" % (lado, k) for k in (n, n + 1)]
+            par = [MascaraCompacta.de(mascaras[k]) if mascaras.get(k) is not None else None for k in nomes]
+            if any(m is None or not m.any() for m in par):
+                continue
+            caixa = tuple(slice(max(0, min(a.start, b.start) - 1), min(t, max(a.stop, b.stop) + 1))
+                          for a, b, t in zip(par[0].caixa, par[1].caixa, par[0].shape))
+            a, b = antes = [np.array(m.recorte(caixa), bool) for m in par]
+            if not (ndimage.binary_dilation(a, _ESTRUTURA) & b).any():
+                continue
+            a, b = a.copy(), b.copy()
+            for de, para in ((a, b), (b, a)):
+                pecas, k = ndimage.label(de, _ESTRUTURA)
+                tamanho = np.bincount(pecas.ravel())
+                tamanho[0] = 0
+                for i in np.unique(pecas[ndimage.binary_dilation(para, _ESTRUTURA) & de]) if k > 1 else ():
+                    if tamanho[i] < .3 * tamanho.max():
+                        solto = pecas == i
+                        para |= solto
+                        de &= ~solto
+            for viz in (_ESTRUTURA, no_corte):
+                ca, cb = a & ndimage.binary_dilation(b, viz), b & ndimage.binary_dilation(a, viz)
+                if ca.sum() <= .15 * a.sum() and cb.sum() <= .15 * b.sum():
+                    a, b = a & ~ca, b & ~cb
+                    break
+            for nome, m, nova, velha in zip(nomes, par, (a, b), antes):
+                if nova.any() and not np.array_equal(nova, velha):
+                    mascaras[nome] = MascaraCompacta(m.shape, caixa, nova)
+                    mudaram.add(nome)
+    return mudaram
 
 
 def _eixo_fisico(coords, coef, zero):
@@ -220,8 +262,8 @@ def _calcular(ref, mascaras, solicitados, info, dispositivo, python_exe, pasta_p
         if n > 1:
             viz |= vert == n - 1
         centro = float(np.median(np.column_stack(np.nonzero(viz)) @ matriz[0] + xyz0[0]))
-        # Dois voxels no eixo esquerda-direita na grade de referência da bancada;
-        # a tolerância clínica permanece física em aquisições oblíquas/anisotrópicas.
+
+
         lateral = ((x >= centro) & (x <= px + 3.125) if i < 13
                    else (x <= centro) & (x >= px - 3.125))
         dist = ndimage.distance_transform_edt(base != i, sampling=esp)
@@ -241,9 +283,9 @@ def _calcular(ref, mascaras, solicitados, info, dispositivo, python_exe, pasta_p
         escolhido = int(contato[np.argmax(sizes[contato])])
         keep = comp == escolhido
         if vetos is not None:
-            # A guarda segue a extremidade que efetivamente cresceu. Inclui
-            # a vizinhança lida pelo HU e pela suavização, sem vetar qualquer
-            # voxel costal original do TS, mesmo onde os modelos discordam.
+
+
+
             from engine import BANDA_REFINO_MM, MascaraCompacta, SUAVIZACAO
             halo = np.ceil((BANDA_REFINO_MM + 3 * SUAVIZACAO[nome]) / esp).astype(int) + 2
             limites = ndimage.find_objects(keep.view(np.uint8), max_label=1)[0]

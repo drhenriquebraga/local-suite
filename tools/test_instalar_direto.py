@@ -739,7 +739,7 @@ def teste_preparador_pasta_e_processo():
         io.open(os.path.join(forjada, "planilha.xlsx"), "w").write(u"x")
         venv = os.path.dirname(sys.executable)
         corpo = u"""
-$script:PacoteGB = 19.0
+$script:PacoteGB = 14.0; $script:InstalarGB = 21.0
 foreach ($par in @(@('NOVA','%(nova)s'), @('VAZIA','%(vazia)s'), @('ACEITE','%(aceite)s'),
                    @('ALHEIA','%(alheia)s'), @('INST','%(inst)s'), @('ANTIGA','%(antiga)s'),
                    @('MEIO','%(meio)s'), @('FORJADA','%(forjada)s'), @('RAIZ','C:\\'))) {
@@ -896,7 +896,7 @@ $script:AQUI = '%(aqui)s'
 $script:Cancelar = $false
 $script:BtParar = $null
 $btRodar = [pscustomobject]@{ Enabled = $true }
-$script:DownloadGB = 13.0; $script:PacoteGB = 19.0; $script:DiscoGB = 42.0
+$script:DownloadGB = 13.0; $script:PacoteGB = 19.0; $script:DiscoGB = 42.0; $script:InstalarGB = 21.0
 $script:NTarefas = '23'; $script:NModelos = '4'; $script:TamanhoDeOnde = 'teste'
 $script:EstacaoFinal = $true; $script:VERSAO_INSTALADOR = '8.4'
 $script:PacoteFinal = ''; $script:PastaInstalada = ''; $script:Instalado = $null
@@ -1260,6 +1260,7 @@ def teste_conclusao_do_modo_direto_traduzida():
 [void](Carregar-Idiomas '%(pack)s')
 $txt4 = [pscustomobject]@{ Text = '' }
 function CaminhoDoPrograma { return '' }
+function ConcluirRegistro { }
 $btAbrirPrograma = [pscustomobject]@{ Visible = $false; Enabled = $false; Left = 0 }
 $btAbrirPasta = [pscustomobject]@{ Visible = $false; Enabled = $false; Left = 0 }
 $btFechar = [pscustomobject]@{ Visible = $false; Enabled = $false; Left = 0 }

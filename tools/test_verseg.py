@@ -518,8 +518,8 @@ def teste_o_acervo_e_o_seletor_no_js():
     ab = U._corpo_js(js, u"vrAbrirDoAcervo")
     checar(u"«Abrir» liga o carregamento no visor, e não escreve «abrindo» no item 1",
            u"vrCarregandoVisor(true)" in ab and u"abrindo a série" not in ab)
-    checar(u"«Abrir» manda só o bilhete da linha (nem pasta, nem UID)",
-           u"JSON.stringify({bilhete: linha.bilhete})" in ab
+    checar(u"«Abrir» manda só o bilhete da linha ou o número do cartão da fila (nem pasta, nem UID)",
+           u"JSON.stringify({bilhete: linha.bilhete, fila: linha.fila})" in ab
            and u"pasta:" not in ab and u".pasta" not in ab
            and u".uid" not in ab, ab[:200])
 
@@ -1235,8 +1235,8 @@ def teste_o_visor_nao_abre_serie_parcial():
     if not node:
         checar(u"node disponivel", False, u"PULADO")
         return
-    funcoes = u"\n".join(u"function %s(%s){%s}\n" % (
-        nome, args, U._corpo_js(radai_view.JS, nome)) for nome, args in (
+    funcoes = u"\n".join(u"%sfunction %s(%s){%s}\n" % (
+        u"async " if nome == u"vrAbrirSerie" else u"", nome, args, U._corpo_js(radai_view.JS, nome)) for nome, args in (
             (u"vrSerieDisponivel", u"s"), (u"vrPintar", u""),
             (u"vrAbrirSerie", u"lista,i")))
     compartilhado = radai_ui.COMPONENTES_JS.replace(u"window.uiTabelaDaPasta = function(",

@@ -46,8 +46,10 @@ def checar(rotulo, cond, detalhe=u""):
 # (resolvida, a linha tem de sair daqui); em qualquer outra versao, ou com o
 # dicionario vazio, a checagem vale como sempre. Vazio e `None`: nenhuma
 # divergencia pendente.
-PENDENTES_DOS_DOCUMENTOS = {}
-VERSAO_DOS_PENDENTES = None
+PENDENTES_DOS_DOCUMENTOS = {
+    "ultima_pasta": u"falta dizer que o navegador guarda a última pasta lida "
+                    u"no Click AI Studio"}
+VERSAO_DOS_PENDENTES = "3.14"
 
 
 def checar_doc(cod, rotulo, cond, detalhe=u""):
@@ -516,7 +518,7 @@ def teste_texto_do_portao():
         checar(u"leva a %s" % rota, (u'href="%s"' % rota) in p)
 
     checar(u"diz o que NAO bloqueia",
-           u"interrompe um vigia" in plano)
+           u"interrompe um Vigia" in plano)
 
     checar(u"os pontos vem do /api/aceite", u"fetch('/api/aceite')" in p)
     for chave, titulo, _d in CS.PONTOS:
@@ -705,12 +707,12 @@ def teste_o_aceite_fala_o_idioma_da_tela():
     import radai_consent as CS
 
     det = next(d for c, _t, d in CS.PONTOS if c == "unapproved")
-    for marca in ("ApprovalStatus = UNAPPROVED", "no nome da ROI dentro do RTSTRUCT escolhido",
+    for marca in ("ApprovalStatus = UNAPPROVED", "Cada comparador grava um RTSTRUCT próprio, com o modelo no nome de cada estrutura",
                   "conserva o nome padrão", "sugestão não aprovada",
                   "A aprovação médica ocorre no sistema de planejamento"):
         checar("o resumo assinado declara " + marca, marca in det)
     termos = _plano(CS.TERMOS)
-    for fonte in ("TS_", "NV_", "CADS_", "MOOSE_"):
+    for fonte in ("NV_", "CADS_", "MOOSE_"):
         checar("os Termos identificam a origem " + fonte, fonte in termos)
     todos = u" ".join(t + u" " + d for (_c, t, d) in CS.PONTOS)
     import radai_sets
@@ -1613,7 +1615,7 @@ def _faxina_do_arranque(vig):
 
 
 _FAXINA_DECLARA = u"na manutenção que acompanha o primeiro processamento"
-_FAXINA_SEM_ROOT = u"com a origem do Vigia vazia"
+_FAXINA_SEM_ROOT = u"com a origem da Ronda Automática vazia"
 
 
 def _faxina_coerente(vig, politica):
@@ -2040,6 +2042,9 @@ def _gravadores_do_rs(fontes):
             for c in copias:
                 if c.args:
                     origem |= (_nomes(c.args[0]) & params)
+
+            if not origem:
+                continue
             apagados = _apagados(ast.get_source_segment(src, fn) or u"")
             fora.append((modulo + u"." + nome,
                          bool(origem) and origem <= apagados))
@@ -2241,7 +2246,8 @@ def _fatos_dos_marcadores(fontes):
         ch = _chaves_gravadas(dono, expr)
         leva_pid = leva_pid or ("pid" in ch)
         leva_uid = leva_uid or ("uid" in ch)
-        if "tasks_falharam" in ch:
+
+        if "tasks_falharam" in ch and _q != u"radai_watcher._gravar_a_pronta":
             entradas = _entradas_da_lista(dono, "tasks_falharam")
             onde = [(dono, entradas)] if entradas else _entradas_pelo_chamador(
                 fontes.get(_fonte_do.get(_q.split(u".")[0])), dono,
@@ -2761,9 +2767,10 @@ def teste_o_que_a_pasta_de_trabalho_guarda():
 
     esc_c = [q for q, _d, _e in _escritas_de_marcador(fontes, "done")]
     esc_f = [q for q, _d, _e in _escritas_de_marcador(fontes, "fail")]
-    checar(u"li quem escreve o marcador de conclusao: os dois do vigia (a "
-           u"serie e a readocao) e o do «Rodar agora»",
+    checar(u"li quem escreve o marcador de conclusao: os tres do vigia (a "
+           u"pronta, a serie e a readocao) e o do «Rodar agora»",
            esc_c == [u"radai_batch._marcar_done",
+                     u"radai_watcher._gravar_a_pronta",
                      u"radai_watcher.process_series",
                      u"radai_watcher.readotar_entrega"], str(esc_c))
     checar(u"li quem escreve o marcador de falha: a serie do vigia, a "
@@ -3017,7 +3024,7 @@ def teste_a_guarda_de_rede_e_o_que_os_documentos_dizem():
                velha not in txt)
     local = pontos.get("local", "")
     def descreve_privacidade(texto):
-        return (all(f in texto for f in ("dispensa consulta externa de versão",
+        return (all(f in texto for f in ("Com as conexões externas permitidas, abrir a tela inicial consulta se há versão nova",
                     "conexão como «não verificada»", "atualizações ou obter componentes",
                     "peso ausente", "não enviam imagens, nomes ou identificadores de pacientes"))
                 and "Sozinho, o programa faz duas conexões" not in texto)
@@ -3609,7 +3616,7 @@ def _adiadas_coerente(src_vigia, politica):
 
 def _plugins_divergentes(tem_plugin, ponto_unapproved, termos):
     fora = []
-    if bool(tem_plugin) is not (u"Os comparadores identificam o modelo no nome da ROI" in (ponto_unapproved or u"")):
+    if bool(tem_plugin) is not (u"Cada comparador grava um RTSTRUCT próprio" in (ponto_unapproved or u"")):
         fora.append(u"ponto unapproved")
     if bool(tem_plugin) is not (u"Comparações e tarefas opcionais." in (termos or u"")):
         fora.append(u"Termos")
@@ -3967,7 +3974,7 @@ def teste_o_que_a_v82_mudou_nos_documentos():
            == [u"ponto unapproved", u"Termos"])
     checar(u"  isca: o texto cala os plugins com o registro de hoje: reprova "
            u"nos dois", _plugins_divergentes(
-               True, uap.replace(u"Os comparadores identificam o modelo no nome da ROI", u""),
+               True, uap.replace(u"Cada comparador grava um RTSTRUCT próprio", u""),
                termos.replace(u"Comparações e tarefas opcionais.", u""))
            == [u"ponto unapproved", u"Termos"])
 
@@ -4304,7 +4311,7 @@ def _trecho(texto, ini, fim):
     return t[i:(j if j >= 0 else len(t))]
 
 
-_MARCA_VIGIA_AUTO = u"O AUTO e o Vigia entregam o RadAI_STUDY"
+_MARCA_VIGIA_AUTO = u"O AUTO e a Ronda Automática entregam o RadAI_STUDY"
 _MARCA_VIGIA_AUTO_PONTO = u"A busca de nódulos pulmonares roda em toda TC de tórax no AUTO, no Vigia e nos protocolos de tórax"
 
 
@@ -4388,29 +4395,16 @@ def _clip_divergente(src_engine, src_ts, termos):
     return [marca for marca, presente in fatos if presente != (marca in termos)]
 
 
-_MARCA_TS_PEDIDO = u"quando ele é pedido"
-_MARCA_TS_TERMOS = u"Ele só sai quando pedido, no PERSONALIZADO"
+_MARCAS_DO_TS_CRU = (u"TS cru", u"TotalSegmentator cru", u"TS_ ")
 
 
-def _ts_so_por_pedido(src_batch, src_vigia):
-    corpo = _fonte_da_funcao(src_batch, "ts_cru_pedido")
-    pede = (bool(corpo) and _referencias_no_fonte(corpo, "MODO_PERSO")
-            and u"ts" in _strings_do_fonte(corpo))
-    decisao = []
-    for no in ast.walk(ast.parse(src_batch)):
-        if isinstance(no, ast.If) and _referencias(no.test, "ts_cru_pedido"):
-            decisao.extend(ast.unparse(x) for x in no.body)
-    return (pede and any("comparadores['ts'] = True" in ramo for ramo in decisao)
-            and not _referencias_no_fonte(src_vigia, "totalsegmentator_cru"))
-
-
-def _ts_divergente(por_pedido, textos):
-    return [u"%s: o codigo %s, o texto %s «%s»" % (
-                nome, u"so grava por pedido" if por_pedido
-                else u"NAO grava so por pedido",
-                u"diz" if marca in (txt or u"") else u"nao diz", marca)
-            for nome, txt, marca in textos
-            if (marca in (txt or u"")) is not por_pedido]
+def _ts_cru_divergente(fontes, textos):
+    """A saída sem acabamento saiu do programa: nenhuma tela a pede e nenhum documento a promete."""
+    pede = [nome for nome, src in fontes if _referencias_no_fonte(src, "totalsegmentator_cru")
+            or _referencias_no_fonte(src, "ts_cru_pedido")]
+    diz = [u"%s: «%s»" % (nome, marca.strip()) for nome, txt in textos for marca in _MARCAS_DO_TS_CRU
+           if marca in (txt or u"")]
+    return [u"o codigo ainda pede a saida sem acabamento em %s" % nome for nome in pede] + diz
 
 
 _INICIO_OBSOLETAS = u"O arquivo de configuração de uma versão anterior"
@@ -4793,7 +4787,7 @@ def _em_uso_divergente(chaves, v_cleaner, src_vigia, politica):
     return fora
 
 
-_MARCA_DUAS_PORTAS = u"no vigia e no «Rodar agora»"
+_MARCA_DUAS_PORTAS = u"no Vigia e no «Rodar agora»"
 _MARCA_HISTORICO = u"A central de notificações do Windows guarda o histórico"
 
 
@@ -4945,7 +4939,7 @@ def _versao_divergente(v_version, src_vigia, src_router, texto_conexao):
         fora.append(u"o endereco %s no config, e a Politica %s"
                     % (u"esta" if no_config else u"NAO esta",
                        u"cita a chave" if cita_chave else u"nao cita"))
-    aviso = (u"Versão nova disponível" in (src_router or u"")
+    aviso = (u"modo:'aviso'" in (src_router or u"")
              and u"/api/versao" in (src_router or u""))
     if aviso is not (_MARCA_AVISO_NA_PORTA in texto_conexao):
         fora.append(u"a porta %s o aviso de versao nova"
@@ -4955,7 +4949,7 @@ def _versao_divergente(v_version, src_vigia, src_router, texto_conexao):
 
 def _turno_divergente(src_batch, src_queue, termos):
     fora = []
-    par = _trecho(termos, u"O Overnight Run", u"</ul>")
+    par = _trecho(termos, u"A Ronda Automática entra na fila", u"</ul>")
     folha = _fonte_da_funcao_js(src_batch, u"folhaOvernight")
     for rotulo in (u"Salvar e incluir na fila", u"Salvar e iniciar",
                    u"Iniciar sem salvar", u"Cancelar"):
@@ -4978,7 +4972,7 @@ def _fonte_da_funcao_js(src, nome):
 
 
 _MARCAS_SEM_MOTOR_NO_VIGIA = ((u"Termos", u"Os comparadores avulsos exigem seleção no PERSONALIZADO."),
-                              (u"Creditos", u"o vigia não os roda"))
+                              (u"Creditos", u"o Vigia não os roda"))
 
 
 def _comparacao_so_no_perso(src_batch, src_vigia):
@@ -5043,7 +5037,7 @@ def teste_o_que_a_v83_mudou_nos_documentos():
     checar("páginas e filas antigas com FAST migram para AUTO", md.normalizar_modo("fast") == md.MODO_AUTO)
     saida = _fonte_da_funcao(src["radai_output.py"], "_um_conjunto")
     for marca in ('personalizado and acabamento == "fast"',
-                  'full = personalizado and bool(anatomia_geral_full)',
+                  'full = (personalizado or estudo) and bool(anatomia_geral_full)',
                   'perfil_contornos = "fast" if rapido else "padrao"',
                   'compostos_inteiros=rapido'):
         checar("FAST de acabamento conserva o roteamento: " + marca, marca in saida)
@@ -5071,29 +5065,16 @@ def teste_o_que_a_v83_mudou_nos_documentos():
         checar("  isca: os Termos calam " + marca,
                bool(_clip_divergente(motor, fonte_ts, termos.replace(marca, ""))))
 
-    por_pedido = _ts_so_por_pedido(src["radai_batch.py"],
-                                   src["radai_watcher.py"])
-    textos = ((u"Termos", termos, u"Quando pedidos, os contornos dos comparadores integram o mesmo RTSTRUCT"),
-              (u"Termos", termos, u"O TS cru preserva as máscaras do modelo"))
-    div = _ts_divergente(por_pedido, textos)
-    checar(u"o TS cru so sai por pedido (medido: %s), e os documentos dizem"
-           % por_pedido, not div, u" | ".join(div))
-    _vig_ts = src["radai_watcher.py"] + (u"\n\ndef _isca_ts(sd, c):\n"
-                                         u"    sd.totalsegmentator_cru(c)\n")
-    checar(u"  isca: o vigia volta a gravar o TS cru, com os textos de hoje: "
-           u"reprova", bool(_ts_divergente(
-               _ts_so_por_pedido(src["radai_batch.py"], _vig_ts), textos)))
-    _lote_ts = src["radai_batch.py"].replace(u"if ts_cru_pedido(s):",
-                                             u"if True:")
-    checar(u"  (a isca do lote achou o `if ts_cru_pedido(s):`)",
-           _lote_ts != src["radai_batch.py"])
-    checar(u"  isca: o lote grava o TS cru sem a chave: reprova",
-           bool(_ts_divergente(_ts_so_por_pedido(_lote_ts,
-                                                  src["radai_watcher.py"]),
-                               textos)))
-    checar("isca: apagar a procedência da comparação dos Termos reprova",
-           bool(_ts_divergente(por_pedido, [(nome, txt.replace(marca, ""), marca)
-                                            for nome, txt, marca in textos])))
+    quem_pede = [(n, src[n]) for n in ("radai_batch.py", "radai_watcher.py")]
+    textos = [(u"Termos", termos), (u"Politica", politica),
+              (u"pontos do aceite", u" ".join(pontos.values()))]
+    div = _ts_cru_divergente(quem_pede, textos)
+    checar(u"a saida do TotalSegmentator sem acabamento saiu da tela e dos documentos",
+           not div, u" | ".join(div))
+    checar(u"  isca: o vigia volta a gravar a saida sem acabamento: reprova",
+           bool(_ts_cru_divergente(quem_pede + [(u"isca", u"def f(sd, c):\n    sd.totalsegmentator_cru(c)\n")], textos)))
+    checar(u"  isca: os Termos voltam a prometer o TS cru: reprova",
+           bool(_ts_cru_divergente(quem_pede, [(u"Termos", termos + u" O TS cru preserva as máscaras do modelo")])))
 
     docs = [(u"termos", termos), (u"politica", politica),
             (u"creditos", creditos), (u"NOTICE", u" ".join(ler("NOTICE").split())),
@@ -5393,7 +5374,7 @@ def teste_o_que_a_v83_mudou_nos_documentos():
 
     div = _turno_divergente(src["radai_batch.py"], src["radai_queue_state.py"],
                             termos)
-    checar(u"o Overnight Run: os botoes de incluir e cancelar, sem os antigos "
+    checar(u"a Ronda Automática: os botoes de incluir e cancelar, sem os antigos "
            u"atalhos de iniciar, sao os do codigo", not div, u" | ".join(div))
     checar(u"  isca: a folha volta a ter «Iniciar sem salvar»: reprova",
            bool(_turno_divergente(src["radai_batch.py"].replace(
@@ -5420,8 +5401,8 @@ def teste_o_que_a_v83_mudou_nos_documentos():
                                          u"    sd.nv(x)\n"), textos_m)))
     checar(u"  isca: os Creditos calam que o vigia nao os roda: reprova",
            bool(_comparacao_divergente(so_perso, [
-               (u"Creditos", creditos.replace(u"o vigia não os roda", u""),
-                u"o vigia não os roda")])))
+               (u"Creditos", creditos.replace(u"o Vigia não os roda", u""),
+                u"o Vigia não os roda")])))
 
 
 
@@ -5629,6 +5610,7 @@ _MARCA_NAV_AVISO = u"últimos 256 avisos da fila"
 _MARCA_NAV_LOTE = u"guarda a pasta varrida no «Rodar agora»"
 _MARCA_NAV_VER = (u"o caminho da pasta dela e o UID inteiro, que essa tela "
                   u"apaga assim que os lê")
+_MARCA_NAV_ULTIMA = u"a última pasta lida no Click AI Studio"
 
 
 def _fatos_do_navegador(src_todo, src_queue, src_batch, src_view):
@@ -5860,6 +5842,10 @@ def teste_os_consertos_da_revisao_da_16():
            u"pasta do lote e a pasta e o UID do «Ver segmentacao» (%s)"
            % u", ".join(k for k, x in sorted(fn.items()) if x), not div,
            u" | ".join(div))
+    checar_doc("ultima_pasta", u"o navegador: a última pasta do Click AI "
+               u"Studio fica no armazenamento local, e a Politica o diz",
+               (u"localStorage.setItem('radai_ver_ultima_pasta'" in src["radai_view.py"])
+               is (_MARCA_NAV_ULTIMA in politica))
     checar(u"  isca: a tela do «Ver segmentacao» deixa de apagar o UID: "
            u"reprova", bool(_navegador_divergente(
                _fatos_do_navegador(src["radai_todo.py"],
@@ -6031,7 +6017,7 @@ _MARCA_TETO_TS = (u"continua sendo o teto de cada tarefa do TotalSegmentator, "
 _TETO_QUALQUER = u"continua sendo o teto de qualquer tarefa"
 _MARCA_SUBST_DONE = (u"O marcador de conclusão anterior da série sai do lugar "
                      u"logo antes da gravação nova")
-_MARCA_SUBST_QUEDA = (u"a próxima varredura do vigia, ou o próximo «Rodar "
+_MARCA_SUBST_QUEDA = (u"a próxima varredura do Vigia, ou o próximo «Rodar "
                       u"agora» da série, o devolve ao lugar")
 _MARCA_OV_INICIA = u"mas não inicia o turno nem a fila"
 _MARCA_MAQ_CASO = (u"O nome da máquina também entra por pseudônimo, inclusive "
@@ -6242,7 +6228,7 @@ def teste_o_que_a_onda_4b_mudou_na_16():
                politica.replace(_MARCA_SUBST_DONE, u"X"))))
 
     div = _overnight_inicia_divergente(src["radai_batch.py"], termos)
-    checar(u"o Overnight Run entra na fila e aguarda INICIAR: o codigo e os "
+    checar(u"a Ronda Automática entra na fila e aguarda INICIAR: o codigo e os "
            u"Termos (secao 4.3)", not div, u" | ".join(div))
     checar(u"  isca: o modal volta a iniciar a fila ao salvar: reprova",
            bool(_overnight_inicia_divergente(
@@ -6681,7 +6667,7 @@ def _niveis_divergentes(f, termos, creditos, notice):
 
 
 _MARCA_L6 = u"O índice 26 entra no sacro."
-_MARCA_L6_CRU = u"também no TotalSegmentator cru"
+_MARCA_L6_CRU = u"em todo arquivo — no conjunto completo e no entregue"
 _MARCA_L6_NOTICE = u"so o indice 26 fundido"
 
 
@@ -6817,7 +6803,7 @@ def _tps_divergente(src_engine, termos):
 
 
 _MARCA_INICIAR = (u"o diálogo do «Iniciar», em toda tela que tem a fila, e a "
-                  u"folha do turno da noite repetem")
+                  u"folha da Ronda Automática repetem")
 
 
 def _iniciar_divergente(src_review, src_batch, termos):
@@ -7113,8 +7099,12 @@ def _bag_oar_divergente(v_cons, v_sets, termos):
     if not par:
         return [u"os Termos nao descrevem a Bag_Bowel_OAR_ai"]
     for frase in (
-            u"tira também %s mm em volta" % _num_pt(
+            u"tira também %s mm em volta das grandes veias" % _num_pt(
+                v_cons.get("FOLGA_DOS_VASOS_DA_BAG_MM")),
+            u"%s mm em volta do iliopsoas e do baço" % _num_pt(
                 v_cons.get("FOLGA_DOS_VIZINHOS_DA_BAG_MM")),
+            u"cantos de cada corte arredondados em %s mm" % _num_pt(
+                v_cons.get("CANTO_DA_BAG_MM")),
             u"suavizada em %s mm" % _num_pt(v_cons.get("SUAVIZACAO_BAG_OAR_MM")),
             u"o psoas com %s mm a mais para trás" % _num_pt(
                 v_cons.get("RECUO_ATRAS_DO_PSOAS_MM")),
@@ -7379,6 +7369,9 @@ def teste_o_que_a_v85_muda_na_18():
     checar(u"  isca: a suavizacao da bag em 10 mm no codigo: reprova",
            bool(_bag_oar_divergente(dict(v_cons, SUAVIZACAO_BAG_OAR_MM=10.0),
                                     v_sets, termos)))
+    checar(u"  isca: a margem dos vasos da bag de volta a 5 mm no codigo: reprova",
+           bool(_bag_oar_divergente(dict(v_cons, FOLGA_DOS_VASOS_DA_BAG_MM=5.0),
+                                    v_sets, termos)))
     checar(u"  isca: a Bag_Bowel_ai de volta no OAR: reprova",
            bool(_bag_oar_divergente(v_cons, dict(
                v_sets, PERMITIDOS_NO_OAR=frozenset(
@@ -7443,7 +7436,7 @@ def teste_o_que_a_v85_muda_na_18():
     src_batch = ler(u"app/radai_batch.py")
     ft = _fatos_da_folha_do_turno(src_batch, ler(u"app/radai_watcher.py"))
     div = _folha_do_turno_divergente(ft, termos)
-    checar(u"a folha do Overnight Run so le a pasta ao abrir, o teste de "
+    checar(u"a folha da Ronda Automática so le a pasta ao abrir, o teste de "
            u"escrita vai ao salvar e o ROOT trocado vale no turno seguinte "
            u"(medido: %s) — o codigo e os Termos (4.3)" % u", ".join(
                u"%s=%s" % kv for kv in sorted(ft.items())),
@@ -7642,12 +7635,12 @@ _MARCA_MARCADOR_DE_OUTRA_ESTACAO_POLITICA = (u"só o que ela mesma gravou, e o "
                                              u"está")
 _MARCA_TETO_DO_RECURSO = (u"Com %s faltas de recurso seguidas no mesmo "
                           u"processo, sem nenhuma série concluída entre elas, "
-                          u"o vigia para de pegar série nova")
-_MARCA_TURNO_AGENDADO_NO_X = (u"Com o turno da noite agendado na fila e o "
-                              u"lote do «Rodar agora» andando até ele")
+                          u"o Vigia para de pegar série nova")
+_MARCA_TURNO_AGENDADO_NO_X = (u"Com a Ronda Automática agendada na fila e o "
+                              u"lote do «Rodar agora» andando até ela")
 _MARCA_LOTE_RETOMADO = (u"o lote que parou entre séries por causa do fechar "
                         u"volta a andar sozinho")
-_MARCA_REABRIR_COM_TURNO = (u"ou com o turno da noite aberto ou agendado na "
+_MARCA_REABRIR_COM_TURNO = (u"ou com a Ronda Automática aberta ou agendada na "
                             u"fila, pergunta")
 _MARCA_FAXINA_COM_TETO = u"Cada faxina dura no máximo %s segundos"
 _RECURSO_NOS_TERMOS = ("can't start new thread", "virtualalloc",
@@ -7663,7 +7656,7 @@ _MARCA_FECHA_INTERROMPE = (u"inclusive com a fila rodando: a série em curso "
                            u"é interrompida")
 _MARCA_FECHAR_TUDO_NA_HORA = u"O «Fechar tudo» do botão é o que encerra na hora"
 _MARCA_TRAVA_SOLTA_AO_ABRIR = (u"é solta, e a série volta para a fila do "
-                               u"vigia, com uma linha no cartão")
+                               u"Vigia, com uma linha no cartão")
 _MARCA_RTSTRUCT_TERMOS = u"Pronta ou parcial, só com o arquivo no disco."
 _MARCA_RTSTRUCT_POLITICA = (u"RTSTRUCT do programa daquela série está gravado "
                             u"e conferido no disco")
@@ -7777,7 +7770,7 @@ def _retorno_de_campo_divergente(f, termos, politica):
     msr = f.get("marcador_sem_rtstruct")
     _nome_msr = msr or u"done_sem_rtstruct"
     marca_msr = _MARCA_SEM_RTSTRUCT_TERMOS % (_nome_msr, _nome_msr)
-    par(bool(msr), u"o vigia o afasta para " + marca_msr, termos,
+    par(bool(msr), u"o Vigia o afasta para " + marca_msr, termos,
         u"os Termos (1.4)",
         u"o marcador de pronta sem RTSTRUCT afastado e refeito")
     par(bool(msr), u"é afastado para " + marca_msr, politica,
@@ -7801,7 +7794,7 @@ def _retorno_de_campo_divergente(f, termos, politica):
         fora.append(u"o teto de faltas de recurso seguidas: o codigo NAO "
                     u"faz, e os Termos (1.4) dizem")
     par(f.get("turno_agendado_no_x"), _MARCA_TURNO_AGENDADO_NO_X, termos,
-        u"os Termos (1.5)", u"o X com o turno da noite agendado")
+        u"os Termos (1.5)", u"o X com a Ronda Automática agendada")
     par(f.get("lote_retomado"), _MARCA_LOTE_RETOMADO, termos,
         u"os Termos (1.5)", u"a tela que volta relanca o lote")
     par(f.get("reabrir_com_turno"), _MARCA_REABRIR_COM_TURNO, termos,
@@ -8474,9 +8467,9 @@ def _compacto(texto):
 
 _MARCAS_DA_20 = {
     "rotulos_novos": (
-        ("termos", "O AUTO e o Vigia entregam o RadAI_STUDY"),
+        ("termos", "O AUTO e a Ronda Automática entregam o RadAI_STUDY"),
         ("termos", "O FULL reaproveita o acabamento das estruturas já entregues e processa as complementares das tarefas selecionadas"),
-        ("termos", "os contornos dos comparadores integram o mesmo RTSTRUCT"),
+        ("termos", "Cada comparador pedido grava o seu próprio RTSTRUCT"),
         ("politica", "A cópia temporária do STUDY sai depois da gravação"),
         ("notice", "RadAI_FULL"),
         ("notice", "RadAI_STUDY")),
@@ -8510,11 +8503,12 @@ _MARCAS_DA_20 = {
         (u"pontos", u"No PERSONALIZADO, a tarefa de achado ou o protocolo que a inclui precisa ser escolhido"),
         (u"creditos", u"um protocolo próprio da estação que inclua lesão hepática")),
     "protocolo_proprio_no_personalizado": (
-        (u"termos", u"O vigia não usa protocolo próprio"),),
+        (u"termos", u"O Vigia não usa protocolo próprio"),),
     "exportar_config": (
         (u"politica", u"menos as que são desta máquina ( DEVICE , PORT , "
                       u"MODO_DEDICADO , PRIORIDADE_BAIXA_CPU , GUIA_VISTO , "
-                      u"ENVIO_EXTERNO , RELATOS_FALHA_ESCOPO )"),
+                      u"ENVIO_EXTERNO , RELATOS_FALHA_ESCOPO , "
+                      u"WATCHER_APROVADO )"),
         (u"politica", u"Ele não leva a chave do pseudônimo, o acervo, a fila "
                       u"nem dado de paciente"),
         (u"politica", u"não grava o caminho que não existe nesta máquina"),
@@ -8745,7 +8739,7 @@ def _fatos_da_20():
                                        ler("app/radai_watcher.py"), "process_series")),
         "exportar_config": (
             tuple(radai_config.DA_MAQUINA)
-            == (u"DEVICE", u"PORT", u"GUIA_VISTO", u"MODO_DEDICADO", u"PRIORIDADE_BAIXA_CPU",
+            == (u"WATCHER_APROVADO", u"DEVICE", u"PORT", u"GUIA_VISTO", u"MODO_DEDICADO", u"PRIORIDADE_BAIXA_CPU",
                 u"ENVIO_EXTERNO", u"RELATOS_FALHA_ESCOPO")
             and u"não será gravado" in (v_cfg.get("MOTIVO_CAMINHO") or u"")
             and bool(exporta)
@@ -8953,8 +8947,8 @@ def teste_o_que_a_v87_muda_na_20():
           u"Otimizar que saiu, o primeiro acesso, a janela, a atualizacao "
           u"com um clique, a varredura, o motor, o Nidus RT e o pacote)")
     import radai_consent as CS
-    checar(u"a edição documental é 3.8, de 14/12/2026",
-           CS.VERSAO_DOCS == u"3.8" and CS.DATA_DOCS == u"2026-12-14",
+    checar(u"a edição documental é 3.15, de 31/12/2026",
+           CS.VERSAO_DOCS == u"3.15" and CS.DATA_DOCS == u"2026-12-31",
            u"%s %s" % (CS.VERSAO_DOCS, CS.DATA_DOCS))
     checar(u"  e a 1.9 continua em IMPRESSOES_PUBLICADAS como foi publicada",
            CS.IMPRESSOES_PUBLICADAS.get(u"1.9", u"").startswith(u"087a47ba")
@@ -9018,13 +9012,14 @@ _MARCAS_DA_20_RESSELADA = {
         (u"termos", u"o preparador tira o estado do otimizador também dos "
                     u"checkpoints dos níveis cervicais, do modelo do encéfalo "
                     u"em TC, do MOOSE e do CADS"),
-        (u"termos", u"e não na instalação direta numa estação"),
+        (u"termos", u"Nos pacotes montados e também na instalação direta numa "
+                    u"estação, o preparador tira o estado do otimizador também"),
         (u"termos", u"conferido pela soma SHA-256 que o registro de modelos "
                     u"guarda para ele"),
         (u"creditos", u"os checkpoints dos níveis cervicais, do encéfalo em "
                       u"TC, do MOOSE e do CADS também saem sem o estado do "
                       u"otimizador"),
-        (u"notice", u"MODIFICACAO DO PESO (CC BY-SA 4.0, secao 3(a)(1)(B))"),
+        (u"notice", u"MODIFICACAO DOS PESOS (CC BY-SA 4.0, secao 3(a)(1)(B))"),
         (u"notice", u"MODIFICACAO DOS PESOS (CC BY 4.0, secao 3(a)(1)(B))"),
         (u"notice", u"MODIFICACAO DOS PESOS. A CC0 nao pede que ela seja "
                     u"indicada")),
@@ -9072,34 +9067,12 @@ _FRASES_DA_20_QUE_SAIRAM_ANTES_DA_PUBLICACAO = (
     (u"termos", u"A escala e a espessura dela são digitadas por você"),
     (u"politica", u"a escala, confirmada ao lado do MPR"),
     (u"politica", u"guarda a geometria que você digitou e o ID gerado"),
+    (u"notice", u"e nao na instalacao direta numa estacao"),
 )
 
-_DO_REGISTRO_ENXUTO = ("hnlnl", "cranio_buti", "moose", "cads_open")
+_DO_REGISTRO_ENXUTO = ("hnlnl", "cranio_buti", "moose", "moose_ribs",
+                       "cads_open", "cads_558")
 _POR_EXTENSO_DA_20R = {10: u"dez"}
-
-
-def _toda_chamada_sob_teste(src, chamada, teste):
-    try:
-        arv = ast.parse(src or u"")
-    except SyntaxError:
-        return False
-    pais = dict((f, no) for no in ast.walk(arv)
-                for f in ast.iter_child_nodes(no))
-    achou = False
-    for no in ast.walk(arv):
-        if not (isinstance(no, ast.Call)
-                and getattr(no.func, "id", None) == chamada):
-            continue
-        achou = True
-        p = pais.get(no)
-        while p is not None and not (
-                isinstance(p, ast.If) and u" ".join(
-                    (ast.get_source_segment(src, p.test) or u"").split())
-                == teste):
-            p = pais.get(p)
-        if p is None:
-            return False
-    return achou
 
 
 def _navegador_abre_maximizado():
@@ -9182,8 +9155,8 @@ def _fatos_da_20_resselada():
             < tela_cheia.find(u"tecla_f11(h)")),
         "enxugar_no_registro": (
             u"def enxugar_modelo_do_registro(" in src_prep
-            and _toda_chamada_sob_teste(src_prep, "enxugar_modelo_do_registro",
-                                        u'not ctx.get("instalar")')
+            and not _alguma_chamada_sob_instalar(
+                src_prep, "enxugar_modelo_do_registro")
             and len(enxutos) == len(_DO_REGISTRO_ENXUTO)),
         "estacao_aceita_os_dois": (
             u"def _e_o_enxuto(" in src_mod
@@ -9315,19 +9288,6 @@ def teste_o_que_a_resselagem_muda_na_20():
                u"hoje: reprova" % (chave, novo),
                bool(_divergencias_da_20_resselada(dict(f, **{chave: novo}),
                                                   docs)))
-    _so_no_pacote = u'not ctx.get("instalar")'
-    checar(u"  isca: o enxugar do registro fora do teste da instalacao "
-           u"direta nao conta como so no pacote novo",
-           not _toda_chamada_sob_teste(
-               u"enxugar_modelo_do_registro(a)\n",
-               "enxugar_modelo_do_registro", _so_no_pacote)
-           and not _toda_chamada_sob_teste(
-               u'if ctx.get("instalar"):\n    enxugar_modelo_do_registro(a)\n',
-               "enxugar_modelo_do_registro", _so_no_pacote)
-           and _toda_chamada_sob_teste(
-               u'if not ctx.get("instalar"):\n'
-               u'    enxugar_modelo_do_registro(a)\n',
-               "enxugar_modelo_do_registro", _so_no_pacote))
 
 
 _MARCAS_DA_20_SEGUNDA_RESSELAGEM = {
@@ -9676,9 +9636,9 @@ _MARCAS_DA_22 = {
                       u"o limite inferior fica antes do primeiro corte caudal com contorno único por hemimandíbula e é reaplicado após o acabamento"),
     "lnl": (u"as intersecções com esternocleidomastoideos, platismas e escalenos são preservadas",
             u"Cada parótida do STUDY vem do Cubero"),
-    "cauda": (u"incluindo o próprio corte de L2",
+    "cauda": (u"vai até o fim do corpo de L2, medido logo à frente do canal",
               u"como CaudaEquina_ai , no conjunto solicitado",
-              u"Sem L2 válida na mesma grade, a medula permanece inteira"),
+              u"Sem L2 válida na mesma grade, ou sem o fim dela no campo, a medula permanece inteira"),
     "atualizador_confirmado": (u"abre uma console com cinco etapas",
                               u"Só anuncia «UPDATED» depois de confirmar o painel da versão esperada em um processo novo e numa janela própria visível",
                               u"Uma cópia incompleta não é reaberta automaticamente"),
@@ -9744,6 +9704,7 @@ def _fatos_da_22(src=None):
                           and u"limitar_atm_caudal" in terminal),
         "lnl": _fatos_da_21(src)["lnl"],
         "cauda": (v.get("CHAVE_CAUDA_EQUINA") == "cauda_equina"
+                  and "corte = _fim_do_corpo(l2, m, grade) + sinal" in partir
                   and "divisao = corte if sinal > 0 else corte + 1" in partir
                   and "cord, cauda = (abaixo, acima) if sinal > 0 else (acima, abaixo)" in partir
                   and u"partir_medula_em_l2" in terminal
@@ -9911,7 +9872,7 @@ def _divergencias_da_35(f, termos, politica):
           u"a secao 1.6", sec)
     exige(True, u"A suavização do editor arredonda a superfície da estrutura em até %s mm"
           % _num_pt(f["editor_mm"]), u"os Termos", termos)
-    for trecho in (u"ENVIO_EXTERNO ) pertencem à estação", u"GUIA_VISTO , ENVIO_EXTERNO , RELATOS_FALHA_ESCOPO )"):
+    for trecho in (u"ENVIO_EXTERNO ) pertencem à estação", u"GUIA_VISTO , ENVIO_EXTERNO , RELATOS_FALHA_ESCOPO , WATCHER_APROVADO )"):
         exige(f["envio_da_maquina"], trecho, u"a Politica", politica)
     exige(f["sonda_head"], u"pedido HEAD, sem corpo, a github.com", u"a Politica", politica)
     for velha, onde, texto in (

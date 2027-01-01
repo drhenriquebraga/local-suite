@@ -261,7 +261,7 @@ class Tela(unittest.TestCase):
 
     def test_um_ladrilho_so_e_cada_item_dentro_dele(self):
         self.abrir('', pronto=False)
-        self.assertEqual(self.page.locator('.plug-tile').all_inner_texts(), ['Patch adicional #1', 'THE FORGE · TCs'])
+        self.assertEqual(self.page.locator('.plug-tile').all_inner_texts(), ['Patch adicional #1'])
         self.assertEqual(self.pedidos, [])
         self.abrir()
         self.assertTrue(self.page.locator('#patch-adicional').is_visible())

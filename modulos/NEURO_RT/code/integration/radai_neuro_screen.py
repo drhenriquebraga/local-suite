@@ -56,7 +56,7 @@ document.addEventListener('click',function(event){
  const card=event.target.closest('[data-neuro-models-missing]');if(!card)return;
  if(!window.uiConfirmar)return;event.preventDefault();
  const t=text=>window.radaiFrase?window.radaiFrase(text):text;
- window.uiConfirmar({titulo:t('Preparar modelos'),
+ window.uiConfirmar({fala:'neuro.sem_modelos',sim:'abrir',titulo:t('Preparar modelos'),
   corpo:t('Esta ferramenta precisa dos modelos adicionais do NEURO RT. Deseja abrir as configurações para preparar os pesos?'),
   aoSim:()=>location.assign('/config#ps_neuro'),aoNao:()=>{}});
 });})();</script>'''

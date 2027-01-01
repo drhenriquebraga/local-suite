@@ -49,6 +49,9 @@ $script:AcaoDosTermos = $null
 $script:UltimaAcao = 'local'
 $script:TemFalha = $false
 $script:PastaEscolhida = @{ '1' = ''; '2' = ''; '3' = '' }
+$script:Identificacao = $null
+$script:FolhaDoRegistro = ''
+$script:PythonDoPreparo = ''
 
 function LimparTermosDoPacote($Dados) {
     if ($Dados -and $Dados.ContainsKey('termos')) {
@@ -85,6 +88,20 @@ function ContinuarComTermos {
     }
 }
 
+function IdentificarQuemInstala([string]$Acao, [hashtable]$Dados) {
+    $pacote = $Acao -eq 'patchPortatil' -or ($Acao -eq 'preparar' -and $script:Modo -eq '2')
+    $campos = $null
+    $pasta = $cxPasta.Text.Trim()
+    if ($Dados.ContainsKey('inst')) { $pasta = [string]$Dados.inst.pasta }
+    elseif ($Acao -eq 'arquivo') { $pasta = PastaQueOPacoteOcupa $(if ($pasta) { $pasta } else { $script:DESTINO_PADRAO }) $Dados.vz.projeto }
+    if ($pacote -or -not [IO.File]::Exists($pasta + '\registro\instalacao.json')) {
+        $campos = Pedir-IdentificacaoSuite $form $pacote
+        if (-not $campos) { return $false }
+    }
+    $script:Identificacao = @{ campos = $campos; pacote = $pacote }
+    return $true
+}
+
 function RetomarAcaoDosTermos([string]$Recibo) {
     if ($script:Ocupado -or -not $script:AcaoDosTermos) { return }
     if (-not $Recibo) { return }
@@ -98,6 +115,11 @@ function RetomarAcaoDosTermos([string]$Recibo) {
     $dados = $pendente.dados
     $abas.SelectedTab = $aba3
     try {
+        if (-not (IdentificarQuemInstala $pendente.acao $dados)) {
+            Registrar 'Identification cancelled. Nothing was changed.' 'alerta'
+            MostrarRetentativa
+            return
+        }
         switch ($pendente.acao) {
             'atualizar' { [void](IniciarAtualizarApp $dados.inst) }
             'preparar'  { if (VersaoDeixaPreparar) { Preparar } }
@@ -311,6 +333,8 @@ function ValorDaEntrega {
     return ''
 }
 $script:VERSAO_INSTALADOR = ValorDaEntrega 'VERSAO'
+# GUARDA: a mesma palavra de FASE em app/radai_delivery.py, só no texto que a pessoa lê.
+$script:FASE = 'beta'
 $script:TesteLocal = (ValorDaEntrega 'CANAL') -eq 'TESTE_LOCAL'
 $script:BUNDLE_MINIMO = ValorDaEntrega 'BUNDLE_MINIMO'
 $script:BundleMinimoDeOnde = 'entrega.txt'
@@ -327,9 +351,10 @@ $script:PREPARO_SUGERIDO = Join-Path $script:PASTA_RT 'preparo'
 $script:PACOTE_SUGERIDO = Join-Path $env:USERPROFILE 'RadioterapiaAI_pacote'
 $script:PastaInstalada = ''
 
-$script:PacoteGB     = 20.0
-$script:DownloadGB   = 13.0
-$script:DiscoGB      = 23.0
+$script:PacoteGB     = 14.0
+$script:DownloadGB   = 17.0
+$script:DiscoGB      = 22.0
+$script:InstalarGB   = 22.0
 $script:NTarefas     = '?'
 $script:NModelos     = '?'
 $script:TamanhoDeOnde = 'reserva: catalogo.json ainda nao lido'
@@ -350,6 +375,7 @@ function CarregarTamanhoDoPacote {
         $script:PacoteGB   = [double]$p.pacote_gib
         $script:DownloadGB = [double]$p.download_gib
         $script:DiscoGB    = [double]$p.disco_gib
+        $script:InstalarGB = [double]$p.instalar_gib
         $script:NTarefas   = [string][int]$p.tarefas
         $script:NModelos   = [string][int]$p.modelos
         $script:TamanhoDeOnde = ('catalogo.json (' + $c + ')')
@@ -371,7 +397,7 @@ function GBnecessarios {
 function GBnecessariosDireto {
     param([string]$Pasta)
     if ($Pasta -and (MarcaDeInstalacaoAntiga $Pasta)) { return 5 }
-    return [int][math]::Ceiling($script:PacoteGB + 2)
+    return [int][math]::Ceiling($script:InstalarGB)
 }
 
 function PastaServeParaInstalarDireto {
@@ -1584,9 +1610,9 @@ function EstadoDoAppAberto {
     $s = PerguntarAoApp $porta '/api/status'
     # GUARDA: os mesmos campos que o lancador le para perguntar antes de reabrir; sem resposta, conta como processando.
     if (-not $s) { $r.processando = $true; $r.oque = 'não respondeu se está processando'; $r.registro = 'it did not say whether it is processing' }
-    elseif (CampoDoApp $s 'overnight') { $r.processando = $true; $r.oque = 'o turno da noite está aberto'; $r.registro = 'the overnight run is open' }
+    elseif (CampoDoApp $s 'overnight') { $r.processando = $true; $r.oque = 'a Ronda Automática está aberta'; $r.registro = 'Automatic Rounds are open' }
     elseif ((CampoDoApp $s 'ocupado') -or (CampoDoApp $s 'current')) { $r.processando = $true; $r.oque = 'há uma série em processamento'; $r.registro = 'a series is being processed' }
-    elseif (CampoDoApp $s 'turno_agendado') { $r.processando = $true; $r.oque = 'o turno da noite está na fila'; $r.registro = 'the overnight run is in the queue' }
+    elseif (CampoDoApp $s 'turno_agendado') { $r.processando = $true; $r.oque = 'a Ronda Automática está na fila'; $r.registro = 'Automatic Rounds are in the queue' }
     return $r
 }
 
@@ -2018,8 +2044,10 @@ function AtualizarApp {
     } else {
         $rc = RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar')
     }
+    $semAdicionais = $false
+    # GUARDA: a mesma versao tambem passa por aqui; e assim que entra o componente que faltou numa atualizacao sem internet.
     if ($rc -eq 3 -and !$script:TesteLocal -and $vInst -and
-        (MaisNovaQue $script:VERSAO_INSTALADOR $vInst) -and
+        -not (MaisNovaQue $vInst $script:VERSAO_INSTALADOR) -and
         (Test-Path -LiteralPath (Join-Path $pasta 'python/python.exe') -PathType Leaf)) {
         $objetos=Join-Path (Split-Path -Parent (Split-Path -Parent $script:AQUI)) 'patch'
         $argsPatch=@('--estacao',$pasta,'--cache',$objetos)
@@ -2028,16 +2056,23 @@ function AtualizarApp {
         if ($rcPatch -eq 5) {
             $pastaPatch=[Windows.Forms.FolderBrowserDialog]::new()
             try {
-                $pastaPatch.Description='Local Suite · PATCH · '+$script:VERSAO_INSTALADOR+' · \patch'
-                if ($pastaPatch.ShowDialog($form) -ne [Windows.Forms.DialogResult]::OK) { return 'erro' }
-                $rcPatch=Rodar-PatchSuite (Join-Path $pasta 'python/python.exe') @('--estacao',$pasta,'--cache',$pastaPatch.SelectedPath)
+                $pastaPatch.Description='Local Suite · PATCH · '+$script:VERSAO_INSTALADOR+' '+$script:FASE+' · \patch'
+                if ($pastaPatch.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK) {
+                    $rcPatch=Rodar-PatchSuite (Join-Path $pasta 'python/python.exe') @('--estacao',$pasta,'--cache',$pastaPatch.SelectedPath)
+                }
             } finally { $pastaPatch.Dispose() }
         }
         if ($rcPatch -eq 0) {
             $rc=RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar')
         } elseif ($rcPatch -ne 3) {
-            Registrar 'The additional components are incomplete. Check the requirements and the patch folder. The installed version was kept.' 'erro'
-            return 'erro'
+            $rc=RodarAtualizador $pasta @('-SoDecidir','-SemPerguntar','-SemAdicionais')
+            if ($rc -ne 0) {
+                Registrar 'The additional components are incomplete. Check the requirements and the patch folder. The installed version was kept.' 'erro'
+                return 'erro'
+            }
+            $semAdicionais = $true
+            Registrar 'The additional components could not be added now. The program files are updated without them, and the task that needs them stays off.' 'alerta'
+            Registrar 'To add them later, run this installer again with internet, or with the patch folder next to it.' 'alerta'
         }
     }
     if ($rc -eq 0) {
@@ -2045,6 +2080,7 @@ function AtualizarApp {
         do {
             $opcoes = @('-SemPerguntar')
             if ($setupLocal -or -not $rede) { $opcoes += '-SomenteLocal' }
+            if ($semAdicionais) { $opcoes += '-SemAdicionais' }
             if ($script:SetupSemRede -and $script:PastaDaCascata) { $opcoes += '-Reabrir' }
             $rc = RodarAtualizador $pasta $opcoes
         } while ($rc -eq 4 -and (PerguntarSeTentaDeNovo $pasta))
@@ -2293,7 +2329,7 @@ function ListaDePreservados {
                  'calibracao', 'registro', 'radai_status.json',
                  'nomes_proprios.json', 'protocolos_proprios.json', 'protocolos_neuro.json',
                  '.personalizacoes-pendentes.json', '.suite-config-pendente.json',
-                 '.suite-config-anterior.json', 'local-suite-dicas-vistas.json')
+                 '.suite-config-anterior.json', 'local-suite-dicas-vistas.json', 'local-suite-novidades-vista.json')
     return $preserv
 }
 
@@ -2795,6 +2831,26 @@ $btFechar.Anchor = 'Bottom,Left'
 $btFechar.Add_Click({ $form.Close() })
 $aba4.Controls.Add($btFechar)
 
+$btFolha = NovoBotao 'Abrir a folha de registro' 20 386 250 38 $script:Cor.Titulo
+$btFolha.Anchor = 'Bottom,Left'
+$btFolha.Visible = $false
+$btFolha.Add_Click({
+    try { Start-Process -FilePath $script:FolhaDoRegistro -ErrorAction Stop }
+    catch { [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Local Suite', 'OK', 'Warning') }
+})
+$aba4.Controls.Add($btFolha)
+
+$rotFolha = New-Object System.Windows.Forms.LinkLabel
+$rotFolha.Location = New-Object System.Drawing.Point(282, 380)
+$rotFolha.Size = New-Object System.Drawing.Size(648, 52)
+$rotFolha.Anchor = 'Bottom,Left,Right'
+$rotFolha.Font = Fonte 9
+$rotFolha.LinkColor = $script:Cor.Titulo
+$rotFolha.ActiveLinkColor = $script:Cor.Texto
+$rotFolha.Visible = $false
+$rotFolha.Add_LinkClicked({ Start-Process explorer.exe ('/select,"' + $script:FolhaDoRegistro + '"') })
+$aba4.Controls.Add($rotFolha)
+
 function NomeDoArquivo {
     param([string]$Caminho)
     if (-not $Caminho) { return '' }
@@ -2825,6 +2881,46 @@ function LinhaDeArgumentos {
         '"' + ([string]$_ -replace '(\\+)$', '$1$1') + '"' }) -join ' ')
 }
 
+function ConcluirRegistro {
+    $quem = $script:Identificacao
+    if ($quem -and ($quem.pacote -or $script:PastaInstalada)) {
+        $script:Identificacao = $null
+        $script:FolhaDoRegistro = ''
+        try {
+            if ($quem.pacote) {
+                # GUARDA: fica no perfil de quem montou, nunca na pasta do pacote: quem recebe o pacote não recebe estes dados.
+                $folha = Join-Path (Pasta-DoRegistroSuite) ('pacote-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.html')
+                $registro = [IO.Path]::ChangeExtension($folha, '.json')
+                $python = $script:PythonDoPreparo
+                $versao = $script:VERSAO_INSTALADOR
+            } else {
+                $folha = Join-Path (Pasta-DoRegistroSuite) 'registro-local-suite.html'
+                $registro = Join-Path $script:PastaInstalada 'registro\instalacao.json'
+                $python = Join-Path $script:PastaInstalada 'python\python.exe'
+                $versao = VersaoDaPasta $script:PastaInstalada
+            }
+            $pedido = $null
+            if ($quem.campos) {
+                $pedido = @{ campos = $quem.campos; tipo = $(if ($quem.pacote) { 'pacote' } else { 'instalacao' })
+                             termos = (Termos-DoRecibo $script:ReciboIndividual); idioma = (Idioma-Atual); versao = $versao }
+            }
+            $modulo = Join-Path (Split-Path -Parent $script:AQUI) 'app\radai_registro.py'
+            $script:FolhaDoRegistro = Folha-DoRegistroSuite $python $modulo $registro $folha $pedido
+            if ($pedido) { Registrar 'The record of who installed or prepared the package was saved on this computer.' 'ok' }
+        } catch { Registrar ('The record of who installed was not saved: ' + $_.Exception.Message) 'alerta' }
+    }
+    $temFolha = [bool]$script:FolhaDoRegistro
+    $btFolha.Visible = $temFolha
+    $rotFolha.Visible = $temFolha
+    $txt4.Height = $btFechar.Top - 40 - $(if ($temFolha) { 62 } else { 0 })
+    if ($temFolha) {
+        $aviso = @((T 'Confira os dados. Nada sai deste computador até você clicar em Enviar.'),
+                   (T 'Sem internet neste computador? Leve este arquivo e abra em outro:'), '') -join "`n"
+        $rotFolha.Text = $aviso + $script:FolhaDoRegistro
+        $rotFolha.LinkArea = New-Object System.Windows.Forms.LinkArea($aviso.Length, $script:FolhaDoRegistro.Length)
+    }
+}
+
 function AtualizarConclusao {
     param([string]$Pasta, [string]$Zip, [switch]$AbrirAoFinal)
     $script:UltimaConclusao = @($Pasta, $Zip)
@@ -2835,6 +2931,7 @@ function AtualizarConclusao {
         $btFechar.Left = 20
         return
     }
+    ConcluirRegistro
     if ($Zip -and $script:Modo -eq '2') {
         $titulo = T 'Pacote pronto para levar'
         $local = $Zip
@@ -2845,7 +2942,7 @@ function AtualizarConclusao {
         $titulo = T 'Instalação concluída'
         $local = $script:PastaInstalada
     }
-    $linhas = @($titulo, '', ((T 'Instalador v{0}') -f $script:VERSAO_INSTALADOR), $local)
+    $linhas = @($titulo, '', ((T 'Instalador v{0}') -f ($script:VERSAO_INSTALADOR + ' ' + $script:FASE)), $local)
     if ($script:ArquivoLog) { $linhas += @('', (NomeDoArquivo $script:ArquivoLog)) }
     if ($script:ResultadoModo3) { $linhas += @('', $script:ResultadoModo3) }
     if ($script:ResumoPlugins) { $linhas += @('', $script:ResumoPlugins) }
@@ -3241,6 +3338,7 @@ function Preparar {
         }
         if (-not $py) { $py = AcharOuBaixarPython $pyDir }
         if (-not $py) { return }
+        $script:PythonDoPreparo = $py
         Registrar ('  python: ' + $py) 'ok'
 
         Registrar ''
@@ -3922,6 +4020,7 @@ function InstalarAqui {
         $psi.RedirectStandardError = $true
         $psi.CreateNoWindow = $true
         $psi.EnvironmentVariables['RADAI_IDIOMA'] = Idioma-Atual
+        $psi.EnvironmentVariables['RADAI_IDENTIFICACAO'] = '1'
         $psi.EnvironmentVariables['RADAI_BUNDLE_ORIGEM'] = $versaoCarga.Trim()
         $proc = [Diagnostics.Process]::Start($psi)
         try { $codigo = AcompanharProcesso $proc } finally { $proc.Dispose() }
@@ -4153,6 +4252,8 @@ function _AutoJanelas {
         '06-escolha' = { Nova-EscolhaDeInstalacao }
         '07-trazidos' = { Novo-FormPacotesTrazidos (T 'Sem internet: escolha o .zip de um pacote completo que você trouxe') '' @() }
         '08-montar' = { Novo-FormPacotesPortateis }
+        '09-identificacao' = { Nova-JanelaIdentificacaoSuite @{} $false }
+        '10-identificacao-pacote' = { Nova-JanelaIdentificacaoSuite @{} $true }
     }
     foreach ($nome in $janelas.Keys) {
         $janela = & $janelas[$nome]
@@ -4276,6 +4377,7 @@ if ($env:RADAI_PREPARADOR_AUTOTESTE) {
                 MostrarRetentativa
                 CapturarTelaPreparador $form '04-retomar'
                 $script:PastaInstalada = $script:Instalado.pasta
+                $script:FolhaDoRegistro = 'C:\preview-only\registro-local-suite.html'
                 function script:CaminhoDoPrograma { return 'preview-only' }
                 AtualizarConclusao $script:PastaInstalada ''
                 $abas.SelectedTab = $aba4

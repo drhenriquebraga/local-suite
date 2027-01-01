@@ -2,6 +2,7 @@
 import itertools
 import os
 import threading
+import time
 
 SERIE = "serie"
 OVERNIGHT = "overnight"
@@ -29,18 +30,21 @@ DICOMBRIDGE = "dicombridge"
 NIDUS = "nidus"
 VIGIA = "vigia"
 NEURO = "neuro"
+WATCHER = "watcher"
 
-ORIGENS = (RODAR_AGORA, DICOMBRIDGE, NIDUS, NEURO, VIGIA)
+ORIGENS = (RODAR_AGORA, DICOMBRIDGE, NIDUS, NEURO, VIGIA, WATCHER)
 MANUAIS = (RODAR_AGORA, DICOMBRIDGE, NIDUS, NEURO)
 
 LOTE = "lote"
-EXECUTORES = (LOTE, VIGIA, NEURO)
+EXECUTORES = (LOTE, VIGIA, NEURO, WATCHER)
+AUTOMATICOS = (VIGIA, WATCHER)
 
 FAIXA_RODANDO = 0
 FAIXA_MANUAL = 1
-FAIXA_VIGIA = 2
-FAIXA_TURNO = 3
-FAIXA_FIM = 4
+FAIXA_WATCHER = 2
+FAIXA_VIGIA = 3
+FAIXA_TURNO = 4
+FAIXA_FIM = 5
 
 _SEQ = itertools.count(1)
 _SEQ_TRAVA = threading.Lock()
@@ -59,7 +63,7 @@ def novo_card(tipo, rotulo=u"", uid=u"", pasta=u"", extra=None,
               origem=RODAR_AGORA):
     origem = origem if origem in ORIGENS else RODAR_AGORA
     d = {"id": novo_id(), "tipo": tipo, "origem": origem,
-         "executor": origem if origem in (VIGIA, NEURO) else LOTE,
+         "executor": origem if origem in (VIGIA, NEURO, WATCHER) else LOTE,
          "rotulo": rotulo or u"", "uid": uid or u"", "pasta": pasta or u"",
          "estado": ESPERANDO, "dono": u"", "segundos": None,
          "mensagem": u"", "fim": 0}
@@ -73,11 +77,15 @@ def executor(c):
     e = c.get("executor")
     if e in EXECUTORES:
         return e
-    return c.get("origem") if c.get("origem") in (VIGIA, NEURO) else LOTE
+    return c.get("origem") if c.get("origem") in (VIGIA, NEURO, WATCHER) else LOTE
 
 
 def e_do_vigia(c):
     return executor(c) == VIGIA and (c or {}).get("tipo") == SERIE
+
+
+def e_do_watcher(c):
+    return executor(c) == WATCHER
 
 
 def e_do_lote(c):
@@ -99,6 +107,8 @@ def faixa(c):
         return FAIXA_FIM
     if executor(c) == VIGIA:
         return FAIXA_VIGIA
+    if executor(c) == WATCHER:
+        return FAIXA_WATCHER
     return FAIXA_MANUAL
 
 
@@ -107,8 +117,10 @@ def terminar(c, estado):
     novo["estado"] = estado
     if estado in TERMINAIS:
         novo["fim"] = _proximo_seq()
+        novo["terminou_em"] = int(time.time())
     else:
         novo["fim"] = 0
+        novo.pop("terminou_em", None)
     return novo
 
 
@@ -165,7 +177,7 @@ def pode_tirar(c):
 
 def pode_repor(c):
     c = c or {}
-    return (executor(c) != NEURO and c.get("tipo") == SERIE and c.get("estado") in SEM_SUCESSO
+    return (executor(c) not in (NEURO, WATCHER) and c.get("tipo") == SERIE and c.get("estado") in SEM_SUCESSO
             and bool(c.get("uid")))
 
 
@@ -257,7 +269,8 @@ def mesma_serie(card, uid, pasta=u""):
 def resumo(cards):
     cards = list(cards or ())
     por = {}
-    for c in cards:
+    # GUARDA: o cartão do Watcher fica em espera entre um passo e outro; contado aqui, ele seguraria a atualização do app.
+    for c in (x for x in cards if not e_do_watcher(x)):
         e = c.get("estado") or ESPERANDO
         por[e] = por.get(e, 0) + 1
     manuais = [c for c in cards if e_manual(c)]
@@ -273,6 +286,8 @@ def resumo(cards):
                                       if c.get("estado") == ESPERANDO]),
             "vigia_esperando": len([c for c in cards if e_do_vigia(c)
                                     and c.get("estado") == ESPERANDO]),
+            "watcher_esperando": len([c for c in cards if e_do_watcher(c)
+                                      and c.get("estado") == ESPERANDO]),
             "series": len([c for c in cards if c.get("tipo") == SERIE]),
             "tem_overnight": any(e_turno(c) for c in cards)}
 

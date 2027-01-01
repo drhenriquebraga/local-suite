@@ -138,7 +138,7 @@ def check():
             assert all(value<=2 for value in bounds), bounds
             assert page.locator('#tab th').all_text_contents()[4]=='Espessura (mm)'
             assert 'Coronária descendente anterior' in page.locator('.p4-tasks').inner_text()
-            assert 'Ventrículos e miocárdio' in page.locator('.p4-tasks').inner_text()
+            assert 'Ventrículos e miocárdio' not in page.locator('.p4-tasks').inner_text()
             if figures:
                 page.screenshot(path=figures/'rodar-agora-personalizado.png', animations='disabled')
             page.locator('#btrodar').click()

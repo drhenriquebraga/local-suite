@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""THE FORGE na Local Suite: abre o servidor local da Forge e chama o download e o bundle offline dela.
+"""THE FORGE na Local Suite: abre o servidor local da Forge.
 
-A THE FORGE é um app próprio, servido em 127.0.0.1 pelo Python da suíte. A suíte só o encontra,
-sobe o servidor quando preciso e repassa dois pedidos: baixar acervos de TC e montar o bundle
-para levar a uma estação sem internet. Os dados ficam na raiz FORGE_RT_DADOS, ao lado da suíte.
+A THE FORGE é um app próprio, servido em 127.0.0.1 pelo Python da suíte. A suíte só o encontra e
+sobe o servidor quando preciso. Os acervos de TC são baixados pela tela da própria Forge. Os dados ficam na raiz FORGE_RT_DADOS, ao lado da suíte.
 """
 import json
 import os
@@ -14,7 +13,6 @@ import sys
 import time
 import threading
 import urllib.request
-from html import escape
 from pathlib import Path
 
 PORTA = 8765
@@ -24,10 +22,6 @@ NOME = u"THE FORGE"
 FRASE = (u"Monte coortes de TC, desenhe estruturas com guias de modelos abertos e prepare o "
          u"treino de modelos de contorno. Importe TCs locais ou baixe acervos públicos.")
 AVISO = u"Toda saída de IA é rascunho sujeito a revisão médica."
-TAMANHOS = (u"Tamanhos: o TotalSegmentator inteiro tem 23,6 GB em zip; o atlas cardíaco "
-            u"aberto, 70 MB.")
-SO_ONLINE = (u"As TCs da THE FORGE baixam só online, pelo app, direto dos repositórios. "
-             u"Para uma estação sem internet, monte o bundle aqui e leve.")
 ARTES = {"forge-hero.png": "image/png", "icone.svg": "image/svg+xml"}
 
 _APP = Path(__file__).resolve().parent
@@ -145,86 +139,18 @@ def _garantir(espera):
     raise ForgeIndisponivel(u"A THE FORGE não respondeu. Veja forge_servidor.log na pasta de dados dela.")
 
 
-def _pedir(url, rota, corpo):
-    pedido = urllib.request.Request(url.rstrip("/") + rota, data=json.dumps(corpo).encode("utf-8"), method="POST",
-                                    headers={"Content-Type": "application/json", "X-Forge-Acao": "1"})
-    try:
-        with urllib.request.urlopen(pedido, timeout=30) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        try:
-            erro = json.loads(e.read().decode("utf-8")).get("erro")
-        except ValueError:
-            erro = None
-        raise ForgeIndisponivel(erro or (u"A THE FORGE recusou o pedido (HTTP %d)." % e.code))
-
-
-def bundle_offline(destino=u""):
-    """Solicita a montagem pela THE FORGE e acompanha o resultado em Acervos Públicos."""
-    url = garantir()
-    corpo = {"destino": destino} if destino else {}
-    return _pedir(url, "/api/acervo/bundle_offline", corpo)
-
-
-
-
-def _frase(texto):
-    return u'<span data-radai-frase>%s</span>' % escape(texto)
-
-
-def controls():
-    """Painel da THE FORGE em Configurações > Plugins e bundles."""
-    if not instalada():
-        return u'<p class="pi-muted">' + _frase(u"A THE FORGE não está instalada nesta estação.") + u'</p>'
-    return (u'<p>' + _frase(SO_ONLINE) + u'</p><p class="pi-muted">' + _frase(TAMANHOS) + u'</p>'
-            u'<div class="pi-actions">'
-            u'<button type="button" class="ui-bt pri" id="forge-baixar">' + _frase(u"Baixar TCs na THE FORGE") + u'</button>'
-            u'<a class="ui-bt" href="/forge">' + _frase(u"Abrir a THE FORGE") + u'</a>'
-            u'</div>'
-            u'<label class="forge-destino"><span>' + _frase(u"Destino do bundle offline (de preferência um disco externo)") +
-            u'</span><input type="text" id="forge-destino" spellcheck="false" autocomplete="off"></label>'
-            u'<div class="pi-actions"><button type="button" class="ui-bt" id="forge-montar">' +
-            _frase(u"Montar bundle para levar offline") + u'</button>'
-            u'<a class="ui-bt" href="/forge#/publicos">' + _frase(u"Importar pacote offline") + u'</a></div>'
-            u'<p class="pi-feedback" id="forge-retorno" role="status" hidden></p>')
-
-
-def scripts():
-    return u'''<style>.forge-destino{display:grid;gap:6px;margin:14px 0 6px}.forge-destino input{max-width:520px}</style>
-<script>
-(() => {
- 'use strict';
- const retorno = document.getElementById('forge-retorno');
- if (!retorno) return;
- const avisar = t => {retorno.hidden = false; retorno.textContent = t;};
- async function pedir(rota, corpo) {
-   const r = await fetch(rota, {method:'POST', mode:'same-origin', credentials:'same-origin', cache:'no-store',
-     headers:{'Content-Type':'application/json','X-Radai-Forge':'1'}, body:JSON.stringify(corpo || {})});
-   const d = await r.json().catch(() => ({}));
-   if (!r.ok || !d.ok) throw new Error(d.erro || ('HTTP ' + r.status));
-   return d;
- }
- document.getElementById('forge-baixar').addEventListener('click', () => {
-   location.assign('/forge#/publicos');
- });
- document.getElementById('forge-montar').addEventListener('click', async () => {
-   avisar('…');
-   try { const d = await pedir('/api/forge/bundle_offline', {destino: document.getElementById('forge-destino').value.trim()});
-         avisar(d.destino); }
-   catch (e) { avisar(e.message); }
- });
-})();</script>'''
 
 
 def pagina():
     """O host só inicia a Forge local. O editor e os dados continuam na origem do servidor da Forge."""
     import radai_ui
     import radai_carregando
+    import radai_languages
     import radai_porta
     import radai_roteiro
-    return radai_ui.com_portao(PORTAL.replace("@CSS_ABERTURA@", radai_carregando.css_abertura())
+    return radai_languages.aplicar(radai_ui.com_portao(PORTAL.replace("@CSS_ABERTURA@", radai_carregando.css_abertura())
                                .replace("</head>", radai_roteiro.PARA_A_CASCA + "</head>")
-                               .replace("@ICONE_FORGE@", radai_porta.icone("forge")))
+                               .replace("@ICONE_FORGE@", radai_porta.icone("forge"))))
 
 
 PORTAL = r"""<!doctype html>
@@ -245,7 +171,7 @@ a:hover,a:focus-visible{color:var(--text)}
 <main hidden>
  <div class="cg-marca" aria-hidden="true" hidden>@ICONE_FORGE@</div>
  <h1 class="cg-nome" translate="no" hidden>THE FORGE</h1>
- <div class="cg-linha"><div class="cg-st" role="status" aria-live="polite">Abrindo a THE FORGE…</div></div>
+ <div class="cg-linha"><div class="cg-st" role="status" aria-live="polite">Abrindo THE FORGE…</div></div>
  <button type="button" class="cg-tentar" hidden>Tentar de novo</button>
  <a href="/" hidden>Voltar à Local Suite</a>
 </main>
@@ -313,7 +239,7 @@ a:hover,a:focus-visible{color:var(--text)}
    fundo.hidden = abertura.hidden = false;
    abertura.className = 'cg-cx';
    abertura.querySelector('.cg-marca').hidden = abertura.querySelector('h1').hidden = false;
-   status.textContent = 'Abrindo a THE FORGE…';
+   status.textContent = 'Abrindo THE FORGE…';
    espera = setTimeout(mostrarEspera, primeira ? 1500 : 650);
    try {
      const r = await fetch('/api/forge/abrir', {method:'POST', mode:'same-origin', cache:'no-store',
@@ -362,17 +288,4 @@ def montar(app):
         except ForgeIndisponivel as e:
             return JSONResponse({"ok": False, "erro": str(e)}, status_code=409)
 
-    @app.post("/api/forge/bundle_offline")
-    async def _bundle_forge(request: Request):
-        if not _local(request):
-            return JSONResponse({"ok": False, "erro": u"Pedido fora da estação."}, status_code=403)
-        try:
-            corpo = await request.json()
-        except ValueError:
-            corpo = {}
-        destino = (corpo.get("destino") or u"").strip() if isinstance(corpo, dict) else u""
-        try:
-            return dict(bundle_offline(destino), ok=True)
-        except ForgeIndisponivel as e:
-            return JSONResponse({"ok": False, "erro": str(e)}, status_code=409)
     return app

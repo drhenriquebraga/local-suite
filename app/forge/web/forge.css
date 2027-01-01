@@ -143,7 +143,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ferramenta[aria-pressed=true]{background:#1f4a3e;border-color:#79d2b0}
 .ferramenta:disabled{opacity:.35;cursor:default}
 .ferramenta svg{width:20px;height:20px}
-.ferramenta .dica{position:absolute;left:46px;top:50%;transform:translateY(-50%);white-space:nowrap;background:#0b1730;border:1px solid var(--line-2);border-radius:6px;padding:4px 8px;font-size:12px;opacity:0;pointer-events:none;transition:opacity var(--duration-quick, 150ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1));z-index:30}
+/* GUARDA: a barra rola quando a janela é baixa, e o que rola corta o que sai dela. A legenda é fixa, fora da barra; a altura vem do botão, em montarFerramentas. */
+.ferramenta .dica{position:fixed;left:58px;transform:translateY(-50%);white-space:nowrap;background:#0b1730;border:1px solid var(--line-2);border-radius:6px;padding:4px 8px;font-size:12px;opacity:0;pointer-events:none;transition:opacity var(--duration-quick, 150ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1));z-index:30}
 .ferramenta:hover .dica{opacity:1;transition-delay:.35s}
 .separador{height:1px;background:var(--line);margin:4px 2px}
 .diametro{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--tx-3);padding:4px 0}
@@ -213,6 +214,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .lateral .largo{width:100%;margin-bottom:8px}
 .par .largo{flex:1;width:auto;margin:0}
 .par input[type=range]{width:74px;accent-color:var(--ouro)}
+.faixa-sugestao{margin:2px 0 10px;padding:7px 10px 8px;border-left:3px dashed #e6edf7;border-radius:0 8px 8px 0;background:#0f1c30}
+.faixa-sugestao p{margin:0 0 7px;font-size:12.5px;line-height:1.4;color:var(--tx-2)}
+.faixa-sugestao b{color:var(--tx)}
+.faixa-sugestao .linha-botoes{margin:0}
+.marca-sugestao{flex:none;padding:0 6px;border:1px solid #d8b46a66;border-radius:5px;color:var(--ouro);font-size:11px;line-height:1.5;white-space:nowrap}
 .contorno{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:2px 0 9px}
 .regular{display:grid;gap:2px;color:var(--tx-3);font-size:11.5px}
 .regular input{width:100%;accent-color:var(--ouro);margin:0;cursor:pointer}
@@ -278,7 +284,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* menu radial, mesmo desenho do editor de contorno da Local Suite */
 .radial{--in:cubic-bezier(.34,1.25,.64,1);--back:cubic-bezier(.36,-.25,.66,0);position:fixed;z-index:40;width:var(--s);height:var(--s);pointer-events:none}
-.radial button{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px 0 0 -19px;display:grid;place-items:center;padding:5px;border-radius:50%;background:#192d43;border:1px solid #8d784e;color:#dce8fa;pointer-events:auto;cursor:pointer;
+.radial button{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;display:grid;place-items:center;padding:5px;border-radius:50%;background:#192d43;border:1px solid #8d784e;color:#dce8fa;pointer-events:auto;cursor:pointer;
  transform:translate(0,0) scale(.35);opacity:0;transition:transform 260ms var(--in) calc(var(--i) * 22ms),opacity 140ms ease-out calc(var(--i) * 22ms),background-color var(--duration-quick, 150ms),border-color var(--duration-quick, 150ms)}
 .radial[data-aberto=true] button{transform:translate(var(--x),var(--y)) scale(1);opacity:1}
 .radial[data-aberto=true] button:disabled{opacity:.35}
@@ -286,10 +292,26 @@ button,input,select,textarea{font:inherit;color:inherit}
 .radial button:is(:hover,:focus-visible){background:#24415f;border-color:#d8b46a;transition:background-color var(--duration-quick, 150ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1)),border-color var(--duration-quick, 150ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1))}
 .radial button[aria-pressed=true]{background:#1f4a3e;border-color:#79d2b0}
 .radial svg{width:19px;height:19px}
-.radial-centro{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#d8b46a;opacity:0;transition:opacity 150ms}
+.radial-centro{position:absolute;left:50%;top:50%;width:80px;height:80px;margin:-40px 0 0 -40px;border-radius:50%;display:grid;place-items:center;text-align:center;font-size:11px;line-height:1.2;overflow-wrap:anywhere;color:#f0dcae;background:#0d1a2be6;opacity:0;transition:opacity 150ms}
 .radial[data-aberto=true] .radial-centro{opacity:.9}
-.radial-nome{position:absolute;left:50%;top:calc(50% + 14px);transform:translateX(-50%);font-size:11px;color:#e6edf7;background:#0b1730e6;border:1px solid var(--line-2);border-radius:5px;padding:1px 6px;white-space:nowrap;opacity:0;transition:opacity var(--duration-quick, 150ms) var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1))}
-.radial[data-aberto=true] .radial-nome:not(:empty){opacity:1}
+.radial[data-fechando=true] .radial-centro{opacity:0}
+.lista-contornos{position:fixed;z-index:40;width:240px;max-width:calc(100vw - 8px);max-height:min(296px,calc(100dvh - 8px));overflow:auto;display:grid;gap:1px;align-content:start;padding:6px;border-radius:13px;background:#132237;border:1px solid #40516b;color:#dce8fa;opacity:0;transition:opacity 150ms}
+.lista-contornos[data-aberto=true]{opacity:1}
+.lista-contornos[data-fechando=true]{opacity:0;pointer-events:none}
+.lista-contornos button{display:flex;align-items:center;gap:7px;min-width:0;padding:6px 8px;border:0;border-radius:5px;background:transparent;text-align:start;cursor:pointer}
+.lista-contornos button:is(:hover,:focus-visible){background:#23415a}
+.lista-contornos button[aria-selected=true]{background:#16362f;color:#a6f3d5}
+.lista-contornos i{flex:none;width:10px;height:10px;border-radius:50%}
+.lista-contornos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* copiar para um corte que já tem contorno */
+.copia-corte{position:fixed;inset:auto;margin:0;max-width:min(400px,calc(100vw - 24px));padding:12px 14px;color:var(--tx-2);background:#101e32;border:1px solid #4d6f98;border-radius:9px;box-shadow:0 10px 30px #000a}
+.copia-corte::backdrop{background:none}
+.copia-corte p{margin:0 0 6px;font-weight:600;overflow-wrap:anywhere}
+.copia-corte .nota{margin-bottom:11px;font-size:12px;font-weight:400;color:#9db3d0}
+.copia-corte .linha-botoes{margin:0}
+.janela-pergunta{inset:0;margin:auto;height:fit-content;max-width:min(460px,calc(100vw - 24px));padding:18px 20px}
+.janela-pergunta::backdrop{background:#04080fb3}
+.janela-pergunta p{margin-bottom:14px;line-height:1.45}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.radial button,.radial-centro{transition:none!important}}
 
 @media(max-width:980px){

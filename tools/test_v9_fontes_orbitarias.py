@@ -299,7 +299,7 @@ class FontesOrbitarias(unittest.TestCase):
                 if not presente:
                     self.assertIn("optic_nerve_right",r["rois_sem_contorno"])
                 with patch.object(feedback,"report") as enviar:
-                    feedback.report_result(c,"batch",{"tasks_falharam":tecnico})
+                    feedback.report_result(c,{"tasks_falharam":tecnico})
                 self.assertIn(cub, enviar.call_args.kwargs["tasks"])
 
     def test_prostata_combina_apenas_glandulas_presentes_na_grade(self):

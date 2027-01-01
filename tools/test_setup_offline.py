@@ -117,8 +117,50 @@ $r=AtualizarApp $inst
         self.assertEqual(ps_run(body, ['AtualizarApp','MaisNovaQue','ComoNumero']),
                          {'resultado':'codigo','aplicou':True})
 
+    def test_componente_que_nao_veio_nao_segura_o_codigo(self):
+        """Sem internet e sem a pasta do complemento, só o código é trocado; a mesma versão, rodada de novo, traz o que faltou."""
+        body = """
+Add-Type -AssemblyName System.Windows.Forms
+$inst=@{pasta='C:\\Teste'}
+$script:VERSAO_INSTALADOR='10.2'; $script:FASE=''; $script:AQUI='C:\\Setup\\programa\\packager'
+$script:SetupSemRede=$false; $script:CascataVeioDe=''; $script:TesteLocal=$false
+function VersaoDaPasta {return $script:instalada}
+function Registrar($t,$n) { if ($n -in 'alerta','erro') { $script:log+=$t } }
+function DescreverUnidade {return 'fixture'}
+function PacoteComCodigoOriginal {return $false}
+function HaRede {return $true}
+function AlcancaOrigemDoPacote {return $true}
+function ConfirmarSeRetrocede {return $true}
+function PerguntarSeProcessando {return $true}
+function Test-Path {param($LiteralPath,$PathType) return $LiteralPath -notlike '*_motor_comecou.txt'}
+function Rodar-PatchSuite($py,$op) { $script:pedidos+=($op -contains '--rede'); return $script:patch }
+function RodarAtualizador {param($p,$flags)
+ $script:chamadas+=($flags -join ' ')
+ if ($flags -notcontains '-SoDecidir') {return 0}
+ if ($flags -contains '-SemAdicionais') {return $script:soCodigo}
+ if ($script:patch -eq 0 -and $script:pedidos.Count) {return 0}
+ return 3}
+function FecharJanelasDoApp {return 0}
+function AcharInstalacao {return $inst}
+function PintarEstado {}
+ConvertTo-Json -Compress -Depth 4 @(foreach ($c in @(@('10.1.2',0,0),@('10.1.2',2,0),@('10.2',0,0),@('10.1.2',2,3),@('10.1.2',3,0))) {
+ $script:instalada=$c[0]; $script:patch=$c[1]; $script:soCodigo=$c[2]
+ $script:log=@(); $script:chamadas=@(); $script:pedidos=@()
+ $r=AtualizarApp $inst
+ @{fim=$r;ultima=$script:chamadas[-1];pediu=$script:pedidos.Count;log=$script:log.Count}
+})
+"""
+        com, sem, mesma, quebrada, outra = ps_run(body, ['AtualizarApp', 'MaisNovaQue', 'ComoNumero'])
+        self.assertEqual((com['fim'], com['ultima'], com['pediu']), ('codigo', '-SemPerguntar -SomenteLocal', 1))
+        self.assertEqual((sem['fim'], sem['ultima'], sem['log']), ('codigo', '-SemPerguntar -SomenteLocal -SemAdicionais', 2))
+        self.assertEqual((mesma['fim'], mesma['pediu'], '-SemAdicionais' in mesma['ultima']), ('codigo', 1, False))
+        self.assertEqual((quebrada['fim'], quebrada['ultima']), ('erro', '-SoDecidir -SemPerguntar -SemAdicionais'))
+        self.assertEqual((outra['fim'], '-SemAdicionais' in outra['ultima']), ('tudo', False))
+
     def test_recibo_igual_e_requisitos_divergentes(self):
-        with tempfile.TemporaryDirectory() as tmp:
+
+        import patch_bundle
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(patch_bundle.APROVADOS, clear=True):
             station = Path(tmp)
             (station / 'python').mkdir()
             (station / 'python/python.exe').touch()

@@ -77,6 +77,11 @@ Preparador versao : 1.0 (linha de comando)
            licenca .: Não especificada para os pesos
            origem ..: https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
 
+[ACEITA]   MuscleMap — músculos do ombro (McKay et al.)
+           versao ..: 1.4 · Zenodo 21929873
+           licenca .: MIT
+           origem ..: https://zenodo.org/records/21929873
+
 [ACEITA]   MOOSE (ENHANCE.PET) — PESOS
            versao ..: moosez-v.3.1.3 · Dataset888_Cardiac, Dataset778_Body_composition e Dataset444_Ribs
            licenca .: CC BY 4.0

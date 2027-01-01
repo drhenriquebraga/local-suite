@@ -62,6 +62,14 @@ NOMES = {
 }
 
 
+
+
+CORACAO_COMPLETO = "coracao_completo"
+SO_DA_REDE_CARDIACA = ELEITAS["moose_lv"] | {"heart_atrium_left", "heart_atrium_right", "pulmonary_artery"}
+DO_CORACAO_COMPLETO = SO_DA_REDE_CARDIACA | {"aorta", "inferior_vena_cava", "portal_vein_and_splenic_vein", "iliac_artery_left",
+                                             "iliac_artery_right", "iliac_vena_left", "iliac_vena_right"}
+
+
 def rotulos_avulsos(task, rotulos=None):
     if task not in SUFIXOS:
         return ELEITAS[task]

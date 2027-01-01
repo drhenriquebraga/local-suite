@@ -231,7 +231,7 @@ def teste_home_e_telas_internas_se_distinguem():
     mod = por.get(u"autocontorno", u"")
     checar(u"a mini-pagina TEM o trilho", u"radai-menu-css" in mod,
            u"era a unica tela da suite sem navegacao entre modulos")
-    checar(u"e NAO tem o dialogo de fechar", u"rx-veu" not in mod,
+    checar(u"e NAO tem o dialogo de fechar", u'id="rx-veu"' not in mod,
            u"o Fechar vive na porta da suite")
     import radai_router
     import radai_todo
@@ -1025,13 +1025,14 @@ def teste_as_seis_que_faltavam_do_pedido():
     checar(u"  e se costuram sozinhas em `select[data-ui-abas]`",
            u"select[data-ui-abas]" in js and u"uiAbasTodas" in js)
 
-    checar(u"o sino conta ENTREGA, e não fila",
-           u"radai_entregues_visto" in js,
-           u"«quantos saíram desde que você olhou» e «quantos faltam» são "
-           u"perguntas diferentes")
-    checar(u"  e um contador que cai não mata o sino",
-           u"if(visto > total)" in js)
-    checar(u"  zerar é ato de quem clica", u"s.onclick" in js)
+    comp = U.COMPONENTES_JS
+    checar(u"o sino conta aviso não visto, item por item",
+           u"radai_avisos_vistos" in comp and u"radai_entregues_visto" not in js + comp,
+           u"um total que sobe e desce não diz o que falta olhar")
+    checar(u"  e o sino sem número continua na tela",
+           u'.ui-sino[data-n="0"] .n{display:none}' in css
+           and u'.ui-sino[data-n="0"]{display:none}' not in css)
+    checar(u"  marcar como visto é ato de quem clica", u"s.onclick = function(){ sinoAbrir(s) }" in comp)
 
     import radai_languages as LG
     checar(u"o tradutor tem entrada pública para DOM novo",
@@ -2752,7 +2753,7 @@ def teste_onda_4b_a_casca():
                                   u"Log — conclusão nova", u"Log — erros e conclusões novos")))
     checar(u"e o ponto de vida do vigia tem nome (não é só cor)",
            u"pt.setAttribute('role', 'img')" in tj
-           and u"o vigia parou com erro" in tj)
+           and u"o Vigia parou com erro" in tj)
     vj = io.open(_componentes.fonte("app/radai_view.py"), encoding=u"utf-8").read()
     checar(u"o /ver reescreve a mensagem por `uiTexto`, e a busca da pasta é a "
            u"da casca, com a contagem e o vazio em molde",

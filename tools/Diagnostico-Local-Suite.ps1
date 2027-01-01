@@ -684,7 +684,7 @@ function Get-FeedbackSummary {
             }
         }
         $state.external_enabled=$external
-        $state.automatic_enabled=$external -and $scope
+        $state.automatic_enabled=$external -and $scope -and !(Test-PlainPath (Join-Path $InstallRoot 'radai_registro.py'))
     }
     if ($state.local_history_present -and $env:LS_DIAG_FEEDBACK_COUNTS -cmatch '\A([0-9]{1,9}):([0-9]{1,9})\z') {
         $state.last_30_days=[ordered]@{receiver_confirmed=[int]$Matches[1]; unconfirmed=[int]$Matches[2]}

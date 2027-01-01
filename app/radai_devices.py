@@ -9,6 +9,8 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 
 VERSAO_DEVICES = "1.0"
@@ -152,8 +154,27 @@ def limitar_openblas(ambiente=None):
     ambiente.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 
+_SEM_PRESSA = ContextVar("processos_sem_pressa", default=False)
+
+
+@contextmanager
+def baixa_prioridade():
+    """Dentro do bloco, todo processo de rede e de acabamento nasce abaixo do normal, mesmo no modo dedicado."""
+    ficha = _SEM_PRESSA.set(True)
+    try:
+        yield
+    finally:
+        _SEM_PRESSA.reset(ficha)
+
+
+def sem_pressa():
+    return _SEM_PRESSA.get() or os.environ.get("RADAI_INFERENCIA_FILHA_SEM_PRESSA") == "1"
+
+
 def opcoes_de_prioridade_da_inferencia(flags=0):
-    if os.name == "nt":
+    if os.name == "nt" and sem_pressa():
+        flags |= _ABAIXO_DO_NORMAL
+    elif os.name == "nt":
         from radai_config import chave_configurada
         import radai_dedicado
         if radai_dedicado.sinalizacao()[0] or os.environ.get("RADAI_INFERENCIA_FILHA_DEDICADA") == "1":

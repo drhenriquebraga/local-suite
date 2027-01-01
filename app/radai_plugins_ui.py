@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Plugins e Patchs das Configurações: o patch adicional, com o painel de cada item dentro dele, e a THE FORGE.
+"""Plugins e Patchs das Configurações: o patch adicional, com o painel de cada item dentro dele.
 
 O instalador inicial leva só o código e o bundle da Local Suite. Os bundles
 pesados são ativados aqui, na estação, e baixam dos repositórios de origem.
@@ -60,15 +60,9 @@ def _tile(nome, titulo, icone):
 def _paineis():
     """Painéis (nome, título, ícone, html, scripts). Os dois sem ícone são itens do patch: abrem de dentro dele, sem ladrilho."""
     volta = u'<p class="plug-voltar"><a href="#ps_patch">&#8249; %s</a></p>' % _frase(radai_patch_tela.TITULO)
-    paineis = [("patch", radai_patch_tela.TITULO, "pacote", radai_patch_tela.controls(), radai_patch_tela.scripts()),
-               ("neuro", u"NEURO RT", None, volta + setup.controls(True), setup.scripts()),
-               ("pelve", u"Drenagens pélvicas", None, volta + PELVE, "")]
-    try:
-        import radai_forge
-    except ImportError:
-        return paineis
-    paineis.append(("forge", u"THE FORGE · TCs", "imagem", radai_forge.controls(), radai_forge.scripts()))
-    return paineis
+    return [("patch", radai_patch_tela.TITULO, "pacote", radai_patch_tela.controls(), radai_patch_tela.scripts()),
+            ("neuro", u"NEURO RT", None, volta + setup.controls(True), setup.scripts()),
+            ("pelve", u"Drenagens pélvicas", None, volta + PELVE, "")]
 
 
 def config_page(page):

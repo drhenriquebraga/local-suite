@@ -184,7 +184,7 @@ def teste_o_soltar_e_de_caminho():
     drop = js[js.index(u"alvo.addEventListener('drop'"):]
     drop = drop[:drop.index(u"}, {passive:false});")]
     checar(u"  só o nome: abre o explorador e não escreve o nome no campo",
-           u"explorar(el, area)" in drop and u"el.value" not in drop
+           u"explorar(el, area, r.nome)" in drop and u"el.value" not in drop
            and u"usar(el, r.caminho)" in drop)
     checar(u"  e o caminho absoluto continua indo para o campo",
            u"if(r.certeza)" in drop)

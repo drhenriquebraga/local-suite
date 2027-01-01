@@ -183,11 +183,16 @@ if ((EscolherDesinstalador $ps ($novo + '.ausente') '8.30.18' '8.30.19') -ne $ps
         (estacao / "radai_watcher.py").write_text("# versao anterior")
         (estacao / "forge/web").mkdir(parents=True)
         (estacao / "forge/web/index.html").write_text('<link rel="stylesheet" href="forge.css">')
-        (estacao / "entrega.txt").write_text("PROJETO=LOCAL_SUITE\nVERSAO=8.30.18\n")
+        (estacao / "entrega.txt").write_text("PROJETO=LOCAL_SUITE\nVERSAO=10.1.2\n")
         (estacao / "maintenance/UNINSTALL.ps1").write_text("# anterior")
         (estacao / "UNINSTALL.cmd").write_text("@rem entrada legada")
-        req = json.loads((pacote / "_requisitos.json").read_bytes())
-        req["versao"] = "8.30.18"
+        sys.path.insert(0, str(pacote / "build"))
+        try:
+            import patch_bundle
+            import requisitos
+            req = dict(requisitos.calcular(pacote, sem_adicionais=patch_bundle.catalogo(pacote)), versao="10.1.2")
+        finally:
+            sys.path.pop(0)
         (estacao / "_requisitos.json").write_text(json.dumps(req))
         anterior = os.getenv("LOCAL_SUITE_QA_SETUP_ANTERIOR")
         if anterior:
@@ -202,7 +207,8 @@ if ((EscolherDesinstalador $ps ($novo + '.ausente') '8.30.18' '8.30.19') -ne $ps
         dados = {"radai_watcher.config": f"PORT={porta}\nPROCESSING_EFFORT=high\n",
                  "nomes_proprios.json": '{"QA":"MeuNome"}', "protocolos_proprios.json": '{"QA":"MeuProtocolo"}',
                  "protocolos_neuro.json": '{"QA":"Neuro"}', "Plugins/dados-qa.txt": "pesos preservados",
-                 "_dados.txt": "destino registrado", "bundle-origem.json": '{"qa":"8.30.9"}'}
+                 "_dados.txt": "destino registrado", "bundle-origem.json":
+                 '{"schema":"local-suite/installed-bundle/1","product":"principal","source":"offline","version":"9.0"}'}
         for nome, conteudo in dados.items():
             (estacao / nome).parent.mkdir(exist_ok=True)
             (estacao / nome).write_bytes(conteudo.encode())
@@ -226,7 +232,7 @@ Gravar-DecisaoSuite $c | Out-Null
 $ErrorActionPreference = 'Stop'
 function Get-CimInstance { return }
 function Stop-Process { throw 'A estação de QA não tem um processo ativo' }
-& (Join-Path $env:QA_PACOTE 'packager/UPDATE.ps1') -Destino $env:QA_ESTACAO -Python $env:QA_PYTHON -SemPerguntar -SomenteLocal -ReciboDoPreparo $env:QA_RECIBO
+& (Join-Path $env:QA_PACOTE 'packager/UPDATE.ps1') -Destino $env:QA_ESTACAO -Python $env:QA_PYTHON -SemPerguntar -SomenteLocal -SemAdicionais -ReciboDoPreparo $env:QA_RECIBO
 exit $LASTEXITCODE
 """
         resultado = subprocess.run(powershell + ["-Command", atualizar],

@@ -1524,7 +1524,8 @@ function ndSegmentar(){
  // GUARDA: substituir apaga a entrega que existe; sem a confirmação, nada vai para a fila.
  if(!window.uiConfirmar){
   ndMsg('a confirmação não abriu: nada foi para a fila','erro'); return }
- window.uiConfirmar({titulo:'Substituir a entrega desta série?', html:h,
+ window.uiConfirmar({fala:entrega?'nidus.substituir':'nidus.substituir_sem_arquivo', sim:'substituir', itens:entrega?[entrega]:null,
+  titulo:'Substituir a entrega desta série?', html:h,
   ok:'Segmentar em AUTO e substituir',
   aoSim:function(){ ndPedirSegmentacao(true) }});
 }

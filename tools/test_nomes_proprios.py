@@ -271,8 +271,8 @@ def teste_a_tabela():
            and [n for n in vert if "_T" in n] == ["Vertebrae_T%d_ai" % i for i in range(1, 13)], str(vert))
     checar(u"  e o quiasma, a hipófise e a coronária dizem de quem são",
            {x["chave_anatomica"] for x in t if x["fonte"] == "Braga"} == {*DESTINOS, "prv_da"})
-    checar(u"  na RM, só as vértebras",
-           {x["chave_anatomica"] for x in RS.estruturas_para_tabela("MR") if x["opcional"]} == set(RV.chaves(RV.CODIGOS[:-1])))
+    checar(u"  na RM, as vértebras e as estruturas do NEURO RT",
+           {x["chave_anatomica"] for x in RS.estruturas_para_tabela("MR") if x["opcional"] and x["fonte"] != "NEURO RT"} == set(RV.chaves(RV.CODIGOS[:-1])))
     disp, _b = RS._disponiveis("CT")
     faltam = sorted(k for k in RS.PERMITIDOS_NO_OAR
                     if k in disp and k not in set(x["chave_anatomica"]
@@ -803,15 +803,15 @@ async def _navegar(exe, root, prints):
             await pg.click("#btrodar")
             await pg.wait_for_timeout(700)
             pnl = await pg.evaluate("""() => {
-              const v = document.querySelector('.ui-pnl-veu.vis');
-              return v ? (v.querySelector('#ui-pnl-tit')||{}).textContent : '';
+              const v = document.querySelector('dialog.rt-fala[open]');
+              return v ? v.textContent : '';
             }""")
             checar(u"[tela] enviar à fila com achado pede a declaracao",
-                   u"ACHADO" in (pnl or u"") and not enviados,
+                   u"busca de achados" in (pnl or u"") and not enviados,
                    u"%s | %d" % (pnl, len(enviados)))
             if prints:
                 await _prints(pg, prints, u"declaracao_do_achado", so_um=True)
-            await pg.click("#ui-pnl-sim")
+            await pg.click("dialog.rt-fala[open] button:has-text('Declarar')")
             await pg.wait_for_timeout(900)
             ss = (enviados[-1] if enviados else {}).get("series") or []
             com = [x for x in ss if x.get("protocolo_proprio") == "p2"]

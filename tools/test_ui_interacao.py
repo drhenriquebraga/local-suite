@@ -649,7 +649,7 @@ async def _rodar(pg, root):
     await pg.click('#perso_%d [data-p4-aj="task"][data-cod="abdominal_muscles"]' % b)
     await pg.wait_for_timeout(600)
     ficha = await pg.evaluate(
-        "(function(){ var bs = document.querySelectorAll('.ui-pnl .tk-b');"
+        "(function(){ var bs = document.querySelectorAll('.tk-modal-ficha .tk-b');"
         " var f = bs[bs.length - 1]; if(!f) return null;"
         " return {f: Array.from(f.querySelectorAll('[data-f]')).map(function(x){"
         "  return x.getAttribute('data-f') }),"
@@ -900,7 +900,7 @@ async def _rodar(pg, root):
     await pg.wait_for_timeout(900)
     rot = await pg.locator("#radai_fila .cd .cd-rot").all_inner_texts()
     turno = await pg.locator("#radai_fila .cd .tag.overnight").count()
-    checar(u"o turno da noite entra na fila",
+    checar(u"a Ronda Automática entra na fila",
            turno == 1 and len(rot) == n_antes + 1, u"%s" % rot)
     checar(u"  e o card diz o nome",
            any(u"noite" in x.lower() or u"overnight" in x.lower() or
@@ -991,7 +991,7 @@ async def _rodar(pg, root):
             cards = [c for c in (j.get("cards") or [])
                      if c.get("tipo") != "overnight"]
             cards.append({"tipo": "overnight", "estado": "feito",
-                          "rotulo": u"Turno da noite", "uid": u"",
+                          "rotulo": u"Ronda Automática", "uid": u"",
                           "motivo": u"turno aberto"})
             j["cards"] = cards
             await route.fulfill(status=200, content_type="application/json",
@@ -1230,39 +1230,30 @@ async def _rodar(pg, root):
                               "true")
             await pg.wait_for_timeout(300)
             selos[_t] = await pg.evaluate(
-                "(function(){ var bs = document.querySelectorAll('.ui-pnl .tk-b');"
+                "(function(){ var bs = document.querySelectorAll('.tk-modal-ficha .tk-b');"
                 " var b = bs[bs.length - 1];"
                 " var s = b && b.querySelector('[data-f=\"tempo\"] .selo-vel');"
                 " return s ? s.textContent : '' })()")
             if _t == _est_task:
                 ficha = await pg.evaluate(
-                    "(function(){ var bs = document.querySelectorAll('.tk-b');"
+                    "(function(){ var bs = document.querySelectorAll('.tk-modal-ficha .tk-b');"
                     " var b = bs[bs.length - 1]; if(!b) return [];"
                     " return Array.from(b.querySelectorAll('.tk-v'))"
                     ".map(function(v){ return v.textContent }) })()")
             await pg.keyboard.press("Escape")
             await pg.wait_for_timeout(400)
-        aj_nv = await pg.evaluate(
-            "(function(){ var c = ((OPC.CT && OPC.CT.comparacao) || [])"
-            ".filter(function(x){ return x.cod === 'nv' })[0];"
-            " return c ? (c.ajuda || '') : '' })()")
+        await pg.click('#perso_0 .p4-comparar')
         await pg.click('#perso_0 [data-p4-aj="comp"][data-cod="nv"]')
         await pg.wait_for_timeout(500)
         await pg.evaluate("window.radaiRetraduzir && radaiRetraduzir(); true")
         await pg.wait_for_timeout(300)
         ps_nv = await pg.evaluate(
-            "(function(){ var bs = document.querySelectorAll('.ui-pnl .tk-b');"
+            "(function(){ var bs = document.querySelectorAll('.tk-modal-ficha .tk-b');"
             " var b = bs[bs.length - 1]; if(!b) return null;"
             " return Array.from(b.querySelectorAll('p'))"
             ".map(function(p){ return p.textContent }) })()")
         await pg.keyboard.press("Escape")
         await pg.wait_for_timeout(400)
-        isca_nv = await pg.evaluate(
-            "(function(t){ var p = document.createElement('p');"
-            " p.setAttribute('data-radai-frase', ''); p.textContent = t;"
-            " document.body.appendChild(p); radaiRetraduzir();"
-            " var r = p.textContent; p.remove(); return r })(%s)"
-            % json.dumps(aj_nv, ensure_ascii=False))
         selos[u"total_v3"] = selos.get(base_t, u"")
         isca_ficha, molde = u"", {}
         if _est_task:
@@ -1319,19 +1310,9 @@ async def _rodar(pg, root):
         _de = _F.construir()["de"]
     finally:
         sys.path.pop(0)
-    _linhas_nv = [l for l in aj_nv.split(u"\n") if l]
-    _nota = u"Cada modelo grava um arquivo próprio; nenhum entra no RadAI_STUDY."
-    checar(u"o `?` do motor de comparacao (NV) tem as DUAS linhas da ajuda, "
-           u"cada uma no seu <p>, e a nota de que cada modelo grava o seu arquivo",
-           len(_linhas_nv) == 2 and len(ps_nv or []) == 3,
-           u"ajuda=%r p=%r" % (aj_nv[:60], ps_nv))
-    checar(u"  e as tres saem em alemao, pela chave de cada linha",
-           len(_linhas_nv) == 2 and all(l in _de for l in _linhas_nv + [_nota])
-           and ps_nv == [_de[l] for l in _linhas_nv + [_nota]],
-           str(ps_nv)[:160])
-    checar(u"  (isca) a forma de antes -- as duas linhas num <p> so -- fica em "
-           u"portugues no mesmo tradutor", bool(aj_nv) and isca_nv == aj_nv,
-           str(isca_nv)[:120])
+    _nota = u"Cada comparador ligado grava um RTSTRUCT próprio, com o nome do modelo no arquivo e em cada estrutura."
+    checar(u"o `?` do motor de comparacao (NV) diz em alemao que cada modelo "
+           u"grava o seu arquivo", _nota in _de and ps_nv == [_de[_nota]], str(ps_nv)[:160])
 
     def _estimada_traduzida(v):
         return (v.startswith(u"~") and v[1:] in (u"schnell", u"mittel",
@@ -1759,7 +1740,7 @@ async def _buracos_da_l3(pg, root):
            (isca.get("incl") or u"").strip() == u"✓ selecionada", repr(isca.get("incl")))
     checar(u"  e o motivo da sugestao, uma frase por no (`radai_triage`)",
            bool(lido.get("motivo")) and bool(_molde_re(
-               de[u"TC de simulacao do exame: %s mm"]).match(lido["motivo"])),
+               de[u"TC de simulação do exame: %s mm"]).match(lido["motivo"])),
            repr(lido.get("motivo")))
     checar(u"as Configuracoes: o tema no subtitulo sai em alemao",
            lido.get("tema") in (de.get(u"modo escuro"), de.get(u"modo claro")),
@@ -2064,7 +2045,7 @@ async def _cartoes_pelo_teclado(pg):
             await pg.wait_for_timeout(400)
 
         await pg.goto(BASE + "/vigia", wait_until="networkidle")
-        checar(u"o Tab para em «Incluir Overnight Run»",
+        checar(u"o Tab para em «Incluir Ronda Automática»",
                await encontrar_por_tab("cd_night"))
         checar(u"o controle do Vigia e um botao nativo",
                (await pg.locator("button#cd_night").count()) == 1)
@@ -2313,7 +2294,7 @@ async def _onda_4b(pg, root):
     checar(u"a nota do /lote liga tambem as Reconstrucoes 3D",
            lido.get("link_3d") is True)
     tp = lido.get("tab_preso") or []
-    checar(u"o painel do Overnight Run prende o Tab (%d passos, todos dentro)"
+    checar(u"o painel da Ronda Automática prende o Tab (%d passos, todos dentro)"
            % len(tp), bool(tp) and all(tp), repr(tp))
     for k in (u"msg_true", u"msg_false", u"res_ok", u"res_err", u"res_warn"):
         checar(u"a /config no claro: %s passa de 4,5:1" % k,

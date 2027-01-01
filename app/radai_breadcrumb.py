@@ -14,8 +14,10 @@ ARVORE = {
     "neuro_anatomia": (u"AutoContorno Neuro",         "/neuro/anatomia", "neuro"),
     "elastic":      (u"Fusão elástica",         "/bridge/elastic", "bridge"),
     "lung":         (u"Pulmão",               "/lung",          "inicio"),
-    "lung_nodulos": (u"Contorno de Nódulo Pulmonar", "/lung/nodulos", "lung"),
-    "lung_4d":      (u"4D CT & ITV", "/lung/4d", "lung"),
+    "lung_4d":      (u"4D CT & ITV", "/contourlab/4d", "autocontorno"),
+    "estudo":       (u"Estudo Anatômico",       "/estudo",        "inicio"),
+    "estudo_rodar": (u"Rodar segmentação anatômica", "/estudo/rodar", "estudo"),
+    "estudo_caso":  (u"Estudo de caso",         "/estudo/caso",   "estudo"),
     "bolus":        (u"3D Printed Bolus",      "/bolus",         "inicio"),
     "forge":        (u"THE FORGE",             "/forge",         "inicio"),
 
@@ -23,7 +25,7 @@ ARVORE = {
 
     "lote":         (u"AutoContorno - Rodar Agora", "/lote",     "autocontorno"),
     "ver":          (u"Ver segmentações",       "/ver",           "autocontorno"),
-    "vigia":        (u"Overnight Run · Vigia", "/vigia",         "autocontorno"),
+    "vigia":        (u"Vigia & Ronda Automática", "/vigia",        "autocontorno"),
 
     "nidus_projecao": (u"NIDUS RT",  "/nidus/projecao", "neuro"),
     "elastic_fusao":  (u"Fusão elástica",     "/bridge/elastic", "bridge"),

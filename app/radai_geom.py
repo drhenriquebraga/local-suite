@@ -13,7 +13,7 @@ _ATALHOS = {"lat": ("esq", "dir"), "ap": ("ant", "post"), "si": ("sup", "inf"),
 
 class Grade(object):
 
-    def __init__(self, spacing_zyx, sentido=("sup", "post", "esq")):
+    def __init__(self, spacing_zyx, sentido=("sup", "post", "esq"), z0=None):
         sp = tuple(float(v) for v in spacing_zyx)
         if len(sp) != 3 or min(sp) <= 0:
             raise ValueError("spacing_zyx invalido: %r" % (spacing_zyx,))
@@ -22,6 +22,13 @@ class Grade(object):
             raise ValueError("sentido invalido: %r" % (sentido,))
         self.spacing = sp
         self.sentido = st
+        self.z0 = None if z0 is None else float(z0)
+
+    def altura(self, corte):
+        """Altura do corte na coordenada do paciente, em mm; None quando a grade não sabe onde a série começa."""
+        if self.z0 is None or self.sentido[0] not in ("sup", "inf"):
+            return None
+        return self.z0 + (1 if self.sentido[0] == "sup" else -1) * self.spacing[0] * float(corte)
 
     def eixo_sinal(self, lado):
         lado = str(lado).lower()
@@ -51,7 +58,7 @@ class Grade(object):
             coluna = [d[0 * 3 + j], d[1 * 3 + j], d[2 * 3 + j]]
             i_dom = int(np.argmax(np.abs(coluna)))
             sentido_xyz.append(eixo_lps[i_dom][1 if coluna[i_dom] >= 0 else -1])
-        return cls((sp[2], sp[1], sp[0]), tuple(reversed(sentido_xyz)))
+        return cls((sp[2], sp[1], sp[0]), tuple(reversed(sentido_xyz)), imagem.GetOrigin()[2])
 
     def __repr__(self):
         return "Grade(spacing_zyx=%r, sentido=%r)" % (self.spacing, self.sentido)

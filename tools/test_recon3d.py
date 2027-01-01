@@ -263,8 +263,8 @@ def teste_a_escolha_da_serie_e_o_popup_da_casca():
         checar("[%s] Anatomia Geral oferece segmentar um caso novo" % nome,
                ('id="r3_segmentar_novo"' in p) == (nome == "anatomia"))
         if nome == "anatomia":
-            checar("o novo caso abre Rodar agora com instrução para Anatomia Geral",
-                   'href="/lote?protocolo_3d=anatomia_geral"' in p
+            checar("o novo caso abre o Estudo Anatômico",
+                   'href="/estudo/rodar"' in p
                    and 'data-radai-frase>Segmentar novo caso</span>' in p)
     js = S.JS_SERIE
     checar("abre sozinho so quando a tela chegou sem serie (sem ficha), e nenhuma serie "

@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+import radai_musculos_ombro as ombro
 import radai_v9_caixas as campos
 from radai_modes import MODO_AUTO, normalizar_modo
 
@@ -108,6 +109,8 @@ def estruturas(task):
     if task == "moose_lv":
         from radai_fontes_v9 import ELEITAS
         return tuple(sorted(ELEITAS[task]))
+    if task == ombro.IDENT:
+        return ombro.estruturas()
     return {"cads_556_prostate": tuple(CADS556.values())}[task]
 
 
@@ -118,12 +121,14 @@ def pasta(task, raiz_modelos=None):
     return Path(base) / treinador
 
 
+PESO_INCOMPLETO = "Peso incompleto nesta estação. Para completar: rode o instalador desta versão com internet ou com o pacote completo no pendrive."
+
+
 def disponivel(task, raiz_modelos=None):
     p = pasta(task, raiz_modelos)
     arquivos = ("dataset.json", "plans.json", "fold_"+MODELOS[task][2]+"/checkpoint_final.pth")
-    ausentes = [n for n in arquivos if not (p/n).is_file()]
-    if ausentes:
-        return False, "Peso incompleto: "+", ".join(ausentes)
+    if not all((p/n).is_file() for n in arquivos):
+        return False, PESO_INCOMPLETO
     try:
         labels = json.loads((p/"dataset.json").read_text(encoding="utf-8"))["labels"]
         classes = sorted((int(v),str(n)) for n,v in labels.items())
@@ -285,6 +290,8 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
     base = cruas_da_base(cruas)
     if base is None:
         raise AnatomiaAusente("A TC não contém a base anatômica desta tarefa.")
+    if task == ombro.IDENT:
+        return ombro.contornar(ref, base, python_exe=python_exe, dispositivo=dispositivo, log=log, cancelado=cancelado, destinos=destinos)
     ok,msg = disponivel(task,raiz_modelos)
     if not ok:
         raise PesoIncompleto(msg + " Refaça o preparo do pacote na estação.")
@@ -499,11 +506,13 @@ def contornar(task, ref, cruas, *, python_exe=None, dispositivo="cpu", log=None,
                 out["eye_"+lado] = _uniao_compacta(partes,forma)
     elif task == "moose_lv":
 
-        out = prever(cx,{1:"heart_myocardium",4:"heart_ventricle_left",5:"heart_ventricle_right"})
+        resto = {2:"heart_atrium_left",3:"heart_atrium_right",13:"pulmonary_artery"}
+        out = prever(cx,{1:"heart_myocardium",4:"heart_ventricle_left",5:"heart_ventricle_right",
+                         **{i:n for i,n in resto.items() if n in alvos}})
         lv = out.get("heart_ventricle_left")
         rv = out.get("heart_ventricle_right")
         if lv is None or rv is None or _ponto_x(ref,lv) <= _ponto_x(ref,rv):
-            for nome in ("heart_ventricle_left", "heart_ventricle_right"):
+            for nome in ("heart_ventricle_left", "heart_ventricle_right", *resto.values()):
                 out.pop(nome, None)
                 if nome in alvos:
                     recusar(nome)
@@ -527,19 +536,21 @@ def pedidos(escolha, regioes):
     chaves = escolha.get("tasks") or {}
     auto = normalizar_modo(escolha.get("modo")) == MODO_AUTO
     cp = ("cabeca_pescoco" in regioes if auto else bool(prot & {"cabeca_pescoco","cabeca_pescoco_simples"}))
-    prostata = (escolha.get("pelve_auto") == "prostata" and "pelve" in regioes
-                if auto else "prostata" in prot)
     def hab(t, padrao):
         return chaves.get(t, padrao)
     retorno = {}
-    mama = not auto and "mama" in prot
-    for t, pres in (("cubero_hn",cp),("cads_558",cp),("moose_lv",mama),("cads_556_prostate",prostata)):
-        if t == "cads_556_prostate" and auto and not prostata:
+    # GUARDA: a mama direita não leva os ventrículos; sem destino, a rede deles não roda.
+    mama = not auto and bool(prot & {"mama", "mama_esquerda"})
+    for t, pres in (("cubero_hn",cp),("cads_558",cp),("moose_lv",mama),("cads_556_prostate","prostata" in prot)):
+        if t == "cads_556_prostate" and auto:
             continue
         if t == "cads_556_prostate" and CAIXA_DA_VESICULA is None and t not in avulsas:
             continue
         if hab(t, pres) or (t in avulsas and chaves.get(t,True)):
             retorno[t] = bool(t in avulsas or (not pres and chaves.get(t)))
+
+    if not auto and escolha.get(ombro.CHAVE):
+        retorno[ombro.IDENT] = False
     return retorno
 
 
@@ -638,7 +649,7 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
     if escolha.get("modalidade", "CT") != "CT":
         return []
     selecao = pedidos(escolha,regioes)
-    from radai_fontes_v9 import PAROTIDAS_ANTIGAS, alvos_do_protocolo
+    from radai_fontes_v9 import CORACAO_COMPLETO, SO_DA_REDE_CARDIACA, PAROTIDAS_ANTIGAS, alvos_do_protocolo
     prot = escolha.get("protocolos") or ()
     auto = normalizar_modo(escolha.get("modo")) == MODO_AUTO
     salvos = alvos_do_protocolo(destinos_salvos or (), regioes, prot)
@@ -663,7 +674,7 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
         from radai_fontes_v9 import SUFIXOS, ELEITAS, PARTES_LARINGE
         cp = ("cabeca_pescoco" in regioes if auto
               else bool(set(prot) & {"cabeca_pescoco","cabeca_pescoco_simples"}))
-        if escolha.get("anatomia_geral_full"):
+        if escolha.get("anatomia_geral_full") or t == ombro.IDENT:
             alvos = set(estruturas(t))
         elif t in SUFIXOS:
             alvos = {k for k in estruturas(t) if k+"@"+SUFIXOS[t] not in fora} if avulsa else set()
@@ -681,8 +692,10 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
                         alvos.add("mandible")
         else:
             alvos = set(estruturas(t)) - fora
+            if t == "moose_lv" and CORACAO_COMPLETO in (escolha.get("tasks_marcadas") or ()):
+                alvos |= SO_DA_REDE_CARDIACA - fora
         if t == "cads_556_prostate":
-            if ("prostata" not in prot and escolha.get("pelve_auto") != "prostata"
+            if ("prostata" not in prot
                     and "prostate" not in salvos.get(t, ())
                     and not escolha.get("anatomia_geral_full")):
                 alvos.discard("prostate")
@@ -693,7 +706,8 @@ def executar_selecao(escolha, regioes, ref, cruas, *, device, python_exe=None, l
                     alvos.discard("prostate")
         if not alvos:
             continue
-        if destinos_salvos is not None and not escolha.get("anatomia_geral_full") and t not in escolha.get("tasks_marcadas", ()):
+        if (destinos_salvos is not None and t != ombro.IDENT and not escolha.get("anatomia_geral_full")
+                and t not in escolha.get("tasks_marcadas", ())):
             if t == "cads_556_prostate":
                 alvos.intersection_update(salvos.get(t, ()))
             else:

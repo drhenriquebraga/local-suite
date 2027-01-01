@@ -64,9 +64,13 @@ class RecursosDoPrimeiroUso(unittest.TestCase):
 
     def test_montagem_preserva_estacao_e_transfere_as_previas(self):
         recursos = {
-            "data/dicas-suite.json", "data/fast_preview_sources.json", "data/roteiro-suite.css", "data/roteiro-suite.js",
+            "data/dicas-suite.json", "data/guias-telas.json", "data/guias-telas-linguas.json", "data/fast_preview_sources.json", "data/roteiro-suite.css", "data/roteiro-suite.js", "data/puxar.js",
             "radai_fast_ui.py", "radai_fast_i18n.py", "radai_fast_config.py", "radai_roteiro.py",
+            "radai_novidades.py", "data/novidades-suite.js", "data/novidades-suite.css", "data/novidades.json",
         }
+        novidades = {"data/novidades/" + p.name for p in (ROOT / "app/data/novidades").glob("*")}
+        self.assertIn("data/novidades/fontes.json", novidades)
+        recursos |= novidades
         publicadas = preparar._previas_publicadas(ROOT / "app/data/fast_previews")
         recursos.update("data/fast_previews/" + nome for nome in publicadas)
         self.assertIn('tc-study.json', publicadas)
@@ -82,6 +86,7 @@ class RecursosDoPrimeiroUso(unittest.TestCase):
         privados = {
             "radai_watcher.config": b"GUIA_VISTO=1\n",
             "local-suite-dicas-vistas.json": b'["fast"]',
+            "local-suite-novidades-vista.json": b'{"versao":"10.1.2"}',
             "nomes_proprios.json": b'{"exemplo":"nome-de-teste"}',
             "protocolos_proprios.json": b'[{"nome":"protocolo-de-teste"}]',
         }

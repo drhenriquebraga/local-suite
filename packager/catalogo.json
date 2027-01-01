@@ -275,6 +275,15 @@
    "sha256_conferidos": 4
   },
   {
+   "id": "musculos_ombro",
+   "nome": "MuscleMap — músculos do ombro para as drenagens da mama",
+   "licenca": "MuscleMap (McKay et al.) · pesos sob MIT",
+   "nucleo": false,
+   "gpu_min_gb": null,
+   "mb": 100,
+   "sha256_conferidos": 2
+  },
+  {
    "id": "nv_segment_ct",
    "nome": "NV-Segment-CT (NVIDIA) — o VISTA-3D com licença comercial",
    "licenca": "código Apache 2.0 · PESOS sob NVIDIA Open Model License Agreement: «Models are commercially usable» (LICENSE, linha 224)",
@@ -295,13 +304,12 @@
  ],
  "pacote": {
   "tarefas": 22,
-  "modelos": 9,
-  "download_gib": 16.2,
-  "pacote_gib": 23.6,
-  "disco_gib": 26.0,
+  "modelos": 10,
+  "download_gib": 16.3,
+  "pacote_gib": 13.5,
+  "disco_gib": 22.0,
+  "instalar_gib": 21.0,
   "folga_gib": 2,
-  "base_gib": 5.72,
-  "fator_disco": 1.1,
-  "_leia": "pacote = base + fator x download, em GiB (o que o Explorer mostra). base e fator medidos numa montagem completa do pacote; download = soma do catalogo. disco = teto(pacote) + folga indicativa. O preparador calcula o destino e a area temporaria conforme a selecao e os componentes locais."
+  "_leia": "pacote = soma dos arquivos de build/inventario-portatil.json.gz, em GiB (o que o Explorer mostra); download = soma do catalogo, que a internet entrega inteira. disco = pacote com os pesos inteiros, porque a limpeza pode falhar, mais a folga. instalar = pacote, o maior modelo em preparo e a folga. O preparador calcula o destino e a area temporaria conforme a selecao e os componentes locais."
  }
 }

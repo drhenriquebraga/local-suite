@@ -20,6 +20,10 @@ import radai_geom
 import radai_study_modelos
 
 
+
+SEM_ALISAR = patch("radai_reto_limite.liso", side_effect=lambda reto, *a, **k: reto)
+
+
 class BowelStudyFinish(unittest.TestCase):
     def test_small_bowel_first_large_interfaces_and_bilateral_limit(self):
         shape = (20, 36, 40)
@@ -64,7 +68,7 @@ class BowelStudyFinish(unittest.TestCase):
                         "hip_right": (z>=4)&(z<16)&(x==39)&(y==14)}
             source = SimpleNamespace(engine=engine, modalidade="CT", log=lambda _: None,
                                      _img_lida=SimpleNamespace(GetSize=lambda: shape[::-1]))
-            with patch("radai_rectum_jhu.segmentar", return_value=(raw, {})):
+            with patch("radai_rectum_jhu.segmentar", return_value=(raw, {})), SEM_ALISAR:
                 pelvic = radai_study_modelos.aplicar(source, original, {}, {"rectum","colon","anus"},
                          {"pelve"}, radai_geom.Grade((2,1,1)), "cpu", "", usar_arcos=False)
             self.assertEqual(pelvic["pelve_terminal"]["bilateral"],5)
@@ -105,8 +109,8 @@ class BowelStudyFinish(unittest.TestCase):
                 phantom.escreve_serie(str(ct), "FANTOMA", datetime(2026, 1, 1), 8)
             z, y, x = np.indices((8, 40, 40))
             mask = (abs(z-4) < 3) & ((x-10)**2/49 + (y-20)**2/85 < 1)
-            # A previous body crop can put the entire current ROI well inside
-            # its authorized model support. Its ordinary contours must survive.
+
+
             supports = {"rectum": engine.MascaraCompacta.de(x < 20),
                         "colon": engine.MascaraCompacta.de(x >= 20)}
             empty = engine.MascaraCompacta(mask.shape, None, None)
@@ -140,7 +144,7 @@ class BowelStudyFinish(unittest.TestCase):
             rectum[:, 41:43, 25:28] = False
             colon = np.roll(rectum, 31, axis=2)
             small = np.roll(rectum, 62, axis=2)
-            # The TS label also occupies a small JHU edge on one slice only.
+
             ilha = np.zeros_like(colon)
             ilha[3, 37:40, 24:28] = True
             colon |= ilha
@@ -151,7 +155,7 @@ class BowelStudyFinish(unittest.TestCase):
             origins = {}
             source = SimpleNamespace(engine=engine, modalidade="CT", log=lambda _: None,
                                      _img_lida=SimpleNamespace(GetSize=lambda: shape[::-1]))
-            with patch("radai_rectum_jhu.segmentar", return_value=(rectum, {})):
+            with patch("radai_rectum_jhu.segmentar", return_value=(rectum, {})), SEM_ALISAR:
                 pelvic = radai_study_modelos.aplicar(source, original, origins, {"rectum", "colon"},
                                                       {"pelve"}, radai_geom.Grade((2, 1, 1)), "cpu", "", usar_arcos=False)
             self.assertTrue(pelvic["limites"].keys() >= {"rectum", "colon"})
@@ -177,8 +181,8 @@ class BowelStudyFinish(unittest.TestCase):
                         edges = xy - np.roll(xy, 1, axis=0)
                         fractions[str(roi.ROIName)] = np.mean(np.abs(edges).min(axis=1) < 1e-5)
                     for name in (names["colon"], "RetoLocal"):
-                        # Native doubled-grid outlines give 84% axial edges on this
-                        # curved phantom; the actual small-bowel reference has 6%.
+
+
                         self.assertLess(fractions[name], fractions[names["small_intestine"]] + .30)
                     reader = radai_rt.abrir(str(ct), path, com_ct=False)
                     try:

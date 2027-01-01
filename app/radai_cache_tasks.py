@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import time
+from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache, wraps
 from pathlib import Path
@@ -17,6 +18,7 @@ ARQUIVO_DOS_ROTULOS = "rotulos.npz"
 ARQUIVO_DA_META = "meta.json"
 _IMPRESSOES_DE_VOLUME = {}
 _ARMADO = [False]
+_SO_NA_GUARDA = ContextVar("cache_so_na_guarda", default=False)
 
 
 def armar(sim=True):
@@ -24,7 +26,18 @@ def armar(sim=True):
 
 
 def armado():
-    return bool(_ARMADO[0])
+    return bool(_ARMADO[0]) and not _SO_NA_GUARDA.get()
+
+
+@contextmanager
+def so_na_guarda():
+    """Dentro do bloco, o cache desta estação não é lido nem escrito: vale só o que está ao lado da série."""
+    # GUARDA: o cache da estação guarda só os rótulos lidos; aproveitado no preparo, o mapa inteiro nunca seria gravado.
+    ficha = _SO_NA_GUARDA.set(True)
+    try:
+        yield
+    finally:
+        _SO_NA_GUARDA.reset(ficha)
 
 
 def pasta():
@@ -125,7 +138,7 @@ def _versao(dist):
         return u"?"
 
 
-def impressao_dos_pesos(task, recorte_no_corpo=True, dataset_base=None, body_ultra=False):
+def impressao_dos_pesos(task, recorte_no_corpo=True, dataset_base=None, body_ultra=False, com_data=True):
     partes = []
     try:
         import radai_tasks as _rt
@@ -151,7 +164,7 @@ def impressao_dos_pesos(task, recorte_no_corpo=True, dataset_base=None, body_ult
                         tot += st.st_size
                         cont += 1
                         mt = max(mt, st.st_mtime)
-                partes.append((d, cont, tot, int(mt)))
+                partes.append((d, cont, tot, int(mt)) if com_data else (d, cont, tot))
             if not achou:
                 partes.append(("Dataset%03d" % int(n), 0, 0, 0))
     except Exception as e:
@@ -170,17 +183,24 @@ def impressao_do_envelope(caminho):
         return u"sem envelope"
 
 
-def receita(task, recorte_no_corpo=False, caixa=None, envelope=None,
-            codigo=None, dataset_base=None, body_ultra=False):
-    rec = {"versao_do_cache": VERSAO_DO_CACHE,
+def da_estacao(envelope=None, codigo=None):
+    """A parte da receita que muda com a versão do app e da biblioteca, igual em toda task."""
+    from radai_ts_runner import modo_da_volta
+    return {"versao_do_cache": VERSAO_DO_CACHE,
             "codigo_da_grade": codigo or u"?",
             "totalsegmentator": _versao("TotalSegmentator"),
-            "nnunetv2": _versao("nnunetv2"), "task": task,
-            "pesos": impressao_dos_pesos(task, bool(recorte_no_corpo), dataset_base, body_ultra),
-            "body_seg": bool(recorte_no_corpo),
-            "clip_box": [list(p) for p in (caixa or {}).get("zyx") or ()],
+            "nnunetv2": _versao("nnunetv2"),
             "envelope": impressao_do_envelope(envelope) if envelope
-            else u"sem envelope"}
+            else u"sem envelope",
+            "volta": modo_da_volta() if envelope else "vizinho"}
+
+
+def receita(task, recorte_no_corpo=False, caixa=None, envelope=None,
+            codigo=None, dataset_base=None, body_ultra=False):
+    rec = dict(da_estacao(envelope, codigo), task=task,
+               pesos=impressao_dos_pesos(task, bool(recorte_no_corpo), dataset_base, body_ultra),
+               body_seg=bool(recorte_no_corpo),
+               clip_box=[list(p) for p in (caixa or {}).get("zyx") or ()])
     if (caixa or {}).get("sem_localizador"):
         rec["sem_localizador"] = True
     if (caixa or {}).get("rotulos_vigiados"):
@@ -225,39 +245,82 @@ def ler(ch, p=None):
         return None
 
 
-def gravar(ch, arr, meta, p=None):
-    raiz = Path(p) if p is not None else pasta()
-    ok, motivo = conferir_pasta(raiz)
-    if not ok:
-        return False, motivo
+def serve(ch, estacao, p=None):
+    """A máscara está guardada e saiu desta versão. A de outra versão não é encontrada por quem refaz só o acabamento."""
     try:
-        import numpy as np
-        raiz.mkdir(parents=True, exist_ok=True)
-        livre = _livre_gb(raiz)
-        tam = float(getattr(arr, "nbytes", 0)) / 1e9
-        if livre is not None and livre < tam + FOLGA_DO_DISCO_GB:
-            return False, (u"o disco do cache tem %.1f GB livres: nao gravo"
-                           % livre)
-        final = raiz / ch
-        tmp = raiz / (u"_gravando_%s_%d" % (ch[:12], os.getpid()))
-        if tmp.exists():
-            shutil.rmtree(str(tmp), ignore_errors=True)
-        tmp.mkdir()
+        with open(str((Path(p) if p is not None else pasta()) / str(ch) / ARQUIVO_DA_META), encoding="utf-8") as f:
+            rec = json.load(f)["receita"]
+        return all(rec.get(k) == v for k, v in estacao.items())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def _renomear(de, para):
+    # GUARDA: no Windows, leitor ou antivírus com o arquivo aberto nega a troca por um instante.
+    for espera in (.05, .1, .2, .4, .8):
+        try:
+            return os.rename(de, para)
+        except PermissionError:
+            time.sleep(espera)
+    return os.rename(de, para)
+
+
+def trocar_pasta(nova, final):
+    """Põe a pasta pronta no lugar da outra, que só sai depois."""
+    velha = None
+    if os.path.isdir(final):
+        velha = "%s.velha_%d" % (final, os.getpid())
+        shutil.rmtree(velha, ignore_errors=True)
+        _renomear(final, velha)
+    try:
+        _renomear(nova, final)
+    except OSError:
+        if velha:
+            _renomear(velha, final)
+        raise
+    if velha:
+        shutil.rmtree(velha, ignore_errors=True)
+
+
+def por_no_lugar(raiz, ch, arr, meta):
+    """Escreve o mapa e a ficha numa pasta ao lado e só então a põe no lugar. Levanta quando não consegue."""
+    import numpy as np
+    tmp = os.path.join(str(raiz), u"_gravando_%s_%d" % (ch[:12], os.getpid()))
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.mkdir(tmp)
+    try:
         a = np.asarray(arr)
         if a.dtype != np.dtype(np.int16):
             from radai_geom import _campo
             convertido = _campo(a.shape, np.int16)
             np.copyto(convertido, a, casting="unsafe")
             a = convertido
-        np.savez_compressed(str(tmp / ARQUIVO_DOS_ROTULOS), arr=a)
+        rotulos = os.path.join(tmp, ARQUIVO_DOS_ROTULOS)
+        np.savez_compressed(rotulos, arr=a)
         m = dict(meta or {})
         m["gravado_em"] = time.strftime("%Y-%m-%d %H:%M:%S")
-        m["bytes"] = int(os.path.getsize(str(tmp / ARQUIVO_DOS_ROTULOS)))
-        with open(str(tmp / ARQUIVO_DA_META), "w", encoding="utf-8") as f:
+        m["bytes"] = int(os.path.getsize(rotulos))
+        with open(os.path.join(tmp, ARQUIVO_DA_META), "w", encoding="utf-8") as f:
             json.dump(m, f, ensure_ascii=False)
-        if final.exists():
-            shutil.rmtree(str(final), ignore_errors=True)
-        os.replace(str(tmp), str(final))
+        trocar_pasta(tmp, os.path.join(str(raiz), ch))
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def gravar(ch, arr, meta, p=None):
+    raiz = Path(p) if p is not None else pasta()
+    ok, motivo = conferir_pasta(raiz)
+    if not ok:
+        return False, motivo
+    try:
+        raiz.mkdir(parents=True, exist_ok=True)
+        livre = _livre_gb(raiz)
+        tam = float(getattr(arr, "nbytes", 0)) / 1e9
+        if livre is not None and livre < tam + FOLGA_DO_DISCO_GB:
+            return False, (u"o disco do cache tem %.1f GB livres: nao gravo"
+                           % livre)
+        por_no_lugar(raiz, ch, arr, meta)
         return True, u""
     except Exception as e:
         return False, u"nao gravei no cache (%s: %s)" % (type(e).__name__,
@@ -367,7 +430,8 @@ def conferir_refeito(motores):
     if estado and estado["apenas_pos"]:
 
 
-        finais = {"prv_da", "moose_ribs", "jhu_rectum", "moose_lv", "moose_lv_campo_amplo"}
+        # GUARDA: recibo antigo de AUTO traz a CADS 556, que o AUTO não roda mais; ela não pode recusar o refazer.
+        finais = {"prv_da", "moose_ribs", "jhu_rectum", "moose_lv", "moose_lv_campo_amplo", "cads_556_prostate"}
         esperados = {k:v for k,v in estado["esperados"].items() if k not in finais}
         usados = {k:v for k,v in estado["usados"].items() if k not in finais}
         motores = set(motores) - finais
@@ -387,7 +451,7 @@ def _sha_de_peso(path, tamanho, alterado, criado):
     return h.hexdigest()
 
 
-def _chave_motor(motor, ref, caixa, forma, device, versao, pesos, assinaturas_anteriores=None):
+def _receita_motor(caixa, forma, device, versao, pesos, assinaturas_anteriores=None):
     impressoes = []
     for peso in pesos:
         assinatura = (assinaturas_anteriores or {}).get(Path(peso).name)
@@ -395,11 +459,15 @@ def _chave_motor(motor, ref, caixa, forma, device, versao, pesos, assinaturas_an
             st = Path(peso).stat()
             assinatura = _sha_de_peso(str(peso), st.st_size, st.st_mtime_ns, st.st_ctime_ns)
         impressoes.append(assinatura)
-    rec = {"formato": 1, "caixa": tuple(map(int, caixa)), "forma": tuple(map(int, forma)),
-           "pesos": impressoes, "motor": versao, "device": str(device),
-           "bibliotecas": [_versao("torch"), _versao("nnunetv2"),
-                            _versao("scipy"), _versao("SimpleITK")]}
-    return chave(impressao_do_volume(ref), motor, rec)
+    return {"formato": 1, "caixa": tuple(map(int, caixa)), "forma": tuple(map(int, forma)),
+            "pesos": impressoes, "motor": versao, "device": str(device),
+            "bibliotecas": [_versao("torch"), _versao("nnunetv2"),
+                             _versao("scipy"), _versao("SimpleITK")]}
+
+
+def _chave_motor(motor, ref, caixa, forma, device, versao, pesos, assinaturas_anteriores=None):
+    return chave(impressao_do_volume(ref), motor,
+                 _receita_motor(caixa, forma, device, versao, pesos, assinaturas_anteriores))
 
 
 def _hash_mapa(a):
@@ -415,6 +483,22 @@ def caminho_motor_valido(ch):
         return False
     d = pasta() / ch
     return (d / ARQUIVO_DOS_ROTULOS).is_file() and (d / ARQUIVO_DA_META).is_file()
+
+
+def _mapa_do_motor(salvo, motor, forma):
+    import numpy as np
+    mapa, meta = salvo
+    return (meta.get("motor") == motor and mapa.dtype == np.int16
+            and mapa.shape == tuple(forma) and meta.get("dtype") in ("uint8", "int8", "int16")
+            and _hash_mapa(mapa) == meta.get("sha256"))
+
+
+def _aproveitar(salvo, dados):
+    mapa, meta = salvo
+    if dados is not None:
+        dados.update(meta.get("dados") or {})
+        dados["do_cache"] = True
+    return mapa.astype(meta["dtype"], copy=False)
 
 
 class ReprocessamentoSemMapa(RuntimeError):
@@ -438,6 +522,14 @@ def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados
             except (OSError, ValueError):
                 pass
     candidatas = []
+    import radai_guarda
+    na_serie = None
+    if not apenas and estado["ref"] is not None and radai_guarda.serie_em_curso():
+        try:
+            na_serie = (impressao_do_volume(estado["ref"]), motor,
+                        _receita_motor(caixa, forma, device, versao, pesos()))
+        except (OSError, ValueError, TypeError):
+            pass
     if armado() and estado["ref"] is not None:
         try:
             arquivos = pesos()
@@ -454,20 +546,20 @@ def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados
         if apenas and estado["esperados"].get(motor) != candidata:
             continue
         salvo = ler(candidata)
-        if salvo:
-            mapa, meta = salvo
-            if (meta.get("motor") == motor and meta.get("chave") == candidata and mapa.dtype == np.int16
-                    and mapa.shape == tuple(forma) and meta.get("dtype") in ("uint8", "int8", "int16")
-                    and _hash_mapa(mapa) == meta.get("sha256")):
-                estado["usados"][motor] = candidata
-                if dados is not None:
-                    dados.update(meta.get("dados") or {})
-                    dados["do_cache"] = True
-                return mapa.astype(meta["dtype"], copy=False)
+        if salvo and salvo[1].get("chave") == candidata and _mapa_do_motor(salvo, motor, forma):
+            estado["usados"][motor] = candidata
+            return _aproveitar(salvo, dados)
     if apenas:
         raise ReprocessamentoSemMapa("Sem mapa compatível de %s para esta TC, recorte e pesos. Refaça a série inteira." % motor)
+    salvo = radai_guarda.ler_mapa(*na_serie) if na_serie else None
+    if salvo and _mapa_do_motor(salvo, motor, forma):
+        if ch:
+            # GUARDA: o refazer só do acabamento lê o cache da estação; sem esta cópia ele recusaria a série.
+            if gravar(ch, salvo[0], dict(salvo[1], chave=ch, device=str(device)))[0]:
+                estado["usados"][motor] = ch
+        return _aproveitar(salvo, dados)
     mapa = executar()
-    if (ch and mapa.shape == tuple(forma) and str(mapa.dtype) in ("uint8", "int8", "int16")):
+    if ((ch or na_serie) and mapa.shape == tuple(forma) and str(mapa.dtype) in ("uint8", "int8", "int16")):
 
         h = hashlib.sha256()
         for corte in mapa:
@@ -475,7 +567,8 @@ def rotulos_de_motor(motor, caixa, forma, device, versao, pesos, executar, dados
         registro = {"chave": ch, "motor": motor, "device": str(device), "dtype": str(mapa.dtype), "sha256": h.hexdigest()}
         if dados is not None:
             registro["dados"] = dict(dados)
-        ok, _ = gravar(ch, mapa, registro)
-        if ok:
+        if na_serie:
+            radai_guarda.gravar_mapa(*na_serie, mapa, registro)
+        if ch and gravar(ch, mapa, registro)[0]:
             estado["usados"][motor] = ch
     return mapa

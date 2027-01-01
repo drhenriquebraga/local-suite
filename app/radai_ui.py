@@ -322,19 +322,43 @@ TRANSICOES = u"""
 .ui-pnl .pnl-bts{display:flex;gap:9px;justify-content:flex-end;
  flex-wrap:wrap;padding:13px 18px 16px}
 
-.ui-sino{position:relative;display:inline-grid;place-items:center;
+.ui-sino{position:relative;display:inline-grid;place-items:center;margin:0;padding:0;
  width:30px;height:30px;border-radius:var(--r-md,6px);
  border:1px solid transparent;background:transparent;cursor:pointer;
  color:var(--text-dim,#72829b);font-size:15px;line-height:1;
  transition:color .12s,border-color .12s}
 .ui-sino:hover{color:var(--accent,#4DA3FF);
  border-color:var(--line-strong,#2a3a55)}
-.ui-sino .n{position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;
- padding:0 4px;border-radius:999px;
- font:700 9.5px/16px var(--font-display,inherit);text-align:center;
+.ui-sino .n{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;
+ padding:0 3px;border-radius:999px;
+ font:700 10px/13px var(--font-display,inherit);text-align:center;
  background:var(--success,#5BC57F);color:var(--bg-0,#060d1a);
- border:2px solid var(--bg-0,#060d1a);box-sizing:content-box}
-.ui-sino[data-n="0"]{display:none}
+ border:2px solid var(--bg-0,#060d1a);box-sizing:border-box}
+.ui-sino.visto .n{background:var(--line-strong,#2a3a55);color:var(--text,#e7eefc)}
+.ui-sino[data-n="0"] .n{display:none}
+.ui-sino[aria-expanded="true"]{color:var(--accent,#4DA3FF);border-color:var(--accent,#4DA3FF);
+ background:var(--accent-fraco,rgba(77,163,255,.14))}
+.ui-sino:focus-visible{outline:2px solid var(--accent,#4DA3FF);outline-offset:2px}
+.ui-sino .ui-ponto{--ui-ponto-cor:var(--aviso,#E8A33D);top:auto;right:auto;bottom:0;left:0}
+.ui-avisos h3{margin:10px 0 3px;font:600 11.5px/1.4 var(--font-display,inherit);color:var(--text-muted,#a3b1c6)}
+.ui-avisos h3:first-child{margin-top:0}
+.ui-avisos ul{list-style:none;margin:0 -8px;padding:0;display:grid;gap:2px}
+.ui-aviso{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0;padding:7px 8px;border-radius:var(--r-md,6px);
+ font:500 12.5px/1.35 var(--font-display,inherit)}
+.ui-aviso.novo{background:var(--accent-fraco,rgba(77,163,255,.14))}
+.ui-aviso .ic{flex:0 0 15px;align-self:flex-start;display:grid;place-items:center;height:17px;color:var(--aviso,#E8A33D)}
+.ui-aviso .ic .ui-ic{margin:0;width:15px;height:15px}
+.ui-aviso .anel{width:9px;height:9px;box-sizing:border-box;border:2px solid;border-radius:50%}
+.ui-aviso .txt{flex:1 1 calc(100% - 23px);min-width:0}
+.ui-aviso .tit{font-weight:600;overflow-wrap:anywhere}
+.ui-aviso .ent-sub{margin:0;font-size:11.5px;color:var(--text-muted,#a3b1c6);overflow-wrap:anywhere;
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.ui-aviso .bts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-inline-start:auto}
+.ui-avisos .ui-bt{margin:0;padding:5px 11px;font-size:12px}
+.ui-avisos .ui-bt:focus-visible{outline:2px solid var(--accent,#4DA3FF);outline-offset:2px}
+.ui-avisos .vazio{margin:4px 0 0;color:var(--text-muted,#a3b1c6);font-size:12.5px}
+.ui-avisos .rodape{position:sticky;bottom:-12px;margin:10px -14px -12px;padding:10px 14px 12px;text-align:end;
+ background:var(--panel,#0c1322);border-top:1px solid var(--line-strong,#2a3a55)}
 .ui-sino.bateu{animation:uiSinoBate .62s cubic-bezier(.36,.07,.19,.97)}
 .ui-sino.bateu .n{animation:uiNasce .34s cubic-bezier(.34,1.56,.64,1) both}
 @keyframes uiSinoBate{0%,100%{transform:rotate(0)}
@@ -356,7 +380,7 @@ TRANSICOES = u"""
 .ui-abas button[aria-selected="true"]{color:var(--bg-0,#060d1a);font-weight:600}
 .ui-abas button:focus-visible{outline:2px solid var(--accent,#4DA3FF);
  outline-offset:2px}
-.ui-abas-fonte{position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+.ui-abas-fonte,.ui-avisos .leitor{position:absolute;width:1px;height:1px;padding:0;margin:-1px;
  overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
 .ui-morf{opacity:0;visibility:hidden;transform:translateY(-6px) scale(.97);
@@ -980,7 +1004,17 @@ JS = u"""
   setTimeout(_pnlAbrir, 32);
   return { fechar: function(){ _pnlFecha(v) } };
  };
- window.uiConfirmar = function(o){ return window.uiPainel(o) };
+ // GUARDA: sem o ajudante ou sem as falas, a mesma pergunta abre na janela comum. Fechar a fala responde como quem desiste.
+ window.uiConfirmar = function(o){
+  o = o || {};
+  var f = window.radaiFala;
+  if(!o.fala || !f || !f.pedir) return window.uiPainel(o);
+  f.pedir(o.fala, o.valores, {itens: o.itens}).then(function(v){
+   var ao = v === o.sim ? o.aoSim : o.aoNao;
+   try{ if(ao) ao() }catch(e){}
+  }, function(){ window.uiPainel(o) });
+  return null;
+ };
  window.uiLinkTermosDoPlugin = function(slug){
   var nome = {'neuro-rt':'NEURO RT'}[slug];
   if(!nome) return null;
@@ -997,48 +1031,6 @@ JS = u"""
   if(!v || !v.classList.contains('vis') || v.contains(document.activeElement)) return;
   window.uiPrenderFoco(v.querySelector('.ui-pnl') || v, e);
  }, true);
-
- var _sinoUlt = null;
- window.uiEntregue = function(total){
-  try{
-   total = Number(total) || 0;
-   var casa = document.querySelector('.rc-topo .dir, .ui-topo .dir, .radai-tarefas .dir-abas');
-   if(!casa) return;
-   var s = document.getElementById('ui-sino');
-   if(!s){
-    s = document.createElement('button');
-    s.type = 'button';
-    s.id = 'ui-sino';
-    s.className = 'ui-sino';
-    s.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 1.5 6.2 2.3 7.4H3.7C4.5 15.2 6 14 6 9Z"/><path d="M10 19a2.3 2.3 0 0 0 4 0"/></svg><span class="n"></span>';
-    s.onclick = function(){
-     try{ localStorage.setItem('radai_entregues_visto', String(
-       Number(s.getAttribute('data-total')) || 0)) }catch(e){}
-     window.uiEntregue(Number(s.getAttribute('data-total')) || 0);
-    };
-    casa.insertBefore(s, casa.firstChild);
-   }
-   s.setAttribute('data-total', String(total));
-   var visto = 0;
-   try{ visto = Number(localStorage.getItem('radai_entregues_visto')) || 0 }
-   catch(e){}
-   if(visto > total){ visto = total;
-    try{ localStorage.setItem('radai_entregues_visto', String(visto)) }catch(e){} }
-   var n = Math.max(0, total - visto);
-   s.setAttribute('data-n', String(n));
-   s.querySelector('.n').textContent = String(n);
-   var rot = (n === 0) ? 'nenhuma entrega nova'
-     : (n + ' RTSTRUCT entregue(s) desde a sua ultima olhada');
-   s.setAttribute('title', rot);
-   s.setAttribute('aria-label', rot);
-   if(_sinoUlt !== null && total > _sinoUlt && n > 0){
-    s.classList.remove('bateu');
-    void s.offsetWidth;
-    s.classList.add('bateu');
-   }
-   _sinoUlt = total;
-  }catch(e){}
- };
 
  window.uiPonto = function(alvo, ligado){
   try{
@@ -1881,22 +1873,261 @@ COMPONENTES_JS = u"""
    if(ajudaAtiva){ ajudaAtiva.de.removeAttribute('data-ui-flutuante');
     if(ajudaAtiva.no.parentNode) ajudaAtiva.no.parentNode.removeChild(ajudaAtiva.no); ajudaAtiva = null }
   }
+  function porAjudaNoLugar(){
+   var no=ajudaAtiva.no, r=ajudaAtiva.de.getBoundingClientRect(), q=no.getBoundingClientRect();
+   no.style.left=Math.max(12,Math.min(r.left,innerWidth-q.width-12))+'px';
+   no.style.top=Math.max(12,Math.min(r.bottom+7,innerHeight-q.height-12))+'px';
+  }
   function abrirAjuda(de){
    if(ajudaTimer) clearTimeout(ajudaTimer);
    if(ajudaAtiva && ajudaAtiva.de === de) return;
    var fonte = de.querySelector('.ui-balao');
-   if(!fonte || !de.closest('.ui-modal,.ui-acervo,.p4')) return;
+   if(!fonte || !de.closest('.ui-modal,.ui-acervo,.p4,.tab-rola,.radai-tarefas')) return;
    fecharAjuda();
    var no = fonte.cloneNode(true); no.className = 'ui-balao-flutuante';
    no.removeAttribute('id'); document.body.appendChild(no);
    de.setAttribute('data-ui-flutuante', ''); ajudaAtiva = {de:de,no:no};
-   var r=de.getBoundingClientRect(), q=no.getBoundingClientRect();
-   no.style.left=Math.max(12,Math.min(r.left,innerWidth-q.width-12))+'px';
-   no.style.top=Math.max(12,Math.min(r.bottom+7,innerHeight-q.height-12))+'px';
+   porAjudaNoLugar();
    no.addEventListener('pointerenter',function(){if(ajudaTimer)clearTimeout(ajudaTimer)});
    no.addEventListener('pointerleave',fecharAjuda);
   }
+  function sinoHora(s){
+   var d = new Date(s * 1000), o = {hour: '2-digit', minute: '2-digit'};
+   if(d.toDateString() !== new Date().toDateString()){ o.day = '2-digit'; o.month = '2-digit' }
+   return d.toLocaleString(document.documentElement.lang || navigator.language, o);
+  }
+  function dito(t, v){
+   var s = window.radaiFrase ? window.radaiFrase(t) : t;
+   return v === undefined ? s : s.split('%s').join(v);
+  }
+  window.radaiLadoFrase = function(L, teto){
+   var frases = [], itens = [], junta = new Intl.ListFormat(document.documentElement.lang || 'pt-BR');
+   function isolar(n){ return '\u2068' + n + '\u2069' }
+   (L || []).forEach(function(a){
+    if(a.tipo === 'reserva'){
+     frases.push(dito('A montagem de sempre das drenagens não fechou nesta TC (%s). Elas saíram da reserva, com as cadeias da rede e 7 mm em volta das ilíacas: conferir todas.',
+      junta.format((a.causas || []).map(function(c){ return dito(c) }))));
+     if((a.nomes || []).length) frases.push(dito('Não se formaram: %s.', a.nomes.map(isolar).join(', ')));
+    }
+    else if(a.tipo === 'coclea') frases.push(a.nomes.map(isolar).join(', ') + ': ' + (a.textos || []).map(function(t){ return dito(t) }).join(' '));
+    else if(a.tipo === 'figado') frases.push(dito('Fígado à esquerda do baço: a série pode estar espelhada, ou é situs inversus.'));
+    // GUARDA: o isolamento de direção mantém o nome da ROI legível no meio do texto em árabe.
+    else itens.push(junta.format(a.nomes.map(isolar)));
+   });
+   var resto = teto && itens.length > teto ? ' +' + (itens.length - teto) : '';
+   if(itens.length) frases.push(dito('Conferir o lado: %s', (resto ? itens.slice(0, teto) : itens).join('; ') + resto));
+   return frases.join(' ');
+  };
+  window.radaiCorrigidasFrases = function(k, teto){
+   return [['entraram', 'Corrigidas à mão que entraram: %s.'], ['refeitas', 'Refeitas com a correção: %s.'],
+    ['do_codigo', 'Ficaram com o contorno automático, sem a correção: %s. Confira.']].map(function(p){
+    var L = (k || {})[p[0]] || [], curta = teto && L.length > teto ? L.slice(0, teto) : L;
+    return L.length ? dito(p[1], curta.map(function(n){ return '\u2068' + n + '\u2069' }).join(', ') + (curta.length < L.length ? ' +' + (L.length - curta.length) : '')) : '';
+   }).filter(Boolean);
+  };
+
+  var AVISOS_GRUPOS = ['Para fazer', 'Atenção', 'Entregas'], ENTREGAS_NA_LISTA = 8, AVISOS_INTERVALO_MS = 3000;
+  var _avisos = [], _avisosDados = {}, _avisosNovos = null, _avisosHora = 0, _avisosVez = 0, _avisosPode = false, _temRelato = false;
+  function avisosVistos(){
+   try{ return JSON.parse(localStorage.getItem('radai_avisos_vistos')) || [] }catch(e){ return [] }
+  }
+  // GUARDA: o «Já conferi» fica na mesma lista, com «ok:» na frente; o corte de 300 só leva o que saiu do sininho.
+  function avisosGravar(v){
+   function vale(k){ return _avisos.some(function(x){ return 'ok:' + x.k === k }) }
+   v = v.filter(function(k){ return !vale(k) }).concat(v.filter(vale)).slice(-300);
+   try{ localStorage.setItem('radai_avisos_vistos', JSON.stringify(v)) }catch(e){}
+  }
+  function avisoConferir(k){
+   var v = avisosVistos(), i = v.indexOf('ok:' + k);
+   if(i < 0) v.push('ok:' + k); else v.splice(i, 1);
+   avisosGravar(v);
+   _avisos = avisosDe(_avisosDados);
+   sinoPintar();
+  }
+  // GUARDA: o pedido do NEURO RT não guarda o paciente; a linha dele traz os modelos e a hora do pedido.
+  function avisoSerie(c){
+   var x = c.detalhe || {}, desc = x.descricao && x.descricao !== c.rotulo ? x.descricao : '',
+       mod = ({CT: 'TC', MR: 'RM'})[x.modalidade] || x.modalidade || '';
+   return [(/\\b(TC|CT|RM|MR)\\b/i.test(desc || c.rotulo) ? '' : dito(mod) + ' ') + desc,
+    x.cortes ? x.cortes + ' ' + dito('cortes') : '', x.pid ? 'ID ' + x.pid : '',
+    (x.modelos || []).map(function(m){ return dito(m.rotulo) }).join(', '),
+    c.origem === 'neuro' && c.criado ? dito('Hora do pedido: %s', sinoHora(c.criado)) : ''
+   ].map(function(t){ return t.trim() }).filter(Boolean).join(' · ');
+  }
+  function relatoBt(rot, id){
+   return _temRelato ? {rot: rot, href: '/relato?de=' + encodeURIComponent(id), aba: true} : {rot: rot, href: '/config#ps_limpar'};
+  }
+  function avisosDe(d){
+   var L = [], v = d.versao || {}, pesos = d.pesos || [], n = 0, vistos = avisosVistos(),
+       config = {rot: 'Abrir Configurações', href: '/config#ps_atualizar'};
+   function por(k, g, titulo, textos, bts, falhou, serie){
+    L.push({k: k, g: g, titulo: titulo, textos: [serie].concat(textos), bts: bts, falhou: falhou, de: titulo + (serie ? ', ' + serie : '')});
+   }
+   _temRelato = !!d.relato;
+   if(v.nova) por('v:' + v.publicada, 0, dito('Versão %s disponível', v.publicada),
+    v.aqui ? [dito('Esta estação está na versão %s.', v.aqui)] : [],
+    [v.alterada ? {rot: 'Ver no GitHub', href: v.link, aba: true}
+     : window.radaiAtualizarAgora ? {rot: 'Atualizar', atualizar: true, pri: true} : config]);
+   if(d.registro === 'falta') por('rf', 0, dito('Falta o registro de quem instalou'),
+    [dito('Preencha nome, e-mail e instituição.')],
+    [{rot: 'Preencher', href: '/registro', aba: true, pri: true}]);
+   else if(d.registro) por('r', 0, dito('Registro da instalação não enviado'),
+    [dito('Você confere o que vai sair e envia com um clique.')],
+    [{rot: 'Conferir e enviar', href: '/registro', aba: true, pri: true}]);
+   if(d.termos) por('t:' + d.termos, 0, dito('Termos de uso novos: versão %s', d.termos), [],
+    [{rot: 'Ler e aceitar', href: '/aceite?de=' + encodeURIComponent(location.pathname), pri: true}]);
+   if(pesos.length) por('p:' + pesos.join(), 0, dito('Pacote de pesos incompleto'),
+    [dito('Pesos que faltam nesta estação: %s', pesos.join(', '))], [config]);
+   (d.vigia || []).forEach(function(e){
+    por(['w', e.assinatura, e.series].join(':'), 1, dito('Vigia'),
+     [e.series ? dito('em espera: a mesma falha em %d séries').replace('%d', e.series) : dito('o Vigia parou com erro'), e.frase],
+     [relatoBt('Relato de erro', ''), {rot: 'Abrir o Vigia', href: '/vigia'}], true);
+   });
+   function hora(c){ return c.entregue_em || c.terminou_em || 0 }
+   (d.series || []).sort(function(a, b){
+    return (b.estado === 'falhou') - (a.estado === 'falhou') || hora(b) - hora(a);
+   }).forEach(function(c){
+    var lado = window.radaiLadoFrase(c.lados, 3), falhou = c.estado === 'falhou', parcial = c.estado === 'parcial',
+        k = ['s', c.id, c.estado, c.entregue_em || c.fim].join(':'),
+        conferir = !falhou && !!(parcial || lado || ((c.corrigidas || {}).do_codigo || []).length), ok = conferir && vistos.indexOf('ok:' + k) >= 0,
+        como = dito(c.nao_contornavel ? 'Não contornável' : falhou ? 'falhou' : parcial ? 'Parcial' : 'feito'),
+        bts = [{rot: 'Ver na fila', fila: c.id}];
+    if(!falhou && !conferir && ++n > ENTREGAS_NA_LISTA) return;
+    if(falhou) bts.unshift(relatoBt('Relato de erro', c.id));
+    if(conferir) bts.unshift({rot: ok ? 'Desfazer' : 'Já conferi', confere: k});
+    if(conferir && c.origem !== 'neuro') bts.unshift({rot: 'Abrir as imagens', href: '/contourlab/editor?fila=' + encodeURIComponent(c.id)});
+    por(k, falhou || conferir && !ok ? 1 : 2, c.rotulo,
+     [[hora(c) ? sinoHora(hora(c)) : '', como.charAt(0).toUpperCase() + como.slice(1), ok ? dito('Conferido') : ''].filter(Boolean).join(' · '),
+      ok ? '' : lado,
+      (c.faltou || []).length ? dito('Faltou nesta série: %s',
+       c.faltou.join(', ').split('(incompleta)').join(dito('(incompleta)'))) : '',
+      falhou || parcial ? dito(c.tela || c.mensagem || '') : ''].concat(ok ? [] : window.radaiCorrigidasFrases(c.corrigidas, 3)),
+     bts, falhou, avisoSerie(c));
+   });
+   return L;
+  }
+  function sino(){
+   var s = document.getElementById('ui-sino'),
+       casa = !s && document.querySelector('.rc-topo .dir, .ui-topo .dir, .radai-tarefas .dir-abas, .ls-controles');
+   if(!casa) return s;
+   s = document.createElement('button');
+   s.type = 'button';
+   s.id = 'ui-sino';
+   s.className = 'ui-sino';
+   s.setAttribute('aria-haspopup', 'dialog');
+   s.setAttribute('aria-expanded', 'false');
+   s.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 1.5 6.2 2.3 7.4H3.7C4.5 15.2 6 14 6 9Z"/><path d="M10 19a2.3 2.3 0 0 0 4 0"/></svg><span class="n"></span>';
+   s.onclick = function(){ sinoAbrir(s) };
+   s.addEventListener('keydown', function(e){
+    if(e.key === 'ArrowDown' && s.getAttribute('aria-expanded') !== 'true'){ e.preventDefault(); s.click() }
+   });
+   casa.insertBefore(s, casa.firstChild);
+   return s;
+  }
+  function sinoPintar(){
+   var s = sino(); if(!s) return;
+   var vistos = avisosVistos(), novos = _avisos.filter(function(x){ return vistos.indexOf(x.k) < 0 }), n = novos.length,
+       // GUARDA: o que falta fazer ou conferir segue no número depois de visto; abrir a lista só tira dele as entregas.
+       conta = _avisos.filter(function(x){ return x.g < 2 || novos.indexOf(x) >= 0 }).length;
+   function num(v){ return v.toLocaleString(document.documentElement.lang || undefined) }
+   s.setAttribute('data-n', String(conta));
+   s.classList.toggle('visto', !n);
+   s.querySelector('.n').textContent = num(conta);
+   var ponto = novos.some(function(x){ return x.g === 1 });
+   if(ponto !== !!s.querySelector('.ui-ponto')) window.uiPonto(s, ponto);
+   var rot = [n ? dito('Avisos novos: %s', num(n)) : dito('Avisos')];
+   AVISOS_GRUPOS.forEach(function(nome, g){
+    var q = _avisos.filter(function(x){ return x.g === g }).length;
+    if(q) rot.push(dito(nome) + ': ' + num(q));
+   });
+   rot = rot.join(' · ');
+   if(s.title !== rot){ s.title = rot; s.setAttribute('aria-label', rot) }
+   if(_avisosNovos !== null && n > _avisosNovos){
+    s.classList.remove('bateu');
+    void s.offsetWidth;
+    s.classList.add('bateu');
+   }
+   _avisosNovos = n;
+  }
+  function avisoBt(b, de){
+   var rot = esc(dito(b.rot)), at = ' class="ui-bt' + (b.pri ? ' pri' : '') + '"' + (de ? ' aria-label="' + rot + ': ' + esc(de) + '"' : '');
+   return b.href ? '<a' + at + ' href="' + esc(b.href) + '"' + (b.aba ? ' target="_blank" rel="noopener"' : '') + '>' + rot + '</a>'
+    : '<button type="button"' + at + (b.atualizar ? ' data-atualizar' : b.confere ? ' data-confere="' + esc(b.confere) + '"'
+     : ' data-fila="' + esc(b.fila) + '"') + '>' + rot + '</button>';
+  }
+  function avisoItem(x, novo){
+   var marca = x.g === 0 ? '<span class="anel"></span>' : x.falhou ? '<span class="ui-feito ui-falhou">\u2715</span>'
+    : x.g === 1 ? ico('alerta') : '<span class="ui-feito">\u2713</span>';
+   return '<li class="ui-aviso' + (novo ? ' novo' : '') + '"><span class="ic" aria-hidden="true">' + marca + '</span><div class="txt">'
+    + '<div class="tit"><bdi>' + esc(x.titulo) + '</bdi></div>' + (novo ? '<span class="leitor">' + esc(dito('novo')) + '</span>' : '')
+    + x.textos.filter(Boolean).map(function(t){ return '<div class="ent-sub" title="' + esc(t) + '"><bdi>' + esc(t) + '</bdi></div>' }).join('')
+    + '</div><div class="bts">' + x.bts.map(function(b){ return avisoBt(b, x.de) }).join('') + '</div></li>';
+  }
+  function sinoAbrir(s){
+   var vistos = avisosVistos(), cx = document.createElement('div');
+   cx.className = 'ui-avisos';
+   function pintar(){
+    cx.innerHTML = (AVISOS_GRUPOS.map(function(nome, g){
+     var L = _avisos.filter(function(x){ return x.g === g });
+     return L.length ? '<h3 id="ui-avisos-' + g + '">' + esc(dito(nome)) + '</h3><ul aria-labelledby="ui-avisos-' + g + '">'
+      + L.map(function(x){ return avisoItem(x, vistos.indexOf(x.k) < 0) }).join('') + '</ul>' : '';
+    }).join('') || '<p class="vazio">' + esc(dito('Nada para fazer agora')) + '</p>')
+     + '<div class="rodape">' + avisoBt(relatoBt('Relato de erro', '')) + '</div>';
+   }
+   function bts(){ return [].slice.call(cx.querySelectorAll('.ui-bt')) }
+   pintar();
+   var m = window.uiMorfar(s, {no: cx, largura: 420, aoFechar: function(){
+    // GUARDA: quem fechou pode ter levado o foco para outro lugar; só volta ao sino o foco que ficou sem dono.
+    setTimeout(function(){
+     var a = document.activeElement;
+     if(!a || a === document.body || cx.contains(a)) s.focus();
+    }, 0);
+   }});
+   if(!m) return;
+   m.painel.setAttribute('aria-label', dito('Avisos'));
+   avisosGravar(vistos.concat(_avisos.map(function(x){ return x.k }).filter(function(k){ return vistos.indexOf(k) < 0 })));
+   sinoPintar();
+   cx.addEventListener('keydown', function(e){
+    var L = bts(), i = L.indexOf(document.activeElement), k = {ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1}[e.key];
+    if(e.key === 'Tab') window.uiPrenderFoco(cx, e);
+    else if(k !== undefined){ e.preventDefault(); L[(k + L.length) % L.length].focus() }
+   });
+   cx.addEventListener('click', function(e){
+    var b = e.target.closest('.ui-bt'), id = b && b.getAttribute('data-fila');
+    if(!b) return;
+    // GUARDA: a lista muda no primeiro clique; o segundo de um clique duplo cairia no botão de outra linha.
+    if(e.detail > 1){ e.preventDefault(); return }
+    if(b.hasAttribute('data-confere')){
+     var k = b.getAttribute('data-confere'), linha = [].indexOf.call(cx.querySelectorAll('li'), b.closest('li'));
+     vistos.push(k); avisoConferir(k); pintar();
+     (cx.querySelectorAll('li')[linha] || cx).querySelector('.ui-bt').focus();
+     return;
+    }
+    s.focus(); m.fechar();
+    if(b.hasAttribute('data-atualizar')) window.radaiAtualizarAgora();
+    else if(id === null) return;
+    else if($('radai_fila')) window.radaiFilaMostrar(id);
+    else location.href = '/lote#fila=' + encodeURIComponent(id);
+   });
+   bts()[0].focus();
+  }
+  window.uiAvisosLer = function(){
+   // GUARDA: o aviso é montado já traduzido, e o dicionário só existe depois que os scripts adiados da página rodam.
+   if(!_avisosPode || _avisosVez || document.hidden || !sino()) return;
+   _avisosVez = setTimeout(function(){
+    _avisosVez = 0; _avisosHora = Date.now();
+    fetch('/api/avisos', {cache: 'no-store'}).then(function(r){ return r.ok ? r.json() : null })
+     .then(function(d){ if(d){ _avisosDados = d; _avisos = avisosDe(d); sinoPintar() } }).catch(function(){});
+   }, Math.max(0, _avisosHora + AVISOS_INTERVALO_MS - Date.now()));
+  };
+  document.addEventListener('DOMContentLoaded', function(){ _avisosPode = true; sinoPintar(); window.uiAvisosLer() });
+  document.addEventListener('visibilitychange', window.uiAvisosLer);
+  document.addEventListener('radai-versao-consultada', window.uiAvisosLer);
+  document.addEventListener('radai-estado-mudou', function(e){
+   if(!e.detail || ['fila', 'versao', '*'].some(function(t){ return e.detail.includes(t) })) window.uiAvisosLer();
+  });
   window.uiAbrirAjudaFlutuante = abrirAjuda;
+  window.uiFecharAjudaFlutuante = fecharAjuda;
   document.addEventListener('pointerover',function(e){
    var de=e.target && e.target.closest ? e.target.closest('.ui-ajuda') : null;
    if(de) abrirAjuda(de);
@@ -1905,9 +2136,13 @@ COMPONENTES_JS = u"""
    if(!ajudaAtiva || ajudaAtiva.de.contains(e.relatedTarget) || ajudaAtiva.no.contains(e.relatedTarget)) return;
    ajudaTimer=setTimeout(fecharAjuda,100);
   });
-  document.addEventListener('focusin',function(e){var de=e.target.closest?e.target.closest('.ui-ajuda'):null;if(de)abrirAjuda(de)});
+  document.addEventListener('focusin',function(e){var de=e.target.closest?e.target.closest('.ui-ajuda'):null;if(de)abrirAjuda(de);else if(ajudaAtiva&&!ajudaAtiva.no.contains(e.target))fecharAjuda()});
   document.addEventListener('keydown',function(e){if(e.key==='Escape')fecharAjuda()});
-  document.addEventListener('scroll',fecharAjuda,true);
+  // GUARDA: o foco do teclado rola a fila até o cartão; fechar nessa rolagem esconderia a frase de quem não usa o ponteiro.
+  document.addEventListener('scroll',function(){
+   if(ajudaAtiva && ajudaAtiva.de===document.activeElement && ajudaAtiva.de.classList.contains('cd-lado')) porAjudaNoLugar();
+   else fecharAjuda();
+  },true);
   var _MODAIS = [];
  window.uiModal = function(o){
   o = o || {};
@@ -2154,7 +2389,8 @@ COMPONENTES_JS = u"""
  }
  window.uiMorfar = function(botao, o){
   o = o || {};
-  if(!botao) return null;
+  // GUARDA: o segundo clique de um clique duplo não desfaz o que o primeiro fez.
+  if(!botao || window.event && window.event.type === 'click' && window.event.detail > 1) return null;
   if(_morfo && _morfo.botao === botao){ morfoFechar(); return null }
   morfoFechar();
   var p = document.createElement('div');
@@ -2185,7 +2421,7 @@ COMPONENTES_JS = u"""
   return { fechar: morfoFechar, painel: p };
  };
  document.addEventListener('mousedown', function(e){
-   if(!_morfo || _morfo.o.fecharFora === false) return;
+   if(!_morfo || e.detail > 1 || _morfo.o.fecharFora === false) return;
    if(_morfo.painel.contains(e.target) || _morfo.botao.contains(e.target)) return;
   morfoFechar();
  });
@@ -2292,6 +2528,8 @@ COMPONENTES_JS = u"""
    }).join('') + '<th class="ua-acao"><span class="ua-sr" data-radai-frase>Abrir</span></th></tr></thead>';
   }
   function mais(s){
+   if(s.sem_rtstruct) return '<div class="ua-mais"><span class="ua-m"><span data-radai-frase>Preparada pelo Vigia</span> '
+    + esc((s.quando || '').slice(0, 16)) + '</span></div>';
    return '<div class="ua-mais"><span class="ua-m" data-c2="modo"></span>'
     + '<span class="ua-m"><span data-radai-frase>Esforço</span> · <span data-c2="esforco" data-radai-frase>' + esc(uaEsforco(s.esforco,s.modalidade)) + '</span></span>'
     + '<span class="ua-m" data-c2="tasks" translate="no"></span>'
@@ -2309,7 +2547,7 @@ COMPONENTES_JS = u"""
     + '<td data-c="modalidade">' + esq() + '</td>'
     + '<td class="num" data-c="cortes">' + esq() + '</td>'
     + '<td class="num" data-c="espessura">' + esq() + '</td>'
-    + '<td class="num" data-c="estruturas">' + esc(s.estruturas) + '</td>'
+    + '<td class="num" data-c="estruturas">' + (s.sem_rtstruct && !s.estruturas ? '&mdash;' : esc(s.estruturas)) + '</td>'
     + '<td class="ua-x" data-c="modo">' + esq() + '</td>'
     + '<td class="ua-x" data-c="esforco" data-radai-frase>' + esc(uaEsforco(s.esforco,s.modalidade)) + '</td>'
     + '<td class="ua-tasks ua-x" data-c="tasks" translate="no">' + esq() + '</td>'
@@ -2343,15 +2581,16 @@ COMPONENTES_JS = u"""
    cel('modalidade', x.modalidade);
    cel('cortes', x.cortes);
    cel('espessura', x.espessura_mm == null ? '' : (x.espessura_mm + ' mm'));
-   cel('modo', UA_MODO[x.modo] || '');
+   var soPreparada = (est.linhas[i] || {}).sem_rtstruct ? 'Preparada pelo Vigia' : '';
+   cel('modo', UA_MODO[x.modo] || (soPreparada && window.radaiFrase ? window.radaiFrase(soPreparada) : soPreparada));
    var registro=est.linhas[i]||{}, nivel=uaEsforco(registro.esforco||x.esforco,registro.modalidade||x.modalidade);
    cel('esforco',window.radaiFrase ? window.radaiFrase(nivel) : nivel);
    var t = (x.tasks || []).join(', ');
-   cel('tasks', t, t + ((x.protocolos || []).length ? ' · ' + x.protocolos.join(', ') : ''));
+   cel('tasks', t, t + ((x.protocolos || []).length ? ' · ' + x.protocolos.map(window.radaiNomeDoProtocolo || String).join(', ') : ''));
    var falt = x.faltou || [];
    if(falt.length){
     var ftx = (window.radaiFrase ? window.radaiFrase('Faltou nesta série: %s')
-               : 'Faltou nesta série: %s').replace('%s', falt.join(', '));
+               : 'Faltou nesta série: %s').replace('%s', falt.join(', ').replace(/\\([^)]+\\)/g, function(p){return window.radaiFrase ? window.radaiFrase(p) : p}));
     [tr.querySelector('[data-c="modo"]'), tr.querySelector('[data-c2="modo"]')]
      .forEach(function(a){
       if(!a) return;
@@ -2564,7 +2803,7 @@ COMPONENTES_JS = u"""
    var chips = (s.rs || []).map(function(r){
     return '<span translate="no"' + (r.entregue ? ' class="entregue"' : '') + ' title="'
       + esc(r.rotulo || '') + '">' + esc(r.curto || r.rotulo || '—') + '</span>';
-   }).join('');
+   }).join('') + (s.preparada ? '<span>' + frase('Preparada pelo Vigia') + '</span>' : '');
    var proibida = bloqueada || s.carregando || s.recusa || s.recusada || !(s.b || s.bilhete);
    var texto = s.carregando ? 'Lendo os cortes da série…' : s.recusa || s.recusada || 'Abrir';
    return '<tr' + (i === escolhida ? ' class="on"' : '') + '>' + celulas
@@ -2653,6 +2892,16 @@ COMPONENTES_JS = u"""
   return true;
  }
 
+ // GUARDA: um observador só, que mede todos e depois escreve. Medir e escrever um por um refaz a página a cada
+ // controle, e uma lista de centenas trava.
+ var SEG_RO = null;
+ try{
+  if(window.ResizeObserver) SEG_RO = new ResizeObserver(function(l){
+   var m = l.map(function(x){ return x.target._uiMedir ? x.target._uiMedir() : null });
+   l.forEach(function(x, i){ if(m[i]) x.target._uiAcertar(m[i]) });
+  });
+ }catch(e){ SEG_RO = null }
+
  window.uiSegmentado = function(alvo, o){
   try{
    o = o || {};
@@ -2709,8 +2958,13 @@ COMPONENTES_JS = u"""
    s.setAttribute('aria-hidden', 'true');
 
    var pintado = false;
-   function pintar(){
+   function medir(){
+    var b = bts.filter(function(x){ return x.getAttribute('data-v') === s.value })[0];
+    return b ? [b.offsetWidth, b.offsetLeft] : [0, 0];
+   }
+   function pintar(medida){
     var v = s.value, tudo = !!s.disabled, achou = false;
+    if(!Array.isArray(medida)) medida = medir();
     if(tudo) cx.setAttribute('aria-disabled', 'true');
     else cx.removeAttribute('aria-disabled');
     for(var i = 0; i < bts.length; i++){
@@ -2720,10 +2974,10 @@ COMPONENTES_JS = u"""
      bts[i].tabIndex = (sel && !tudo) ? 0 : -1;
      if(sel){
       achou = true;
-      if(bts[i].offsetWidth){
+      if(medida[0]){
        pintado = true;
-       ind.style.width = bts[i].offsetWidth + 'px';
-       ind.style.transform = 'translateX(' + bts[i].offsetLeft + 'px)';
+       ind.style.width = medida[0] + 'px';
+       ind.style.transform = 'translateX(' + medida[1] + 'px)';
       }
      }
     }
@@ -2732,9 +2986,9 @@ COMPONENTES_JS = u"""
      for(var k = 0; k < bts.length; k++) if(!bts[k].disabled){ bts[k].tabIndex = 0; break }
     }
    }
-   function semSalto(){
+   function semSalto(medida){
     cx.classList.add('sem-salto');
-    pintar();
+    pintar(medida);
     requestAnimationFrame(function(){ requestAnimationFrame(function(){
      cx.classList.remove('sem-salto') }) });
    }
@@ -2794,19 +3048,15 @@ COMPONENTES_JS = u"""
     if(!e.relatedTarget || !cx.contains(e.relatedTarget)) segEsconder();
    });
    s.addEventListener('change', pintar);
-   var ro = null;
-   if(window.ResizeObserver){
-    try{
-     ro = new ResizeObserver(function(){ if(pintado) pintar(); else semSalto() });
-     ro.observe(cx);
-    }catch(e){ ro = null }
-   }
-   if(!ro) window.addEventListener('resize', pintar);
-   semSalto();
+   cx._uiMedir = medir;
+   cx._uiAcertar = function(m){ if(pintado) pintar(m); else semSalto(m) };
+   if(SEG_RO) SEG_RO.observe(cx);
+   else window.addEventListener('resize', pintar);
+   semSalto(SEG_RO ? [0, 0] : null);
    cx._uiSeg = true;
    cx._uiPintar = pintar;
    cx._uiSoltar = function(){
-    if(ro){ try{ ro.disconnect() }catch(e){} }
+    if(SEG_RO) SEG_RO.unobserve(cx);
     window.removeEventListener('resize', pintar);
    };
    cx.uiValor = function(){ return s.value };
@@ -3129,6 +3379,7 @@ COMPONENTES_JS = u"""
   if(corpo.caminho && dono.o.filtroDias){
    corpo.dias=window.uiDias(dono.o.filtroDias); corpo.referencia=dono.referencia;
   }
+  if(dono.o.zip) corpo.com_zip=true;
   var anterior=pedidos.get(chave);
   if(anterior) anterior.abort();
   var atual=new AbortController();
@@ -3283,6 +3534,7 @@ COMPONENTES_JS = u"""
    fpQ('.ui-fp-cam').value = FP.aberta;
    FP.pai = d.pai || '';
    fpBotoes(); fpLista(d); fpMarcar();
+   if(FP.procurar) fpProcurar(d);
    if(FP.usarAoAbrir) fpAcao('usar');
   }).catch(function(e){ if(e.name!=='AbortError' && FP){
    FP.carregando=''; FP.falha=c; FP.usarAoAbrir=false; fpBotoes();
@@ -3291,6 +3543,16 @@ COMPONENTES_JS = u"""
    fpErro(m, 'Não consegui listar a pasta.', e.message);
    m.insertAdjacentHTML('beforeend',' <button type="button" class="ui-bt" data-fp="ir">'+frase('Tentar novamente')+'</button>');
   } });
+ }
+ /* Do que foi arrastado só chega o nome: procura na pasta aberta, na que está acima e na favorita.
+    GUARDA: abre a pasta, mas quem confirma é a pessoa; duas pastas podem ter o mesmo nome. */
+ function fpProcurar(d){
+  var nome = FP.procurar.toLowerCase(), base = fpNorm(d.caminho).split(/[\\\\/]/).pop();
+  var igual = base === nome ? d.caminho : ((d.pastas || []).filter(function(p){ return p.nome.toLowerCase() === nome })[0] || {}).caminho;
+  FP.vistas.push(d.caminho);
+  var outra = !igual && [d.pai, FP.fav].filter(function(c){ return c && FP.vistas.map(fpNorm).indexOf(fpNorm(c)) < 0 })[0];
+  if(!outra){ FP.procurar = ''; fpQ('.ui-fp-busca').value = '' }
+  if(igual === d.caminho) fpCarregar(igual); else fpNavegar(igual || outra || FP.vistas[0]);
  }
  function fpNavegar(c){
   FP.hist = FP.hist.slice(0, FP.pos + 1);
@@ -3349,7 +3611,8 @@ COMPONENTES_JS = u"""
   if(FP && FP.modal) FP.modal.fechar();
   var raiz = fpMontar();
   var dono=FP = {o:o, raiz:raiz, hist:[], pos:-1, pai:'', aberta:'', fav:'', ordem:'nome', sentido:'asc', t:null,
-                 pedidos:new Map(), vida:new AbortController(), referencia:Date.now()/1000};
+                 pedidos:new Map(), vida:new AbortController(), referencia:Date.now()/1000,
+                 procurar:o.procurar || '', vistas:[]};
   var filtro=o.filtroDias, grupo=filtro && filtro.closest('.ui-dias'), marcador;
   function aplicarData(){
    if(FP!==dono)return;
@@ -3433,6 +3696,7 @@ COMPONENTES_JS = u"""
    FP.t = setTimeout(function(){if(FP===dono && pasta)fpCarregar(pasta)},260);
   });
   fpQ('.ui-fp-cam').value=o.inicial || '';
+  fpQ('.ui-fp-busca').value=dono.procurar;
   fpBotoes();
   fpArvore();
   fpLista({pastas:[], caminho:''});
@@ -3442,6 +3706,7 @@ COMPONENTES_JS = u"""
    body:'{}'}).then(function(r){ return r.json() }).then(function(d){
     if(FP!==dono)return;
     FP.fav = (d && d.favorita) || ''; fpBotoes();
+    if(FP.fav && FP.pos < 0 && !fpQ('.ui-fp-cam').value) fpNavegar(FP.fav);
    }).catch(function(){});
   return { fechar: FP.modal.fechar };
  };
@@ -4139,6 +4404,8 @@ VARREDURA_JS = u"""
     aoProgresso: function(d){
      if(minha !== geracao) return;
      if(d.etapa === 'fechando') leitura.estados(['Conferindo as séries achadas…']);
+     if(d.etapa === 'antigas') leitura.estados([d.no_periodo ? 'O que é do período já está na lista. Buscando imagens mais antigas nesta pasta…'
+      : 'Nada no período escolhido. Buscando imagens mais antigas nesta pasta…']);
      leitura.conta(conta(d)); notificar('aoProgresso', d);
     },
     aoParcial: function(l, d){
@@ -4151,8 +4418,10 @@ VARREDURA_JS = u"""
      resultado = d; linhas = d.final ? (l || []).filter(function(s){ return !s.carregando }) : [];
      parar.disabled = true;
      var t = d.parado ? 'A busca foi interrompida: a lista tem só o que foi achado até ali.'
-      : (linhas.length ? 'Séries encontradas' : 'Nenhuma série nesta pasta.');
-     leitura.pronto(t); texto(mensagem, t); modo(false);
+      : (!linhas.length ? 'Nenhuma série nesta pasta.'
+      : (d.no_periodo === 0 ? 'Nada no período escolhido: estas imagens são mais antigas.' : 'Séries encontradas'));
+     var unica = linhas.filter(function(s){ return s.arquivo_unico })[0];
+     leitura.pronto(t); texto(mensagem, unica ? unica.recusa : t); modo(false);
      fora.hidden = !(d.fora_da_data && contexto.dias);
      traduzir(); notificar('aoFim', linhas, d, contexto);
     },
@@ -4167,7 +4436,7 @@ VARREDURA_JS = u"""
    if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); varrer() }
   });
   $(prefixo + '_procurar').addEventListener('click', function(e){
-   window.uiExplorador({inicial: campo.value, origem: e.currentTarget,
+   window.uiExplorador({zip:true, inicial: campo.value, origem: e.currentTarget,
     filtroDias:o.uso==='lote' ? $(prefixo+'_dias') : null, diasPadrao:o.uso==='lote' ? 3 : null,
     aoUsar: function(p,referencia){
      if(!p) return;
@@ -4190,7 +4459,8 @@ VARREDURA_JS = u"""
   });
   var api = {abrir: function(origem){ return popup.abrir(origem) }, fechar: popup.fechar,
    recolher: function(){
-    recolhendo=true;
+    // GUARDA: fechar a janela encerra a busca que mora nela. Recolher solta a busca antes, e ela segue até o fim.
+    recolhendo=true; if(ctl) ctl.dono=null;
     try{ popup.fechar() }finally{ recolhendo=false }
    },
    varrer: varrer, parar: function(calado){ cancelar(!!calado) },
@@ -4221,6 +4491,7 @@ VARREDURA_JS = u"""
    var h = '';
    if(rodando){
     h = '<span class="ui-gira" aria-hidden="true"></span>' + contas(d)
+      + (d.etapa === 'antigas' ? '<span>' + frase('Buscando imagens mais antigas nesta pasta…') + '</span>' : '')
       + '<button type="button" class="ui-bt" data-ui-vl="parar">' + frase('Parar a leitura') + '</button>';
    } else {
     h = contas(d);
@@ -4259,6 +4530,15 @@ VARREDURA_JS = u"""
        el.setAttribute('tabindex', '-1');
        el.removeAttribute('href'); el.removeAttribute('data-b'); el.removeAttribute('data-bilhete');
       });
+     }
+     if(s.recusa && !s.carregando){
+      novo.setAttribute('aria-disabled', 'true');
+      if('disabled' in novo) novo.disabled = true;
+      novo.removeAttribute('data-b'); novo.removeAttribute('data-bilhete');
+      var porque = document.createElement('small');
+      porque.className = 'sub'; porque.style.display = 'block';
+      porque.setAttribute('data-radai-frase', ''); porque.textContent = s.recusa;
+      novo.appendChild(porque);
      }
      if(velho && velho.getAttribute('data-h') !== assinatura){
       var numerais = novo.querySelectorAll('b,.num,[data-c="cortes"],.r3-i-meta');
@@ -4509,6 +4789,7 @@ _COR_DO_MODULO = {
     u"nidus": (u"--mod-nidus", u"--mod-nidus-fraco"),
     u"elastic": (u"--mod-elastic", u"--mod-elastic-fraco"),
     u"lung": (u"--mod-recon", u"--mod-recon-fraco"),
+    u"estudo": (u"--mod-recon", u"--mod-recon-fraco"),
     u"bolus": (u"--mod-bolus", u"--mod-bolus-fraco"),
 }
 
@@ -4607,7 +4888,7 @@ def _resolver_icones(pagina):
     return pagina
 
 
-PECAS_DA_CASCA = ("radai_janela", "radai_roteiro", "radai_atualizar")
+PECAS_DA_CASCA = ("radai_janela", "radai_roteiro", "radai_novidades", "radai_atualizar")
 
 
 def da_casca():
@@ -4709,6 +4990,8 @@ _TRACOS = {
                    u'<path d="M7 5v7m5-8v7m5-6v7"/>',
     u"ponte":    u'<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>',
     u"cubo":     u'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    u"corpo":    u'<circle cx="12" cy="4.6" r="2.4"/><path d="M10.9 7v1.2C8 8.8 6.3 9.4 5.6 11.4L4 18M13.1 7v1.2c2.9.6 4.6 1.2 5.3 3.2L20 18"/>'
+                u'<path d="M12 9.6v7M8.8 11.5l3.2-.7 3.2.7M9 14.1l3-.7 3 .7M8.2 12.4V21M15.8 12.4V21M9.4 19.2c1.6-1.6 3.6-1.6 5.2 0"/>',
     u"pulmoes":  u'<path d="M12 3.5V11M12 9.5c-.8 1.3-2 1.9-3 1.9M12 9.5c.8 1.3 2 1.9 3 1.9"/>'
                  u'<path d="M9.6 6.6C6.2 7.4 4 11.6 4 16.6c0 2.1 1.1 3.4 3 3.4 2.4 0 3.6-1.8 3.6-4.7V8"/>'
                  u'<path d="M14.4 6.6c3.4.8 5.6 5 5.6 10 0 2.1-1.1 3.4-3 3.4-2.4 0-3.6-1.8-3.6-4.7V8"/>',

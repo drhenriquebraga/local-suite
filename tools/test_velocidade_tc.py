@@ -148,7 +148,6 @@ class VelocidadeTC(unittest.TestCase):
         self.assertFalse(batch.so_pericardio_na_serie(auto, {"torax","abdome"}))
         self.assertFalse(batch.so_pericardio_na_serie(auto, {"torax"}, marcadas={"trunk_cavities"}))
         self.assertFalse(batch.so_pericardio_na_serie(dict(auto, anatomia_geral_full=True), {"torax"}))
-        self.assertFalse(batch.so_pericardio_na_serie(dict(auto, comparacao={"ts":1}), {"torax"}))
         custom = dict(auto, modo="perso")
         self.assertTrue(batch.so_pericardio_na_serie(custom, {"torax"}, {"estruturas":["heart"]}))
         self.assertFalse(batch.so_pericardio_na_serie(custom, {"torax"}, {"estruturas":["heart", "bag_bowel_oar"]}))
@@ -186,8 +185,6 @@ class VelocidadeTC(unittest.TestCase):
         raw = {"abdominal_cavity", "thoracic_cavity", "mediastinum"}
         self.assertFalse(usar(proprio=coracao, marcadas=["trunk_cavities"]))
         self.assertTrue(usar(fora=raw, proprio=coracao, marcadas=["trunk_cavities"]))
-        self.assertFalse(usar(proprio=coracao, comp={"ts":1}))
-        self.assertTrue(usar(fora={"ts:"+k for k in raw}, proprio=coracao, comp={"ts":1}))
         self.assertTrue(usar(proprio=coracao, comp={"nv":1}))
         desligada = batch.escolha_da_serie({"modo":"perso", "tasks":{"trunk_cavities":0}})
         self.assertFalse(batch.so_pericardio_na_serie(desligada, {"torax"}, coracao))

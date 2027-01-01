@@ -21,6 +21,16 @@ def _inside(job, path):
     return target
 
 
+def _lesion_views(job, manifest, image, dest):
+    # GUARDA: a lesão ampliada é acréscimo; sem ela, as vistas do estudo saem como antes.
+    try:
+        from neuro_rt.lesion_refine import write_views
+        return write_views(job, manifest, image, dest)
+    except Exception as error:
+        print('Lesao ampliada indisponivel: ' + type(error).__name__, flush=True)
+        return {'artifacts': [], 'meshes': {}, 'summary': None}
+
+
 def build_study_views(job_dir, host_app):
     from integration.host_imports import prepare_host_imports
     prepare_host_imports(host_app)
@@ -66,7 +76,10 @@ def build_study_views(job_dir, host_app):
     if not dest.is_relative_to(job):
         raise ValueError('Pasta de visualização fora da área privada do estudo.')
     dest.mkdir(exist_ok=True)
-    artifacts = []
+    lesions = _lesion_views(job, manifest, image, dest)
+    artifacts = list(lesions['artifacts'])
+    parts = [row['volume_cm3'] for row in (lesions['summary'] or {}).get('lesions', [])]
+    fine_volume = {('MRI_Metastasis', 'tumor'): sum(parts)} if parts and None not in parts else {}
     scene = {'schema':'neuro-rt/view/2','orientation':'LPS','engine':'Local Suite',
              'planes':{},'rois':[],'bounds':[views.low.tolist(),views.high.tolist()],
              'render_spacing_xyz_mm':views.spacing.tolist()}
@@ -74,11 +87,12 @@ def build_study_views(job_dir, host_app):
     for roi, source in source_rois:
         original = read_image(str(source)); validate_mask(original,image)
         roi['visible'] = not large_anatomy
-        roi['volume_cm3'] = float(np.count_nonzero(sitk.GetArrayViewFromImage(original)) * np.prod(original.GetSpacing()) / 1000.)
+        key = roi['model_id'], roi['class_id']
+        roi['volume_cm3'] = fine_volume.get(key) or float(np.count_nonzero(sitk.GetArrayViewFromImage(original)) * np.prod(original.GetSpacing()) / 1000.)
         region = mask_region(original)
         if region is not None:
             views.add_roi(original,region,roi['id'],roi['color'])
-            verts, faces = native_surface(original,region)
+            verts, faces = lesions['meshes'].get(key) or native_surface(original,region)
             if len(faces):
                 name = roi['id'] + '.stl'; (dest/name).write_bytes(recon.stl_da_malha(verts,faces))
                 roi['mesh'] = name
@@ -96,7 +110,7 @@ def build_study_views(job_dir, host_app):
     atomic_json(dest/'view.json',scene)
     artifacts.append({'kind':'view','path':'views/view.json','logical_name':'view.json'})
 
-    manifest['artifacts'] = [a for a in manifest.get('artifacts',[]) if a.get('kind') not in ('view','mesh','slice')] + artifacts
+    manifest['artifacts'] = [a for a in manifest.get('artifacts',[]) if a.get('kind') not in ('view','mesh','slice','lesion')] + artifacts
     atomic_json(manifest_path,manifest)
     return scene
 

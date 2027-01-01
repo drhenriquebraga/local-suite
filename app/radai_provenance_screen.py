@@ -101,8 +101,8 @@ function prCursor(rot, v, cls){
 
 var PR_ORIGEM = {
  processo: 'em uso nesta estação',
- arquivo: 'lido do arquivo: o vigia não informou',
- fabrica: 'de fábrica: nem o vigia nem o arquivo informaram',
+ arquivo: 'lido do arquivo: o Vigia não informou',
+ fabrica: 'de fábrica: nem o Vigia nem o arquivo informaram',
  referencia: 'referência da tabela: nada foi lido'
 };
 
@@ -432,7 +432,7 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
   do código, só leitura. Tudo o que aparece aqui sai das tabelas do motor no
   momento em que a tela abre, com a suavização que esta estação está usando.
   Nada aqui é configurável: o pacote é um só, com todos os modelos e pesos, e o
-  que roda em cada série se decide no «Rodar agora» e, na fila da noite, pela
+  que roda em cada série se decide no «Rodar agora» e, na Ronda Automática, pela
   anatomia.</p>
 </div>
 
@@ -519,9 +519,10 @@ def bibliotecas(config=None):
         import radai_tasks
         for t in radai_tasks.estado():
             fora["tasks"].append(dict(
-                (k, t.get(k)) for k in ("task", "rotulo", "classes",
-                                        "modalidade", "mb", "baixado", "rt",
-                                        "achado", "permitida", "porque_nao")))
+                ((k, t.get(k)) for k in ("task", "rotulo", "classes",
+                                         "modalidade", "mb", "baixado", "rt",
+                                         "achado", "permitida", "porque_nao")),
+                mb=radai_tasks.mb_no_pacote(t)))
         fora["no_disco"] = sum(1 for t in fora["tasks"] if t.get("baixado"))
     except Exception as ex:
         fora["avisos"].append(P.aviso("bibliotecas", P._erro(ex)))

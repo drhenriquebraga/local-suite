@@ -52,7 +52,7 @@ def teste_vazio_diz_que_esta_vazio():
     checar("a barra explica o vazio em vez de sumir",
            "Nada rodando nesta estação" in TF.HTML)
     checar("e diz de onde virao os cartoes",
-           "Quando um lote ou o vigia estiverem trabalhando" in TF.HTML)
+           "Quando um lote ou o Vigia estiverem trabalhando" in TF.HTML)
 
 
 def teste_a_fila_de_validacao_saiu():
@@ -619,7 +619,7 @@ function radaiFilaFrase(f){ return f }
 
 _CARD_TURNO_RODA_JS = u"""
 var T = function(est, m){ return {tipo: 'overnight', estado: est,
-                                   rotulo: 'Turno da noite', motivo: m} };
+                                   rotulo: 'Ronda Automática', motivo: m} };
 var R = {feito: radaiFilaCard(T('pronto', 'turno aberto as 22:10'), 0, 1),
          rodando: radaiFilaCard(T('rodando', 'turno aberto as 23:40'), 0, 1),
          falhou: radaiFilaCard(T('falhou', 'o ROOT <b>vazio</b>'), 0, 1),
@@ -740,7 +740,8 @@ def _rodar_ponto(js):
     alvo = os.path.join(d, "ponto.js")
     try:
         with open(alvo, "w", encoding="utf-8") as f:
-            f.write(js)
+
+            f.write(u"var window = globalThis;\nfunction radaiCorrigidasFrases(){ return [] }\n" + js)
         r = subprocess.run([node, alvo], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=60)
     finally:
@@ -787,7 +788,7 @@ def teste_o_ponto_vermelho_e_os_avisos():
     checar(u"  e apagado, o nome volta ao do texto da aba",
            res.get("nome_apagado") is None, str(res.get("nome_apagado")))
     checar(u"  e o ponto de vida do vigia tem nome (role=img)",
-           res.get("vida") == [u"img", u"o vigia está rodando"], str(res.get("vida")))
+           res.get("vida") == [u"img", u"o Vigia está rodando"], str(res.get("vida")))
     checar(u"  e abrir o Log mostra a regiao dele e esconde a da Fila",
            res["reg_log_oculta"] is False and res["reg_fila_oculta"] is True)
     checar(u"  e erro com a aba Log aberta nao acende de novo",
@@ -827,7 +828,7 @@ def teste_o_ponto_vermelho_e_os_avisos():
            nomeia in js and r3 is not None and r3.get("nome_aceso") is None,
            e3 or str((r3 or {}).get("nome_aceso")))
     uid_no_corpo = u"'…' + uid + ' · ' + frase"
-    corpo_isca = js.replace(u"radaiAvisar(tipo, u, k);",
+    corpo_isca = js.replace(u"radaiAvisar(tipo, u, k, lados[k], estudos[k]);",
                             u"radaiAvisar(tipo, (L.filter(function(c){"
                             u" return c.uid === u })[0] || {}).rotulo);")
     r2, e2 = _rodar_ponto(corpo_isca)

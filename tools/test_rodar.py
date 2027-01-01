@@ -297,7 +297,7 @@ def teste_a_fronteira_no_iniciar():
            u"não mostrar" not in p and u".rc-fronteira{display:none" not in css)
     import radai_batch as L
     corpo = L._corpo_da_folha_do_turno()
-    checar(u"o modal do Overnight Run leva a mesma frase", FRONTEIRA in _visivel(
+    checar(u"o modal da Ronda Automática leva a mesma frase", FRONTEIRA in _visivel(
         corpo.replace(u"<template", u"<div").replace(u"</template>", u"</div>")))
 
 
@@ -345,11 +345,11 @@ def teste_o_personalizado():
            and u"em_breve" not in painel and u"'breve'" not in js)
     checar(u"  e o registro deles saiu do código, com a regra do CSS deles",
            not hasattr(M, "em_breve") and u".p4-breve" not in _pagina())
-    frase = u"Cada modelo grava um arquivo próprio; nenhum entra no RadAI_STUDY."
+    frase = u"Cada comparador ligado grava um RTSTRUCT próprio"
     ajuda = _funcao(js, u"_ajudaDoPainel")
     comp = ajuda[ajuda.index(u"if(tipo === 'comp')"):]
-    checar(u"o aviso «Cada modelo grava…» mora no «?» de cada modelo",
-           frase in comp and frase not in painel and u"p4-nota" not in painel)
+    checar(u"o aviso do arquivo próprio mora no «?» de cada comparador",
+           frase in comp and frase not in painel)
     checar(u"a chave do protocolo próprio fica na primeira coluna, abaixo dos protocolos 3D",
            u"p4-pp-ck" in painel and painel.index(u"p4-pp-ck")
            > painel.index(u"p4-p3d-ck")
@@ -808,7 +808,7 @@ async def _navegar(exe, root, prints):
                        u"de RT" in nota["t"], json.dumps(nota, ensure_ascii=False))
             await pg.click("tr.perso .p4-ln .tk-aj[data-p4-aj=task]")
             await pg.wait_for_timeout(500)
-            tr = await pg.evaluate("(document.querySelector('.ui-pnl .tk-trava')||{}).textContent || ''")
+            tr = await pg.evaluate("(document.querySelector('.tk-modal-ficha .tk-trava')||{}).textContent || ''")
             checar(u"[tela] P6: o «?» da base diz por que ela não se desliga",
                    u"A base roda em toda série" in tr, tr[:80])
             if prints:
@@ -1045,7 +1045,7 @@ PT_DA_CONFERENCIA = (
     u"Nada começou", u"Nada comecou", u"Níveis cervicais", u"AO LADO",
     u"o que vai ser processado", u"como vai rodar", u"vale olhar antes",
     u"Memória livre", u"Pouco espaço", u"a máquina já está",
-    u"O vigia está processando", u"Duas segmentações", u"Não dá para começar",
+    u"O Vigia está processando", u"Duas segmentações", u"Não dá para começar",
     u"(sem ID)", u"e mais ", u" cortes")
 
 

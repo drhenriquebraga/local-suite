@@ -41,7 +41,7 @@ class Consultas(unittest.IsolatedAsyncioTestCase):
                 self.name = f"Pasta-{i:05d}"
                 self.i = i
 
-            def stat(self):
+            def stat(self, follow_symlinks=True):
                 consultas.append(self.i)
                 return SimpleNamespace(st_mtime=self.i * 86400 + 86400)
 

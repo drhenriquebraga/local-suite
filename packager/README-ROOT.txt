@@ -97,6 +97,8 @@ treinados, sobre as camaras do MOOSE (CC BY 4.0). No JHU pelvico,
 a licenca MIT cobre o codigo. A publicacao dos checkpoints nao especifica
 licenca separada para os pesos. Os termos originais ficam em:
   https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models
+A rede de musculos MuscleMap (McKay e outros, MIT, 100 MB) entra para as
+drenagens da mama. O texto da licenca vai em data/LICENCA-MUSCLEMAP.txt.
 
 Antes de obter os recursos, revise cada ferramenta. Os modelos opcionais
 entram conforme a selecao do operador. Na estacao de destino, o instalador

@@ -15,19 +15,23 @@ FRASES = {
     "titulo_ok": u"Local Suite: série pronta",
     "ok": u"Série …{0}: todas as gravações feitas ({1}). Pronta para o TPS, "
           u"como sugestão não aprovada.",
+    "ok_aviso": u"Série …{0}: todas as gravações feitas ({1}), com aviso. "
+                u"O que conferir está no cartão da fila.",
     "titulo_erro": u"Local Suite: série não saiu",
     "falhou": u"Série …{0}: falhou (tentativa {1} de {2}). O motivo está no "
-              u"log do vigia.",
+              u"log do Vigia.",
     "falhou_lote": u"Série …{0}: falhou no «Rodar agora». O motivo está no "
                    u"log da tela.",
     "adiada_recurso": u"Série …{0}: adiada por falta de memória. Volta no fim "
                       u"da fila, sem gastar tentativa.",
     "adiada_trava": u"Série …{0}: adiada por trava. Volta no fim da fila, sem "
                     u"gastar tentativa.",
-    "ambiente": u"Série …{0}: erro de ambiente, e o vigia pausou. O motivo "
-                u"está no log do vigia.",
+    "ambiente": u"Série …{0}: erro de ambiente, e o Vigia pausou. O motivo "
+                u"está no log do Vigia.",
     "recusada": u"Série …{0}: não é uma série de contorno (imagem colorida "
                 u"ou reconstrução). Não volta à fila.",
+    "arquivo_unico": u"Série …{0}: esta série vem num arquivo só. Abra no "
+                     u"DicomBridge para separar os cortes.",
     "em_espera": u"Série …{0}: a mesma falha se repetiu em {1} séries. As "
                  u"séries com ela ficam em espera até «Liberar».",
 }

@@ -73,6 +73,10 @@ LICENCAS = [
      "versao": "models", "licenca": u"Não especificada para os pesos", "restritiva": None,
      "origem": "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg/releases/tag/models",
      "resumo": u"A arquitetura tem licença MIT. A publicação dos checkpoints não declara licença separada para os pesos."},
+    {"componente": "MuscleMap — músculos do ombro (McKay et al.)",
+     "versao": "1.4 · Zenodo 21929873", "licenca": "MIT", "restritiva": False,
+     "origem": "https://zenodo.org/records/21929873",
+     "resumo": "Permite uso comercial. Exige manter o aviso de direitos autorais e o texto da licença."},
     {"componente": u"MOOSE (ENHANCE.PET) — PESOS",
      "versao": u"moosez-v.3.1.3 · Dataset888_Cardiac, Dataset778_Body_composition e Dataset444_Ribs",
      "licenca": "CC BY 4.0", "restritiva": False,
@@ -419,7 +423,8 @@ def conferir(caminho, chave):
     return True, u"%s matches" % chave
 
 
-def linha_manifesto(chave, caminho=None):
+def linha_manifesto(chave, caminho=None, limpo=u""):
+    """`limpo` é a soma do mesmo peso sem o estado do otimizador, que também confere."""
     a = ARTEFATOS.get(chave) or {}
     esperado = a.get("sha256") or u""
     soma = u""
@@ -438,6 +443,9 @@ def linha_manifesto(chave, caminho=None):
                 veredito = u"SEM SOMA NA TABELA — nao conferido"
             elif soma == esperado:
                 veredito = u"confere com a tabela"
+            elif limpo and soma == limpo:
+                veredito = (u"confere com a lista do pacote, sem o estado do otimizador@N@"
+                            u"      publicado pelos autores: bytes %d sha256 %s" % (a.get("bytes", 0), esperado))
             else:
                 veredito = u"NAO CONFERE — a tabela esperava %s" % esperado
     if not soma:
@@ -447,5 +455,6 @@ def linha_manifesto(chave, caminho=None):
             u"      componente %-20s bytes %d@N@"
             u"      sha256     %s@N@"
             u"      %s"
-            % (chave, a.get("componente", u"?"), a.get("bytes", 0),
+            % (chave, a.get("componente", u"?"),
+               os.path.getsize(caminho) if caminho and os.path.isfile(caminho) else a.get("bytes", 0),
                soma, veredito)).replace(u"@N@", u"\n")

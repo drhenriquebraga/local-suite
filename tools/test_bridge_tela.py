@@ -586,6 +586,7 @@ def _subir(base_tmp):
     cfg = os.path.join(base_tmp, "t.config")
     io.open(cfg, "w", encoding="utf-8").write(
         u"ROOT=%s\nDRY_RUN=1\nMIN_SLICES=5\nQUIET_MIN=0\nTPS_DESTINO=eclipse\nENVIO_EXTERNO=0\n"
+        u"IN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Clinica Exemplo\n"
         u"PORT=%d\nLOG_DIR=%s\n" % (share, PORTA, os.path.join(base_tmp, "log")))
     env = dict(os.environ, RADAI_CONFIG=cfg, RADAI_MACHINE="BATERIA_BRIDGE",
                RADAI_CALIB_DIR=os.path.join(base_tmp, "calib"),
@@ -610,13 +611,14 @@ def _subir(base_tmp):
 
 
 def _aceitar(pg):
-    pg.goto(BASE + "/bridge/laudo", wait_until="networkidle")
+    pg.goto(BASE + "/bridge/laudo", wait_until="load")
     if "/aceite" in pg.url:
         pg.wait_for_timeout(500)
         if pg.locator("#ac_ok").count():
             pg.check("#ac_ok")
         pg.click("#ac_bt")
-        pg.wait_for_timeout(1200)
+        # GUARDA: o aceite navega sozinho quando o servidor responde; seguir antes disso derruba o roteiro no meio.
+        pg.wait_for_url(lambda u: "/aceite" not in u, timeout=30000)
 
 
 def _abrir(pg, rota, idioma="pt-BR", tema=None):
@@ -624,7 +626,7 @@ def _abrir(pg, rota, idioma="pt-BR", tema=None):
                 " if(a[1]) localStorage.setItem('radai_tema', a[1]);"
                 " else localStorage.removeItem('radai_tema') }catch(e){} })",
                 [idioma, tema])
-    pg.goto(BASE + rota, wait_until="networkidle")
+    pg.goto(BASE + rota, wait_until="load")
     pg.wait_for_timeout(600)
 
 
@@ -664,6 +666,13 @@ def _destino_pelo_explorador(pg, botao, caminho):
         v = pg.input_value(".ui-fp-cam")
         if os.path.normcase(v.rstrip("\\/")) == alvo:
             break
+    # GUARDA: a listagem da pasta tem prazo de 5 s; com a máquina cheia ele estoura, e a tela oferece outra tentativa.
+    for _ in range(4):
+        pg.wait_for_function("!document.querySelector('[data-fp=usar]').disabled"
+                             " || !!document.querySelector('.ui-fp-msg [data-fp=ir]')", timeout=15000)
+        if not pg.locator(".ui-fp-msg [data-fp=ir]").count():
+            break
+        pg.click(".ui-fp-msg [data-fp=ir]")
     pg.click('[data-fp="usar"]')
     pg.wait_for_timeout(500)
 
@@ -1028,7 +1037,7 @@ def roteiro_imagem(pg, estudo, tmp, prints):
            pg.inner_text("#dcr_%s" % b_img)[:120])
     pg.click("#dc_avancar")
     pg.wait_for_function("!document.getElementById('dc_e3').hidden", timeout=8000)
-    pg.evaluate("dcAbrir(%d)" % i_img)
+    pg.evaluate("dcAbrir(%d);imAbrirMao()" % i_img)
     pg.wait_for_function("IM.atual && !document.getElementById('dc_bloco_imagem').hidden",
                          timeout=8000)
     pg.wait_for_function("document.querySelector('#im_mpr_linha img')", timeout=15000)
@@ -1066,7 +1075,7 @@ def roteiro_imagem(pg, estudo, tmp, prints):
     tem_casca = pg.evaluate("typeof window.uiTremer === 'function'")
     checar(u"a casca publica o ajudante de tremor (C3)", tem_casca)
     pg.evaluate("""(function(){ window.__tremeu = []; var e = document.getElementById('im_esp');
-      new MutationObserver(function(){ if(e.classList.contains('ui-treme')) window.__tremeu.push('classe') })
+      new MutationObserver(function(){ if(e.classList.contains('is-shaking')) window.__tremeu.push('classe') })
         .observe(e, {attributes: true, attributeFilter: ['class']});
       var o = window.uiTremer;
       window.uiTremer = function(x){ window.__tremeu.push(x.id); return o ? o(x) : null } })()""")
@@ -1221,7 +1230,7 @@ def roteiro_mpr_da_imagem(pg, tmp, prints):
     _clicar_e_esperar(pg, "#dcs%d" % i)
     pg.click("#dc_avancar")
     pg.wait_for_function("!document.getElementById('dc_e3').hidden", timeout=8000)
-    pg.evaluate("dcAbrir(%d)" % i)
+    pg.evaluate("dcAbrir(%d);imAbrirMao()" % i)
     pg.wait_for_function("IM.atual && !document.getElementById('dc_bloco_imagem').hidden",
                          timeout=8000)
     r = _mpr_desenhado(pg, "5", "1.875")
@@ -1360,7 +1369,7 @@ def roteiro_medir_e_ordem(pg, tmp, prints):
     _clicar_e_esperar(pg, "#dcs%d" % g)
     pg.click("#dc_avancar")
     pg.wait_for_function("!document.getElementById('dc_e3').hidden", timeout=8000)
-    pg.evaluate("dcAbrir(%d)" % i)
+    pg.evaluate("dcAbrir(%d);imAbrirMao()" % i)
     pg.wait_for_function("IM.atual && !document.getElementById('dc_bloco_imagem').hidden",
                          timeout=8000)
     _mpr_desenhado(pg, "3", "0.6")
@@ -1492,7 +1501,7 @@ def roteiro_medir_e_ordem(pg, tmp, prints):
     checar(u"  e desligar volta ao padrão",
            pg.evaluate("imPedido(IM.atual).geometria.ordem_invertida") is False)
 
-    pg.evaluate("dcAbrir(%d)" % g)
+    pg.evaluate("dcAbrir(%d);imAbrirMao()" % g)
     pg.wait_for_function("IM.atual && IM.atual.descricao.indexOf('GRANDE') >= 0", timeout=8000)
     pg.wait_for_function("document.querySelector('#im_visor .ue-img')"
                          " && document.querySelector('#im_visor .ue-img').naturalWidth > 0",
@@ -1611,7 +1620,7 @@ def _fora_da_imagem(info):
 def _abrir_imagem(pg, desc):
     ii = pg.evaluate("DC.series.map(function(s){ return s.descricao })")
     i = [k for k, d in enumerate(ii) if desc in d][0]
-    pg.evaluate("dcAbrir(%d)" % i)
+    pg.evaluate("dcAbrir(%d);imAbrirMao()" % i)
     pg.wait_for_function("(function(d){ return IM.atual && IM.atual.descricao.indexOf(d) >= 0"
                          " && !document.getElementById('dc_bloco_imagem').hidden })",
                          arg=desc, timeout=8000)
@@ -1630,6 +1639,11 @@ def _mpr_sem_brilho(pg):
     pg.wait_for_function("!document.querySelector('#im_mpr_linha .ui-organico,"
                          " #im_mpr_coluna .ui-organico')", timeout=20000)
     pg.wait_for_timeout(200)
+
+
+# GUARDA: com o mesmo endereço, imMpr() não redesenha o corte; sem a marca, redesenha.
+REFAZER_MPR = ("document.querySelectorAll('#im_mpr_linha img, #im_mpr_coluna img')"
+               ".forEach(function(i){ i.removeAttribute('data-mpr') }); imMpr()")
 
 
 def _esperar_inv(pg, inv):
@@ -1691,10 +1705,10 @@ def roteiro_bordas_do_mpr(pg, tmp, prints):
       var e = imEstado(IM.atual), c = q.querySelector('[data-im-borda=cima]'),
           b = q.querySelector('[data-im-borda=baixo]');
       if(e && e.invertida && c && b){ var t = c.textContent; c.textContent = b.textContent;
-        b.textContent = t } }; imMpr()""")
+        b.textContent = t } }; """ + REFAZER_MPR)
     _esperar_inv(pg, 1)
     isca = _rotulo_perto(_bordas(pg, "coluna"), "cabeca", ("cima", "baixo"))
-    pg.evaluate("imBordas = window.__bd; imMpr()")
+    pg.evaluate("imBordas = window.__bd; " + REFAZER_MPR)
     _esperar_inv(pg, 1)
     checar(u"  (isca) os rótulos que trocam com a inversão deixam a cabeça junto de «caudal» "
            u"e reprovam", isca == u"caudal", str(isca))
@@ -1823,7 +1837,7 @@ def roteiro_alertas_em_ingles(pg, tmp, prints):
     pg.wait_for_function("!document.getElementById('dc_e3').hidden", timeout=8000)
     vistos, caixas = {}, {}
     for k, d in enumerate(ds):
-        pg.evaluate("dcAbrir(%d)" % k)
+        pg.evaluate("dcAbrir(%d);imAbrirMao()" % k)
         pg.wait_for_function("IM.atual && IM.atual.descricao === %s"
                              " && document.querySelectorAll('#im_laudo .dc-falta').length > 0"
                              % json.dumps(d), timeout=15000)
@@ -1860,7 +1874,7 @@ def roteiro_alertas_em_ingles(pg, tmp, prints):
     checar(u"  e não aparece como decisão a confirmar: é o que impede a conversão",
            len(tamanho) == 1 and u"ruim" in tamanho[0] and u"decide" not in tamanho[0],
            str(caixas[mista]))
-    pg.evaluate("dcAbrir(%d)" % ds.index(sem_ori))
+    pg.evaluate("dcAbrir(%d);imAbrirMao()" % ds.index(sem_ori))
     pg.wait_for_timeout(600)
     pg.evaluate("dcConverter()")
     pg.wait_for_timeout(1500)
@@ -1963,7 +1977,7 @@ def roteiro_cd(pg, estudo, prints):
 
 def roteiro_endereco_antigo(pg):
     secao(u"o endereço antigo da conversão de imagens leva ao pipeline")
-    pg.goto(BASE + "/bridge/imagem", wait_until="networkidle")
+    pg.goto(BASE + "/bridge/imagem", wait_until="load")
     pg.wait_for_timeout(400)
     h1 = pg.evaluate("(document.querySelector('h1.ui-fn-tag')||{}).textContent||''")
     checar(u"/bridge/imagem abre o pipeline", pg.url.endswith(u"/bridge/laudo")

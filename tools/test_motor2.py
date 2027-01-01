@@ -934,12 +934,32 @@ def teste_a_bag_bowel_oar_e_construcao_registrada():
            hi != HASH_DA_BAG_BOWEL)
     checar(u"a suavizacao final e de 20 mm (o dobro dos 10 de antes)",
            RC.SUAVIZACAO_BAG_OAR_MM == 20.0)
-    checar(u"a folga dos vizinhos e de 5 mm",
+    checar(u"a folga do iliopsoas e do baco e de 5 mm",
            RC.FOLGA_DOS_VIZINHOS_DA_BAG_MM == 5.0)
+    import radai_pelve_margem
+    checar(u"a folga dos grandes vasos e a margem da drenagem pelvica",
+           RC.FOLGA_DOS_VASOS_DA_BAG_MM == radai_pelve_margem.MARGEM_MM)
+
+
+def teste_os_cantos_da_bag_oar():
+    secao(u"os cantos da Bag_Bowel_OAR em cada corte")
+    m = np.zeros(G.shape if hasattr(G, "shape") else (24, 100, 100), bool)
+    m[8:14, 20:70, 20:70] = True
+    m[8:14, 70:92, 44:46] = True
+    r = RC.arredondar_cortes(m, RC.CANTO_DA_BAG_MM, G)
+    checar(u"a ponta estreita sai", not r[8:14, 74:92].any())
+    checar(u"o arredondamento so tira", not (r & ~m).any())
+    checar(u"o meio de cada lado continua no lugar",
+           r[10, 45, 20:70].all() and r[10, 20:70, 30].all())
+    checar(u"a quina de 90 graus vira arco", not r[10, 20, 20] and r[10, 24, 24])
+    fino = np.zeros_like(m)
+    fino[10, 40:42, 20:80] = True
+    checar(u"corte sem espessura para o disco fica vazio, sem erro",
+           not RC.arredondar_cortes(fino, RC.CANTO_DA_BAG_MM, G).any())
 
 
 HASH_DA_BAG_BOWEL = (
-    # A receita conta e seleciona as mesmas componentes em uma única rotulação.
+
     "1b63050505fbb9f51957cab3e979fd6f40a1f2cb417ad14140f228e66087229e")
 
 
@@ -1057,18 +1077,19 @@ def teste_a_receita_da_bag_bowel_oar():
             & ~(m["kidney_left"] | m["kidney_right"]))
     checar(u"nada nos rins, na aorta, na cava, nem atras da loja renal",
            not (bag & duros).any() and not (bag & loja & ~alcas).any())
-    perto = (radai_geom.expandir(m["aorta"] | m["inferior_vena_cava"], 5.0, G)
+    perto = (radai_geom.expandir(m["aorta"] | m["inferior_vena_cava"],
+                                 RC.FOLGA_DOS_VASOS_DA_BAG_MM, G)
              & ~(m["aorta"] | m["inferior_vena_cava"]))
-    checar(u"nada a 5 mm da aorta nem da cava (fora dos orgaos inteiros)",
+    checar(u"nada a 7 mm da aorta nem da cava (fora dos orgaos inteiros)",
            not (bag & perto & ~alcas).any(),
            u"%d voxels" % int((bag & perto & ~alcas).sum()))
-    velho_f = RC.FOLGA_DOS_VIZINHOS_DA_BAG_MM
-    RC.FOLGA_DOS_VIZINHOS_DA_BAG_MM = 0.5
+    velho_f = RC.FOLGA_DOS_VASOS_DA_BAG_MM
+    RC.FOLGA_DOS_VASOS_DA_BAG_MM = 0.5
     try:
         bf, _c = _bag(m)
     finally:
-        RC.FOLGA_DOS_VIZINHOS_DA_BAG_MM = velho_f
-    checar(u"ISCA: sem a folga de 5 mm, a Bag encosta na aorta e na cava",
+        RC.FOLGA_DOS_VASOS_DA_BAG_MM = velho_f
+    checar(u"ISCA: sem a folga de 7 mm, a Bag encosta na aorta e na cava",
            bool((bf & perto & ~alcas).any()))
     velho_r = RC.reaplicar_exclusoes
     RC.reaplicar_exclusoes = lambda b, livre: b
@@ -1531,8 +1552,9 @@ def teste_a_bag_oar_na_volta_do_rtstruct():
                  ("prostate", "total_v3", caixa(0, 4, 35, 42, 46, 53)),
                  ("urinary_bladder", "total_v3", caixa(0, 6, 35, 56, 55, 76))]
         _sd_auto, r, _linhas = _rodar(tmp, serie, _cruas(itens))
+
         sd, rf, _linhas_full = _rodar(tmp, serie, _cruas(itens), modo="perso",
-                                      anatomia_geral_full=True)
+                                      anatomia_geral_full=True, protocolos=("pelve",))
         full, oar = set(rf["estruturas_full"]), set(r["estruturas"])
         checar(u"Bag_Bowel_OAR_ai no FULL e no OAR; a Bag_Bowel_ai so no FULL",
                {"Bag_Bowel_OAR_ai", "Bag_Bowel_ai"} <= full
@@ -2190,6 +2212,7 @@ def main():
               teste_oculomotor_so_por_ato_declarado,
               teste_o_globo_ocular,
               teste_a_bag_bowel_oar_e_construcao_registrada,
+              teste_os_cantos_da_bag_oar,
               teste_a_bag_bowel_ai_declara_a_prostata,
               teste_a_receita_da_bag_bowel_oar,
               teste_a_folga_dos_vizinhos_e_os_orgaos_inteiros,

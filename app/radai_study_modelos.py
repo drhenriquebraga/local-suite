@@ -104,7 +104,7 @@ def repartir_intestino(engine, reto, colon, delgado, quadris, grade):
 
 
 def aplicar(saida, masks, origem, destinos, regioes, grade, dispositivo, python_exe,
-            usar_arcos=True, usar_reto=True, full=False, base_ts=None, marcadas=()):
+            usar_arcos=True, usar_reto=True, full=False, base_ts=None, marcadas=(), conferir_reto=None):
     import radai_cache_tasks as cache
     engine = saida.engine
     resultado = {"limites": {}, "pelve_jhu": False, "tempos": [], "avisos": [], "detalhes": {}}
@@ -199,8 +199,6 @@ def aplicar(saida, masks, origem, destinos, regioes, grade, dispositivo, python_
             raise ValueError("reto incompatível com a grade da TC")
         if not mask.any():
             raise SemLocalizacao("A rede não produziu contorno de reto neste campo.")
-        reto = engine.MascaraCompacta.de(mask)
-        del mask
 
 
         def base(chave):
@@ -208,6 +206,19 @@ def aplicar(saida, masks, origem, destinos, regioes, grade, dispositivo, python_
                 return base_ts.compacta(chave) if hasattr(base_ts, "compacta") else base_ts[chave]
             return masks.get(chave)
 
+        if grade is not None:
+            import radai_reto_limite
+            pedido = conferir_reto or {}
+            mask, conferido = radai_reto_limite.conferir(
+                mask, base, grade, cortar=not pedido.get("tumor"), utero=pedido.get("utero"))
+            mask = radai_reto_limite.liso(mask, base, grade, pedido.get("utero"))
+            nota = conferido.pop("aviso", None)
+            if nota:
+                aviso(nota)
+                resultado["observacoes"] = {"rectum": nota}
+            detalhes = dict(detalhes, **conferido)
+        reto = engine.MascaraCompacta.de(mask)
+        del mask
         colon = base("colon")
         delgado = base("small_intestine")
         if delgado is None:

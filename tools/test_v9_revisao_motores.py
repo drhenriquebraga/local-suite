@@ -120,7 +120,7 @@ class RevisaoMotores(unittest.TestCase):
     def test_study_torax_ancora_no_heart_ai_com_pericardio(self):
         self._conferir_coracao('torax_mama', ['moose_lv'])
 
-    def test_mama_sem_full_entrega_os_dois_ventriculos(self):
+    def test_mama_sem_full_entrega_so_o_ventriculo_esquerdo(self):
         self._conferir_coracao('mama', [])
 
     def _conferir_coracao(self, codigo, avulsas):
@@ -169,7 +169,8 @@ class RevisaoMotores(unittest.TestCase):
             self.assertEqual(captures['campo'],ref_campo(captures['heart_final']))
             rt=pydicom.dcmread(str(ret['entregue']))
             nomes={str(n.ROIName) for n in rt.StructureSetROISequence}
-            self.assertTrue({'Ventricle_L_ai','Ventricle_R_ai'} <= nomes,nomes)
+            self.assertIn('Ventricle_L_ai',nomes)
+            self.assertEqual('Ventricle_R_ai' in nomes,codigo!='mama',nomes)
             if codigo == 'mama':
                 self.assertNotIn('Myocardium_ai', nomes)
             self._conferir_ventriculos(rt, cee)
@@ -186,7 +187,7 @@ class RevisaoMotores(unittest.TestCase):
             return len(aneis[nome])
         self.assertGreater(cortes('Ventricle_L_ai'),int(cavidade.any((1,2)).sum()))
         for nome in ('Ventricle_L_ai','Ventricle_R_ai'):
-            for z,meus in aneis[nome].items():
+            for z,meus in aneis.get(nome,{}).items():
                 for p in meus:
                     self.assertTrue(radai_geom._dentro_dos_aneis(p,aneis['Heart_ai'][z]).all(),(nome,z))
 

@@ -4,7 +4,11 @@ import hashlib
 import json
 
 from .model_registry import get_model_spec, load_catalog
-from .study_protocols import anatomical_tps_name, result_classes
+from .study_protocols import LESION, METASTASIS, VESSELS, anatomical_tps_name, result_classes
+
+# A lesão procurada sai em amarelo puro, como o nódulo do pulmão na TC.
+FINDING_COLOR = (255, 255, 0)
+FINDINGS = {(METASTASIS, LESION), ('metastasis_qtim', LESION)}
 
 
 @dataclass(frozen=True)
@@ -37,7 +41,11 @@ def make_roi_identity(model_id, class_id, revision, *, catalog=None, protocol=No
     description = (f'Sugestao nao aprovada. NeuroRT / modelo {model_id} / classe {class_id} '
                    f'/ revisao {revision} / artefato {spec["revision"]}. '
                    'Mascara na referencia original; sem CTV automatico ou registro RM-TC.')
+    if (model_id, class_id) == (METASTASIS, VESSELS):
+        description += (' Calculada da imagem em volta de cada lesao. Arteria, veia, dura e plexo realcam igual; '
+                        'vaso fino pode faltar.')
     return RoiIdentity('roi-' + digest, short + '_ai', description,
+                       FINDING_COLOR if (model_id, class_id) in FINDINGS else
                        tuple(64 + int(digest[i:i+2], 16) % 192 for i in (0, 2, 4)))
 
 

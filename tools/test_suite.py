@@ -172,10 +172,10 @@ def teste_nenhum_texto_cita_o_que_saiu():
     achados = _citam_o_que_saiu(textos)
     checar("nenhum texto cita modo, motor ou task que saiu", not achados,
            "; ".join(achados[:4]))
-    checar("  isca: um `nao_faz` que diga «o lote da noite executa o modo "
+    checar("  isca: um `nao_faz` que diga «a Ronda Automática executa o modo "
            "Padrao» e acusado",
            _citam_o_que_saiu([("x", "nao_faz[0]",
-                               u"o lote da noite executa o modo Padrão")])
+                               u"a Ronda Automática executa o modo Padrão")])
            == ["x.nao_faz[0]: «modo padrao»"])
     _velha = {"AJUDA": {"autocontorno": {u"O que não faz": (
         u"Não roda biblioteca de achado por omissão: o modo "

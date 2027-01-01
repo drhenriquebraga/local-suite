@@ -475,7 +475,7 @@ def teste_so_stdlib_e_o_que_o_bundle_tem():
     importa = set(re.findall(r"^\s*import\s+([a-zA-Z_][\w.]*)", src, re.M))
     importa |= set(re.findall(r"^\s*from\s+([a-zA-Z_][\w.]*)", src, re.M))
     permitidos = {"hashlib", "hmac", "os", "threading", "collections", "tempfile", "numpy", "pydicom",
-                  "radai_dicom", "radai_recon3d", "struct", "zlib", "io", "sys",
+                  "radai_dicom", "radai_multiquadro", "radai_recon3d", "struct", "zlib", "io", "sys",
                   "traceback", "itertools", "radai_patient_view", "radai_records", "radai_archive", "radai_pixels_lote",
                   "pydicom.pixels", "pydicom.dataset", "pydicom.uid"}
     fora = sorted(importa - permitidos)

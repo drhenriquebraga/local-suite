@@ -341,6 +341,7 @@ def teste_o_rodar_agora_roda_o_estudo_3d():
     class _Saida(object):
         def __init__(self, *a, **k):
             self.gravados = []
+            self.lados = ()
             self.tamanhos_publicados = {}
             self.meta_do_full = {}
 
@@ -349,8 +350,6 @@ def teste_o_rodar_agora_roda_o_estudo_3d():
 
         def full_e_oar(self, cruas, **k):
             chamadas["full"].append(sorted(cruas))
-            if (k.get("comparadores") or {}).get("ts"):
-                chamadas["cru"].append(sorted(cruas))
             self.gravados.append("oar")
             if grava_o_rs["sim"]:
                 from pydicom.dataset import FileDataset, FileMetaDataset, Dataset
@@ -422,9 +421,8 @@ def teste_o_rodar_agora_roda_o_estudo_3d():
                and "vasos_teste" not in f, str(f))
         p = chamadas["plugins"][-1] if chamadas["plugins"] else None
         checar(u"a task entra no RTSTRUCT principal, sem duplicar arquivo por plugin", p is None, str(p))
-        c = chamadas["cru"][-1] if chamadas["cru"] else None
-        checar(u"  e o TS cru pedido recebe o achado", c is not None and "lung_nodules" in c,
-               str(c))
+        c = chamadas["cru"]
+        checar(u"  e o TS cru, que saiu do app, não é gravado nem quando um pedido antigo o traz", c == [], str(c))
         mp = chamadas["mapa"][-1] if chamadas["mapa"] else None
         checar(u"a entrega nova não cria mapa de rótulos separado", mp is None, str(mp))
         d = chamadas["done"][-1] if chamadas["done"] else {}

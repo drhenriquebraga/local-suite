@@ -131,7 +131,8 @@ def teste_o_registro_aceita_o_par_original_e_enxuto():
     import re
     import radai_models as M
     from pathlib import Path
-    esperado = {"hnlnl": 10, "cranio_buti": 1, "moose": 4, "cads_open": 1}
+    esperado = {"hnlnl": 10, "cranio_buti": 1, "moose": 2, "moose_ribs": 1,
+                "cads_open": 1, "cads_558": 1}
     for ident, n in sorted(esperado.items()):
         m = M.MODELOS[ident]
         enx = m.get("enxuto") or {}

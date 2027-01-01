@@ -1205,6 +1205,7 @@ function r3Abrir(b, rotulo){
  var dono = r3Leitura;
  r3CacheVisor.abrir();
  if(window.r3PalcoReiniciar) r3PalcoReiniciar();
+ if(window.r3LesoesFechar) r3LesoesFechar();
  R3.historicoPlanar = false;
  var pp = r3Popup(); if(pp) pp.fechar();
  document.querySelectorAll('[data-r3-modo]').forEach(link=>{
@@ -2460,7 +2461,7 @@ FERRAMENTAS_3D = {
 }
 
 PROTOCOLO_TORACICO = u"anatomia_toracica"
-RODAR_ANATOMIA_GERAL = u"/lote?protocolo_3d=anatomia_geral"
+RODAR_ANATOMIA_GERAL = u"/estudo/rodar"
 
 def _ajuda_exporta():
     import html
@@ -2573,7 +2574,7 @@ def _html_passo_serie(fer=None):
                 u'<span class="ui-cartao-ic" aria-hidden="true">%s</span>'
                 u'<span class="ui-cartao-tx"><span class="ui-cartao-tit" '
                 u'data-radai-frase>Segmentar novo caso</span>'
-                u'<span class="ui-cartao-rot" data-radai-frase>Rodar agora</span>'
+                u'<span class="ui-cartao-rot" data-radai-frase>Estudo Anatômico</span>'
                 u'</span><span class="ui-cartao-seta" aria-hidden="true">%s</span></a>'
                 % (RODAR_ANATOMIA_GERAL, radai_ui.icone(u"mais"), radai_ui.icone(u"direita")))
         escolher = u'<div class="ui-cartoes">' + escolher + novo + u'</div>'
@@ -2759,17 +2760,18 @@ def pagina(ferramenta="geral"):
     import radai_viewer
     import radai_recon3d_planos as planos
     import radai_contour_volume_ui
+    import radai_recon3d_lesoes as lesoes
     fer = ferramenta if ferramenta in ("geral", "neuro", "toracica") else "geral"
     f = FERRAMENTAS_3D[fer]
     palco = radai_ui.passo(u"2", u"Reconstrução 3D",
                            html_palco(fer, desenho=True)
-                           + _html_miniaturas(), ident=u"r3_p2")
+                           + _html_miniaturas() + lesoes.HTML, ident=u"r3_p2")
     corpo = (_html_cabeca(fer, AJUDA_DA_TELA["geral" if fer == "neuro" else fer]) + controles_unificados() + _html_passo_serie(fer)
              + palco + radai_ui.alerta(ALERTA_DA_TELA))
     import radai_projection
     js = (radai_viewer.JS_3D + radai_projection.JS_CONVENCAO + JS_MALHA + JS_GRAVAR
           + JS_SERIE + radai_contour_volume_ui.JS + JS_LOCAL
-          + planos.JS + JS_DESENHO + radai_rt_importar.JS)
+          + planos.JS + JS_DESENHO + radai_rt_importar.JS + lesoes.JS)
     return (u'<!doctype html><html><head><meta charset="utf-8">'
             u'<title>%s</title>'
             u'<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -2933,6 +2935,34 @@ def montar(app):
     @app.get("/api/recon3d/estado")
     async def _estado(request: Request, b: str = ""):
         return await _ler_visor(request, b, _estado_serie, request, b)
+
+    @app.get("/api/recon3d/lesoes")
+    async def _lesoes(request: Request, b: str = ""):
+        return await _ler_visor(request, b, _lesoes_da_serie, request, b)
+
+    def _lesoes_da_serie(request, b):
+        leitor = getattr(app.state, "neuro_native_review", None)
+        if leitor is None or not leitor.authorize(request) or not hasattr(leitor, "lesions"):
+            return {}
+        import radai_recon3d_lesoes
+        pasta, uid = ("", "") if b.startswith("neuro:") else _pasta_do_bilhete(b)
+        if not uid and not b.startswith("neuro:"):
+            return {}
+        def grade():
+            if b.startswith("neuro:"):
+                return leitor.display_grid(b)
+            from radai_mpr_geometry import PatientGrid
+            v, esp, _s, origem, direcao = _snapshot_do_volume(pasta, uid)
+            g = PatientGrid(v.shape, esp, origem, direcao)
+            return {"indices": g.indices, "forma": g.shape, "adquirido": list(esp)[::-1]}
+        # GUARDA: as lesões são acréscimo; falha delas nunca impede de abrir a série.
+        try:
+            return radai_recon3d_lesoes.ler(leitor, b, uid, grade)
+        except Exception as e:
+            _conferir_visor()
+            import radai_thumbnail
+            radai_thumbnail.registrar_falha(u"reconstrucoes 3D, lesões", e, bilhete=b)
+            return {}
 
     def _estado_serie(request, b):
         import radai_recon3d

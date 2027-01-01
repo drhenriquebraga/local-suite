@@ -16,9 +16,11 @@ from . import __version__
 from .adapters.base import RunCancelled
 from .contracts import (validate_identifier, validate_study_request, validate_model_result,
                         validate_worker_progress)
+from .lesion_refine import host_signature, refinement_failed, rehome
 from .model_registry import load_catalog, verify_artifacts
 from .orchestrator import StudyRunContext, build_study_plan, run_study
 from .series_selection import describe_resolved_series, describe_series, suggest_bindings, evaluate_eligibility
+from .study_protocols import METASTASIS, restored_request, stored_request
 from .study_types import SeriesDescriptor
 from .integrity import sha256_file
 from .execution_errors import ProcessTreeUnconfirmed
@@ -354,7 +356,7 @@ class StudyService:
                 for item in request.studies:
                     job = self._jobs[item.study_id]; directory = job['directory']
                     directory.mkdir(parents=True, exist_ok=False)
-                    atomic_json(directory / 'request.json', request.to_dict())
+                    atomic_json(directory / 'request.json', stored_request(request.to_dict()))
                     atomic_json(directory / 'request-intent.json', payload)
                     atomic_json(directory / 'source-bindings.json', sources)
                     if snapshot is not None:
@@ -380,7 +382,7 @@ class StudyService:
                         except Exception: pass
                     try:
                         directory = job['directory']; directory.mkdir(parents=True, exist_ok=True)
-                        atomic_json(directory / 'request.json', request.to_dict())
+                        atomic_json(directory / 'request.json', stored_request(request.to_dict()))
                         atomic_json(directory / 'request-intent.json', payload)
                         atomic_json(directory / 'source-bindings.json', sources)
                         with (directory / 'errors.log').open('a', encoding='utf-8') as stream:
@@ -670,6 +672,8 @@ class StudyService:
                 identity['protocol_id'] = item.protocol_id
             if item.plan:
                 identity.update(anatomy=item.plan['anatomy'], study_classes=item.plan['rois'][mid])
+            if mid == METASTASIS:
+                identity['host_refinement'] = host_signature(self.settings.host_app)
             keys[mid] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         return keys
 
@@ -719,7 +723,7 @@ class StudyService:
                 raise RuntimeError('Aguarde o estudo encerrar antes de repetir.')
             self._require_safe_launch()
             old = job['directory']
-            payload = json.loads((old / 'request.json').read_text(encoding='utf-8'))
+            payload = restored_request(json.loads((old / 'request.json').read_text(encoding='utf-8')))
             sources = json.loads((old / 'source-bindings.json').read_text(encoding='utf-8'))
             cached = old / 'preparation-cache.json'
             from types import SimpleNamespace
@@ -744,7 +748,7 @@ class StudyService:
                 old_keys = json.loads((old / 'execution-keys.json').read_text(encoding='utf-8'))
                 previous = {r.model_id: {'execution_key': old_keys.get(r.model_id), 'result': r}
                             for r in saved.results if r.model_id in item.model_ids and
-                            (export_partial or r.status in ('completed', 'empty'))}
+                            (export_partial or r.status in ('completed', 'empty') and not refinement_failed(r))}
             except (OSError, ValueError): pass
             if export_partial and (job['status'] != 'partial' or set(previous) != set(item.model_ids)
                     or not request.export_rtstruct or saved.export_status != 'pending'
@@ -769,11 +773,16 @@ class StudyService:
                         shutil.copyfile(artifact.path, target)
                         if sha256_file(target) != record['sha256']:
                             raise ValueError('Máscara anterior alterada durante a cópia.')
-                        restored.append(replace(mask, path=str(target)))
+                        mask, package = replace(mask, path=str(target)), mask.provenance.get('lesion_package')
+                        if package is not None:
+                            record = next(a for a in saved.artifacts if a['path'] == package)
+                            stored = self.store.resolve_artifact(ident, record['artifact_id'])
+                            mask = rehome(mask, stored.path, record['sha256'], target.parent)
+                        restored.append(mask)
                     previous[mid]['result'] = replace(cached_result['result'], masks=restored)
                 except (OSError, ValueError, StopIteration):
                     previous.pop(mid)
-            atomic_json(directory / 'request.json', request.to_dict())
+            atomic_json(directory / 'request.json', stored_request(request.to_dict()))
             atomic_json(directory / 'source-bindings.json', sources)
             snapshot = None
             if (old / 'nidus-snapshot.json').is_file():

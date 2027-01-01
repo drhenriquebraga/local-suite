@@ -44,6 +44,9 @@ MODELOS = {
             "Dataset558_OAR258/nnUNetTrainerNoMirroring__nnUNetResEncUNetLPlans__3d_fullres/plans.json": "eacf0b4b1896ab0f037ad4e75a7d4539fe1e9cf2231f4ebc132ff426447457cf",
             "Dataset558_OAR258/nnUNetTrainerNoMirroring__nnUNetResEncUNetLPlans__3d_fullres/dataset.json": "53ef780b8b5bed6e5936f811f8b2821e362bd77ec6b1473505a29c76b4c3d4c3",
             "Dataset558_OAR258/nnUNetTrainerNoMirroring__nnUNetResEncUNetLPlans__3d_fullres/fold_all/checkpoint_final.pth": "78e952f00e93e0a3161f68611334fc496eba506d2223e652f81d8c7a16049b7e"},
+        "enxuto": {
+            "Dataset558_OAR258/nnUNetTrainerNoMirroring__nnUNetResEncUNetLPlans__3d_fullres/fold_all/checkpoint_final.pth": (
+                411_712_994, "4c8e5948fb7bbdbf54486b81a9f68f38ca628477777ecbeb508f48896e79a372")},
         "licenca": "CC BY-SA 4.0 · CADS Open", "uso_permitido": "livre",
         "observacao": "Dataset558, variante open. Origem e documentação na bibliografia."},
     "totalsegmentator": {
@@ -55,7 +58,7 @@ MODELOS = {
         "uso_permitido": "livre",
         "gpu_min_gb": 6,
         "observacao": u"Já validado em campo: 7 estruturas numa CT real, 4m47s "
-                      u"em CPU para uma task. É o padrão do lote noturno.",
+                      u"em CPU para uma task. É o padrão da Ronda Automática.",
     },
     "cads_open": {
         "versao_publicada": "cads-model-open_v1.0.0",
@@ -200,6 +203,31 @@ MODELOS = {
         "precisa_python": ["torch"],
         "observacao": "Pesos oficiais para TC pélvica masculina. O arquivo ZIP de metadados é lido diretamente pelo motor.",
     },
+    "musculos_ombro": {
+        "nome": "MuscleMap — músculos do ombro para as drenagens da mama",
+        "motor": "musculos_ombro",
+        "embutido": False,
+        "versao_publicada": "Zenodo 21929873 · versão 1.4",
+        "arquivos": [
+            ("contrast_agnostic_wholebody_model.pth", 104884148),
+            ("contrast_agnostic_wholebody_model.json", 10555),
+        ],
+        "url_por_arquivo": {
+            "contrast_agnostic_wholebody_model.pth": (
+                "https://zenodo.org/records/21929873/files/contrast_agnostic_wholebody_model.pth"),
+            "contrast_agnostic_wholebody_model.json": (
+                "https://zenodo.org/records/21929873/files/contrast_agnostic_wholebody_model.json"),
+        },
+        "sha256": {
+            "contrast_agnostic_wholebody_model.pth": "45dfa2843d2e0b1fd842152d6a79bfd4bcb90899c076ceb6346c59da9a79a16c",
+            "contrast_agnostic_wholebody_model.json": "82c74f854ab74d8770e6e2b9a240bd23ccc646a7b71b13e6cfd8f9919d2acb26",
+        },
+        "licenca": "MuscleMap (McKay et al.) · pesos sob MIT",
+        "uso_permitido": "livre",
+        "precisa_python": ["torch", "monai"],
+        "observacao": ("Rede de músculos em 2D, com 113 rótulos, treinada em RM e TC. Só roda quando uma drenagem "
+                       "da mama é pedida. Os músculos limitam os níveis e não são entregues como contorno."),
+    },
     "moose_ribs": {
         "nome": "MOOSE — complemento posterior das costelas",
         "motor": "moose_ribs",
@@ -222,6 +250,11 @@ MODELOS = {
             "Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/fold_all/checkpoint_final.pth":
                 "506ed2d15dd14f8ac285f98eae6b4c1f2a31b8d50727065c8771959be80ea5b3",
         },
+        "enxuto": {
+            "Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/fold_all/checkpoint_final.pth": (
+                126_225_946, "6a2ae159a541f432552851d2469388f55edda172582612bb62c354038386bec7"),
+        },
+        "sem_uso": ("Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/fold_all/checkpoint_best.pth",),
         "id_moose": "clin_ct_ribs",
         "pasta_dataset": "Dataset444_Ribs",
         "treinador": "nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres",
@@ -251,22 +284,10 @@ MODELOS = {
         "enxuto": {
             "Dataset778_Body_composition/"
             "nnUNetTrainer_2000epochs__nnUNetPlans__3d_fullres/fold_all/"
-            "checkpoint_best.pth":
-                (179_858_226,
-                 "336dd26b3e3484a26a7d59f733943ae209d17e499542fa7ea3122fc1"
-                 "fb592dd9"),
-            "Dataset778_Body_composition/"
-            "nnUNetTrainer_2000epochs__nnUNetPlans__3d_fullres/fold_all/"
             "checkpoint_final.pth":
                 (179_858_674,
                  "c01892afc3c3df7618d9d138e9c180889b9c6a45f960fd0aa53cfedb"
                  "6262ebb8"),
-            "Dataset888_Cardiac/"
-            "nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/"
-            "fold_all/checkpoint_best.pth":
-                (124_526_426,
-                 "66e16a6a64da905998be0db1e94bb3950d974b2c63e51e41d58157d5"
-                 "923138f7"),
             "Dataset888_Cardiac/"
             "nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/"
             "fold_all/checkpoint_final.pth":
@@ -274,6 +295,15 @@ MODELOS = {
                  "66e16a6a64da905998be0db1e94bb3950d974b2c63e51e41d58157d5"
                  "923138f7"),
         },
+        # GUARDA: vale para estes arquivos, não para todo checkpoint_best: o DRAW 720 da pelve abre o dele.
+        "sem_uso": (
+            "Dataset778_Body_composition/"
+            "nnUNetTrainer_2000epochs__nnUNetPlans__3d_fullres/fold_all/"
+            "checkpoint_best.pth",
+            "Dataset888_Cardiac/"
+            "nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/"
+            "fold_all/checkpoint_best.pth",
+        ),
         "url_por_arquivo": {
             "clin_ct_cardiac_ras_21052025.zip":
                 ("https://github.com/ENHANCE-PET/MOOSE/releases/download/"
@@ -989,8 +1019,8 @@ def _extrair_se_preciso(ident, m, destino):
             ruim = z.testzip()
             if ruim:
                 raise ValueError("entrada corrompida no %s: %s" % (rel, ruim))
-            dentro = z.namelist()
-            z.extractall(str(destino))
+            dentro = [n for n in z.namelist() if n not in m.get("sem_uso", ())]
+            z.extractall(str(destino), dentro)
         nomes.extend(dentro)
         feitos.append((rel, len(dentro)))
         parcial.write_text(u"%d arquivos extraidos de %s, CRC conferido\n"

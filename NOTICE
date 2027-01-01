@@ -161,6 +161,7 @@ Cubero et al. — CT head-and-neck organs at risk
   https://doi.org/10.5281/zenodo.17303778
   https://creativecommons.org/licenses/by/4.0/
 
+--------------------------------------------------------------------------------
 CADS (variante `open`)
 --------------------------------------------------------------------------------
   Autoria   Xu M. et al., CADS: A Comprehensive Anatomical Dataset and
@@ -193,13 +194,14 @@ CADS (variante `open`)
   que sai dele NAO produz obra derivada. Fazer fine-tune com dado da casa
   produz, e esse peso teria de ser redistribuido sob CC BY-SA 4.0.
 
-  MODIFICACAO DO PESO (CC BY-SA 4.0, secao 3(a)(1)(B)). Nos pacotes montados
-  a partir da v8.7 -- e nao na instalacao direta numa estacao --, o
-  preparador tira do checkpoint o estado do otimizador (optimizer_state), que
-  so serve ao treino. Os pesos da rede e as demais entradas ficam identicos
-  byte a byte ao original; o arquivo modificado leva dentro dele o aviso da
-  modificacao, e o MANIFESTO.txt do pacote lista a soma SHA-256 de antes e a
-  de depois. O checkpoint modificado continua sob a CC BY-SA 4.0.
+  MODIFICACAO DOS PESOS (CC BY-SA 4.0, secao 3(a)(1)(B)). Nos pacotes
+  montados e tambem na instalacao direta numa estacao, o preparador tira dos
+  checkpoints dos dois modelos (Dataset556 e Dataset558) o estado do
+  otimizador (optimizer_state), que so serve ao treino. Os pesos da rede e as
+  demais entradas ficam identicos byte a byte ao original; cada arquivo
+  modificado leva dentro dele o aviso da modificacao, e o MANIFESTO.txt do
+  pacote lista a soma SHA-256 de antes e a de depois. Os checkpoints
+  modificados continuam sob a CC BY-SA 4.0.
 
 --------------------------------------------------------------------------------
 Niveis linfonodais de cabeca e pescoco
@@ -240,8 +242,8 @@ Niveis linfonodais de cabeca e pescoco
   do STUDY de cabeca e pescoco vem do Cubero. O FULL conserva as parotidas do STUDY.
 
   MODIFICACAO DOS PESOS. A CC0 nao pede que ela seja indicada, e ela esta
-  aqui assim mesmo: nos pacotes montados a partir da v8.7 -- e nao na
-  instalacao direta numa estacao --, o preparador tira dos dez checkpoints do
+  aqui assim mesmo: nos pacotes montados e tambem na instalacao direta numa
+  estacao, o preparador tira dos dez checkpoints do
   ensemble o estado do otimizador (optimizer_state_dict, no formato do
   nnU-Net v1), que so serve ao treino. Os pesos da rede e as demais entradas
   ficam identicos byte a byte ao original; cada arquivo modificado leva
@@ -258,6 +260,20 @@ JHU-MICA / TwoStepMalePelvicCTSeg
             encontra em data/LICENCA-JHU-MICA.txt na instalacao. Os autores
             publicam os checkpoints sem licenca especifica declarada para os
             pesos. Os quatro arquivos originais sao identificados no manifesto.
+
+--------------------------------------------------------------------------------
+MuscleMap 1.4 (musculos do ombro, para as drenagens da mama)
+--------------------------------------------------------------------------------
+  Autoria   McKay MJ, Weber KA 2nd, Wesselink EO, et al. (projeto MuscleMap).
+  Origem    https://github.com/MuscleMap/MuscleMap
+  Pesos     https://zenodo.org/records/21929873
+  Citar     MuscleMap: An Open-Source, Community-Supported Consortium for
+            Whole-Body Quantitative MRI of Muscle. J Imaging. 2024;10(11):262.
+            doi:10.3390/jimaging10110262
+  Licenca   MIT (codigo e PESOS). Copyright (c) 2023 MuscleMap.
+            https://spdx.org/licenses/MIT.html
+  Texto     data/LICENCA-MUSCLEMAP.txt, na instalacao. Os dois arquivos da
+            rede seguem sem alteracao, identificados no manifesto.
 
 --------------------------------------------------------------------------------
 Drenagens pelvicas (pacote Pelve C19, instalado a parte)
@@ -353,14 +369,14 @@ MOOSE (ENHANCE.PET)
   (RS_RadAI_MSE_*), com o sufixo `_mse`, e NAO entra no RTSTRUCT entregue.
 
   O Dataset444_Ribs e um recurso separado para complementar posteriormente
-  as costelas de um STUDY que ja as entrega. O preparador mantem o checkpoint
-  original da release. Os dois comparadores acima mantem sua selecao propria.
+  as costelas de um STUDY que ja as entrega. Os dois comparadores acima
+  mantem sua selecao propria.
 
   MODIFICACAO DOS PESOS (CC BY 4.0, secao 3(a)(1)(B)). Nos pacotes montados
-  a partir da v8.7 -- e nao na instalacao direta numa estacao --, o
-  preparador tira dos checkpoints dos dois modelos (checkpoint_best e
-  checkpoint_final de cada um) o estado do otimizador (optimizer_state), que
-  so serve ao treino. Os pesos da rede e as demais entradas ficam identicos
+  e tambem na instalacao direta numa estacao, o preparador tira do
+  checkpoint_final dos tres modelos o estado do otimizador (optimizer_state),
+  que so serve ao treino. O checkpoint_best, que o programa nao abre, fica de
+  fora. Os pesos da rede e as demais entradas ficam identicos
   byte a byte ao original; cada arquivo modificado leva dentro dele o aviso
   da modificacao, e o MANIFESTO.txt do pacote lista a soma SHA-256 de antes e
   a de depois.
@@ -397,8 +413,8 @@ CT Brain Segmentation Radiotherapy (estruturas do encefalo em TC)
   entregue) e o cerebelo, os ventriculos e a linha media (so o conjunto
   completo). O encefalo e os nervos opticos continuam os do TotalSegmentator.
 
-  MODIFICACAO DO PESO. Nos pacotes montados a partir da v8.7 -- e nao na
-  instalacao direta numa estacao --, o preparador tira do checkpoint o
+  MODIFICACAO DO PESO. Nos pacotes montados e tambem na instalacao
+  direta numa estacao, o preparador tira do checkpoint o
   estado do otimizador (optimizer_state), que so serve ao treino. Os pesos
   da rede e as demais entradas ficam identicos byte a byte ao original; o
   arquivo modificado leva dentro dele o aviso da modificacao, o MANIFESTO.txt
@@ -748,7 +764,7 @@ APROVADA (`ApprovalStatus = UNAPPROVED`), com sufixo de procedencia no nome:
 
   _ai    pipeline deste projeto (TotalSegmentator + pos-processamento)
   _ts    TotalSegmentator sem pos-processamento (so o indice 26 fundido
-         ao sacro)
+         ao sacro), em arquivo gravado por versao anterior
   _nv    NV-Segment-CT (NVIDIA)
   _cds   CADS (variante `open`)
   _mse   MOOSE (ENHANCE.PET)
@@ -805,6 +821,8 @@ PRV LAD Coronary (github.com/drhenriquebraga/prv-lad-coronary), Dr. Henrique Bra
 
 Via óptica e hipófise (app/radai_quiasma.py e app/radai_via_optica.py), Dr. Henrique Braga, Apache-2.0. Localiza o quiasma e a hipófise na TC por regras anatômicas sobre os nervos ópticos e o osso da sela, completa os nervos até o quiasma e desenha os tratos e a haste, sem rede treinada. O arquivo app/data/sela-modelo.json guarda a média de recortes da base do crânio do TotalSegmentator CT dataset v2.0.1, de Wasserthal J. et al., sob CC BY 4.0 (https://doi.org/10.5281/zenodo.10047292, https://creativecommons.org/licenses/by/4.0/). Alterações: recortes alinhados entre si, com média e simetria aplicadas. Não contém imagem de pessoa.
 
+Tiras da ajuda das tarefas e dos protocolos e figura do Estudo de caso (app/data/ajuda-tasks/tira-*.webp e estudo-de-caso.webp). Cada uma mostra um caso do TotalSegmentator CT dataset v2.0.1, de Wasserthal J. et al., sob CC BY 4.0 (https://doi.org/10.5281/zenodo.10047292, https://creativecommons.org/licenses/by/4.0/). Alterações: cortes e 3D da TC com as estruturas marcadas, em WebP; no corte sagital da cabeça, o perfil do rosto foi apagado; no caso s0829, o ruído dos cortes foi suavizado. O caso de cada figura está em data/ajuda-tasks/fontes.json.
+
 BodyParts3D / Anatomography — ilustrações anatômicas da ajuda das tarefas
 
 BodyParts3D, © 2008 The Database Center for Life Science.
@@ -816,3 +834,26 @@ identifica seu título, crédito, arquivo de origem e transformação.
 Licença: https://creativecommons.org/licenses/by-sa/2.1/jp/
 Distribuição utilizada: https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/tree/2c83c698788cff57f6317bddcf712e7acfbea7d8
 Aviso da distribuição: https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/blob/2c83c698788cff57f6317bddcf712e7acfbea7d8/assets/BodyParts3D_data/LICENSE_content
+
+Figuras das novidades das versões (app/data/novidades/*.webp)
+
+As TCs são casos do TotalSegmentator CT dataset v2.0.1, de Wasserthal J. et al.,
+sob CC BY 4.0. Alterações: cortes e vistas 3D com as estruturas marcadas, em
+WebP; no corte sagital da cabeça, o perfil do rosto foi apagado.
+Dados: https://doi.org/10.5281/zenodo.10047292
+Licença: https://creativecommons.org/licenses/by/4.0/
+A figura da RM de crânio na página da 10.2 usa o caso UPENN-GBM-00041 do acervo
+UPENN-GBM (The Cancer Imaging Archive), de Bakas S. et al., sob CC BY 4.0.
+Alterações: corte e vista 3D com as estruturas marcadas, em WebP.
+Dados: https://doi.org/10.7937/TCIA.709X-DN49
+A figura das metástases usa o caso B_011 do BEAMSTER, de Nohel M., Reguli S.,
+Kaplanova R. et al., sob CC BY 4.0. Alterações: dois cortes com a lesão e os
+vasos marcados, em WebP.
+Dados: https://doi.org/10.6084/m9.figshare.29365844
+Artigo: https://doi.org/10.1038/s41597-026-07777-0
+As duas figuras do Nidus RT partem da angiografia por RM do caso sub-034 do
+OpenNeuro ds003949, de Di Noto T. et al., sob CC0 1.0, com uma malformação
+sintética inserida por código.
+Dados: https://openneuro.org/datasets/ds003949
+A ficha de cada imagem em data/novidades/fontes.json identifica o acervo, o
+caso, a licença e a transformação.

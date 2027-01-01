@@ -14,6 +14,7 @@ import radai_pulso
 from radai_archive import itens_da_precarga, precarga as _pre_carga
 import radai_web
 from radai_dicom import nome_de_pessoa as _nome_de_pessoa
+from radai_fontes_v9 import CORACAO_COMPLETO
 from radai_memory_history import phase as _memory_phase
 
 VERSAO_LOTE = "1.0"
@@ -130,7 +131,8 @@ _TAGS = ["SeriesInstanceUID", "Modality", "PatientID", "PatientName",
          "StudyDate", "NumberOfSeriesRelatedInstances",
          "SeriesDescription", "SeriesNumber", "SliceThickness",
          "ConvolutionKernel", "StudyInstanceUID", "ImagePositionPatient",
-         "ImageOrientationPatient"]
+         "ImageOrientationPatient", "NumberOfFrames",
+         "NominalPercentageOfRespiratoryPhase", "ImageType"]
 
 
 def _cabecalho(fonte):
@@ -177,7 +179,14 @@ def _juntar(achados, ds, pasta, zip_="", modalidades=("CT",)):
         "kernel": str(k or "")[:20],
         "estudo": str(getattr(ds, "StudyInstanceUID", "") or ""),
         "_zs": set(), "axial": _e_axial(ds)})
+    if "fase_cabecalho" not in s:
+        from radai_lung_4d import fase_do_cabecalho
+        s["fase_cabecalho"] = fase_do_cabecalho(ds)
+        import radai_triage
+        s["tipo_imagem"] = radai_triage.tipo_da_imagem(ds)
     s["cortes"] += 1
+    import radai_multiquadro
+    radai_multiquadro.contar_quadros(s, ds)
     try:
         declarado = int(getattr(ds, "NumberOfSeriesRelatedInstances", 0) or 0)
         if declarado > 0:
@@ -336,13 +345,20 @@ def varrer(pasta, modalidades=("CT",), min_cortes=20, teto=500, marcadores=None,
                                     teto, marcadores, descartadas, parar=parar)
 
 
+def _num_arquivo_so(s, min_cortes):
+    import radai_multiquadro
+    return radai_multiquadro.so_arquivo_unico(s["cortes"], s, min_cortes)
+
+
 def fechar_varredura_do_lote(achados, zips, modalidades=("CT",), min_cortes=20,
                              teto=500, marcadores=None, descartadas=None,
                              parar=None):
-    fora = [s for s in achados.values() if s["cortes"] >= min_cortes]
+    unicas = [dict(s) for s in achados.values() if _num_arquivo_so(s, min_cortes)]
+    fora = [s for s in achados.values() if s["cortes"] >= min_cortes
+            and not _num_arquivo_so(s, min_cortes)]
     if descartadas is not None:
         for s in achados.values():
-            if s["cortes"] < min_cortes:
+            if s["cortes"] < min_cortes and not _num_arquivo_so(s, min_cortes):
                 descartadas.append({"cortes": s["cortes"],
                                     "pasta": s.get("pasta", "")})
     for s in fora:
@@ -360,6 +376,9 @@ def fechar_varredura_do_lote(achados, zips, modalidades=("CT",), min_cortes=20,
         if erro:
             continue
         for s in dentro:
+            if _num_arquivo_so(s, min_cortes):
+                unicas.append(s)
+                continue
             if s["cortes"] < min_cortes:
                 continue
             s["curto"] = s["uid"][-8:]
@@ -367,6 +386,15 @@ def fechar_varredura_do_lote(achados, zips, modalidades=("CT",), min_cortes=20,
             s["tem_rs"] = False
             s.update(_situacao(s, None))
             fora.append(s)
+
+    import radai_multiquadro
+    for s in unicas:
+        s.update(curto=s["uid"][-8:], cortes=s["quadros"], tem_rs=False, b=None,
+                 arquivo_unico=True, incompleta=True,
+                 recusa=radai_multiquadro.FRASE_ABRIR)
+        _fixar_espessura(s)
+        s["espessura_mm"] = s["espessura_declarada_mm"]
+        fora.append(s)
 
     try:
         import radai_topography as _tp
@@ -466,6 +494,9 @@ def _lote_ler(job, pasta, nomes):
     if job["parado"]:
         return False
     prontas = completar_da_tela(fechadas, job["raiz"], d["piso"], [])["series"]
+    if job.get("etapa") == "antigas":
+        for s in (*prontas, *achados.values()):
+            s["antiga"] = True
     with d["trava"]:
         d["parciais"].pop(pasta, None)
         d["zips"].extend(zips)
@@ -571,8 +602,11 @@ AJUDA_PRV_DA = ("Feito pelo Dr. Henrique Braga (PRV LAD Coronary, github.com/drh
 AJUDA_QUIASMA = ("Feito pelo Dr. Henrique Braga: quiasma, tratos ópticos, hipófise e haste por regras anatômicas, a partir dos nervos ópticos, do osso da sela túrcica e da cisterna, sem rede própria. "
                  "Completa cada nervo óptico até o quiasma. Tratos e haste não aparecem na TC: confira na RM. Acompanha o encéfalo em TC do Buti. "
                  "Se o osso não confirmar a posição, fica o quiasma do Buti, sem tratos, hipófise e haste. Rascunho sujeito a revisão médica.")
-CHAVES_DA_COMPARACAO = ("ts", "nv", "cads", "mse")
-MODELOS_DE_COMPARACAO_MOOSE = {"mse_cardiac": "cardiac", "mse_body_composition": "body_composition"}
+AJUDA_CORACAO_COMPLETO = ("Entrega no STUDY tudo o que a rede cardíaca do MOOSE desenha: miocárdio, os dois ventrículos, os dois átrios e a artéria pulmonar. "
+                          "A aorta, a cava inferior, a porta com a esplênica e as ilíacas saem com o tratamento de vasos da suíte. "
+                          "A PRV_DA acompanha sempre. Rascunho sujeito a revisão médica.")
+CHAVES_DA_COMPARACAO = ("nv", "cads", "mse")
+MODELOS_DE_COMPARACAO_MOOSE = {"mse_body_composition": "body_composition"}
 MOTORES_DO_LOTE = ("nv", "cads", "mse", "hnlnl", "cranio_ct")
 CHAVES_DOS_MOTORES_DO_FULL = ("cranio_ct",)
 MOTORES_DA_COMPARACAO = ("nv", "cads", "mse")
@@ -586,16 +620,22 @@ COMPLEMENTOS_CT = {
     "prv_da": {"rotulo": "Coronária descendente anterior", "modelo": "Braga · PRV LAD Coronary",
                "task": "PRV_DA", "estruturas": ["PRV_DA"],
                "ajuda": AJUDA_PRV_DA,
-               "protocolos": ["torax", "mama", "torax_mama", "sbrt_pulmao", "sbrt"]},
+               "protocolos": ["torax", "mama", "mama_direita", "mama_esquerda", "torax_mama", "sbrt_pulmao", "sbrt"]},
     "moose_ribs": {"rotulo": "Arcos costais MOOSE", "modelo": "MOOSE", "task": "Dataset444",
                    "estruturas": ["Ribs_L", "Ribs_R"],
-                   "ajuda": "Completa a extremidade posterior das costelas selecionadas no STUDY, junto às vértebras. O arco do TotalSegmentator é preservado. Pode ser desligado.",
+                   "ajuda": "Completa a extremidade posterior das costelas selecionadas no STUDY, junto às vértebras. O arco do TotalSegmentator é preservado. Pode ser desligado. Marcada à mão, entrega também cada costela com o seu número e lado, separada da vizinha.",
                    "protocolos": ["sbrt_pulmao", "sbrt_figado"]},
     "jhu_rectum": {"rotulo": "Reto pélvico (Johns Hopkins)", "modelo": "Johns Hopkins / MICA",
                    "task": "TwoStepMalePelvicCTSeg", "estruturas": ["Rectum"],
                    "ajuda": "Segmenta o reto em TC de pelve. O delgado tem prioridade. Apenas pequenas ilhas isoladas do cólon passam ao reto; interfaces extensas e lacunas são mantidas. O reto termina no último corte com as duas tuberosidades isquiáticas. Esse limite local pode ficar acima do limite GU do atlas em pelves assimétricas. Modelo desenvolvido para planejamento prostático masculino.",
                    "protocolos": ["pelve"]},
+    CORACAO_COMPLETO: {"rotulo": "Segmentação cardíaca completa", "modelo": "MOOSE · Braga", "task": "Dataset888_Cardiac",
+                       "estruturas": ["Myocardium", "Ventricle_L", "Ventricle_R", "Atrium_L", "Atrium_R", "A_Pulmonary", "A_Aorta",
+                                      "V_Venacava_I", "V_Portal", "A_Iliac_L", "A_Iliac_R", "V_Iliac_L", "V_Iliac_R", "PRV_DA"],
+                       "ajuda": AJUDA_CORACAO_COMPLETO, "leva": ["prv_da"], "protocolos": []},
 }
+
+DENTRO_DE_OUTRA_CHAVE = frozenset(("moose_lv",))
 
 CAPTURAS_LOCAIS = {
     "costelas-modelos": ("moose_ribs", "b9ceca17ba7246d7c597c268c5eea1b4d1661a531f424911cfff21f5d3fc2e2b",
@@ -611,6 +651,14 @@ with open(os.path.join(os.path.dirname(__file__), "data", "ajuda-tasks", "fontes
 for _id_figura, _credito in FONTES_DAS_FIGURAS.items():
     for _task in _credito["tasks"]:
         FIGURAS_DAS_TASKS.setdefault(_task, []).append((_id_figura, _credito["tipo"]))
+
+
+def figuras_da_ajuda(cod, locais=()):
+    """Figuras da janela de ajuda: a tira da TC, as capturas da estação e os atlas."""
+    figuras = FIGURAS_DAS_TASKS.get(cod, [])
+    tiras = [f for f in figuras if "cores" in FONTES_DAS_FIGURAS[f[0]]]
+    return [{"url": "/api/lote/ajuda/" + ident, "legenda": legenda, "fonte": FONTES_DAS_FIGURAS.get(ident)}
+            for ident, legenda in tiras + list(locais) + [f for f in figuras if f not in tiras]]
 
 
 def _captura_local(ident):
@@ -694,13 +742,212 @@ def normalizar_oar_fora(valor):
     return tuple(fora)
 
 
+def _ligar_o_coracao_completo(e, comparacao):
+    """A chave leva consigo os ventrículos e a PRV_DA, que não se desliga enquanto ela estiver ligada."""
+    antiga = comparacao if isinstance(comparacao, dict) else {}
+    # GUARDA: pedido gravado antes trazia a rede cardíaca inteira como comparação de modelos. Ele vira esta chave.
+    if _sim(antiga.get("mse_cardiac")) or (_sim(antiga.get("mse")) and not any(k.startswith("mse_") for k in antiga)):
+        e["tasks"].setdefault(CORACAO_COMPLETO, 1)
+    if e["modalidade"] != "CT":
+        e["tasks"].pop(CORACAO_COMPLETO, None)
+    if not e["tasks"].get(CORACAO_COMPLETO):
+        return
+    e["tasks"].update({CORACAO_COMPLETO: 1, "moose_lv": 1, "prv_da": 1})
+    e["tasks_marcadas"] = tuple(sorted({*e["tasks_marcadas"], CORACAO_COMPLETO, "moose_lv", "prv_da"}))
+    e["oar_fora"] = tuple(k for k in e["oar_fora"] if k != "prv_da")
+
+
+
+PELVES_DO_ESTUDO = {"prostata": "prostata_pelve", "loja_prostatica": "loja_prostatica", "pelve_ginecologica": "pelve_ginecologica"}
+ESTUDO_SEM_ZIP = u"Extraia o .zip numa pasta: o estudo precisa das imagens para abrir."
+ESTUDO_NAO_ABRE = u"O Estudo de caso não abre esta série. %s"
+ESTUDO_SEM_T1 = u"Esta RM não é T1: o estudo saiu só com a anatomia geral."
+ESTUDO_SEM_NEURO = u"Sem o NEURO RT, o estudo saiu só com a anatomia geral."
+ESTUDO_SEM_MEMORIA = u"Não coube na memória livre desta estação."
+ESTUDO_SEM_DISCO = u"Sem espaço no disco para gravar o estudo."
+ESTUDO_SEM_PASTA = u"Não foi possível gravar o estudo na pasta da série. Confira a permissão da pasta."
+ESTUDO_SEM_SO_POS = u"O estudo anatômico não refaz só o acabamento. Rode a segmentação anatômica de novo."
+ESTUDO_AVISO_OK = (u"Local Suite: estudo pronto", u"Série …{0}: estudo anatômico gravado. Rascunho sujeito a revisão médica.")
+ESTUDO_AVISO_FALHOU = (u"Local Suite: estudo não saiu", u"Série …{0}: o estudo anatômico não terminou. O motivo está no cartão da fila.")
+
+
+
+_PARAR_ESTUDO = {}
+
+
+def e_estudo(serie):
+    return (serie or {}).get("estudo_anatomico") is True
+
+
+def _marca_do_estudo(serie):
+    """A marca para a fila, que guarda a mesma série como RTSTRUCT e como estudo."""
+    return {"estudo": True} if e_estudo(serie) else {}
+
+
+def _chave_na_fila(serie):
+    s = serie or {}
+    return (str(s.get("uid") or ""), str(s.get("pasta") or "")) + (("estudo",) if e_estudo(s) else ())
+
+
+def motivo_da_recusa(serie):
+    """Código e frase de por que esta série não vira estudo, ou vazios. Só cabeçalho: não grava nada na pasta."""
+    import radai_estudo_formato as formato
+    from radai_contour_edit import EditError
+    if serie.get("zip"):
+        return "ZIP", ESTUDO_SEM_ZIP
+    try:
+        formato._recusar_destino(serie.get("pasta") or u"")
+        formato.serie(serie.get("pasta") or u"", serie.get("uid") or u"")
+    except EditError as erro:
+        return erro.code, ESTUDO_NAO_ABRE % erro
+    except formato.Recusa as erro:
+        return erro.codigo, str(erro)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as erro:
+        return "ERRO", ESTUDO_NAO_ABRE % type(erro).__name__
+    return u"", u""
+
+
+def recusa_do_estudo(serie):
+    return motivo_da_recusa(serie)[1]
+
+
+def _cronometrar_estudo(estudo, nomes, estado):
+    """Segundos gastos em cada etapa do estudo em curso, para o cartão da fila."""
+    inicios, gastos, agora = estudo.setdefault("inicios", {}), estudo.setdefault("gastos", {}), time.time()
+    for nome in nomes:
+        if estado == "running":
+            inicios[nome] = agora
+        elif estado and nome in inicios:
+            gastos[nome] = gastos.get(nome, 0) + int(round(agora - inicios.pop(nome)))
+
+
+def _snc_do_estudo(stage, uid, log, cancelado=None):
+    """Máscaras e nomes das classes do SynthSeg, e o motivo quando a série fica só com a anatomia geral."""
+    import radai_snc_rm as snc
+    if not snc.sequencia_t1(stage, uid):
+        return {}, {}, ESTUDO_SEM_T1
+    if not snc.disponivel():
+        return {}, {}, ESTUDO_SEM_NEURO
+    mascaras, meta = snc.segmentar(stage, uid, log=log, conjunto="estudo", cancelado=cancelado)
+    return mascaras, meta["nomes"], u""
+
+
+def _encefalo_na_rm(ref, cruas):
+    import math
+    import numpy as np
+    import engine
+    base = (cruas or {}).get("total_mr") or {}
+    if "brain" not in base:
+        return False
+    return float(np.count_nonzero(base["brain"])) * math.prod(ref.GetSpacing()) / 1000 >= engine.VOLUME_MINIMO_DA_CABECA_CM3
+
+
+def _fonte_do_estudo(saida, entrega):
+    nomes = getattr(saida, "nomes_da_entrega", None) or {}
+    rt = str(entrega.get("full") or entrega.get("oar") or entrega.get("entregue"))
+    corrigir = getattr(saida, "corrigir", None)
+    # GUARDA: o que se guarda e o que se soma ao NIfTI é o desenho do código; a corrigida já está lá, e o guardado serve a quem pedir a do código.
+    return {"rt": str(corrigir.original(rt) if corrigir else rt),
+            "chaves": dict(nomes.get("chaves") or {}), "origem": dict(nomes.get("origem") or {})}
+
+
+def _gravar_o_estudo(s, fontes, temporaria, regioes, faltou, segundos, log, lados=(), cancelado=None, manter="editadas",
+                     trocar=True, malhas=True, anotar=True):
+    """Junta os RTSTRUCT da pasta temporária num estudo da série e o anota no índice da estação."""
+    import errno
+    import radai_archive
+    import radai_estudo_cardiaco as cardiaco
+    import radai_estudo_indice
+    import radai_estudo_modos as modos
+    import radai_pos_filho
+    chaves, coracao = [k for f in fontes for k in f["chaves"]], None
+    if cardiaco.existe(temporaria, s["uid"]):
+        try:
+            camaras = cardiaco.ler(temporaria, s["uid"])[4]["estruturas"]
+            chaves += [modos.CORACAO + e["chave"] for e in camaras]
+            coracao = cardiaco.caminho(temporaria, s["uid"])
+        except (OSError, ValueError, KeyError, TypeError) as erro:
+            faltou = faltou + [{"tarefa": "coracao", "motivo": type(erro).__name__}]
+    try:
+        feito = radai_pos_filho.gravar_estudo(s["uid"], dict(
+            pasta=s["pasta"], uid=s["uid"], fontes=fontes, modos=modos.modos_do_caso(chaves), regioes=list(regioes or ()),
+            faltou=faltou, coracao=coracao, versao="lote " + VERSAO_LOTE, lados=list(lados),
+            manter=manter, trocar=trocar, malhas=malhas), log, cancelado=cancelado)
+    except OSError as erro:
+        if log:
+            log("o estudo nao foi gravado: " + _motivo_do_erro(erro)[:300])
+        if erro.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise radai_archive.TemporarioCurto(ESTUDO_SEM_DISCO) from erro
+        raise radai_archive.DestinoSemEscrita(ESTUDO_SEM_PASTA) from erro
+    if anotar and not radai_estudo_indice.registrar(
+            s["uid"], s["pasta"], feito["conjunto"], pid=s.get("pid", ""), date=s.get("date", ""),
+            modalidade=feito["modalidade"], regioes=feito["regioes"], modos=feito["modos"],
+            estruturas=feito["estruturas"], cortes=feito["cortes"], secs=int(segundos())) and log:
+        log("nao anotei o estudo no indice da estacao -- ele esta gravado na pasta da serie")
+    return feito
+
+
+FRASE_SEM_ACHADO = "Nada foi contornado nesta série, e nenhum arquivo foi gravado. Isso não exclui lesão na imagem."
+FRASE_BUSCA_FALHOU = "Uma tarefa marcada falhou antes do fim, e nenhum arquivo foi gravado. O motivo está no LOG."
+FRASE_BUSCA_SEM_MEMORIA = "Uma tarefa marcada não rodou por falta de memória livre, e nenhum arquivo foi gravado. Feche outros programas e ponha a série na fila de novo."
+FRASE_BUSCA_FORA_DO_CAMPO = "Uma tarefa marcada não rodou, porque a região dela não aparece nesta série. Nenhum arquivo foi gravado."
+FRASE_SEM_ACHADO_MARCADO = "Marque pelo menos uma tarefa em Achados de volumes de interesse."
+
+
+def tarefas_de_achado(modalidade):
+    """As tarefas do bloco Achados de volumes de interesse: achados, níveis cervicais e drenagens da pelve."""
+    import engine
+    import radai_neuro_rodar
+    import radai_pelve
+    tarefas = set(engine.TASKS_DE_ACHADO)
+    return tarefas | ({CHAVE_DOS_NIVEIS, *radai_pelve.CHAVES} if _md()._modalidade(modalidade) == "CT" else radai_neuro_rodar.ACHADOS)
+
+
+def _escolha_so_dos_achados(e, s):
+    """O arquivo leva só o que foi marcado no bloco dos achados. As redes de que ele depende rodam sem entrar."""
+    import radai_pelve
+    md, mod = _md(), e["modalidade"]
+    marcadas = {t for t, on in md.normalizar_chaves(s.get("tasks")).items() if on} & tarefas_de_achado(mod)
+
+    e["tasks"] = {t: 0 for t in (*md.ligadas_de_fabrica(mod), *(COMPLEMENTOS_CT if mod == "CT" else ()))}
+    e["tasks"].update({t: 1 for t in marcadas})
+    if mod == "CT":
+        _, pedido = radai_pelve.selecao((), e["tasks"], s.get("pelve_c19"))
+        if pedido:
+            e["pelve_c19"] = pedido
+    e["tasks_marcadas"] = tuple(sorted(marcadas - radai_pelve.CHAVES))
+    e["acabamento"] = "fast" if s.get("acabamento") == "fast" else "padrao"
+    e["oar_fora"] = normalizar_oar_fora(s.get("oar_fora"))
+    e["so_achados"] = True
+    return e
+
+
+def busca_que_nao_rodou(falharam, sem_memoria, sem_estrutura):
+    """Por que a tarefa marcada não foi até o fim, ou vazio quando todas rodaram e nada foi contornado."""
+    import engine
+    if falharam:
+        return FRASE_BUSCA_FALHOU
+    if sem_memoria:
+        return FRASE_BUSCA_SEM_MEMORIA
+    return FRASE_BUSCA_FORA_DO_CAMPO if any(engine.FRASE_DO_PORTAO in x["motivo"] for x in sem_estrutura) else ""
+
+
+def exigir_achado_marcado(series):
+    for s in series:
+        e = escolha_da_serie(s)
+        if e["so_achados"] and not e["tasks_marcadas"] and not e.get("pelve_c19"):
+            raise ValueError(FRASE_SEM_ACHADO_MARCADO)
+    return series
+
+
 def escolha_da_serie(serie):
     from radai_fast_config import nivel
     from radai_velocidade_tc import CHAVE, mm_config, esforco_atual, normalizar_esforco
     md = _md()
     s = serie or {}
     mod = md._modalidade(s.get("modalidade") or "CT")
-    modo = md.normalizar_modo(s.get("modo"))
+    estudo = e_estudo(s)
+    modo = md.MODO_AUTO if estudo else md.normalizar_modo(s.get("modo"))
     e = {"modo": modo, "modalidade": mod, "protocolos": (), "tasks": {},
          "comparacao": normalizar_comparacao({}, mod), "oar_fora": (),
          "protocolos_3d": (), "protocolo_proprio": u"",
@@ -708,9 +955,16 @@ def escolha_da_serie(serie):
          "esforco": (normalizar_esforco(s["esforco"]) if s.get("esforco") else esforco_atual()) if mod == "CT" else "maximo",
          "fast_nivel": nivel({"FAST_NIVEL": s.get("fast_nivel", 2)}),
          "fast_tc_mm": mm_config({CHAVE: s.get("fast_tc_mm", "1.5")}),
-         "achado_declarado": False, "personalizado_derivado": False, "vertebras_alvo": ()}
+         "achado_declarado": False, "personalizado_derivado": False, "vertebras_alvo": (),
+         "vertebras_so_marcadas": False, "so_achados": False}
+    if estudo:
+        # GUARDA: é esta chave que solta a árvore de vasos, as cavidades e as redes da cabeça do campo reduzido do AUTO.
+        e.update(estudo_anatomico=True, anatomia_geral_full=True,
+                 pelve_do_estudo=s["pelve_do_estudo"] if s.get("pelve_do_estudo") in PELVES_DO_ESTUDO else u"")
     if modo != md.MODO_PERSO:
         return e
+    if s.get("so_achados") is True:
+        return _escolha_so_dos_achados(e, s)
     e["personalizado_derivado"] = s.get("personalizado_derivado") is True
     origem = s.get("origem_personalizada")
     fonte = origem if e["personalizado_derivado"] and isinstance(origem, dict) else s
@@ -731,6 +985,11 @@ def escolha_da_serie(serie):
         e["protocolos"] = tuple(md.normalizar_protocolos(bases, mod))
         if pedido:
             e["pelve_c19"] = pedido
+        import radai_axila, radai_musculos_ombro
+        drenagens = (radai_axila.lados_do_protocolo(protocolo_proprio_da_escolha(e)) if e["protocolo_proprio"] else
+                     radai_musculos_ombro.lados_validos(e["protocolos"], fonte.get(radai_musculos_ombro.CHAVE)))
+        if drenagens:
+            e[radai_musculos_ombro.CHAVE] = drenagens
     else:
         for tarefa in radai_pelve.CHAVES:
             e["tasks"].pop(tarefa, None)
@@ -746,6 +1005,7 @@ def escolha_da_serie(serie):
         for cod in e["protocolos"] + e["protocolos_3d"]:
             item = md.PROT_POR_COD.get(cod) or md.PROT_3D_POR_COD[cod]
             herdadas.update(md.tasks_do_preset(item))
+            herdadas.update(item.get("neuro", ()))
             herdadas.update(item.get("motores", ()))
         herdadas.update(md.ligadas_de_fabrica(mod, e["protocolos"] if not e["protocolos_3d"] else ()))
         herdadas.add(md.base_de(mod))
@@ -765,22 +1025,49 @@ def escolha_da_serie(serie):
         e["tasks"].pop("lung_vessels")
     e["comparacao"] = normalizar_comparacao(s.get("comparacao"), mod)
     e["oar_fora"] = normalizar_oar_fora(s.get("oar_fora"))
+    _ligar_o_coracao_completo(e, s.get("comparacao"))
     import radai_vertebras
-    if radai_vertebras.PROTOCOLOS.intersection(e["protocolos"]):
-        e["vertebras_alvo"] = radai_vertebras.normalizar(s.get("vertebras_alvo"))
+    so_marcadas = s.get("vertebras_so_marcadas") is True and (e["personalizado_derivado"] or bool(e["protocolo_proprio"]))
+    if so_marcadas or radai_vertebras.PROTOCOLOS.intersection(e["protocolos"]):
+        e["vertebras_alvo"] = radai_vertebras.normalizar(s.get("vertebras_alvo"), com_corpo=mod == "CT")
+        if radai_vertebras.corpos(e["vertebras_alvo"]):
+            e["tasks"]["vertebrae_body"] = 1
+        e["vertebras_so_marcadas"] = so_marcadas and bool(e["vertebras_alvo"])
+    if mod == "MR" and e["tasks"].get(md.base_de(mod)) == 1:
+        e = _com_a_base_ligada(e)
     return e
 
 
+def _com_a_base_ligada(e):
+    """A pessoa ligou a base numa série só de encéfalo: as tarefas do protocolo viram seleção, e os órgãos da base entram."""
+    if not base_opcional(e):
+        return e
+    ligadas = neuro_da_escolha(e)
+    return dict(e, neuro_nao_pedidas=tuple(k for k in neuro_fora(e) if k not in e["oar_fora"]),
+                da_tela={k: e[k] for k in ("tasks", "protocolos", "protocolo_proprio")}, unioes_de=e["protocolo_proprio"],
+                tasks={**e["tasks"], **{t: 1 for t in ligadas}}, protocolos=(), protocolo_proprio="")
+
+
+def _so_as_vertebras_marcadas(destinos, escolha):
+    if not escolha.get("vertebras_so_marcadas"):
+        return destinos
+    import radai_vertebras
+    return radai_vertebras.so_as_marcadas(destinos, escolha["vertebras_alvo"])
+
+
 def escopo_da_escolha(escolha):
-    from radai_output import escopo_de_fabrica
+    from radai_output import VASOS_DAS_DRENAGENS, escopo_de_fabrica, tem_drenagem
     from radai_pelve import NAO_SAEM
     escopo = escopo_de_fabrica(escolha["modo"], escolha["modalidade"],
         escolha["protocolos"], escolha["protocolos_3d"], marcadas=escolha["tasks_marcadas"],
         desligadas=[t for t, on in escolha["tasks"].items() if not on],
-        full=escolha["anatomia_geral_full"], proprio=bool(escolha["protocolo_proprio"]))
+        full=escolha["anatomia_geral_full"], proprio=bool(escolha["protocolo_proprio"]),
+        so_achados=escolha.get("so_achados", False))
     if escopo is None:
         return None
-    return escopo - NAO_SAEM.get((escolha.get("pelve_c19") or {}).get("perfil"), frozenset())
+    if not escolha.get("so_achados") and tem_drenagem(escolha.get("pelve_c19"), escolha.get("mama_drenagens")):
+        escopo |= VASOS_DAS_DRENAGENS
+    return _so_as_vertebras_marcadas(escopo - NAO_SAEM.get((escolha.get("pelve_c19") or {}).get("perfil"), frozenset()), escolha)
 
 
 def destinos_do_esforco(escolha, protocolo=None):
@@ -791,12 +1078,12 @@ def destinos_do_esforco(escolha, protocolo=None):
     if protocolo:
         from radai_output import permitidos_do_protocolo
         chaves, _, unioes = permitidos_do_protocolo(protocolo, escolha.get("oar_fora"))
-        return set(chaves) | {k for u in unioes for k in u.get("de", ())
+        return set(_so_as_vertebras_marcadas(chaves, escolha)) | {k for u in unioes for k in u.get("de", ())
                               if "uniao:" + u["nome"] not in escolha.get("oar_fora", ())}
     from radai_output import permitidos_do_oar
     escopo = escopo_da_escolha(escolha)
     chaves, _ = permitidos_do_oar(escolha.get("oar_fora"), adicionais=escopo or ())
-    return set(chaves) if escopo is None else escopo.intersection(chaves)
+    return set(_so_as_vertebras_marcadas(chaves, escolha)) if escopo is None else escopo.intersection(chaves)
 
 
 def cavidades_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas=()):
@@ -814,7 +1101,8 @@ def cavidades_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas
     adicionais = set()
     for t in tarefas:
         if t == "moose_ribs":
-            adicionais.update(("ribs_left", "ribs_right"))
+            from radai_study_modelos import COSTELAS
+            adicionais.update(COSTELAS)
         elif t == "jhu_rectum":
             adicionais.add("rectum")
         elif t == "prv_da":
@@ -837,8 +1125,6 @@ def cavidades_na_serie(escolha, regioes, protocolo=None, marcadas=(), explicitas
         fora.difference_update({"esophagus_cervical"}.intersection(escolhidas))
     destinos = (set(permitidos) - fora - excluidas) | membros
     cavidades = saida.rotulos_da_task_marcada("trunk_cavities")
-    if escolha["comparacao"].get("ts"):
-        destinos.update(k for k in cavidades if k not in excluidas and "ts:" + k not in excluidas)
     from radai_fontes_v9 import ELEITAS
     if "prv_da" in destinos or destinos.intersection(ELEITAS["moose_lv"]):
         destinos.update(("heart", "pericardium"))
@@ -923,9 +1209,88 @@ def _achados_e_permitidas():
         return None, ()
 
 
+def neuro_da_escolha(escolha):
+    """Tarefas do NEURO RT ligadas nesta série. Só em RM e só no PERSONALIZADO: o AUTO não as chama."""
+    if escolha["modalidade"] != "MR" or escolha["modo"] != _md().MODO_PERSO:
+        return ()
+    import radai_neuro_rodar
+    pedidas = set(radai_neuro_rodar.selecao(escolha["protocolos"], escolha["tasks"]))
+    if escolha["protocolo_proprio"]:
+        pedidas.update(t for t in radai_neuro_rodar.tarefas_das_estruturas(_neuro_do_protocolo_proprio(escolha, True))
+                       if escolha["tasks"].get(t, 1) or not escolha["personalizado_derivado"])
+    return tuple(t for t in radai_neuro_rodar.TAREFAS if t in pedidas)
+
+
+def _neuro_do_protocolo_proprio(escolha, com_insumos=False):
+    """As estruturas do NEURO RT escritas no protocolo próprio desta série, e também as que só entram nas uniões dele."""
+    p = protocolo_proprio_da_escolha(escolha)
+    if p is None:
+        return ()
+    from radai_neuro_rodar import ESTRUTURAS, nome_da_roi
+    escritas = set(p.get("estruturas") or ())
+    usadas = insumos_das_unioes(escolha) if com_insumos else ()
+    return tuple(k for k in ESTRUTURAS if nome_da_roi(k) in escritas or k in usadas)
+
+
+def _protocolo_das_unioes(escolha):
+    # GUARDA: com a base ligada à mão, o protocolo vira seleção. As uniões dele continuam na entrega por aqui.
+    p = protocolo_proprio_da_escolha(escolha)
+    if p is None and escolha.get("unioes_de"):
+        p = protocolo_proprio_da_escolha(dict(escolha, protocolo_proprio=escolha["unioes_de"]))
+    return p
+
+
+def unioes_do_neuro(escolha):
+    """As uniões, margens e subtrações que usam estrutura do NEURO RT. Quando só ele desenha, vão todas, com as vazias."""
+    p = _protocolo_das_unioes(escolha) if escolha["modalidade"] == "MR" else None
+    if p is None:
+        return []
+    import radai_sets
+    fora = escolha.get("oar_fora") or ()
+    todas = [u for u in radai_sets.selecao_do_protocolo(p)["unioes"] if u"uniao:%s" % u["nome"] not in fora]
+    if escolha.get("unioes_de") or sem_a_base(escolha):
+        return todas
+    return [u for u in todas if any(k.startswith("neuro:") for k in u["de"])]
+
+
+def neuro_fora(escolha):
+    """O que não vai ao arquivo: o que a pessoa tirou e, no protocolo próprio, o que ele não pede e ninguém marcou."""
+    fora = [*escolha["oar_fora"], *(k for k in escolha.get("neuro_nao_pedidas", ()) if k not in escolha["oar_fora"])]
+    if escolha["protocolo_proprio"]:
+        import radai_neuro_rodar
+        ligadas = neuro_da_escolha(escolha)
+        ficam = {*_neuro_do_protocolo_proprio(escolha),
+                 *radai_neuro_rodar.estruturas([t for t in ligadas if t in escolha["tasks_marcadas"]])}
+        fora += [k for k in radai_neuro_rodar.estruturas(ligadas) if k not in ficam and k not in fora]
+    return tuple(fora)
+
+
+def base_opcional(escolha):
+    """Só há tarefa de encéfalo do NEURO RT ligada: a base de corpo inteiro não entrega nada e fica à escolha."""
+    md = _md()
+    if (not neuro_da_escolha(escolha) or escolha["anatomia_geral_full"] or escolha["protocolos_3d"]
+            or any(escolha["comparacao"].values()) or any(not md.PROT_POR_COD[c].get("neuro") for c in escolha["protocolos"])):
+        return False
+    p = protocolo_proprio_da_escolha(escolha)
+    if p is not None:
+        import radai_sets
+        sel = radai_sets.selecao_do_protocolo(p)
+        pecas = {*sel["chaves"], *(k for u in sel["unioes"] for k in u["de"])}
+        if sel["achados"] or any(not k.startswith("neuro:") for k in pecas):
+            return False
+    permitidas, achados = _achados_e_permitidas()
+    return set(tasks_do_perso(escolha, permitidas=permitidas, achados=achados, catalogo=_catalogo_de_tasks())) <= {md.base_de("MR")}
+
+
+def sem_a_base(escolha):
+    return base_opcional(escolha) and escolha["tasks"].get(_md().base_de("MR")) != 1
+
+
 def _chaves_de_task(escolha):
+    # GUARDA: a tarefa do NEURO RT não existe no catálogo da base. Se passar daqui, o motor recusa a série.
+    from radai_neuro_rodar import CHAVES as DO_NEURO
     return dict((t, v) for t, v in (escolha.get("tasks") or {}).items()
-                if t != CHAVE_DOS_NIVEIS
+                if t != CHAVE_DOS_NIVEIS and t not in DO_NEURO
                 and t not in CHAVES_DOS_MOTORES_DO_FULL and t not in COMPLEMENTOS_CT)
 
 
@@ -960,7 +1325,7 @@ def tasks_do_protocolo_proprio(escolha, achados=()):
 
 def insumos_das_unioes(escolha):
     """O que as uniões pedidas do protocolo próprio usam, mesmo com a estrutura fora da entrega."""
-    p = protocolo_proprio_da_escolha(escolha)
+    p = _protocolo_das_unioes(escolha)
     if p is None:
         return set()
     import radai_sets as _rs
@@ -1060,9 +1425,8 @@ def niveis_pedidos_no_study(escolha):
 
 
 def _snc_pedido(escolha, regioes):
-    return escolha["modalidade"] == "MR" and (
-        "snc_rm" in escolha["protocolos"] or
-        (escolha["modo"] == _md().MODO_AUTO and bool({"cranio", "cabeca_pescoco"} & set(regioes))))
+    return (escolha["modalidade"] == "MR" and escolha["modo"] == _md().MODO_AUTO
+            and bool({"cranio", "cabeca_pescoco"} & set(regioes)))
 
 
 def _segmentar_snc(stage, uid, excluidas, log):
@@ -1078,6 +1442,39 @@ def _segmentar_snc(stage, uid, excluidas, log):
         raise RuntimeError(u"Nenhuma estrutura selecionada para o RTSTRUCT.")
     mascaras, metadados = snc.segmentar(stage, uid, log=log, estruturas=sorted(escolhidas))
     return mascaras
+
+
+def _rodar_neuro(tarefas, s, stage, escolha, dev, log, cancelado, progresso):
+    """Chama o NEURO RT para as tarefas ligadas. Falha vira o que faltou, e o resto da série é entregue."""
+    import radai_neuro_rodar as neuro
+    from engine import Cancelado
+    fora = neuro_fora(escolha)
+    prontas = [t for t in tarefas if t in neuro.disponiveis()]
+    faltou = [{"task": t, "classe": "nao_instalado", "erro": neuro.INDISPONIVEL + neuro.ONDE_INSTALAR,
+               "estruturas": list(neuro.estruturas((t,), fora).values())} for t in tarefas if t not in prontas]
+    feito = {"rts": [], "nomes": {}, "falhas": [], "prontas": [], "vazias": [], "mascaras": ""}
+    if prontas:
+        progresso(prontas, "running")
+        try:
+            # GUARDA: a pasta nasce na temporária da série, que o fim da série apaga. A entrega ainda lê os arquivos dela.
+            feito = neuro.rodar(stage, s["uid"], prontas, tempfile.mkdtemp(prefix="radai_neuro_"),
+                                companheiras=s.get("neuro_series") or (), oar_fora=fora,
+                                dispositivo=_CFG.get("device") or dev, placa=dev, papeis=s.get("neuro_papeis"),
+                                insumos=insumos_das_unioes(escolha), log=log, cancelado=cancelado, progresso=progresso)
+            feito = neuro.com_os_nomes_da_estacao(feito)
+        except Cancelado:
+            raise
+        except Exception as e:
+            feito["falhas"] = [{"task": t, "classe": _classe_do_erro(e), "erro": _motivo_do_erro(e)[:300],
+                                "estruturas": list(neuro.estruturas((t,), fora).values())} for t in prontas]
+        progresso(feito["prontas"], "completed")
+        progresso(feito["vazias"], "empty")
+    falhas = feito["falhas"] + faltou
+    progresso([f["task"] for f in falhas], "failed")
+    if log:
+        for f in falhas:
+            log("NEURO RT: %s não saiu. %s" % (neuro.TAREFAS[f["task"]]["rotulo"], f["erro"]))
+    return dict(feito, falhas=falhas)
 
 
 def motores_do_auto_pela_base(anatomia, modalidade):
@@ -1101,11 +1498,6 @@ def motores_da_serie(serie, incluir_nv=None, regioes=()):
     return fora, e["modo"]
 
 
-def ts_cru_pedido(serie):
-    e = escolha_da_serie(serie)
-    return e["modo"] == _md().MODO_PERSO and bool(e["comparacao"].get("ts"))
-
-
 def torax_pedido(serie):
     e = escolha_da_serie(serie)
     if e["modo"] == _md().MODO_PERSO and set(e["protocolos"]) & {"sbrt_pulmao", "sbrt_figado"}:
@@ -1126,12 +1518,18 @@ def tasks_iniciais(serie, lista_explicita=None, log=None):
     e = escolha_da_serie(s)
     if e["modo"] != md.MODO_PERSO:
         return _pela_modalidade((md.base_de(mod),), mod, log), e["modo"]
+    if sem_a_base(e):
+        if log:
+            log("só tarefas do NEURO RT nesta série: a base não roda")
+        return (), e["modo"]
     permitidas, achados = _achados_e_permitidas()
     tasks = tasks_do_perso(e, permitidas=permitidas, achados=achados,
                            catalogo=_catalogo_de_tasks())
     if log:
         log(md.descricao_da_escolha(md.MARCADO, tasks, achados,
                                     protocolos=e["protocolos"]))
+        if e.get("mama_drenagens"):
+            log("Drenagens da mama pedidas: rodam também " + ", ".join(t for t in _tarefas_das_drenagens(permitidas) if t not in tasks))
         _fr_per = md.frase_do_pericardio_desligado(
             _chaves_de_task(e), e.get("modalidade") or mod,
             protocolos=e.get("protocolos") or (),
@@ -1160,7 +1558,15 @@ def tasks_iniciais(serie, lista_explicita=None, log=None):
                                         protocolos=e["protocolos_3d"]))
         tasks = sem_o_nodulo_tirado(
             tuple(tasks) + tuple(t for t in est if t not in tasks and e['tasks'].get(t, 1)), e)
+    if e.get("mama_drenagens"):
+        tasks = tuple(dict.fromkeys((*tasks, *_tarefas_das_drenagens(permitidas))))
     return _pela_modalidade(tasks, mod, log), e["modo"]
+
+
+def _tarefas_das_drenagens(permitidas=None):
+    """As redes do TotalSegmentator de que os níveis da mama partem. Sem lado pedido, elas não entram na lista."""
+    import radai_axila
+    return tuple(t for t in radai_axila.DO_TOTALSEGMENTATOR if permitidas is None or t in permitidas)
 
 
 def tasks_so_do_estudo(serie):
@@ -1215,6 +1621,15 @@ def _pela_modalidade(tasks, modalidade, log=None):
     return saida
 
 
+def _series_do_mesmo_estudo(serie):
+    """As outras séries de RM que a tela mandou, para o NEURO RT procurar as sequências que faltam."""
+    fora = []
+    for c in (serie.get("neuro_series") or ())[:40]:
+        if isinstance(c, dict) and c.get("pasta") and c.get("uid") and c["uid"] != serie.get("uid"):
+            fora.append({"pasta": str(c["pasta"]), "uid": str(c["uid"])})
+    return fora
+
+
 def _com_escolhas_da_tela(corpo):
     md = _md()
     series = list((corpo or {}).get("series") or [])
@@ -1227,9 +1642,11 @@ def _com_escolhas_da_tela(corpo):
             d.pop(k, None)
         if not str(d.get("modo") or u"").strip() and modo_do_corpo:
             d["modo"] = modo_do_corpo
-        if md.normalizar_modo(d.get("modo")) != md.MODO_PERSO:
+        if md.normalizar_modo(d.get("modo")) != md.MODO_PERSO or e_estudo(d):
             d.pop("esforco", None)
         e = escolha_da_serie(d)
+        # GUARDA: a fila guarda o pedido como a tela o mandou. Já convertido, ele perderia o protocolo ao ser lido de novo.
+        e = dict(e, **e.pop("da_tela", {}))
         d["modo"] = e["modo"]
         if e["modalidade"] == "CT":
             d["esforco"] = e["esforco"]
@@ -1240,6 +1657,11 @@ def _com_escolhas_da_tela(corpo):
             d["tasks"] = dict(e["tasks"])
             for chave in ("acabamento", "anatomia_geral_full", "tasks_marcadas"):
                 d[chave] = e[chave]
+            d["neuro_series"] = _series_do_mesmo_estudo(d) if neuro_da_escolha(e) else []
+            from radai_neuro_rodar import papeis_validos
+            do_estudo = {d.get("uid"), *(c["uid"] for c in d["neuro_series"])}
+            d["neuro_papeis"] = {p: u for p, u in papeis_validos(d.get("neuro_papeis")).items()
+                                 if d["neuro_series"] and u in do_estudo}
             d["comparacao"] = dict(e["comparacao"])
             d["oar_fora"] = list(e["oar_fora"])
             # GUARDA: os protocolos seguem como as bases; sem este campo o perfil pélvico se perde na fila.
@@ -1250,6 +1672,10 @@ def _com_escolhas_da_tela(corpo):
                 d["pelve_c19"] = dict(e["pelve_c19"])
             else:
                 d.pop("pelve_c19", None)
+            if e.get("mama_drenagens"):
+                d["mama_drenagens"] = list(e["mama_drenagens"])
+            else:
+                d.pop("mama_drenagens", None)
             if e["vertebras_alvo"]:
                 d["vertebras_alvo"] = list(e["vertebras_alvo"])
             else:
@@ -1258,22 +1684,30 @@ def _com_escolhas_da_tela(corpo):
                 d["protocolos_3d"] = list(e["protocolos_3d"])
             else:
                 d.pop("protocolos_3d", None)
-            for k in ("protocolo_proprio", "achado_declarado", "personalizado_derivado"):
+            for k in ("protocolo_proprio", "achado_declarado", "personalizado_derivado", "vertebras_so_marcadas", "so_achados"):
                 if e[k]:
                     d[k] = e[k]
                 else:
                     d.pop(k, None)
             if e["personalizado_derivado"]:
                 d["origem_personalizada"] = {
-                    k: d.pop(k) for k in ("protocolos", "protocolos_3d", "protocolo_proprio") if k in d}
+                    k: d.pop(k) for k in ("protocolos", "protocolos_3d", "protocolo_proprio", "mama_drenagens") if k in d}
             else:
                 d.pop("origem_personalizada", None)
         else:
-            for k in ("acabamento", "anatomia_geral_full", "tasks_marcadas",
-                      "protocolos", "tasks", "comparacao", "oar_fora", "vertebras_alvo", "pelve_c19",
+            for k in ("acabamento", "anatomia_geral_full", "tasks_marcadas", "neuro_series", "neuro_papeis",
+                      "protocolos", "tasks", "comparacao", "oar_fora", "vertebras_alvo", "vertebras_so_marcadas", "so_achados", "pelve_c19", "mama_drenagens",
                       "protocolos_3d", "protocolo_proprio",
                       "achado_declarado", "personalizado_derivado", "origem_personalizada"):
                 d.pop(k, None)
+        for k in ("estudo_anatomico", "pelve_do_estudo"):
+            if e.get(k):
+                d[k] = e[k]
+            else:
+                d.pop(k, None)
+        if e_estudo(d):
+            for k in [k for k in d if k.startswith("so_pos")]:
+                d.pop(k)
         if legado:
             d["legado_v82"] = sorted(legado)
         else:
@@ -1304,15 +1738,16 @@ MODOS_DA_TELA = (
 )
 
 
+
+FORA_DO_AUTO_NA_TC = u" Próstata, vesículas seminais, loja prostática e útero saem pelo protocolo Próstata ou Pelve Ginecológica."
+
+
 COMPARACAO_DA_TELA = (
-    {"cod": "ts", "rotulo": u"TS cru (não corrigido)", "modelo": None,
-     "so_tc": False,
-     "ajuda": u"As estruturas de comparação entram no mesmo RTSTRUCT com identificação do modelo."},
     {"cod": "nv", "rotulo": u"NV-Segment-CT", "modelo": "nv_segment_ct",
      "so_tc": True, "ajuda": None},
     {"cod": "cads", "rotulo": u"CADS Open · radioterapia (T556)", "modelo": "cads_open",
      "so_tc": True, "ajuda": None},
-    {"cod": "mse", "rotulo": u"MOOSE", "modelo": "moose",
+    {"cod": "mse", "rotulo": u"MOOSE · Composição corporal", "modelo": "moose",
      "so_tc": True, "ajuda": None},
 )
 
@@ -1544,22 +1979,17 @@ def comparacao_da_tela(modalidade="CT"):
         it = {"cod": c["cod"], "rotulo": c["rotulo"], "so_tc": c["so_tc"],
               "velocidade": None, "velocidade_rotulo": u"",
               "velocidade_fonte": u""}
-        if c["modelo"]:
-            it["ajuda"] = u"As estruturas de comparação entram no mesmo RTSTRUCT com identificação do modelo."
-            if (md.MOT_POR_COD.get(c["cod"]) or {}).get("lento"):
-                it.update({"velocidade": "slow",
-                           "velocidade_rotulo": u"~slow",
-                           "velocidade_fonte": FONTE_DA_VELOCIDADE_DO_MOTOR})
-            try:
-                import radai_models
-                em = radai_models.estado_do_modelo(c["modelo"])
-                it["instalado"] = bool(em.get("instalado"))
-                it["licenca"] = em.get("licenca") or u""
-            except Exception:
-                it["instalado"], it["licenca"] = None, u""
-        else:
-            it["ajuda"] = c["ajuda"]
-            it["instalado"], it["licenca"] = True, u"Apache-2.0"
+        if (md.MOT_POR_COD.get(c["cod"]) or {}).get("lento"):
+            it.update({"velocidade": "slow",
+                       "velocidade_rotulo": u"~slow",
+                       "velocidade_fonte": FONTE_DA_VELOCIDADE_DO_MOTOR})
+        try:
+            import radai_models
+            em = radai_models.estado_do_modelo(c["modelo"])
+            it["instalado"] = bool(em.get("instalado"))
+            it["licenca"] = em.get("licenca") or u""
+        except Exception:
+            it["instalado"], it["licenca"] = None, u""
         if c["cod"] == "mse":
             from pathlib import Path
             import radai_models
@@ -1572,8 +2002,7 @@ def comparacao_da_tela(modalidade="CT"):
                 pronta = all((pasta / nome).is_file() for nome in
                              ("dataset.json", "plans.json", "fold_all/checkpoint_final.pth"))
                 it["tarefas"].append({"cod": cod, "task": registro["pasta"].split("_", 1)[0], "instalado": pronta,
-                                      "rotulo": ("Composição corporal" if modelo == "body_composition"
-                                                 else "Câmaras cardíacas e grandes vasos")})
+                                      "rotulo": "Composição corporal"})
             it["instalado"] = any(t["instalado"] for t in it["tarefas"])
         pode = (mod == "CT") or not c["so_tc"]
         it["disponivel"] = bool(pode)
@@ -1608,7 +2037,8 @@ def _expansao_do_protocolo(p):
         return {}
     import radai_vertebras as v
     return {"vertebras": [[c for c in v.CODIGOS if c[0] == letra] for letra in ("C", "T", "L", v.SACRO)],
-            "cores_alvo": [list(c) for c in v.VERMELHOS]}
+            "cores_alvo": [list(c) for c in v.VERMELHOS],
+            "com_corpo": [c for c in v.CODIGOS if c not in v.SEM_CORPO] if p["cod"] == "coluna" else []}
 
 
 def opcoes_da_tela(modalidade="CT"):
@@ -1649,14 +2079,12 @@ def opcoes_da_tela(modalidade="CT"):
     except Exception:
         est = {}
     versao_ts = versao_do_totalsegmentator()
-    protos = md.protocolos_de(mod)
-    if mod == "MR":
-        import radai_snc_rm
+    protos = md.protocolos_de(mod, com_opcoes=True)
+    if mod == "CT":
+        import radai_musculos_ombro
         for p in protos:
-            if p["cod"] == "snc_rm":
-                p["disponivel"] = radai_snc_rm.disponivel()
-                if not p["disponivel"]:
-                    p["ajuda"] = u"Instale o NEURO RT com os recursos de anatomia."
+            if p.get("expande") == "mama":
+                p["bloqueio_drenagens"] = radai_musculos_ombro.disponivel()[1]
     por_task_prot = {}
     for p in protos:
         for t in p.get("tasks") or ():
@@ -1682,9 +2110,9 @@ def opcoes_da_tela(modalidade="CT"):
             continue
         if d is not None and md._modalidade(d.get("modalidade")) != mod:
             continue
-        tasks.append(_item_da_tela(t, d, achados, permitidas, est, contraste,
-                                   entregues, recorte, versao_ts,
-                                   protocolos=por_task_prot.get(t, ())))
+        tasks.append(dict(_item_da_tela(t, d, achados, permitidas, est, contraste,
+                                        entregues, recorte, versao_ts,
+                                        protocolos=por_task_prot.get(t, ())), oculta=t in DENTRO_DE_OUTRA_CHAVE))
     niveis = _item_dos_niveis(mod)
     if niveis is not None:
         tasks.append(niveis)
@@ -1692,24 +2120,32 @@ def opcoes_da_tela(modalidade="CT"):
         import radai_pelve
         protos = list(protos)
         radai_pelve.estender(protos, tasks)
+    if mod == "MR":
+        import radai_neuro_rodar
+        for p in protos:
+
+            p["achados"] += [t for t in p["neuro"] if t in radai_neuro_rodar.ACHADOS]
+            p["tasks"] += p["neuro"]
+        radai_neuro_rodar.acertar_protocolos(protos)
+        tasks.extend(radai_neuro_rodar.itens_da_tela(protos))
     tasks.extend(_itens_dos_motores_do_full(mod))
     if mod == "CT":
         import radai_models
         import radai_prv_da
         for cod, fonte in COMPLEMENTOS_CT.items():
-            instalado = (radai_prv_da.instalado() if cod == radai_prv_da.CHAVE
+            instalado = (radai_prv_da.instalado() if cod in (radai_prv_da.CHAVE, CORACAO_COMPLETO)
                          else bool(radai_models.estado_do_modelo(fonte.get("peso", cod)).get("instalado")))
             tasks.append({"task": cod, "rotulo": fonte["rotulo"], "estruturas": fonte["estruturas"],
                           "modelo": {"nome": fonte["modelo"], "task": fonte["task"]},
                           "protocolos": fonte["protocolos"], "complemento": True, "achado": False,
-                          "acompanha": fonte.get("acompanha", ""),
+                          "acompanha": fonte.get("acompanha", ""), "leva": fonte.get("leva", []),
                           "instalado": instalado, "permitida": True, "alimenta": "entrega",
                           "arquivo": "RTSTRUCT STUDY", "avisos": [fonte["ajuda"]] +
                           ([] if instalado else ["Peso não instalado nesta estação."])})
     base_item = _item_da_tela(base, por_nome.get(base), achados, permitidas,
                               est, contraste, entregues, recorte, versao_ts,
                               travada=True)
-    base_item["por_que_travada"] = POR_QUE_A_BASE_RODA_SEMPRE
+    base_item["por_que_travada"] = POR_QUE_A_BASE_RODA_NA_RM if mod == "MR" else POR_QUE_A_BASE_RODA_SEMPRE
     fontes_breves = {"cranio_ct": "Buti", CHAVE_DOS_NIVEIS: "Weissmann",
                      "jhu_rectum": "Johns Hopkins", "moose_ribs": "MOOSE", "prv_da": "Braga",
                      "quiasma_hipofise": "Braga"}
@@ -1719,9 +2155,7 @@ def opcoes_da_tela(modalidade="CT"):
             locais.setdefault(task, []).append((ident, legenda))
     for item in [base_item] + tasks:
         item["fonte_breve"] = fontes_breves.get(item["task"], (item.get("modelo") or {}).get("nome", ""))
-        item["figuras"] = [{"url": "/api/lote/ajuda/" + ident, "legenda": legenda,
-                            "fonte": FONTES_DAS_FIGURAS.get(ident)}
-                           for ident, legenda in locais.get(item["task"], []) + FIGURAS_DAS_TASKS.get(item["task"], [])]
+        item["figuras"] = figuras_da_ajuda(item["task"], locais.get(item["task"], ()))
         if item.get("pelve"):
             item["figuras"].append({"url": "/api/lote/ajuda/" + item["task"],
                                     "legenda": "A linha pontilhada indica a referência opcional do protocolo completo.",
@@ -1738,9 +2172,12 @@ def opcoes_da_tela(modalidade="CT"):
         protocolos_3d.append({"cod": p["cod"], "rotulo": p["rotulo"], "ajuda": p.get("ajuda") or "",
                              "tasks": ts, "motores": list(p.get("motores") or ()),
                              "custo": custo_das_tasks_3d(ts, _CFG.get("device"))})
+    comparacao = comparacao_da_tela(mod)
+    ajudas = [x["cod"] for x in (*protos, *protocolos_3d, *comparacao)] + ["study", "full", "pp", "achados"] + (["mama_drenagens"] if mod == "CT" else []) + sorted({"peca_" + p["cod"] for x in protos for p in x.get("pecas") or ()})
     return {
         "modalidade": mod,
-        "modos": [dict(m) for m in MODOS_DA_TELA],
+        "modos": [dict(m, ajuda=m["ajuda"] + (FORA_DO_AUTO_NA_TC if mod == "CT" and m["cod"] == md.MODO_AUTO else u""))
+                  for m in MODOS_DA_TELA],
         "modo_de_fabrica": md.MODO_DE_FABRICA,
         "esforco": esforco_atual() if mod == "CT" else "maximo",
         "ajuda_dos_modos": AJUDA_DOS_MODOS,
@@ -1753,13 +2190,23 @@ def opcoes_da_tela(modalidade="CT"):
         "so_com": dict(md.SO_COM),
         "ligadas_de_fabrica": list(md.ligadas_de_fabrica(mod)),
         "protocolos_sem_extras_de_tronco": sorted(md.PROTOCOLOS_SEM_EXTRAS_DE_TRONCO),
-        "comparacao": comparacao_da_tela(mod),
+        "comparacao": comparacao,
+        "figuras_da_ajuda": {c: figuras_da_ajuda(c + "_rm" if mod != "CT" and c in ("study", "full", "pp", "achados") else c)
+                             for c in ajudas},
         "categorias": [dict(c) for c in md.CATEGORIAS_DE_PROTOCOLO],
         "protocolos_3d": protocolos_3d,
         "velocidades": _vels,
         "chave_dos_niveis": CHAVE_DOS_NIVEIS,
         "protocolos_proprios": protocolos_proprios_da_tela(mod),
     }
+
+
+def _vertebras_do_protocolo(p):
+    """Vértebras soltas que o protocolo da estação entrega, na ordem da coluna."""
+    import radai_sets as _rs
+    import radai_vertebras as _vt
+    chaves = set(_rs.selecao_do_protocolo(p)["chaves"])
+    return [c for c in _vt.CODIGOS if _vt.chave(c) in chaves]
 
 
 def protocolos_proprios_da_tela(modalidade="CT"):
@@ -1784,16 +2231,22 @@ def protocolos_proprios_da_tela(modalidade="CT"):
         except Exception:
             continue
         ach = [t for t in ts if t in a_declarar]
+        do_neuro = neuro_da_escolha(dict(escolha_da_serie({"modo": md.MODO_PERSO, "modalidade": mod}),
+                                         protocolo_proprio=p["id"])) if mod == "MR" else ()
         fora.append({"id": (u"%s" % p["id"])[:64],
                      "nome": u"%s" % (p.get("nome") or p["id"]),
-                     "tasks": [t for t in ts if t not in ach],
+                     "tasks": [t for t in ts if t not in ach] + list(do_neuro),
                      "motores": list(mot), "achados": ach,
+                     "vertebras": _vertebras_do_protocolo(p),
                      "tem_achado": bool(ach),
                      "n_estruturas": len(p.get("estruturas") or ()),
                      "n_unioes": len(p.get("merges") or ())})
     return fora
 
 
+POR_QUE_A_BASE_RODA_NA_RM = (
+    "Na RM, a base roda sempre que há tarefa do corpo ligada: é dela que saem o contorno do corpo e os órgãos. "
+    "Só com tarefas do encéfalo, ela fica desligada, e você pode ligar.")
 POR_QUE_A_BASE_RODA_SEMPRE = (
     u"A base roda em toda série e não se desliga: é dela que saem a anatomia "
     u"que decide as outras tasks, o contorno do corpo e os órgãos do FULL. "
@@ -2072,8 +2525,7 @@ def arquivos_da_escolha(serie, tasks=(), motores=None):
     full = e["anatomia_geral_full"]
     # GUARDA: o STUDY é sempre gravado; FULL e cada comparador ligado são arquivos a mais.
     arquivos = [_arq("oar")] + ([_arq("full")] if full else [])
-    if "snc_rm" not in e["protocolos"]:
-        arquivos += [_arq(f) for f in FONTES_DE_COMPARACAO if (e.get("comparacao") or {}).get(f)]
+    arquivos += [_arq(f) for f in FONTES_DE_COMPARACAO if (e.get("comparacao") or {}).get(f)]
     return [dict(arq, entregue=True) for arq in arquivos]
 
 
@@ -2084,6 +2536,9 @@ def fonte_de_comparacao(chave):
     c = str(chave or "")
     f = c.split(":", 1)[0]
     return f if ":" in c and f in FONTES_DE_COMPARACAO else None
+
+
+FALTA_PECA = "%s depende de estrutura que não sai nesta série: %s."
 
 
 def estruturas_do_protocolo_na_previa(protocolo, oar_fora=()):
@@ -2097,13 +2552,19 @@ def estruturas_do_protocolo_na_previa(protocolo, oar_fora=()):
     import radai_output
     permitidos, unioes = radai_output.filtro_study_modalidade(
         sel['chaves'], sel['unioes'], _md()._modalidade(protocolo.get('modalidade')))
-    sel = dict(sel, chaves=permitidos, unioes=unioes)
+    sel = dict(sel, chaves=[k for k in permitidos if not k.startswith("neuro:")], unioes=unioes)
     tiradas = set(oar_fora or ())
     ests, fora = [], []
     for k in sel["chaves"]:
         it = {"chave": k, "nome": _nome(k), "construcao": False}
         (fora if k in tiradas else ests).append(it)
-    for u in sel["unioes"]:
+    das_unioes, fora_das_unioes = _unioes_na_previa(sel["unioes"], _nome, tiradas)
+    return ests + das_unioes, fora + fora_das_unioes
+
+
+def _unioes_na_previa(unioes, _nome, tiradas=()):
+    ests, fora = [], []
+    for u in unioes:
         chave = u"uniao:%s" % u["nome"]
         item = {"chave": chave, "nome": u["nome"], "construcao": True,
                 "uniao": True, "de": [_nome(k) for k in u["de"]], "insumos": list(u["de"])}
@@ -2205,6 +2666,11 @@ def previa_da_entrega(serie):
         set(e["protocolos"]) & set(COMPLEMENTOS_CT["prv_da"]["protocolos"]))
     prv_em_uniao = False
     avisos_protocolo = []
+    if e.get("mama_drenagens"):
+        import radai_musculos_ombro
+        tem_a_rede, motivo = radai_musculos_ombro.disponivel()
+        if not tem_a_rede:
+            avisos_protocolo.append(motivo)
     if _pp is not None:
         _pp = dict(_pp, modalidade=mod)
         ests, fora = estruturas_do_protocolo_na_previa(_pp, e["oar_fora"])
@@ -2230,10 +2696,11 @@ def previa_da_entrega(serie):
     for task in set(e["tasks_marcadas"]) | set(tasks_so_do_estudo(s)):
         if task in COMPLEMENTOS_CT and mod == "CT" and not e["anatomia_geral_full"]:
             if task == "moose_ribs":
-                inclusas.update(("ribs_left", "ribs_right"))
+                from radai_study_modelos import COSTELAS
+                inclusas.update(COSTELAS)
             elif task == "jhu_rectum":
                 inclusas.add("rectum")
-            elif task == "quiasma_hipofise" and mot.get("cranio_ct"):
+            elif task == CORACAO_COMPLETO or (task == "quiasma_hipofise" and mot.get("cranio_ct")):
                 inclusas.update(radai_output.rotulos_da_task_marcada(task))
         elif task in todas:
             inclusas.update(radai_output.rotulos_da_task_marcada(task))
@@ -2248,9 +2715,17 @@ def previa_da_entrega(serie):
             inclusas.update((escopo - radai_sets.PERMITIDOS_NO_OAR).intersection(
                 radai_output.rotulos_da_task_marcada(task)))
     import radai_vertebras
-    vertebras = radai_vertebras.chaves(radai_vertebras.CODIGOS) if radai_vertebras.PROTOCOLOS.intersection(e["protocolos"]) else ()
+    so_marcadas = e["vertebras_so_marcadas"]
+    vertebras = (radai_vertebras.chaves(e["vertebras_alvo"]) if so_marcadas else
+                 radai_vertebras.lista(e["vertebras_alvo"]) if radai_vertebras.PROTOCOLOS.intersection(e["protocolos"]) else ())
+    if so_marcadas:
+        ficam = radai_vertebras.so_as_marcadas({x["chave"] for x in ests + fora}, e["vertebras_alvo"])
+        ests, fora = ([x for x in lado if x["chave"] in ficam] for lado in (ests, fora))
     existentes = {x["chave"] for x in ests + fora}
-    for chave in sorted(inclusas - existentes - set(vertebras)) + [k for k in vertebras if k not in existentes]:
+    das_vertebras = {*vertebras, *radai_vertebras.chaves(radai_vertebras.CODIGOS)} if vertebras else set()
+    if so_marcadas:
+        das_vertebras |= inclusas - radai_vertebras.so_as_marcadas(inclusas, ())
+    for chave in sorted(inclusas - existentes - das_vertebras) + [k for k in vertebras if k not in existentes]:
         item = {"chave": chave, "nome": engine.nome_clinico(chave)}
         (fora if chave in e["oar_fora"] else ests).append(item)
     if not set(e["protocolos"]) & {"sbrt", "sbrt_pulmao", "sbrt_figado"}:
@@ -2262,34 +2737,64 @@ def previa_da_entrega(serie):
             proibidas -= {"ribs_left", "ribs_right"}
         ests = [x for x in ests if x["chave"] not in proibidas]
         fora = [x for x in fora if x["chave"] not in proibidas]
-    if "snc_rm" in e["protocolos"]:
-        import radai_snc_rm
-        itens = [{"chave": k, "nome": v} for k, v in radai_snc_rm.NOMES_TPS.items()]
-        ests = [it for it in itens if it["chave"] not in e["oar_fora"]]
-        fora = [it for it in itens if it["chave"] in e["oar_fora"]]
+    if _pp is None:
+        so_pedidas = radai_output.fora_sem_protocolo(e["protocolos"], e["protocolos_3d"], e["tasks_marcadas"],
+                                                     modo=e["modo"], modalidade=mod)
+        ests = [x for x in ests if x["chave"] not in so_pedidas]
+        fora = [x for x in fora if x["chave"] not in so_pedidas]
     if escopo is not None:
-        ests = [it for it in ests if it["chave"] in escopo]
-        fora = [it for it in fora if it["chave"] in escopo]
+        ests = [it for it in ests if it["chave"] in escopo or it["chave"] in vertebras]
+        fora = [it for it in fora if it["chave"] in escopo or it["chave"] in vertebras]
+    do_neuro = neuro_da_escolha(e)
+    if do_neuro:
+        import radai_neuro_rodar
+        if sem_a_base(e):
+            ests, fora = ([it for it in lado if it.get("uniao")] for lado in (ests, fora))
+        elif e.get("unioes_de"):
+            import radai_sets
+            das_unioes = _unioes_na_previa(radai_sets.selecao_do_protocolo(_protocolo_das_unioes(e))["unioes"],
+                                           engine.nome_clinico, set(e["oar_fora"]))
+            ests, fora = ests + das_unioes[0], fora + das_unioes[1]
+        nao_pedidas = set(neuro_fora(e)) - set(e["oar_fora"])
+        for k, nome in radai_neuro_rodar.estruturas(do_neuro).items():
+            if k not in nao_pedidas:
+                (fora if k in e["oar_fora"] else ests).append({"chave": k, "nome": nome})
+        do_neuro = dict(radai_neuro_rodar.tempo(do_neuro, _CFG.get("device")))
+        do_neuro["minutos"] = radai_neuro_rodar.minutos(do_neuro.pop("segundos"))
+        if not radai_neuro_rodar.disponiveis().issuperset(neuro_da_escolha(e)):
+            avisos_protocolo.append("Entrega parcial. " + radai_neuro_rodar.INDISPONIVEL + radai_neuro_rodar.ONDE_INSTALAR)
+    do_encefalo = {k for k in insumos_das_unioes(e) if k.startswith("neuro:")}
+    if do_encefalo:
+        import radai_neuro_rodar
+        prontas = set(neuro_da_escolha(e)) & radai_neuro_rodar.disponiveis()
+        faltam = do_encefalo - set(radai_neuro_rodar.estruturas(prontas))
+        for it in ests:
+            sem = [engine.nome_clinico(k) for k in it.get("insumos") or () if k in faltam]
+            if sem:
+                avisos_protocolo.append(FALTA_PECA % (it["nome"], ", ".join(sem)))
     pedido_pelve = e.get("pelve_c19") or {}
     if pedido_pelve.get("perfil"):
         import radai_pelve
         if radai_pelve.disponivel():
             ja = {it["chave"] for it in ests + fora}
-            for nome in radai_pelve.entregas(pedido_pelve["perfil"], pedido_pelve["avulsa"]):
+            for nome in radai_pelve.entregas(pedido_pelve["perfil"], pedido_pelve["avulsa"],
+                                             pedido_pelve.get("drenagens", True), pedido_pelve.get("somar")):
                 if nome[:-3] not in ja:
                     (fora if nome[:-3] in e["oar_fora"] else ests).append({"chave": nome[:-3], "nome": nome})
         else:
             aviso = "Entrega parcial. " + radai_pelve.INDISPONIVEL + radai_pelve.ONDE_INSTALAR
             if aviso not in avisos_protocolo:
                 avisos_protocolo.append(aviso)
-    if any(e["comparacao"].values()) and "snc_rm" not in e["protocolos"]:
+    if e.get("mama_drenagens") and _pp is None:
+        import radai_axila
+        for nome in radai_axila.entregas(e["mama_drenagens"]):
+            (fora if nome[:-3] in e["oar_fora"] else ests).append({"chave": nome[:-3], "nome": nome})
+    if any(e["comparacao"].values()):
         import radai_moose
         import radai_nv_engine
         import radai_cads_engine
         import radai_terms
         fontes = {}
-        if e["comparacao"].get("ts"):
-            fontes["ts"] = {n for task in todas for n in estruturas_da_task(task)[0]}
         if e["comparacao"].get("nv"):
             try:
                 fontes["nv"] = {engine.PREFIXO_NV + radai_terms.normalizar(n)
@@ -2301,7 +2806,7 @@ def previa_da_entrega(serie):
         if e["comparacao"].get("mse"):
             fontes["mse"] = {k for modelo in comparadores_moose(e) for k in radai_moose.estruturas_de(modelo)}
         for fonte, rotulos in fontes.items():
-            prefixo = {"ts": "TS_", "nv": "NV_", "cads": "CADS_", "mse": "MOOSE_"}[fonte]
+            prefixo = {"nv": "NV_", "cads": "CADS_", "mse": "MOOSE_"}[fonte]
             usados = set()
             for rotulo in sorted(rotulos - {"body", "external"} - set(engine.INDICE_26)):
                 chave = fonte + ":" + rotulo
@@ -2327,18 +2832,11 @@ def previa_da_entrega(serie):
     if plugin_disponivel and (coracao_na_entrega or pedido_explicito or "prv_da" in e["oar_fora"]):
         (ests if prv_pedido else fora).append({"chave": "prv_da", "nome": engine.nome_clinico("prv_da")})
     arq_oar = next((a for a in arquivos if a.get("entregue")), None)
+    minutos_das_drenagens = None
+    if e.get("mama_drenagens"):
+        import radai_axila
+        minutos_das_drenagens = radai_axila.minutos_a_mais(e["mama_drenagens"], _CFG.get("device"))
     anat = e["modo"] != md.MODO_PERSO
-    pelve_auto = e["modo"] == md.MODO_AUTO and mod == "CT"
-    if pelve_auto:
-        import engine
-        condicao = "Pelve identificada na TC e indicação masculina concordante no DICOM"
-        if not any(it["chave"] == "seminal_vesicles" for it in ests + fora):
-            vesiculas = {"chave": "seminal_vesicles", "nome": engine.nome_clinico("seminal_vesicles"),
-                         "construcao": False, "condicao": condicao}
-            ests.append(vesiculas)
-        for it in ests:
-            if it["chave"] in ("prostate", "seminal_vesicles"):
-                it["condicao"] = condicao
     if paradas:
 
         sem = {"lung_nodules"} & {*paradas} | (VASOS_DO_NODULO if "lung_vessels" in paradas else set())
@@ -2374,10 +2872,11 @@ def previa_da_entrega(serie):
             "tasks": tasks, "tasks_depois_da_base": possiveis, "tasks_paradas": paradas,
             "motores": mot, "arquivos": arquivos,
             "oar": {"arquivo": arq_oar, "estruturas": ests, "fora": fora},
+            **({"minutos_das_drenagens": minutos_das_drenagens} if minutos_das_drenagens else {}),
+            **({"tempo_do_neuro": do_neuro, "base_opcional": base_opcional(e)} if do_neuro else {}),
             "depende_da_anatomia": True,
-            "nota": ("Na TC, o AUTO seleciona as tarefas pela anatomia. Na pelve, o campo PatientSex "
-                     "orienta o perfil de próstata com vesículas ou o ginecológico. Se faltar informação "
-                     "ou houver conflito, revise a pelve geral." if pelve_auto else
+            "nota": ("Na TC, o AUTO seleciona as tarefas pela anatomia." + FORA_DO_AUTO_NA_TC
+                     if e["modo"] == md.MODO_AUTO and mod == "CT" else
                      u"a base mede a anatomia da série e decide quais tasks "
                      u"rodam; aqui está o que esta escolha pode produzir"
                      if anat else
@@ -2417,9 +2916,8 @@ def pos_refazivel(done):
         if not _ct.armado():
             fora["motivo"] = u"o cache por task esta desligado nesta estacao"
             return fora
-        pasta = _ct.pasta()
-        faltam = [t for t, c in chaves.items()
-                  if not os.path.isdir(os.path.join(str(pasta), str(c)))]
+        agora = _ct.da_estacao(_e.RUNNER_TS if os.path.isfile(_e.RUNNER_TS) else None, _e.codigo_da_volta_a_grade())
+        faltam = [t for t, c in chaves.items() if not _ct.serve(c, agora)]
     except Exception as e:
         fora["motivo"] = u"nao consegui ler o cache (%s)" % type(e).__name__
         return fora
@@ -2442,6 +2940,20 @@ def _falharam_do_done(done):
 
 
 def _situacao(s, marcadores):
+    d = _situacao_dos_marcadores(s, marcadores)
+    if marcadores and not s.get("zip"):
+        try:
+            import radai_guarda
+            pronta = radai_guarda.resumo(s["pasta"], s["uid"]) or {}
+        except Exception:
+            pronta = {}
+        if pronta.get("prontas"):
+            d["pronta"] = {"rodada": pronta.get("rodada") or 0, "prontas": list(pronta["prontas"]),
+                           "editadas": int(pronta.get("editadas") or 0)}
+    return d
+
+
+def _situacao_dos_marcadores(s, marcadores):
     d = {"situacao": "livre", "detalhe": ""}
     if not marcadores:
         return d
@@ -2471,6 +2983,9 @@ def _situacao(s, marcadores):
         if marcadores["has_marker"](s["pasta"], s["uid"], "lock"):
             reg = (marcadores.get("read_marker") or (lambda *a: None))(
                 s["pasta"], s["uid"], "lock") or {}
+            # GUARDA: a trava do Watcher cede no fim da tarefa em curso; a série continua livre para o pedido da pessoa.
+            if reg.get("origem") == "watcher":
+                return d
             quem = reg.get("machine", "?")
             desde = reg.get("start", "?")
             diag = marcadores.get("diagnostico")
@@ -2582,10 +3097,13 @@ def cancelar_serie(uid):
     import radai_pos_filho
     with _TRAVA:
         jid = _EXECUCOES.get(uid)
+        parar = _PARAR_ESTUDO.get(uid)
+    if parar:
+        parar.set()
     if jid:
         import engine
         engine._set(jid, cancelar=True)
-    return radai_pos_filho.cancelar(uid) or bool(jid)
+    return radai_pos_filho.cancelar(uid) or bool(jid or parar)
 
 
 def cancelar():
@@ -2616,12 +3134,13 @@ def cancelar():
                         if descartadas else "")}
 
 
-def _passo(etapa, atual=None):
+def _passo(etapa, atual=None, job=None):
+    job = _JOB if job is None else job
     with _TRAVA:
-        _JOB["etapa"] = etapa
+        job["etapa"] = etapa
         if atual is not None:
-            _JOB["atual"] = atual
-        _JOB["parte"] = ""
+            job["atual"] = atual
+        job["parte"] = ""
     radai_pulso.notificar_mudanca("fila")
     _cronometrar(etapa)
     lg, caso = _DA_SERIE_DO_LOTE
@@ -2632,6 +3151,12 @@ def _passo(etapa, atual=None):
 
 
 _DA_SERIE_DO_LOTE = [None, None]
+
+
+def _origem_do_registro(s):
+    if s.get("preparar"):
+        return u"watcher"
+    return u"estudo anatomico" if e_estudo(s) else u"rodar agora"
 
 
 def _abrir_log_e_caso_do_lote(s, marcadores, log):
@@ -2661,9 +3186,9 @@ def _abrir_log_e_caso_do_lote(s, marcadores, log):
     caso = None
     try:
         caso = _rg_and.CasoEmAndamento(uid=s.get("uid", ""),
-                                       origem=u"rodar agora",
+                                       origem=_origem_do_registro(s),
                                        modo=s.get("modo") or None)
-        if not caso.abrir():
+        if s.get("preparar") or not caso.abrir():
             caso = None
     except Exception:
         caso = None
@@ -2748,14 +3273,19 @@ def andamento():
     with _TRAVA:
         rodando = bool(_JOB.get("rodando"))
         desde = float(_JOB.get("serie_desde") or 0.0)
-        return {"rodando": rodando,
+        segundos = int(max(0.0, time.time() - desde)) if rodando and desde else None
+        estudo = _JOB.get("estudo") if rodando else None
+        # GUARDA: só há tempo restante quando esta estação já mediu as mesmas regiões, e só enquanto ele não passou.
+        falta = (estudo or {}).get("previsto") and max(0, int(estudo["previsto"]) - (segundos or 0))
+        return {**({"estudo": {"regioes": list(estudo.get("regioes") or ()), "gastos": dict(estudo.get("gastos") or {}),
+                               "restante": falta or None}} if estudo else {}),
+                "rodando": rodando,
                 "pausar": bool(_JOB.get("pausar")),
                 "cancelar": bool(_JOB.get("cancelar")),
                 "etapa": str(_JOB.get("etapa") or ""),
                 "tarefas_progresso": dict(_JOB.get("tarefas_progresso", {})),
                 "parte": str(_JOB.get("parte") or ""),
-                "segundos": (int(max(0.0, time.time() - desde))
-                             if (rodando and desde) else None),
+                "segundos": segundos,
                 "feitas": int(_JOB.get("feitas") or 0),
                 "total": int(_JOB.get("total") or 0),
                 "terminando": bool(_JOB.get("terminando"))}
@@ -2837,7 +3367,7 @@ def _congelar_fast(serie, legado=False):
     from radai_fast_config import nivel_atual
     from radai_velocidade_tc import PADRAO, mm_atual, esforco_legado, esforco_atual, normalizar_esforco
     serie = dict(serie or {})
-    if not legado and _md().normalizar_modo(serie.get("modo")) != _md().MODO_PERSO:
+    if not legado and (e_estudo(serie) or _md().normalizar_modo(serie.get("modo")) != _md().MODO_PERSO):
         serie["esforco"] = esforco_atual()
     elif serie.get("esforco"):
         serie["esforco"] = normalizar_esforco(serie["esforco"])
@@ -2931,13 +3461,14 @@ def tentar_complemento(livre_gib=None, agora=None):
         oc = _CFG["ocupado"]() if callable(_CFG.get("ocupado")) else None
     except Exception:
         oc = {"quem": "?"}
-    if oc:
+    # GUARDA: o Watcher cede a vez; contado como ocupação, o complemento esperaria por ele o tempo todo.
+    if oc and oc.get("quem") != "watcher":
         return None
     try:
         import radai_queue_state as _fila
     except Exception:
         return None
-    if _fila.ha_manual_esperando() or _fila.quem_tem_a_vez().get("dono"):
+    if _fila.ha_manual_esperando() or _fila.quem_tem_a_vez().get("dono") not in (None, "watcher"):
         return None
     livre = _memoria_livre_gib() if livre_gib is None else livre_gib
     c = _fila.complemento_na_vez(livre, agora=agora)
@@ -2968,7 +3499,7 @@ def tentar_complemento(livre_gib=None, agora=None):
                 ocupado=_CFG.get("ocupado")) or {}
     if not r.get("ok"):
         _fila.marcar(s.get("uid"), "parcial", s.get("pasta") or u"",
-                     pendentes=pendentes)
+                     pendentes=pendentes, **_marca_do_estudo(s))
     return r
 
 
@@ -2999,6 +3530,11 @@ def por_na_fila(series):
     if not lista:
         return {"ok": False, "erro": u"nenhuma serie foi incluida"}
     for s in lista:
+        if e_estudo(s) and s.get("zip"):
+            return {"ok": False, "erro": ESTUDO_SEM_ZIP}
+        if s.get("arquivo_unico"):
+            import radai_multiquadro
+            return {"ok": False, "erro": radai_multiquadro.FRASE_ABRIR}
         if s.get("incompleta") or s.get("carregando"):
             return {"ok": False, "erro": _FRASE_SERIE_INCOMPLETA}
         busca = s.get("busca_do_lote")
@@ -3074,8 +3610,11 @@ def iniciar(series, incluir_nv=None, tasks=None, device="auto",
     fora = {"ok": True, "total": len(series or [])}
     if oc and oc.get("quem") == "vigia":
         fora["espera_o_vigia"] = True
-        fora["aviso"] = (u"a série do vigia em curso termina primeiro; as "
+        fora["aviso"] = (u"a série do Vigia em curso termina primeiro; as "
                          u"pedidas à mão começam logo depois")
+    elif oc and oc.get("quem") == "watcher":
+        import radai_queue_state as _fila
+        fora["aviso"] = _fila.FRASE_ESPERA_O_WATCHER
     return fora
 
 
@@ -3087,28 +3626,30 @@ FRASE_DO_CANCELADO = (u"interrompida pelo operador; o que ela fez foi "
 
 def _fila_diz(o_que, uid, dono=u"", pasta=u"", motivo=u"", faltou=None,
               sem_estrutura=None, nao_contornavel=u"", mensagem=u"",
-              pendentes=None, parcial=u"", diagnostico=None):
+              pendentes=None, parcial=u"", diagnostico=None, lados=None, corrigidas=None, estudo=False):
     if not uid:
         return
+    marca = {"estudo": True} if estudo else {}
     try:
         import radai_queue_state as fila
     except Exception:
         return
     try:
         if o_que == "skipped":
-            fila.skipped(uid, dono=dono, motivo=motivo)
+            fila.skipped(uid, dono=dono, motivo=motivo, **marca)
         elif o_que == "cancelado":
-            fila.marcar(uid, "cancelado", pasta, mensagem=FRASE_DO_CANCELADO)
+            fila.marcar(uid, "cancelado", pasta, mensagem=FRASE_DO_CANCELADO, **marca)
         elif o_que == "concluida":
-            fila.marcar(uid, "pronto", pasta, ja_concluida=True)
+            fila.marcar(uid, "pronto", pasta, ja_concluida=True, **marca)
         else:
             fila.marcar(uid, o_que, pasta, faltou=faltou,
                         sem_estrutura=sem_estrutura,
                         nao_contornavel=nao_contornavel,
                         mensagem=mensagem, pendentes=pendentes,
-                        parcial=parcial, **({"diagnostico": diagnostico} if diagnostico else {}))
+                        parcial=parcial, **({"diagnostico": diagnostico} if diagnostico else {}),
+                        **({"lados": lados} if lados else {}), **({"corrigidas": corrigidas} if corrigidas else {}), **marca)
             if o_que in ("pronto", "feito"):
-                fila.copiar_entrega(uid, pasta)
+                fila.copiar_entrega(uid, pasta, **marca)
     except Exception:
         pass
 
@@ -3137,16 +3678,19 @@ def _esperar_a_vez_do_lote(log=None):
     def _ao_esperar(dono):
         nonlocal esperou
         esperou = True
+        escala = dono == "bridge-escala"
+        frase = {"bridge-escala": _fila.FRASE_ESPERA_A_ESCALA, "watcher": _fila.FRASE_ESPERA_O_WATCHER}.get(dono)
         with _TRAVA:
-            _JOB["etapa"] = u"esperando a série do vigia terminar"
+            _JOB["etapa"] = frase or u"esperando a série do Vigia terminar"
         try:
-            _fila.avisar_espera()
+            _fila.avisar_espera(frase) if frase else _fila.avisar_espera()
         except Exception:
             pass
         if log:
             try:
-                log(u"a serie do vigia em curso termina primeiro; as pedidas "
-                    u"a mao comecam em seguida (ela nao e interrompida)")
+                log((u"a deteccao da escala no DicomBridge" if escala
+                     else u"a tarefa do Vigia em curso" if dono == "watcher" else u"a serie do vigia em curso")
+                    + u" termina primeiro; as pedidas a mao comecam em seguida (ela nao e interrompida)")
             except Exception:
                 pass
     ok = _fila.esperar_a_vez("lote", parar=_parar_de_esperar,
@@ -3179,7 +3723,7 @@ def _fila_assume(s, log=None, permitidos=None):
         return None
     try:
         escopo = {"permitidos": permitidos} if permitidos is not None else {}
-        return fila.assumir(uid, str((s or {}).get("pasta") or ""), **escopo)
+        return fila.assumir(uid, str((s or {}).get("pasta") or ""), **escopo, **_marca_do_estudo(s))
     except Exception as e:
         if log:
             try:
@@ -3237,7 +3781,8 @@ def _lock_liberou(carga, marcadores):
                 return False
             s["pasta"] = real
         pasta, uid = s.get("pasta", ""), s["uid"]
-        if m["has_marker"](pasta, uid, "done"):
+        # GUARDA: o estudo roda também sobre a série concluída, e para ele só a trava conta.
+        if not e_estudo(s) and m["has_marker"](pasta, uid, "done"):
             return True
         if not m["has_marker"](pasta, uid, "lock"):
             return True
@@ -3252,7 +3797,7 @@ def _lock_liberou(carga, marcadores):
 
 def _devolver_os_liberados(fila, marcadores, tentadas, retomadas, log=None, permitidos=None):
     def _livre(carga):
-        chave = (str(carga.get("uid") or ""), str(carga.get("pasta") or ""))
+        chave = _chave_na_fila(carga)
         if retomadas.get(chave, 0) >= _MAX_RETOMADAS:
             return False
         return _lock_liberou(carga, marcadores)
@@ -3302,7 +3847,7 @@ def _series_a_rodar(series, da_fila, marcadores=None, log=None, permitidos=None)
                     % (type(e).__name__, str(e)[:160]))
             if not s:
                 return
-            tentadas.add((str(s.get("uid") or ""), str(s.get("pasta") or "")))
+            tentadas.add(_chave_na_fila(s))
             yield s
         return
     for s in (series or ()):
@@ -3311,7 +3856,7 @@ def _series_a_rodar(series, da_fila, marcadores=None, log=None, permitidos=None)
         if fila is not None:
             try:
                 quer = fila.ainda_esperando((s or {}).get("uid", ""),
-                                            (s or {}).get("pasta", ""))
+                                            (s or {}).get("pasta", ""), **_marca_do_estudo(s))
             except Exception:
                 quer = True
             if not quer and (s or {}).get("uid"):
@@ -3395,6 +3940,7 @@ def _rodar_tudo(series, incluir_nv, tasks, device, python_exe,
                 _JOB["uid_atual"] = (s or {}).get("uid", "")
                 _JOB["serie_desde"] = time.time()
                 _JOB["tarefas_progresso"] = {}
+                _JOB["estudo"] = {}
                 _JOB["parte"] = ""
             import radai_queue_state
             radai_queue_state.avisar_ocupacao()
@@ -3416,7 +3962,7 @@ def _rodar_tudo(series, incluir_nv, tasks, device, python_exe,
                         return None
                     return fila.proxima_esperando(**escopo)
                 for indice, item in enumerate(series[:-1]):
-                    if item.get("uid") == s.get("uid") and item.get("pasta") == s.get("pasta"):
+                    if _chave_na_fila(item) == _chave_na_fila(s):
                         return series[indice + 1]
                 return None
 
@@ -3425,7 +3971,7 @@ def _rodar_tudo(series, incluir_nv, tasks, device, python_exe,
                                timeout_task_s, timeout_nv_s, log, marcadores,
                                maquina, heartbeat_s, suavizar_mm)
             if (r or {}).get("pausado"):
-                _fila_diz("esperando", s.get("uid"), pasta=s.get("pasta", ""))
+                _fila_diz("esperando", s.get("uid"), pasta=s.get("pasta", ""), **_marca_do_estudo(s))
                 break
             with _TRAVA:
                 _JOB["resultados"].append(r)
@@ -3433,17 +3979,18 @@ def _rodar_tudo(series, incluir_nv, tasks, device, python_exe,
                 _JOB["feitas"] += 1
             _uid = (s or {}).get("uid", "")
             _pst = (s or {}).get("pasta", "")
+            _est = _marca_do_estudo(s)
             if (r or {}).get("cancelado"):
-                _fila_diz("cancelado", _uid, pasta=_pst)
+                _fila_diz("cancelado", _uid, pasta=_pst, **_est)
             elif (r or {}).get("pulo") == "outra":
                 _fila_diz("skipped", _uid, dono=(r or {}).get("dono", ""),
-                          pasta=_pst, motivo=(r or {}).get("pulada", ""))
+                          pasta=_pst, motivo=(r or {}).get("pulada", ""), **_est)
             elif (r or {}).get("pulo") == "concluida":
-                _fila_diz("concluida", _uid, pasta=_pst)
+                _fila_diz("concluida", _uid, pasta=_pst, **_est)
             elif (r or {}).get("pulada"):
-                _fila_diz("feito", _uid, pasta=_pst)
+                _fila_diz("feito", _uid, pasta=_pst, mensagem=r.get("sem_achado", ""), **_est)
             elif (r or {}).get("erro"):
-                _fila_diz("falhou", _uid, pasta=_pst, diagnostico=r,
+                _fila_diz("falhou", _uid, pasta=_pst, diagnostico=r, **_est,
                           nao_contornavel=(r or {}).get("nao_contornavel")
                           or u"",
                           mensagem=_sem_caminho_nem_uid(
@@ -3455,13 +4002,15 @@ def _rodar_tudo(series, incluir_nv, tasks, device, python_exe,
                         _voltou()
                     except Exception:
                         pass
-                _fila_diz("pronto", _uid, pasta=_pst, diagnostico=r,
+                _fila_diz("pronto", _uid, pasta=_pst, diagnostico=r, **_est,
                           faltou=[f.get("estrutura") for f in
                                   (r or {}).get("faltou") or ()],
                           sem_estrutura=[f.get("task") for f in
                                          (r or {}).get("tasks_sem_estrutura")
                                          or ()] + list((r or {}).get("rois_sem_contorno") or ()),
                           pendentes=_pendentes_por_memoria(r),
+                          lados=(r or {}).get("lados"), corrigidas=(r or {}).get("corrigidas"),
+                          mensagem=(r or {}).get("aviso_pronto") or u"",
                           parcial=((r or {}).get("parcial") or {}).get(
                               "motivo") or u"")
     except Exception as e:
@@ -3817,8 +4366,9 @@ def processamento_do_caso(escolha, origem, tasks=(), travamentos=(),
     pr = {"modo": origem if origem in md.MODOS_DA_SERIE else None,
           "tasks_ligadas": [t for t in (tasks or ()) if t]}
     if origem == md.MODO_PERSO:
-        import radai_pelve
-        pr["protocolos"] = radai_pelve.protocolos_pedidos(e.get("protocolos"), e.get("pelve_c19"))
+        import radai_axila, radai_pelve
+        pr["protocolos"] = radai_axila.protocolos_pedidos(radai_pelve.protocolos_pedidos(e.get("protocolos"), e.get("pelve_c19")),
+                                                          e.get("mama_drenagens"))
         pr["tasks_desligadas"] = sorted(
             t for t, v in (e.get("tasks") or {}).items() if not v)
         pr["comparacao"] = dict(e.get("comparacao") or {})
@@ -3866,16 +4416,18 @@ def processamento_do_caso(escolha, origem, tasks=(), travamentos=(),
     return pr
 
 
-def _notificar_a_serie(chave_texto, s, log, gravados=None):
+def _notificar_a_serie(chave_texto, s, log, gravados=None, aviso=False):
     try:
         import radai_notify as _rn
         args = [str((s or {}).get("uid") or u"")[-8:]]
+        if e_estudo(s):
+            return _rn.notificar(*(ESTUDO_AVISO_OK if chave_texto == "ok" else ESTUDO_AVISO_FALHOU), *args, log=log)
         if chave_texto == "ok":
             args.append(u" + ".join(_rn.rotulo_do_gravado(g)
                                     for g in list(gravados or [])))
         return _rn.notificar(
             "titulo_ok" if chave_texto == "ok" else "titulo_erro",
-            chave_texto, *args, log=log)
+            "ok_aviso" if aviso else chave_texto, *args, log=log)
     except Exception:
         return False
 
@@ -3884,13 +4436,218 @@ import radai_records as _desempenho
 import radai_cache_tasks as _cache_motores
 
 
+FRASE_PREPARANDO_EM_OUTRA = (u"Esta série está sendo preparada em outra estação. A vez passa no fim da tarefa em curso.")
+ESPERA_DO_WATCHER_S = 30 * 60
+
+
+def _esperar_o_watcher_soltar(s, marcadores, reivindicar, avisar, parar, log):
+    """A trava é do Watcher de outra estação: pede a vez e tenta de novo. True quando a série passou para cá."""
+    import radai_guarda
+    ler = marcadores.get("read_marker") or (lambda *_a: None)
+
+    def do_watcher():
+        return (ler(s["pasta"], s["uid"], "lock") or {}).get("origem") == "watcher"
+    if not do_watcher():
+        return False
+    avisar()
+    if log:
+        log("a serie esta com o Watcher de outra estacao: pedi a vez e espero a tarefa em curso terminar")
+    fim = time.time() + ESPERA_DO_WATCHER_S
+    try:
+        while time.time() < fim and not parar():
+            radai_guarda.pedir_vez(s["pasta"], s["uid"])
+            for _ in range(10):
+                time.sleep(.5)
+                if parar():
+                    return False
+            if reivindicar():
+                return True
+            dono = ler(s["pasta"], s["uid"], "lock")
+            if dono and dono.get("origem") != "watcher":
+                return False
+        return False
+    finally:
+        radai_guarda.limpar_pedido(s["pasta"], s["uid"])
+
+
+def _com_guarda(fn):
+    """Arma a guarda ao lado da série para tudo o que rodar em `fn`."""
+    from functools import wraps
+
+    @wraps(fn)
+    def executar(s, *args, **kwargs):
+        import contextlib
+        import radai_guarda
+        if s.get("zip") or not s.get("pasta") or not s.get("uid"):
+            return fn(s, *args, **kwargs)
+        # GUARDA: sem a aprovação do Watcher, nenhum arquivo novo vai à pasta do paciente. Ler o que já está lá pode.
+        gravar = s.get("preparar") is True or radai_guarda.autorizada()
+        so_ela = _cache_motores.so_na_guarda() if s.get("preparar") else contextlib.nullcontext()
+        with radai_guarda.por_serie(s["pasta"], s["uid"], ler=s.get("do_zero") is not True, gravar=gravar), so_ela:
+            return fn(s, *args, **kwargs)
+    return executar
+
+
+def _antes_de_rodar(s, preparar, assinatura_lung, log):
+    """O que esta execução vai guardar no fim: {"gravar": bool, "assinatura": texto}. O preparo recusado levanta aqui."""
+    import radai_guarda
+    fora = {"gravar": False, "assinatura": ""}
+    if assinatura_lung is not None or s.get("so_pos") or s.get("zip") or not tela_declarou(s) or (e_estudo(s) and not preparar):
+        return fora
+    if not preparar and not radai_guarda.autorizada():
+        return fora
+    try:
+        motivo = radai_guarda.recusa(s["pasta"], 1 << 28)
+        if not motivo and not radai_guarda.imagem_da_serie(s["pasta"], s["uid"]):
+            motivo = radai_guarda.SEM_GRADE
+        if motivo and preparar:
+            raise radai_guarda.Recusada(motivo)
+        if motivo:
+            if log:
+                log("nada fica guardado ao lado desta serie (%s)" % motivo)
+            return fora
+        return {"gravar": True, "assinatura": "" if e_estudo(s) else radai_guarda.assinatura_da_escolha(s)}
+    except radai_guarda.Recusada:
+        raise
+    except Exception as erro:
+        if preparar:
+            raise
+        if log:
+            log("nada fica guardado ao lado desta serie (%s)" % type(erro).__name__)
+        return fora
+
+
+def _anotar_as_regioes(s, regioes, cruas, stage, log, ref=None):
+    import radai_guarda
+    import radai_topography
+    try:
+        rm = str(s.get("modalidade") or "CT").upper() == "MR"
+        base = (cruas or {}).get("total_mr") or {}
+        base_rm = [nome for nome, tem in (("coluna", any(str(k).startswith(("vertebrae", "sacrum")) for k in base)),
+                                          ("figado", "liver" in base),
+                                          ("encefalo", ref is not None and _encefalo_na_rm(ref, cruas))) if tem] if rm else None
+        radai_guarda.anotar(s["pasta"], s["uid"], regioes=regioes, base_rm=base_rm,
+                            perfil_pelve=None if rm else radai_topography._perfil_pelve_dicom(stage, s["uid"])[0])
+    except Exception as erro:
+        if log:
+            log("nao anotei as regioes ao lado da serie (%s)" % type(erro).__name__)
+
+
+
+_FALHA_QUE_FICA = frozenset(("inelegivel", "nao_instalado", "parcial", "lateralidade_recusada", "nao_rodou", "pacote_incompleto"))
+
+
+def _so_falta_sequencia(falharam):
+    """O exame não tem a sequência de RM que a tarefa pede: rodar de novo não muda, e a série não fica como falha."""
+    classes = {f.get("classe") for f in falharam or ()}
+    return "sem_sequencia" in classes and classes - {"sem_sequencia"} <= _FALHA_QUE_FICA
+
+
+def _guardar_o_feito(s, res, da_escolha, sd, fontes, temporaria, regioes, faltou, campos, segundos, log, cancelado):
+    """A entrega desta escolha e a soma ao NIfTI. No pedido à mão, erro aqui vai ao registro e não muda o desfecho."""
+    import radai_guarda
+    preparar, passo = s.get("preparar") is True, str(s.get("passo") or "")
+    passageira = bool(campos.get("tasks_puladas_por_memoria") or campos.get("parcial")
+                      or any(f.get("classe") not in _FALHA_QUE_FICA for f in campos.get("tasks_falharam") or ()))
+    try:
+        if not e_estudo(s):
+            rt = fontes[0]["rt"]
+            if passageira:
+                if log:
+                    log("a entrega nao fica guardada como pronta: faltou tarefa que ainda pode rodar")
+            else:
+                nomes = getattr(sd, "nomes_da_entrega", None) or {}
+                ok, motivo = radai_guarda.guardar_entrega(
+                    s["pasta"], s["uid"], da_escolha["assinatura"], (list(sd.gravados or ()) or ["oar"])[0], rt,
+                    dict(nomes={k: dict(nomes.get(k) or {}) for k in ("chaves", "origem")}, passo=passo,
+                         estruturas=res.get("estruturas"), lados=list(res.get("lados") or ()),
+                         faltou=list(res.get("faltou") or ()), campos=campos))
+                if not ok:
+                    raise OSError("entrega nao guardada: %s" % (motivo or "sem assinatura"))
+            with tempfile.TemporaryDirectory(prefix="radai_soma_") as copia:
+                # GUARDA: a soma escreve avisos no RTSTRUCT que lê; o da pasta do paciente já foi conferido e não muda mais.
+                de_fora = os.path.join(copia, "entrega.dcm")
+                shutil.copy2(rt, de_fora)
+                _gravar_o_estudo(s, [dict(fontes[0], rt=de_fora)], temporaria, regioes, faltou, segundos, log,
+                                 lados=res.get("lados") or (), cancelado=cancelado, manter="tudo", trocar=preparar,
+                                 malhas=False, anotar=False)
+            if not preparar:
+                radai_guarda.medir_de_novo(s["pasta"], s["uid"])
+        if preparar:
+            res["assinatura_da_escolha"] = da_escolha["assinatura"]
+            if passageira and not _so_falta_sequencia(campos.get("tasks_falharam")):
+                res["falta_tentar"] = True
+            res["rs"] = ""
+    except Exception as erro:
+        if preparar:
+            raise
+        if log:
+            log("nao guardei esta entrega para a proxima vez (%s: %s)" % (type(erro).__name__, _motivo_do_erro(erro)[:160]))
+
+
+def _anotar_o_passo(s, res, log):
+    """O desfecho do preparo na lista da série. Pausado, cancelado ou com outra estação não conta como tentativa."""
+    import radai_guarda as g
+    if not s.get("passo") or res.get("pausado") or res.get("cancelado") or res.get("pulo") or res.get("recusa") in g.PASSAGEIRAS:
+        return
+    motivo = str(res.get("erro") or "")[:200]
+    if res.get("recusa") or res.get("nao_contornavel") or (motivo and _so_falta_sequencia(res.get("tasks_falharam"))):
+        como = g.NAO_CABE
+    elif motivo or res.get("falta_tentar"):
+        como = g.FALHOU
+    else:
+        como = g.SEM_ACHADO if res.get("sem_achado") else g.PRONTO
+    res["passo_estado"] = como
+    try:
+        feito = g.anotar(s["pasta"], s["uid"], passo=str(s["passo"]), resultado=dict(
+            estado=como, motivo=motivo, assinatura=res.get("assinatura_da_escolha") or ""))
+    except Exception as erro:
+        feito = False
+        motivo = type(erro).__name__
+    if not feito and log:
+        log("nao anotei o passo %s ao lado da serie (%s)" % (s["passo"], motivo))
+
+
+def preparar_uma(serie, job, log=None):
+    """Roda uma escolha de uma série e a guarda ao lado dela, sem RTSTRUCT. `serie` leva a carga e `passo`.
+
+    `job` é o andamento de quem prepara: {"pausar": True} solta a vez no fim da tarefa em curso. Devolve o `res` de
+    `_uma_serie`, com `passo_estado`, e `recusa` quando a pasta não aceita a guarda."""
+    import radai_devices
+    import radai_guarda
+    extra = {k: serie[k] for k in ("passo",) if serie.get(k)}
+    s = _com_escolhas_da_tela({"series": [radai_guarda.como_a_tela(dict(serie, substituir=False))]})[0]
+    s = dict(_congelar_fast(s), preparar=True, **extra)
+    s.setdefault("curto", str(s.get("uid") or "")[-8:])
+    for k, v in (("cancelar", False), ("pausar", False), ("tarefas_progresso", {}), ("etapa", ""), ("atual", ""), ("parte", "")):
+        job.setdefault(k, v)
+    with radai_devices.baixa_prioridade():
+        return _uma_serie(s, False, None, _CFG.get("device", "auto"), _CFG.get("python_exe"),
+                          _CFG.get("timeout_task_s", 10800), _CFG.get("timeout_task_s", 10800), log or _CFG.get("log"),
+                          _CFG.get("marcadores") or {}, str(_CFG.get("maquina") or ""), float(_CFG.get("heartbeat_s", 300)),
+                          float(_CFG.get("suavizar_mm", 1.0) or 0), job=job)
+
+
 @_desempenho.perfilar_serie
 @_cache_motores.por_serie
+@_com_guarda
 @_memory_phase("pipeline")
 def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                timeout_task_s, timeout_nv_s, log, marcadores, maquina,
-               heartbeat_s, suavizar_mm=1.5, ao_receber_nodulos=None, ao_receber_4d=None, assinatura_lung=None):
+               heartbeat_s, suavizar_mm=1.5, ao_receber_nodulos=None, ao_receber_4d=None, assinatura_lung=None, job=None):
+    """`preparar` na série: o mesmo caminho da entrega, com o resultado ao lado da série e nenhum RTSTRUCT na pasta.
+
+    `job`: o andamento de quem prepara. Sem ele, o preparo escreveria no cartão do pedido à mão."""
     import engine
+    import radai_guarda
+    preparar = s.get("preparar") is True
+    if preparar and job is None:
+        raise ValueError("O preparo precisa do seu próprio andamento.")
+    # GUARDA: nome local de propósito: daqui para baixo, `_JOB` e `_passo` são os desta execução, inclusive nas funções de dentro.
+    _JOB = globals()["_JOB"] if job is None else job
+
+    def _passo(etapa, atual=None):
+        return globals()["_passo"](etapa, atual) if job is None else globals()["_passo"](etapa, atual, job=job)
     t0 = time.time()
     _coletor = None
     try:
@@ -3899,10 +4656,19 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         log = _coletor
     except Exception:
         pass
-    log = _com_sonda(log)
+    log = _com_sonda(log) if job is None else log
     rotulo = "%s · %s" % (s.get("pid", "?"), s.get("curto", ""))
     _abrir_cronometro(log)
 
+    estudo = e_estudo(s)
+    if estudo:
+        s = dict(s, modo="auto")
+        _recusa = recusa_do_estudo(s)
+        if _recusa:
+            if log:
+                log("nao rodei %s: %s" % (rotulo, _recusa))
+            return {"uid": s["uid"], "pid": s.get("pid", ""), "curto": s.get("curto", ""), "pasta": s.get("pasta", ""),
+                    "rs": "", "estruturas": 0, "v3d": 0, "segundos": 0.0, "pulada": "", "pulo": "", "erro": _recusa}
     if s.get("zip"):
         _real, _erro_zip = resolver_pasta(s)
         if _erro_zip or not _real or not os.path.isabs(_real):
@@ -3922,13 +4688,14 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
     res = {"uid": s["uid"], "pid": s.get("pid", ""), "curto": s.get("curto", ""),
            "pasta": s["pasta"], "rs": "", "estruturas": 0, "v3d": 0,
            "segundos": 0.0, "erro": "", "pulada": "", "pulo": ""}
-    stage, tenho_lock, parar_hb = None, False, threading.Event()
+    stage, tenho_lock, parar_hb, _corretor = None, False, threading.Event(), None
     import radai_archive as _arq_serie
     _tmp_serie = _arq_serie.TemporariaDaSerie()
 
 
 
-    adicional = assinatura_lung is not None
+
+    adicional = estudo or preparar or assinatura_lung is not None
     _substituir = (not adicional and s.get("substituir") is True)
     _subst = {"lado": None, "entregou": False}
     _resolver_afastado = (marcadores or {}).get("resolver_done_afastado")
@@ -3960,11 +4727,20 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
     except Exception:
         pass
 
-    try:
-        tenho_lock = bool(marcadores["claim"](
+    def _reivindicar():
+        return bool(marcadores["claim"](
             s["pasta"], s["uid"],
-            {"machine": maquina, "origem": "rodar agora",
+            {"machine": maquina, "origem": "watcher" if preparar else "rodar agora",
              "start": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}))
+
+    if preparar and radai_guarda.pediram_a_vez(s["pasta"], s["uid"]):
+        res["pulada"], res["pulo"] = "outra estacao pediu esta serie a mao", "outra"
+        return res
+    try:
+        tenho_lock = _reivindicar()
+        if not tenho_lock and not preparar:
+            tenho_lock = _esperar_o_watcher_soltar(s, marcadores, _reivindicar, lambda: _passo(FRASE_PREPARANDO_EM_OUTRA, rotulo),
+                                                   lambda: _JOB.get("cancelar") or _JOB.get("pausar"), log)
     except Exception as e:
         res["erro"] = "nao consegui reivindicar: %s" % str(e)[:150]
         return res
@@ -3981,6 +4757,21 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
     _entrega = {"reservada": False}
     _entrega_trava = threading.Lock()
     _renovar_entrega = marcadores.get("renovar_entrega")
+
+    _parar = threading.Event()
+    if estudo:
+        with _TRAVA:
+            _PARAR_ESTUDO[s["uid"]] = _parar
+
+    def _cancelou():
+        return bool(_JOB.get("cancelar") or _parar.is_set())
+
+    def _parar_o_estudo():
+        # GUARDA: fora das redes ninguém mais ouve o cancelamento, e o estudo novo trocaria o anterior.
+        if (estudo or preparar) and _cancelou():
+            raise engine.Cancelado("Interrompido antes da gravação do estudo.")
+        if preparar and _JOB.get("pausar"):
+            raise engine.PausaDaFila("Preparo pausado entre tarefas. O que terminou está guardado.")
 
     def _bater_entrega():
         with _entrega_trava:
@@ -4015,6 +4806,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
     _parcial_da_entrega = {}
     _oar_fora_valeu = []
     _fora_por_regiao = [None]
+    _neuro = ()
     _log_motor = []
     # GUARDA: tudo o que pode levantar depois do claim fica dentro do try; so o finally solta a trava.
     try:
@@ -4027,6 +4819,24 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             daemon=True)
         _hb.start()
         _arq_serie.conferir_escrita_no_destino(s["pasta"])
+        if not adicional and not s.get("so_pos") and tela_declarou(s) and not s.get("zip"):
+            import radai_entrega_pronta
+            # GUARDA: a entrega pronta só vale para a mesma escolha, na mesma receita e com as mesmas imagens.
+            _pronta = None if s.get("do_zero") else radai_entrega_pronta.achar(s)
+            if _pronta:
+                _passo("Gravando estruturas", rotulo)
+                try:
+                    res.update(radai_entrega_pronta.entregar(s, _pronta, marcadores, maquina, log=log, inicio=t0))
+                    _subst["entregou"] = True
+                    _notificar_a_serie("ok", s, log, gravados=res.get("conjuntos"), aviso=bool(res.get("lados")))
+                    return res
+                except (PrimeiraEntregaValeu, _arq_serie.TemporarioCurto, _arq_serie.DestinoSemEscrita):
+                    raise
+                except Exception as erro:
+                    # GUARDA: o que está guardado é atalho; se ele não serve, a série roda como sempre.
+                    if log:
+                        log("a entrega guardada nao serviu (%s): a serie roda do começo" % type(erro).__name__)
+        _da_escolha = _antes_de_rodar(s, preparar, assinatura_lung, log)
         _passo("copiando a serie", rotulo)
         pasta_real, erro_zip = resolver_pasta(s)
         if erro_zip:
@@ -4037,6 +4847,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                                % (pasta_real or s.get("pasta") or "?"))
         if adicional:
             import radai_lung
+        if assinatura_lung is not None:
             if radai_lung._inspecionar(s)[2] != assinatura_lung:
                 raise ValueError("A série mudou após a seleção. Recarregue a pasta.")
         s, arquivos = _arquivos_para_copia(s, pasta_real)
@@ -4044,7 +4855,10 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         _tmp_serie.abrir()
         reserva, _ = _arq_serie.conferir_espaco_da_serie(arquivos, n_tasks=len(tasks or []))
         stage = tempfile.mkdtemp(prefix="radai_lote_")
-        _desempenho.medir_io("copia", _pre_carga.copiar, "lote", s, arquivos, stage, engine.copy_sorted)
+        if preparar:
+            _desempenho.medir_io("copia", engine.copy_sorted, arquivos, stage)
+        else:
+            _desempenho.medir_io("copia", _pre_carga.copiar, "lote", s, arquivos, stage, engine.copy_sorted)
         ref = _desempenho.medir_io("leitura", engine.load_sitk, stage)
         _cache_motores.volume_dos_motores(ref)
         engine.conferir_volume_contornavel(
@@ -4061,10 +4875,13 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         if hasattr(engine, "registrar_serie"):
             engine.registrar_serie(jid, s["uid"])
         with _TRAVA:
-            _EXECUCOES[s["uid"]] = jid
+            if job is None:
+                _EXECUCOES[s["uid"]] = jid
             _JOB["jid"] = jid
             if _JOB.get("pausar") and hasattr(engine, "registrar_serie"):
                 engine._set(jid, pausar=True)
+            if _parar.is_set():
+                engine._set(jid, cancelar=True)
 
         parar_dren = threading.Event()
         _drenador = None
@@ -4085,10 +4902,16 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         _pp_da_vez = protocolo_proprio_da_escolha(_esc)
         escopo_study = escopo_da_escolha(_esc)
         opcoes_do_cache = {"escopo_fabrica": escopo_study} if escopo_study is not None else {}
-        import radai_pelve
+        import radai_axila, radai_pelve
         if _esc["modalidade"] == "CT":
             # GUARDA: o cache guarda só os rótulos lidos, e a tarefa pélvica lê outros.
             opcoes_do_cache["pelve"] = [_esc.get("pelve_c19"), radai_pelve.disponivel()]
+            if _esc.get("mama_drenagens"):
+                opcoes_do_cache["mama_drenagens"] = list(_esc["mama_drenagens"])
+        if estudo:
+            opcoes_do_cache["estudo"] = _esc["pelve_do_estudo"]
+        if _esc["vertebras_so_marcadas"]:
+            opcoes_do_cache["vertebras"] = list(_esc["vertebras_alvo"])
         engine.configurar_cache_entrega(jid, modo=_esc["modo"], oar_fora=_esc["oar_fora"],
                                        prv_da=prv_da_solicitado(_esc),
                                        protocolos=_esc["protocolos"], protocolo=_pp_da_vez,
@@ -4100,6 +4923,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                                        **opcoes_do_cache)
         _escolha_da_serie = dict(_esc)
         if _esc["modo"] == _md.MODO_PERSO:
+            _escolha_da_serie.pop("da_tela", None)
             _escolha_da_serie.update({
                 "protocolos": list(_esc["protocolos"]),
                 "tasks": dict(_esc["tasks"]),
@@ -4149,13 +4973,18 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                               if _rt.familia_da_task(t) != _fam_base]
         except Exception:
             tasks = [base] + [t for t in tasks if t != base]
+        # GUARDA: `sem_a_base` só vale com tarefa do NEURO RT ligada; sem ela a série ficaria sem nada para entregar.
+        _sem_base = _origem == "perso" and sem_a_base(_esc)
+        if _sem_base:
+            tasks = []
         if log:
             log("modo da serie: %s | base | %s" % (
                 {"auto": "AUTO",
-                 "perso": "PERSONALIZADO"}.get(_origem, _origem), base))
+                 "perso": "PERSONALIZADO"}.get(_origem, _origem), "nao roda" if _sem_base else base))
 
         _anat = {"regioes": (), "coracao_cm3": None, "pescoco": None,
                  "laudo": []}
+        _neuro = neuro_da_escolha(_esc)
         permitidas_, achados_ = _achados_e_permitidas()
         de_fabrica = _fabrica_no_cranio(_esc, _origem) if base == "total_v3" else ()
         sem_tronco = set()
@@ -4184,6 +5013,11 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             cor, pes = _an["coracao_cm3"], _an["pescoco"]
             _anat.update({"regioes": tuple(reg), "laudo": list(laudo),
                           "coracao_cm3": cor, "pescoco": pes})
+            if estudo:
+                import radai_estudo_indice
+                with _TRAVA:
+                    _JOB.setdefault("estudo", {}).update(
+                        regioes=list(reg), previsto=radai_estudo_indice.tempo_medido(modalidade, reg))
             if log:
                 log("anatomia da serie (depois da base): %s"
                     % (", ".join(reg) or "nenhuma regiao com lista"))
@@ -4202,6 +5036,10 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             novas = list(tasks_depois_da_base(
                 _origem, reg, cor, modalidade, permitidas=permitidas_,
                 achados=achados_, catalogo=_catalogo_de_tasks())) + hepaticas
+            if estudo:
+                novas += [t for t in _md.tasks_do_estudo_anatomico(
+                    reg, modalidade, permitidas=permitidas_, achados=achados_, catalogo=_catalogo_de_tasks(),
+                    cruas=cruas_ate_aqui) if t not in novas]
             try:
                 novas = list(_rt.lista_para_rodar(novas, log=log))
             except Exception:
@@ -4233,11 +5071,19 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                         progresso[nome] = estado
                     else:
                         progresso.setdefault(nome, "queued")
+                if estudo and not preparar:
+                    _cronometrar_estudo(_JOB.setdefault("estudo", {}), nomes, estado)
             radai_pulso.notificar_mudanca("fila")
 
+        def _motor_comecou(nomes, estado=None):
+            if estado == "running":
+                _parar_o_estudo()
+            _registrar_tarefas(nomes, estado)
+
         def _rodar_uma(ref_, t, device_, jid_, **kw):
+            _parar_o_estudo()
             _registrar_tarefas([t], "running")
-            if not s.get("so_pos"):
+            if not s.get("so_pos") and not preparar:
                 _pre_carga.adiantar("lote", lambda proxima: _arquivos_para_copia(proxima, proxima["pasta"])[1],
                                     engine.copy_sorted, reserva, permitido=lambda: not _parar_de_esperar())
             if s.get("so_pos"):
@@ -4298,11 +5144,12 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                     pass
             return False
 
-        _registrar_tarefas([base] + list(tasks or ()))
+        _registrar_tarefas(([] if _sem_base else [base]) + list(tasks or ()) + list(_neuro))
         if _origem == _md.MODO_PERSO:
             planejados = motores_do_perso(_esc)
             _registrar_tarefas([nome for nome in ("hnlnl", "cranio_ct") if planejados.get(nome)])
-        _passo("segmentando: %s" % base, rotulo)
+        if not _sem_base:
+            _passo("segmentando: %s" % base, rotulo)
         import radai_v9_ts
         try:
             _res_t = engine.rodar_tasks(
@@ -4318,6 +5165,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 esforco=_esc["esforco"],
                 cavidades_necessarias=lambda: cavidades_na_serie(_esc, _anat["regioes"], _pp_da_vez, marcadas, _lista_explicita),
                 vasos_no_nodulo=vasos_so_no_nodulo(_esc),
+
+                sem_portao=("headneck_muscles",) if _esc.get("mama_drenagens") else (),
                 body_ultra=(_esc["modalidade"] == "CT" and (s.get("so_pos_body_ultra") if s.get("so_pos") else _esc["esforco"] == "ultra")))
             base_tc_mm = _res_t.get("base_tc_mm", base_tc_mm)
             _escolha_da_serie["base_tc_mm"] = base_tc_mm
@@ -4344,6 +5193,9 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                                                   _pul_mem}, _res_t)
             _sem_estrutura.extend(dict(x) for x in
                                   (_res_t.get("ausentes") or ()))
+
+            _sem_estrutura.extend(dict(x) for x in _puladas if x["task"] in _esc["tasks_marcadas"]
+                                  and engine.FRASE_DO_PORTAO in x["motivo"])
             tasks = list(tasks) + [t for t in _tasks_ok if t not in tasks] \
                 + [f.get("task") for f in _tasks_falharam
                    if f.get("task") not in tasks]
@@ -4378,14 +5230,19 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 _do_job["job_ilegivel"] = type(_e).__name__
             try:
                 with _TRAVA:
-                    _EXECUCOES.pop(s["uid"], None)
+                    if job is None:
+                        _EXECUCOES.pop(s["uid"], None)
                     if _JOB.get("jid") == jid:
                         _JOB.pop("jid", None)
                 engine._job_del(jid)
             except Exception:
                 pass
-        if not masks:
+        if not masks and not _neuro:
+            res["tasks_falharam"] = [dict(f) for f in _tasks_falharam]
             raise RuntimeError("nenhuma estrutura gerada")
+        # GUARDA: sem a base não há região medida; anotar o vazio apagaria o que o AUTO já disse desta série.
+        if _da_escolha["gravar"] and not _sem_base:
+            _anotar_as_regioes(s, _anat["regioes"], cruas, stage, log, ref)
         if log:
             log("%d mascara(s) da inferencia (do modelo, antes do "
                 "pos-processamento do FULL)" % len(masks))
@@ -4394,7 +5251,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         rs_name = "RS_RadAI_%s_%s.dcm" % (_rs_nome.data_do_nome(s),
                                           s.get("curto", "serie"))
 
-        if adicional:
+        if assinatura_lung is not None:
             from uuid import uuid4
             rs_name = "RS_RadAI_STUDY_LUNG_%s_%s.dcm" % (uuid4().hex, s["uid"][-8:])
 
@@ -4479,11 +5336,6 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             for cod in ("hnlnl", "cranio_ct"):
                 _mot[cod] = cod in (s.get("so_pos_motores") or {})
         import radai_v9_motores as _v9m
-        if _origem == _md.MODO_AUTO and not adicional:
-            from radai_topography import rotear_pelve_auto
-            _esc = rotear_pelve_auto(_esc, _anat["regioes"], stage, s["uid"], log)
-            if "pelve_auto" in _esc:
-                _escolha_da_serie["pelve_auto"] = _esc["pelve_auto"]
         if _mot.get("cranio_ct"):
             depende = _v9m.buti_necessario(_esc, _anat["regioes"],
                 destinos_do_esforco(_esc, _pp_da_vez) if _pp_da_vez else None)
@@ -4496,11 +5348,19 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             _v9m.registrar_evento(res, _tasks_falharam, t, e)
         _tasks_ok.extend(_v9m.executar_selecao(
             _esc, _anat["regioes"], ref, cruas, device=dev, python_exe=python_exe,
-            log=log, progresso=_registrar_tarefas, avisar=_falha_v9,
+            log=log, progresso=_motor_comecou, avisar=_falha_v9,
             avulso_salvo=_rs_nome.tasks_do_protocolo(_pp_da_vez) if _pp_da_vez else (),
             destinos_salvos=destinos_do_esforco(_esc, _pp_da_vez) if _pp_da_vez and not _esc["anatomia_geral_full"] else None,
             apenas_cache=s.get("so_pos_motores", {}) if s.get("so_pos") else None,
-            cancelado=lambda: bool(_JOB.get("cancelar"))))
+            cancelado=_cancelou))
+        # GUARDA: a escolha da pelve vale só com pelve no campo. O sexo escrito no cabeçalho não decide o que sai.
+        _pelve_pedida = _esc.get("pelve_do_estudo") if _esc["modalidade"] == "MR" or "pelve" in _anat["regioes"] else u""
+        if _pelve_pedida == "prostata" and _esc["modalidade"] == "CT":
+            _tasks_ok.extend(_v9m.executar_selecao(
+                dict(_esc, modo=_md.MODO_PERSO, protocolos=("prostata",), tasks={}, tasks_marcadas=("cads_556_prostate",)),
+                _anat["regioes"], ref, cruas, device=dev, python_exe=python_exe, log=log, progresso=_motor_comecou,
+                avisar=_falha_v9, cancelado=_cancelou))
+        _parar_o_estudo()
         hnl_da_vez = {}
         if _mot.get("hnlnl"):
             try:
@@ -4518,6 +5378,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                     log("niveis cervicais nao rodaram nesta serie (%s) — os "
                         "outros conjuntos nao foram afetados" % str(e)[:140])
 
+        _parar_o_estudo()
         extras_da_vez = None
         _motores_full = [c for c in _md.MOTORES_NO_FULL if _mot.get(c)]
         if _motores_full:
@@ -4545,6 +5406,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                         "%s: %s" % (type(e).__name__, str(e)[:140]))
                 except Exception:
                     extras_da_vez = None
+        _parar_o_estudo()
 
         if s.get("so_pos"):
             _cache_motores.conferir_refeito(_desempenho.motores_que_desenharam(hnl_da_vez, extras_da_vez) + _v9m.assinaturas_usadas())
@@ -4566,10 +5428,15 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             if not _pode:
                 raise PrimeiraEntregaValeu(_porque)
         import radai_output
+        # GUARDA: o RTSTRUCT do estudo é matéria-prima. Nenhum .dcm pode aparecer na pasta da série.
+        _destino = tempfile.mkdtemp(prefix="radai_estudo_") if estudo or preparar else s["pasta"]
         sd = radai_output.Saida(
-            engine, stage, s["pasta"], rs_name, tasks=tasks,
+            engine, stage, _destino, rs_name, tasks=tasks,
             versao="lote " + VERSAO_LOTE, suavizar_mm=suavizar_mm,
             log=log, grade=_grade, modalidade=_mod_serie)
+        if not adicional:
+            import radai_corrigidas
+            _corretor = sd.corrigir = radai_corrigidas.da_serie(s, _pp_da_vez, log)
         if not adicional and _entrega["reservada"] and marcadores.get("conferir_dono_entrega"):
             sd.conferir_promocao = lambda: marcadores["conferir_dono_entrega"](s["pasta"], s["uid"])
         _passo("RadAI_FULL" if _esc["anatomia_geral_full"] else "RadAI_STUDY", rotulo)
@@ -4598,15 +5465,46 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                               reto_jhu=_esc["modalidade"] == "CT" and bool(_esc["tasks"].get("jhu_rectum", 1)),
                               prv_da=prv_da_solicitado(_esc),
                               dispositivo_modelos=dev, python_modelos=python_exe)
-        if "pelve_auto" in _esc:
-            _opcoes_entrega["pelve_auto"] = _esc["pelve_auto"]
-        nao_saem = radai_pelve.NAO_SAEM.get((_esc.get("pelve_c19") or {}).get("perfil"))
+        nao_saem = set(radai_pelve.NAO_SAEM.get((_esc.get("pelve_c19") or {}).get("perfil")) or ())
+        if _esc.get("mama_drenagens") and "cabeca_pescoco" not in _anat["regioes"]:
+            # GUARDA: sem o pescoço confirmado, esta rede só serve de limite às drenagens. O que ela marcou não é estrutura para entregar.
+            from radai_output import rotulos_da_task_marcada
+            nao_saem |= rotulos_da_task_marcada("headneck_muscles")
         if nao_saem:
             _opcoes_entrega["nao_saem"] = sorted(nao_saem)
-        if _snc_pedido(_esc, _anat["regioes"]):
+        if radai_output.tem_drenagem(_esc.get("pelve_c19"), _esc.get("mama_drenagens")):
+            _opcoes_entrega["com_vasos"] = True
+        _snc_estudo, _nomes_snc = {}, {}
+        if estudo:
+            _opcoes_entrega["estudo"] = True
+            if _snc_pedido(_esc, _anat["regioes"]) and _encefalo_na_rm(ref, cruas):
+                _registrar_tarefas(["SynthSeg"], "running")
+                _passo("SynthSeg", rotulo)
+                try:
+                    _snc_estudo, _nomes_snc, _sem_snc = _snc_do_estudo(stage, s["uid"], log, _cancelou)
+                    _classe_snc = "nao_rodou"
+                except engine.Cancelado:
+                    raise
+                except Exception as e:
+                    _sem_snc, _classe_snc = _motivo_do_erro(e), _classe_do_erro(e)
+                _registrar_tarefas(["SynthSeg"], "failed" if _sem_snc else "completed")
+                if _sem_snc:
+                    _tasks_falharam.append({"task": "SynthSeg", "classe": _classe_snc, "erro": _sem_snc,
+                                            "estruturas": ["SynthSeg"]})
+                    if log:
+                        log("Aviso: neuroanatomia fora deste estudo. " + _sem_snc)
+        elif _snc_pedido(_esc, _anat["regioes"]):
             _registrar_tarefas(["SynthSeg"], "running")
             _opcoes_entrega["snc"] = _segmentar_snc(stage, s["uid"], _esc["oar_fora"], log)
             _registrar_tarefas(["SynthSeg"], "completed")
+        elif _neuro and not s.get("so_pos"):
+            _passo("NEURO RT", rotulo)
+            _feito_neuro = _rodar_neuro(_neuro, s, stage, _esc, dev, log, _cancelou, _registrar_tarefas)
+            _tasks_ok.extend(_feito_neuro["prontas"])
+            _tasks_falharam.extend(_feito_neuro["falhas"])
+            _sem_estrutura.extend({"task": t, "motivo": "Nada foi contornado."} for t in _feito_neuro["vazias"])
+            _opcoes_entrega["neuro"] = {"rts": _feito_neuro["rts"], "nomes": _feito_neuro["nomes"],
+                                        "mascaras": _feito_neuro["mascaras"], "unioes": unioes_do_neuro(_esc)}
 
         _niveis_principais = niveis_pedidos_no_study(_esc)
         if _niveis_principais:
@@ -4615,10 +5513,14 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             _opcoes_entrega["protocolo"] = _pp_da_vez
         if _esc["vertebras_alvo"]:
             _opcoes_entrega["vertebras_alvo"] = _esc["vertebras_alvo"]
+        if _esc.get("mama_drenagens"):
+            _opcoes_entrega["mama_drenagens"] = tuple(_esc["mama_drenagens"])
+        if _esc["vertebras_so_marcadas"]:
+            _opcoes_entrega["vertebras_so_marcadas"] = True
+        if _esc["so_achados"]:
+            _opcoes_entrega["so_achados"] = True
         comparadores = {}
         if _origem == _md.MODO_PERSO:
-            if ts_cru_pedido(s):
-                comparadores["ts"] = True
             if _mot.get("nv"):
                 _registrar_tarefas(["NV-Segment-CT"], "running")
                 _passo("NV-Segment-CT (comparacao)", rotulo)
@@ -4670,15 +5572,29 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         sd.uid_execucao = s["uid"]
         sd.ao_progresso = progresso_saida
         pedido_pelve = _esc.get("pelve_c19")
-        if _esc.get("pelve_auto") and radai_pelve.disponivel():
-            pedido_pelve = dict(auto=_esc["pelve_auto"], avulsa=False)
+        _com_patch = _origem == _md.MODO_AUTO and assinatura_lung is None and radai_pelve.disponivel()
+        if estudo and _esc["modalidade"] == "CT" and "pelve" in _anat["regioes"] and not _com_patch:
+            _tasks_falharam.append({"task": "pelve_c19", "classe": "nao_instalado", "erro": radai_pelve.INDISPONIVEL,
+                                    "estruturas": ["Drenagens pélvicas"]})
+            if log:
+                log("Drenagens pélvicas. " + radai_pelve.INDISPONIVEL)
+        if estudo and _com_patch and _pelve_pedida and _esc["modalidade"] == "CT":
+            pedido_pelve = dict(perfil=PELVES_DO_ESTUDO[_pelve_pedida], avulsa=False)
+        elif _com_patch:
+            from radai_topography import rotear_pelve_auto
+            auto_pelve = rotear_pelve_auto(_esc, _anat["regioes"], stage, s["uid"], log).get("pelve_auto")
+            if auto_pelve:
+                pedido_pelve = dict(auto=auto_pelve, avulsa=False)
         pedidos_pelve = radai_pelve.pedidos_pessoais(_pp_da_vez)
         if pedido_pelve:
 
             pedidos_pelve.append(pedido_pelve)
-        memoria_pelve = {}
+        memoria_pelve, avisos_pelve = {}, []
+        # GUARDA: vai como argumento da entrega, que roda em outro processo e não vê o que se pendura em sd.
+        conferir_reto = _opcoes_entrega["conferir_reto"] = {
+            "tumor": any(p.get("perfil") == "reto_pelve" for p in pedidos_pelve)}
         for pedido_pelve in pedidos_pelve:
-            if adicional or s.get("so_pos"):
+            if assinatura_lung is not None or s.get("so_pos"):
                 break
             tarefa = radai_pelve.PERFIS.get(pedido_pelve.get("perfil"), ("","","pelve_c19"))[2]
             _registrar_tarefas([tarefa], "running")
@@ -4691,8 +5607,13 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                     raise ValueError(radai_pelve.CONFLITO)
                 from radai_pelve_exec import processar as executar_pelve
                 adicionais = executar_pelve(ref, cruas, pedido_pelve, python_exe, dev, log,
-                                            lambda: bool(_JOB.get("cancelar")), memoria=memoria_pelve,
-                                            motivos=motivos_pelve, notas=notas_pelve)
+                                            _cancelou, memoria=memoria_pelve,
+                                            motivos=motivos_pelve, notas=notas_pelve, avisos=avisos_pelve)
+                if "Reto no útero" in memoria_pelve:
+                    conferir_reto["utero"] = engine.MascaraCompacta.de(memoria_pelve["Reto no útero"])
+                if memoria_pelve.get("Artérias femorais"):
+                    extras_da_vez = dict(extras_da_vez or {}, vasos_seguidos={
+                        k: engine.MascaraCompacta.de(m) for k, m in memoria_pelve["Artérias femorais"].items()})
                 if not adicionais:
                     raise ValueError(" ".join(motivos_pelve) or "Sem cadeias válidas para esta TC.")
                 if destinos_pelve:
@@ -4701,8 +5622,10 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                     notas_pelve = {destinos_pelve.get(k, k): t for k, t in notas_pelve.items()}
                 else:
                     faltam = radai_pelve.faltas(pedido_pelve, adicionais, _esc["oar_fora"])
-                    if pedido_pelve.get("auto") and "PELVIS_UNION_ai" not in adicionais and log:
-                        log("Drenagens pélvicas. União omitida por incerteza anatômica.")
+                faltam = radai_pelve.com_o_motivo(faltam, notas_pelve)
+                if estudo and not pedido_pelve.get("perfil"):
+                    # GUARDA: o FULL leva tudo o que a rede da pelve devolve; sem escolha, próstata, loja e útero ficam aqui.
+                    adicionais = {n: m for n, m in adicionais.items() if n[:-3] not in _rs_nome.SO_POR_PROTOCOLO}
                 incompletas = [n + " (incompleta)" for n in adicionais
                                if notas_pelve.get(n, "").startswith(radai_pelve.INCOMPLETA)]
                 if faltam or incompletas:
@@ -4722,17 +5645,47 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 if log:
                     log("Drenagens pélvicas indisponíveis nesta série. Demais estruturas preservadas. " +
                         type(erro_pelve).__name__)
+        _parar_o_estudo()
         progresso_saida("__pos", "running")
         entrega = sd.full_e_oar(cruas_ent, volume_hu=_hu, cads=cads_da_vez,
                                 cervicais=(None if _hnl_so_estudo
                                            else (hnl_da_vez or None)),
                                 torax=_torax, modo=_modo_da_saida,
                                 oar_fora=list(_esc["oar_fora"]) or None,
-                                protocolos=_esc["protocolos"],
+                                protocolos=("prostata",) if _pelve_pedida == "prostata" else _esc["protocolos"],
                                 extras=extras_da_vez,
                                 **_opcoes_entrega) or {}
+        _fontes = [_fonte_do_estudo(sd, entrega)] if estudo or _da_escolha["gravar"] else []
+        _parciais = [entrega.get("parcial")]
+        if _snc_estudo:
+            try:
+                # GUARDA: com snc na mesma chamada, a entrega leva só a neuroanatomia. Por isso ela tem arquivo próprio.
+                sd_snc = radai_output.Saida(
+                    engine, stage, _destino, "RS_RadAI_SNC_%s.dcm" % s.get("curto", "serie"), tasks=["SynthSeg"],
+                    versao="lote " + VERSAO_LOTE, suavizar_mm=suavizar_mm, log=log, grade=_grade, modalidade=_mod_serie)
+                sd_snc.uid_execucao = s["uid"]
+                _entrega_snc = sd_snc.full_e_oar({}, snc=_snc_estudo, snc_nomes=_nomes_snc, modo=_modo_da_saida, estudo=True)
+                _fontes.append(_fonte_do_estudo(sd_snc, _entrega_snc))
+                _parciais.append(_entrega_snc.get("parcial"))
+            except engine.Cancelado:
+                raise
+            except Exception as e:
+                _tasks_falharam.append({"task": "SynthSeg", "classe": _classe_do_erro(e), "erro": _motivo_do_erro(e),
+                                        "estruturas": ["SynthSeg"]})
+                if log:
+                    log("Aviso: neuroanatomia fora deste estudo. " + _motivo_do_erro(e)[:200])
         if entrega.get("rois_sem_contorno"):
             res["rois_sem_contorno"] = list(entrega["rois_sem_contorno"])
+        if entrega.get("drenagens_mama"):
+            res["drenagens_mama"] = entrega["drenagens_mama"]
+            nao_pedidas = set(radai_axila.chaves()) - radai_axila.pedidas_no_protocolo(_pp_da_vez) if _pp_da_vez else ()
+            falta = radai_axila.pendencia(entrega["drenagens_mama"], {*_esc["oar_fora"], *nao_pedidas})
+            if falta:
+                _tasks_falharam.append(falta)
+        if avisos_pelve or getattr(sd, "lados", None):
+            res["lados"] = avisos_pelve + list(sd.lados)
+        if _corretor is not None and _corretor.feito():
+            res["corrigidas"] = _corretor.feito()
         if isinstance(entrega.get("parcial"), dict):
             _parcial_da_entrega.update(entrega["parcial"])
         _passos_do_full = list(entrega.get("etapas") or [])
@@ -4780,8 +5733,46 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
         # GUARDA: marcador de pronta so com RTSTRUCT conferido no disco.
         exigir_rtstruct_no_disco(sd, u"%s" % (_parcial_da_entrega.get("motivo")
                                               or u""))
-        _subst["entregou"] = True
+        _subst["entregou"] = not (estudo or preparar)
         _chaves_do_cache.update(engine.finalizar_cache_entrega(jid, cruas, sd))
+        _nao_saiu = []
+        if estudo or _da_escolha["gravar"]:
+            _nao_saiu = ([{"tarefa": f["task"], "motivo": _sem_caminho_nem_uid(f.get("erro") or f.get("classe"))[:300]} for f in _tasks_falharam]
+                         + [{"tarefa": f["task"], "motivo": ESTUDO_SEM_MEMORIA} for f in _pul_mem])
+            import radai_motores_full as _rmf_e
+            _nao_saiu += [{"tarefa": f["motor"], "motivo": _sem_caminho_nem_uid(f.get("motivo") or f.get("classe"))[:300]}
+                          for f in _rmf_e.falhas_dos_extras(extras_da_vez)]
+            _nao_saiu += [{"tarefa": str(p.get("conjunto") or ""), "motivo": _sem_caminho_nem_uid(p.get("motivo"))[:300]}
+                          for p in _parciais if p]
+        if estudo:
+            for _mapas in (cruas, cruas_ent, masks, _snc_estudo):
+                _mapas.clear()
+            _parar_o_estudo()
+            if not radai_lung.lock_proprio(marcadores["lock_e_meu"](s["pasta"], s["uid"])):
+                raise RuntimeError("A reserva da série deixou de pertencer a esta estação.")
+            _passo("Gravando o estudo", rotulo)
+            _registrar_tarefas(["__estudo"], "running")
+            import radai_estudo_formato
+
+            def _log_do_estudo(linha):
+                if linha == radai_estudo_formato.MONTANDO_O_3D:
+                    _registrar_tarefas(["__estudo"], "completed")
+                    _registrar_tarefas(["__estudo_3d"], "running")
+                if log:
+                    log(linha)
+
+            _feito = _gravar_o_estudo(s, _fontes, _destino, _anat["regioes"], _nao_saiu, lambda: time.time() - t0, _log_do_estudo,
+                                      lados=res.get("lados") or (), cancelado=_cancelou,
+                                      manter="tudo" if preparar else "editadas")
+            _registrar_tarefas(["__estudo", "__estudo_3d"], "completed")
+            res["estudo"] = {k: _feito[k] for k in ("conjunto", "estruturas", "cortes", "modalidade", "regioes", "modos", "bytes",
+                                                    "sem_contorno", "aneis_ignorados")}
+            _faltou.extend({"estrutura": n, "porque": "contorno fora do estudo"} for n in _feito["sem_contorno"])
+            _faltou.extend({"estrutura": n + " (incompleta)", "porque": "%d contornos fora do estudo" % q}
+                           for n, q in _feito["aneis_ignorados"].items() if n not in _feito["sem_contorno"])
+            res["rs"], rs_entregue = "", "estudo " + _feito["conjunto"]
+            res["estruturas"] = _feito["estruturas"]
+            _subst["entregou"] = True
 
         try:
             import radai_sets as _rc
@@ -4820,8 +5811,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                 plano=_do_job.get("plano"), dispositivo=dev,
                 gravados=getattr(sd, "gravados", None),
                 travamentos=_travamentos, regioes=_anat.get("regioes"),
-                protocolos=([_esc["pelve_auto"]] if "pelve_auto" in _esc else
-                            radai_pelve.protocolos_pedidos(_esc["protocolos"], _esc.get("pelve_c19"))
+                protocolos=(radai_axila.protocolos_pedidos(radai_pelve.protocolos_pedidos(_esc["protocolos"], _esc.get("pelve_c19")),
+                                                           _esc.get("mama_drenagens"))
                             + list(_esc["protocolos_3d"])),
                 tasks_sem_estrutura=_sem_estrutura, faltou=_faltou,
                 tasks_do_cache=_do_cache,
@@ -4853,6 +5844,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                             body_ultra=bool(s.get("so_pos_body_ultra") if s.get("so_pos") else _esc["esforco"] == "ultra" and _esc["modalidade"] == "CT"))
         _campos_done["eventos_motores"] = list(res.get("eventos_motores") or [])
         if not adicional:
+            if res.get("corrigidas"):
+                _campos_done["corrigidas"] = res["corrigidas"]
             _marcar_done(s, marcadores, maquina, rs_entregue,
                          sorted(nomes.values()),
                          len(arquivos), tasks, int(time.time() - t0), log,
@@ -4869,34 +5862,49 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             res["parcial"] = dict(_parcial_da_entrega)
         if _sem_estrutura:
             res["tasks_sem_estrutura"] = [dict(f) for f in _sem_estrutura]
+        if _da_escolha["gravar"] or preparar:
+            _campos_da_guarda = dict(_campos_done, cortes=len(arquivos), tasks=list(tasks), tasks_ok=list(_tasks_ok),
+                                     tasks_falharam=[dict(f) for f in _tasks_falharam])
+            _campos_da_guarda.pop("corrigidas", None)
         with _entrega_trava:
             if _entrega["reservada"]:
                 _soltar_a_entrega(marcadores, s["pasta"], s["uid"])
                 _entrega["reservada"] = False
         try:
             import radai_archive
-            radai_archive.registrar_serie(
-                uid=s["uid"], pasta=s["pasta"], rs=rs_entregue,
-                date=s.get("date", ""),
-                pid=s.get("pid", ""), estruturas=len(nomes),
-                modalidade=_esc["modalidade"], esforco=_esc["esforco"],
-                secs=int(time.time() - t0), maquina=maquina, ver="lote " + VERSAO_LOTE)
+            if not estudo and not preparar:
+                radai_archive.registrar_serie(
+                    uid=s["uid"], pasta=s["pasta"], rs=rs_entregue,
+                    date=s.get("date", ""),
+                    pid=s.get("pid", ""), estruturas=len(nomes),
+                    modalidade=_esc["modalidade"], esforco=_esc["esforco"],
+                    secs=int(time.time() - t0), maquina=maquina, ver="lote " + VERSAO_LOTE)
         except Exception as e:
             if log:
                 log("nao anotei %s no acervo (%s) — o RTSTRUCT esta gravado" % (rotulo, e))
         if log:
             log("OK %s -> %s (%d estruturas)%s"
-                % (rotulo, rs_entregue, len(nomes),
+                % (rotulo, rs_entregue, res["estruturas"],
                    (" | SEM a task: %s" % ", ".join(
                        f.get("task", "?") for f in _tasks_falharam))
                    if _tasks_falharam else ""))
-        _notificar_a_serie("ok", s, log,
-                           gravados=getattr(sd, "gravados", None))
+        if not preparar:
+            _notificar_a_serie("ok", s, log,
+                               gravados=getattr(sd, "gravados", None), aviso=bool(res.get("lados")))
+        if _da_escolha["gravar"]:
+            _passo("Guardando para a próxima vez", rotulo)
+            for _mapas in (cruas, cruas_ent, masks):
+                _mapas.clear()
+            _guardar_o_feito(s, res, _da_escolha, sd, _fontes, _destino, _anat["regioes"], _nao_saiu, _campos_da_guarda,
+                             lambda: time.time() - t0, log, _cancelou)
+            if preparar:
+                _subst["entregou"] = not res.get("erro")
     except (_arq_serie.TemporarioCurto, _arq_serie.DestinoSemEscrita) as e:
         res["erro"] = str(e)[:250]
         if log:
             log("ADIADA %s: %s" % (rotulo, res["erro"]))
-        _notificar_a_serie("falhou_lote", s, log)
+        if not preparar:
+            _notificar_a_serie("falhou_lote", s, log)
     except PrimeiraEntregaValeu as e:
         res["pulada"] = "a primeira entrega vale: %s" % str(e)[:200]
         try:
@@ -4915,10 +5923,25 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             res["pausado"] = True
             if log:
                 log(str(e))
+        elif type(e).__name__ == "Recusada":
+            res["recusa"], res["erro"] = e.motivo, str(e)
+            if log:
+                log("%s: %s (%s)" % (rotulo, e, e.motivo))
         elif type(e).__name__ == "Cancelado":
             res["cancelado"] = True
             if log:
                 log("INTERROMPIDO %s: %s" % (rotulo, str(e)[:160]))
+        elif type(e).__name__ == "SemContornoSelecionado" and (preparar or (_escolha_da_serie or {}).get("so_achados") or _neuro):
+            # GUARDA: só a busca que foi até o fim pode dizer que nada foi contornado. A que não rodou é falha.
+            res["erro"] = (next((f["erro"] for f in _tasks_falharam if f.get("task") in _neuro), "")
+                           or busca_que_nao_rodou(_tasks_falharam, _pul_mem, _sem_estrutura))
+            res["tasks_falharam"] = [dict(f) for f in _tasks_falharam]
+            if not res["erro"]:
+                res["pulada"] = res["sem_achado"] = FRASE_SEM_ACHADO
+            if log:
+                log("%s %s: %s" % ("FALHOU" if res["erro"] else "SEM ACHADO", rotulo, res["erro"] or FRASE_SEM_ACHADO))
+            if res["erro"] and not preparar:
+                _notificar_a_serie("falhou_lote", s, log)
         else:
             res["erro"] = _motivo_do_erro(e)[:250]
             try:
@@ -4940,8 +5963,14 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                                           % (res.get("classe"),
                                              res.get("assinatura")))
                                          if res.get("assinatura") else ""))
-            _notificar_a_serie("falhou_lote", s, log)
+            if not preparar:
+                _notificar_a_serie("falhou_lote", s, log)
     finally:
+        if preparar:
+            _anotar_o_passo(s, res, log)
+        with _TRAVA:
+            if _PARAR_ESTUDO.get(s["uid"]) is _parar:
+                del _PARAR_ESTUDO[s["uid"]]
         if jid is not None:
             engine.liberar_cache_entrega(jid)
             if (_subst.get("entregou") or res.get("cancelado") or res.get("pulo") == "concluida"
@@ -4956,6 +5985,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             except Exception:
                 pass
         res["segundos"] = round(time.time() - t0, 1)
+        if _corretor is not None:
+            _corretor.fechar()
         if stage:
             shutil.rmtree(stage, ignore_errors=True)
         _fechar_cronometro()
@@ -4971,6 +6002,8 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             except Exception:
                 pass
         _fechar_log_e_caso_do_lote(res)
+        if preparar:
+            return res
         try:
             import radai_records
             _linhas = list(_coletor.linhas) if _coletor is not None else []
@@ -4978,7 +6011,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
             if _pedido is None:
                 _pedido = getattr(engine, "RECORTE_NO_CORPO_PADRAO", None)
             _execucao = {
-                "origem": "rodar agora",
+                "origem": _origem_do_registro(s),
                 "modalidade": (str(s.get("modalidade") or "").upper()
                                or None),
                 "escolha_da_serie": _escolha_da_serie,
@@ -5017,7 +6050,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                                  s.get("nome", ""), s.get("nascimento", "")),
                 so_trocar=_pastas_para_trocar(s),
                 serie=radai_records.medir_serie(s, dict(res, **_medidas),
-                                                origem=u"rodar agora"),
+                                                origem=_origem_do_registro(s)),
                 resultado={"ok": not res.get("erro"),
                            "erro": res.get("erro", ""),
                            "cancelado": bool(res.get("cancelado")),
@@ -5028,6 +6061,7 @@ def _uma_serie(s, incluir_nv, tasks, device, python_exe,
                            **radai_records.resultado_do_campo({
                                "faltou": _faltou,
                                "tasks_sem_estrutura": _sem_estrutura,
+                               "lados": res.get("lados"),
                                "regioes": _anat.get("regioes"),
                                "tasks_do_cache": _do_cache,
                                "classe": res.get("classe"),
@@ -5303,6 +6337,11 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
 *{box-sizing:border-box}
 .p4-perfil{display:grid;gap:.4rem;margin:.4rem 0 .8rem}
 .p4-perfil>label{font-weight:600}
+.pronta-l{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin-top:4px;color:var(--text-dim,#72829b);font-size:12px;line-height:1.35}
+.pronta-l .do-zero{padding:1px 6px;font-size:11px}.pronta-l .do-zero[aria-pressed=true]{border-color:var(--warn,#E1B23B);color:var(--warn,#E1B23B)}
+.pronta-l.ignora>span{text-decoration:line-through;opacity:.7}
+.pronta-l .so-codigo{padding:1px 6px;font-size:11px}.pronta-l .so-codigo[aria-pressed=true]{border-color:var(--warn,#E1B23B);color:var(--warn,#E1B23B)}
+.pronta-l .editadas.ignora{text-decoration:line-through;opacity:.7}
 .sit-parcial{display:inline-block;margin-left:4px;padding:0 5px;border:1px solid var(--warn);
  border-radius:4px;color:var(--warn);font-size:10.5px;line-height:1.5;cursor:help}
 html,body{background:var(--bg-0);color:var(--text);font-family:var(--font-display);margin:0}
@@ -5324,7 +6363,7 @@ padding:20px;margin:0 28px 14px}
 .cx h2{font-size:12px;margin:0 0 10px;color:var(--accent);text-transform:uppercase;
 letter-spacing:.5px;font-family:var(--font-mono)}
 
-.tab-rola{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tab-rola{-webkit-overflow-scrolling:touch}
 
 .lt-num{display:inline-block;font-variant-numeric:tabular-nums}
 .lt-num.nova{animation:lt-num-entra .18s ease-out}
@@ -5359,6 +6398,9 @@ letter-spacing:.5px;font-family:var(--font-mono)}
  font-size:12.5px;color:var(--text-muted)}
 .lt-fora:empty{display:none}
 .lt-fora button{margin:0}
+.lt-antigas{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:var(--text-muted)}
+.lt-antigas[hidden]{display:none}
+.lt-antigas button{margin:0}
 
 .cart-cx{display:flex;align-items:center;gap:10px;margin:14px 0 0;
  padding:10px 12px;border-radius:var(--r-md);font-size:12.5px;
@@ -5369,7 +6411,7 @@ letter-spacing:.5px;font-family:var(--font-mono)}
  width:30px;height:30px;border-radius:var(--r-md);background:var(--accent-fraco)}
 .cart-cx #cartxt{flex:1 1 220px;min-width:0}
 .cart-acoes{display:flex;align-items:center;gap:6px;margin-left:auto;
- flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end}
+ flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end}
 .cart-acoes button{margin:0}
 #cartmsg{flex:1 0 100%;min-height:0}
 #cartmsg:empty{display:none}
@@ -5467,7 +6509,11 @@ tr.perso>td{background:var(--bg-1);padding:14px 16px 16px !important;
 .p4-comp-tarefas code{flex-basis:100%;padding-left:43px;font-size:10px;color:var(--text-dim);overflow-wrap:anywhere}
 .p4-grupo{margin:12px 0 3px;font:600 9.5px/1.3 var(--font-mono);
  letter-spacing:.5px;text-transform:uppercase;color:var(--text-dim)}
-.p4-rola>.p4-grupo:first-child{margin-top:0}
+.p4-rola>.p4-grupo:first-child,.p4-anat>.p4-grupo:first-child{margin-top:0}
+.p4-anat[hidden],.p4-ln-full[hidden],.p4-tasks .p4-comparar[hidden]{display:none}
+/* Com a chave dos achados, a lista curta desce para o lado dela, no fim da primeira coluna. */
+.p4.so-achados>.p4-col:not(:first-child){align-self:end}
+.p4-tasks{scroll-margin:200px 0 12px}.p4-ac{scroll-margin-bottom:6px}
 .p4-grupo.achado{color:var(--warn)}
 .p4-nota{margin:10px 0 0;padding-top:9px;border-top:1px dashed var(--line);
  font-size:11px;line-height:1.5;color:var(--text-dim)}
@@ -5557,7 +6603,8 @@ th{color:var(--text-dim);font-size:10px;text-transform:uppercase;letter-spacing:
 font-family:var(--font-mono)}
 .linha{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
 .linha>div{flex:1;min-width:220px}
-#msg{font-size:12px;min-height:16px;margin-top:8px}
+#msg{font-size:12.5px;min-height:16px;margin:8px var(--lote-recuo,0) 0}
+#msg:not(:empty){margin-bottom:12px}
 #lt_achou{margin:0 0 10px}
 #lt_achou:empty{display:none}
 #lt_achou .lt-conta{font-size:12.5px;color:var(--success,#5BC57F)}
@@ -5583,7 +6630,7 @@ td.acoes{text-align:right}
 td.acoes .acoes-bts{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;
  gap:5px;vertical-align:middle}
 td.acoes .mini{margin:0;white-space:nowrap}
-td.desc{width:210px;min-width:160px}
+td.desc{width:240px;min-width:160px}
 td.desc .desc-cx{width:0;min-width:100%}
 td.desc .desc-t{display:-webkit-box;-webkit-box-orient:vertical;
  -webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
@@ -5626,15 +6673,48 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
 .p4-rt3d{margin:8px 0 4px;padding:8px 10px;border-radius:var(--r-md);
  background:var(--panel-2);border:1px solid var(--line);font-size:12.5px;
  line-height:1.5;color:var(--text)}
-.p4-vert{display:grid;gap:4px;margin:2px 0 8px;padding:9px 10px;border-radius:var(--r-md);background:var(--panel-2);border:1px solid var(--line)}
-.p4-vert[hidden]{display:none}
+.p4-vert,.p4-op,.p4-pc{display:grid;gap:4px;margin:2px 0 8px;padding:9px 10px;border-radius:var(--r-md);background:var(--panel-2);border:1px solid var(--line)}
+.p4-vert[hidden],.p4-op[hidden],.p4-pc[hidden]{display:none}
+.p4-vert-t{margin:0 0 2px;font-size:12px;font-weight:600;line-height:1.35;color:var(--text)}
+.p4-vert:not(.no-proprio) .p4-vert-t{display:none}
 .p4-vert-l{display:flex;flex-wrap:wrap;gap:4px}
 .p4 button.p4-vt{min-width:34px;min-height:28px;padding:3px 6px;margin:0;border:1px solid var(--line-strong);border-radius:7px;
  background:var(--panel);color:var(--text);font:600 11.5px/1.2 var(--font-mono);cursor:pointer;transition:background .16s,border-color .16s}
 .p4 button.p4-vt:hover{border-color:var(--accent)}
 .p4 button.p4-vt:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .p4 button.p4-vt[aria-pressed=true]{border-color:transparent}
+.p4 .guardadas button.p4-vt[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.p4-vc{display:grid;gap:4px;margin-top:4px;padding-top:7px;border-top:1px solid var(--line)}
+.p4-vc[hidden]{display:none}
+.p4-vc-l{display:grid;grid-template-columns:26px repeat(2,minmax(0,1fr));align-items:center;gap:4px}
+.p4-vc-l b{font:600 11.5px/1.2 var(--font-mono)}
+.p4-vc-t{align-items:end;font-size:10.5px;letter-spacing:-.1px;line-height:1.25;color:var(--text-muted);text-align:center;overflow-wrap:break-word;hyphens:auto}
+.p4 button.p4-vc-b{display:grid;place-items:center;min-height:28px;margin:0;padding:0;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel);
+ cursor:pointer;transition:background .16s,border-color .16s}
+.p4 button.p4-vc-b::before{content:"";box-sizing:border-box;width:12px;height:12px;border:1.5px solid var(--text-muted);border-radius:50%}
+.p4 button.p4-vc-b:hover{border-color:var(--accent)}
+.p4 button.p4-vc-b:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.p4 button.p4-vc-b[aria-checked=true]{border-color:var(--accent)}
+.p4 button.p4-vc-b[aria-checked=true]::before{border:4px solid var(--accent)}
 .p4-vert-n{margin:3px 0 0;font-size:11.5px;line-height:1.4;color:var(--text-muted)}
+.p4-op[data-op-chave]{gap:6px}
+.p4-op-l{display:flex;flex-wrap:wrap;gap:6px}
+.p4-op-l.lados,.lados .p4-op-l{flex-flow:column}
+.p4-op-l [data-op^="dren_"]{margin-inline-start:18px}
+.p4 button.p4-ob{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;min-height:28px;overflow-wrap:anywhere;padding:4px 10px;border:1px solid var(--line-strong);border-radius:7px;
+ background:var(--panel);color:var(--text);font:600 12px/1.25 var(--font-display);text-align:start;cursor:pointer;transition:background .16s,border-color .16s}
+.p4 button.p4-ob::before{content:"";flex:none;box-sizing:border-box;width:11px;height:11px;border:1.5px solid currentColor;border-radius:3px}
+.p4 button.p4-ob[role=radio]::before{border-radius:50%}
+.p4 button.p4-ob:hover{border-color:var(--accent)}
+.p4 button.p4-ob:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.p4 button.p4-ob:is([aria-pressed=true],[aria-checked=true]){background:var(--ok);border-color:var(--ok);color:var(--ok-txt,#fff)}
+.p4 button.p4-ob:is([aria-pressed=true],[aria-checked=true])::before{background:currentColor;box-shadow:inset 0 0 0 1.5px var(--ok)}
+.p4 button.p4-ob[aria-disabled=true]{background:transparent;border:1px dashed var(--line-strong);color:var(--text-dim);cursor:default}
+.p4-pc b{font:600 11.5px/1.4 var(--font-display);color:var(--text-muted)}
+.p4-pc-l{display:flex;align-items:center;gap:8px}
+.p4-op-n{display:grid}
+.p4-op-n>*{grid-area:1/1}
+.p4-op-n>[aria-hidden]{visibility:hidden}
 .p4-pp{display:flex;align-items:center;gap:9px;min-height:30px}
 .p4 .p4-pp label.sw{flex:none;gap:0}
 .p4 select.p4-pp-sel{flex:1 1 0;width:0;min-width:0;margin:0;padding:6px 8px;font:500 12.5px/1.35 var(--font-display);text-overflow:ellipsis}
@@ -5654,7 +6734,75 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
 #tab.p4-estreito .oar-tag{flex-wrap:wrap}
 #tab.p4-estreito .oar-cond{margin-left:0;flex-basis:100%}
 .p4 .effort-track{overflow-x:clip}
-#tab .modo button{scroll-margin-top:84px}
+#tab .modo button,#tab .acoes button,#tab .ciclo-bt{scroll-margin-top:190px}
+#ft_cx{position:sticky;top:var(--ui-topo,60px);z-index:5}
+#ft_cx :is(th,td){background:var(--panel)}
+#ft_cx th{border-bottom:0;padding-bottom:3px;vertical-align:bottom}
+:is(#ft_h_pac,#ft_h_sit){min-width:92px}
+#ft_nomes>:is(#ft_h_data,#ft_h_mod,:nth-child(5)){min-width:72px}
+#ft_cx td{padding:0 3px 7px;border-bottom:1px solid var(--line-strong);vertical-align:middle}
+#tab tr[hidden],#ft_nota[hidden],#ft_per[hidden]{display:none}
+#ft_linha :is(input[type=search],select,.ft-data){display:block;box-sizing:border-box;width:100%;min-width:0;min-height:30px;margin:0;
+ padding:3px 6px;font:400 12px/1.3 var(--font-display);text-align:start;text-overflow:ellipsis;border:1px solid var(--line-strong);
+ border-radius:var(--r-sm,5px);background:var(--panel-2);color:var(--text)}
+#ft_linha :is(input,select,button):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#ft_linha input::placeholder{font-family:var(--font-display)}
+#ft_linha .usado{border-color:var(--accent);background:var(--accent-soft)}
+#ft_linha .ft-data{white-space:pre-line;font-variant-numeric:tabular-nums}
+#ft_linha .ft-data.usado{font-size:11px}
+#ft_linha .ft-cel{position:relative}
+#ft_per{position:absolute;inset-inline-start:3px;top:calc(100% + 1px);z-index:1;display:grid;gap:8px;width:186px;padding:12px;
+ background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:0 10px 28px rgba(0,0,0,.35)}
+#ft_per label{margin:0;font:600 11.5px/1.3 var(--font-display);color:var(--text-muted)}
+#ft_per input{display:block;box-sizing:border-box;width:100%;height:32px;margin:4px 0 0;padding:3px 7px;font:400 12.5px/1.3 var(--font-display);
+ border:1px solid var(--line-strong);border-radius:var(--r-sm,5px);color-scheme:dark}
+:root[data-tema="claro"] #ft_per input{color-scheme:light}
+#ft_linha .ft-pe{text-align:end;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+#ft_linha .ft-pe button{margin-inline-start:10px}
+#ft_linha .ft-pe button.sem{visibility:hidden}
+#ft_nota{flex:1 0 100%;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;color:var(--aviso)}
+#ft_nota button{margin:0}
+.rec-l{display:block}
+#tab .rec-l .desc-l{display:inline;white-space:normal}
+#tab .nr-seq{display:block}
+#tab .nr-seq .desc-l{display:block;margin-top:3px;white-space:normal;font:400 11px/1.4 var(--font-display);color:var(--text-dim)}
+#tab .nr-seq .nr-falta{color:var(--warn)}
+#tab .nr-seq .mini{margin:5px 0 0}
+#tab .nr-troca{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 8px;align-items:center;margin-top:6px;font:400 11px/1.4 var(--font-display);color:var(--text-dim)}
+#tab .nr-troca select{font-size:12px;padding:4px 6px;min-width:0}
+#tab tr.recom>td:first-child,#tab tr.fase>td:first-child{border-inline-start:3px solid var(--success)}
+#tab tr.fase>td:first-child{border-inline-start-color:var(--line-strong)}
+#tab tr.fase>td{background:color-mix(in srgb,var(--panel-2) 55%,transparent)}
+#tab button.ciclo-bt{display:inline-flex;align-items:center;gap:8px;min-height:30px;margin:0;padding:5px 11px;font-size:12.5px;text-align:start}
+.ciclo-bt i{font-style:normal;color:var(--text-dim);transition:transform .16s ease}
+.ciclo-bt[aria-expanded=true] i{transform:rotate(90deg)}
+[dir=rtl] .ciclo-bt i{scale:-1 1}
+.ciclo-n{margin-inline-start:10px;color:var(--success)}
+@media (prefers-reduced-motion:reduce){.ciclo-bt i{transition:none}}
+/* GUARDA: com pouca largura cada série vira duas linhas, a de baixo com ações e modo; sem isso a tabela rola de lado e esconde os botões. */
+#tab.p4-estreito,#tab.p4-estreito :is(thead,tbody),#tab.p4-estreito tr:not([hidden]),#tab.p4-estreito tr>td[colspan="10"]{display:block}
+#tab.p4-estreito :is(#ft_cx tr,tr[id^=linha_],tr[id^=ciclo_]):not([hidden]){display:grid;
+ grid-template-columns:minmax(0,1.2fr) 79px 76px 60px 66px minmax(0,1.85fr) 78px minmax(0,1.05fr)}
+#tab.p4-estreito :is(#ft_cx tr,tr[id^=linha_],tr[id^=ciclo_])>*{width:auto;min-width:0;margin:0;box-sizing:border-box;overflow-wrap:anywhere}
+#tab.p4-estreito #ft_nomes>:is(.acoes,.modo){display:none}
+#tab.p4-estreito #ft_nomes>th{align-content:end;padding-inline:4px;letter-spacing:0}
+#tab.p4-estreito td.mod{white-space:normal}
+#tab.p4-estreito #ft_linha>td{border-bottom:0}
+#tab.p4-estreito #ft_linha{background:var(--panel);border-bottom:1px solid var(--line-strong)}
+#tab.p4-estreito #ft_linha>.ft-pe{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;min-height:28px}
+#tab.p4-estreito :is(tr[id^=linha_],tr[id^=ciclo_]){border-bottom:1px solid var(--line)}
+#tab.p4-estreito :is(tr[id^=linha_],tr[id^=ciclo_])>td{border-bottom:0;align-content:center}
+#tab.p4-estreito tr[id^=linha_]>td.acoes{grid-column:1/6;text-align:start;padding-top:0;padding-bottom:8px}
+#tab.p4-estreito tr[id^=linha_]>td.acoes .acoes-bts{justify-content:flex-start}
+#tab.p4-estreito tr[id^=linha_]>td.modo{grid-column:6/-1;padding-top:0;padding-bottom:8px}
+#tab.p4-estreito tr[id^=ciclo_]>td[colspan]{grid-column:6/-1}
+#tab.p4-estreito tr[aria-busy]>td.serie{display:none}
+#tab.p4-estreito tr[aria-busy]>td[colspan]{grid-column:7/-1}
+#tab.p4-estreito :is(tr.recom,tr.fase)>td:first-child{border-inline-start:0}
+#tab.p4-estreito tr.recom{border-inline-start:3px solid var(--success)}
+#tab.p4-estreito tr.fase{border-inline-start:3px solid var(--line-strong)}
+.tab-rola:has(>.p4-minimo){overflow-x:auto}
+#tab.p4-minimo{min-width:620px}
 #tab.p4-minimo .p4{grid-template-columns:minmax(0,1fr)}
 #tab.p4-minimo .p4-ent{height:auto;min-height:320px}
 @media (prefers-reduced-motion:reduce){.mini-serie{transition:none}}
@@ -5672,10 +6820,30 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
 <div class="ps-cx fechado" id="cx2">
  <h2 class="ps-cab" data-cx="cx2"><span class="ps-num">2</span>
   <span id="cx2_tit" data-radai-frase>Séries encontradas</span><span class="ps-sub" id="cx2_n"></span>
-  <span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>A coordenação é a mesma do vigia: enquanto uma série processa, ela fica marcada como em processamento para todas as estações, e ao terminar fica concluída — o lote da madrugada não vai refazê-la.</p><p>Série travada por outra estação não pode ser selecionada aqui; série já concluída não vem marcada. Reprocessar <b>substitui</b>: os RTSTRUCT RadAI que estiverem na pasta são apagados e os novos entram no lugar — a tela pergunta antes. O exame, e contorno que outra pessoa tenha posto ali, não são tocados.</p></span></span><span class="ps-seta">&#9662;</span></h2>
+  <span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>A coordenação é a mesma do Vigia: enquanto uma série processa, ela fica marcada como em processamento para todas as estações, e ao terminar fica concluída — a Ronda Automática não vai refazê-la.</p><p>Série travada por outra estação não pode ser selecionada aqui; série já concluída não vem marcada. Reprocessar <b>substitui</b>: os RTSTRUCT RadAI que estiverem na pasta são apagados e os novos entram no lugar — a tela pergunta antes. O exame, e contorno que outra pessoa tenha posto ali, não são tocados.</p></span></span><span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
  <div id="lt_achou" role="status"></div>
- <div class="tab-rola"><table id="tab"></table></div>
+ <div id="lt_antigas" class="lt-antigas" role="status" hidden><span class="ui-gira" aria-hidden="true"></span>
+  <span data-radai-frase>Buscando imagens mais antigas nesta pasta…</span><span id="lt_antigas_n"></span>
+  <button type="button" class="mini" id="lt_antigas_parar" onclick="ltPararAntigas()" data-radai-frase>Interromper a busca</button></div>
+ <div class="tab-rola"><table id="tab">
+  <thead id="ft_cx" hidden>
+   <tr id="ft_nomes"><th id="ft_h_pac">Paciente</th><th id="ft_h_data">Data</th><th id="ft_h_mod">Modalidade</th><th>Cortes</th><th data-radai-frase>Espessura (mm)</th><th id="ft_h_desc">Descrição</th><th>Série</th><th id="ft_h_sit">Situação</th><th class="acoes">Ações</th><th class="modo">Modo</th></tr>
+   <tr id="ft_linha">
+    <td><input type="search" id="ft_pac" aria-labelledby="ft_h_pac" autocomplete="off" spellcheck="false" placeholder="nome ou ID"></td>
+    <td class="ft-cel"><button type="button" class="ft-data" id="ft_data" aria-expanded="false" aria-controls="ft_per" aria-labelledby="ft_h_data ft_data" onclick="ftPeriodo()"></button>
+     <div id="ft_per" role="group" aria-labelledby="ft_h_data" hidden>
+      <label><span data-radai-frase>Data, desde</span><input type="date" id="ft_de"></label>
+      <label><span data-radai-frase>Data, até</span><input type="date" id="ft_ate"></label>
+     </div></td>
+    <td><select id="ft_mod" aria-labelledby="ft_h_mod"></select></td><td></td><td></td>
+    <td><input type="search" id="ft_desc" aria-labelledby="ft_h_desc" autocomplete="off" spellcheck="false" placeholder="parte do nome"></td><td></td>
+    <td><select id="ft_sit" aria-labelledby="ft_h_sit"></select></td>
+    <td class="ft-pe" colspan="2"><span id="ft_n" role="status"></span><button type="button" class="mini sem" id="ft_limpar" onclick="ftLimpar(true)" data-radai-frase>Limpar filtros</button></td>
+   </tr>
+  </thead>
+  <tbody id="tab_corpo"></tbody>
+ </table></div>
  <div id="cartcx" class="cart-cx">
   <span class="cart-ic" aria-hidden="true">@ICO_CARRINHO@</span>
   <span id="cartxt"></span>
@@ -5684,6 +6852,8 @@ td.serie{width:76px;padding-top:4px !important;padding-bottom:4px !important}
    <button class="mini" id="cartsel" onclick="marcar(true)" data-radai-frase>Selecionar todas as séries</button>
    <button class="mini" id="cartesv" onclick="esvaziarSelecao()" data-radai-frase>Esvaziar seleção</button>
   </div>
+  <div id="ft_nota" role="status" hidden><span id="ft_nota_t"></span>
+   <button type="button" class="mini" onclick="ftMostrarMarcadas()" data-radai-frase>Mostrar</button></div>
   <span id="cartmsg" class="tec2" role="status"></span>
  </div>
  </div>
@@ -5757,7 +6927,7 @@ function sincronizarIncl(){
 }
 function perguntar(o){
  o = o || {};
- if(window.uiPainel) return window.uiPainel(o);
+ if(window.uiConfirmar) return window.uiConfirmar(o);
  var txt = [o.titulo, o.corpo].filter(Boolean).join(String.fromCharCode(10,10));
  var ok = confirm(txt);
  try{ if(ok && o.aoSim) o.aoSim(); else if(!ok && o.aoNao) o.aoNao(); }catch(e){}
@@ -5769,7 +6939,7 @@ function limparSelecao(){
 }
 // GUARDA: esvaziar tira so as series da lista a vista, sem pergunta; as de outras pastas e a fila ficam.
 function esvaziarSelecao(){
- var desta = SERIES.filter(noCarrinho);
+ var desta = SERIES.filter(function(s){ return noCarrinho(s) && !s._fora });
  if(!desta.length) return;
  desta.forEach(function(s){ porNoCarrinho(s, false) });
  sincronizarIncl(); pintarTabela();
@@ -5790,7 +6960,7 @@ function novasSeries(){
  LT_RASCUNHO = null;
  try{ sessionStorage.removeItem('radai_lote_rascunho_v814') }catch(e){}
  CARRINHO = {}; VISTAS = {}; ESCOLHA = {};
- LT_BUSCA_DA_TABELA = null;
+ LT_BUSCA_DA_TABELA = null; ftLimpar();
  SERIES = []; window.CURTAS = []; window.PASTA_VARRIDA = '';
  SELECAO_DA_FICHA = false;
  try{ sessionStorage.removeItem('radai_lote_pasta') }catch(e){}
@@ -5891,17 +7061,49 @@ function _ltAoAbrirPopup(){
 }
 
 var LT_CARREGAR = null, LT_OPCOES = {};
-var LT_BUSCA_DA_TABELA = null, LT_RECOLHIDA = null;
+var LT_BUSCA_DA_TABELA = null, LT_RECOLHIDA = null, LT_ANTIGAS = null;
 function _ltOrdenar(linhas){
  return linhas.slice().sort(function(a,b){
   var da=String(a.date||'')+String(a.hora||''), db=String(b.date||'')+String(b.hora||'');
   return db.localeCompare(da) || String(a.uid||'').localeCompare(String(b.uid||''));
  });
 }
+function _ltLinhaDasAntigas(d){
+ var cx=el('lt_antigas'), rodando=!!(d && d.etapa==='antigas' && d.no_periodo && !d.fim);
+ if(!cx) return;
+ cx.hidden=!rodando;
+ if(rodando) uiTexto(el('lt_antigas_n'), uiMolde('%s pasta(s) olhada(s)', [d.pastas || 0]));
+ else el('lt_antigas_parar').disabled=false;
+}
+function ltPararAntigas(){
+ el('lt_antigas_parar').disabled=true;
+ if(LT_CARREGAR) LT_CARREGAR.parar();
+}
+function _ltSelecionarNovas(umExame, deixar){
+ SERIES.forEach(function(s){
+  var k = chaveDe(s);
+  if(VISTAS[k]) return;
+  VISTAS[k] = true;
+  if(deixar && deixar(s)) return;
+  if(podeVoltarAoCarrinho(s) && (s.sugerida || (!umExame && !s.ciclo_4d))) porNoCarrinho(s, true)});
+}
 function _ltDuranteBusca(linhas,d){
  if(d.final || !linhas.length) return;
+ var doPeriodo=d.etapa==='antigas' && d.no_periodo>0, jaAberta=LT_ANTIGAS===d.v;
+ if(doPeriodo){
+  linhas=linhas.filter(function(s){return !s.carregando});
+  // GUARDA: com a lista em uso, repinta só quando chega série pronta. A cada contagem, o menu aberto pela pessoa se fecharia.
+  if(jaAberta && linhas.length===SERIES.length) return;
+ }
  var primeira=LT_BUSCA_DA_TABELA!==d.v; LT_BUSCA_DA_TABELA=d.v;
  SERIES=_ltOrdenar(linhas);
+ if(doPeriodo && !jaAberta){
+  LT_ANTIGAS=d.v; primeira=true;
+  window.PASTA_VARRIDA=LT_CARREGAR.pasta();
+  var doMesmo=new Set(SERIES.map(function(s){return s.estudo||s.pid||''})).size===1 && SERIES.length>1;
+  if(!LT_RASCUNHO) _ltSelecionarNovas(doMesmo, function(s){return s.antiga});
+  LT_CARREGAR.recolher(); _ltModo(false);
+ }
  sincronizarIncl(); pintarTabela();
  if(primeira && window.psAbrir) psAbrir('cx2',true);
 }
@@ -5916,14 +7118,16 @@ function _ltCancelarParcial(){
 }
 function carregarComumLote(){
  if(!LT_CARREGAR)LT_CARREGAR=uiCarregarImagens('cx1',{uso:'lote',chave:'lote',linha:_ltViva,
-  aoIniciar:function(){ LT_LISTA++ },
+  aoIniciar:function(){ LT_LISTA++; _ltLinhaDasAntigas(null); ftLimpar() },
+  aoProgresso:_ltLinhaDasAntigas,
   aoParcial:_ltDuranteBusca,
   aoFim:function(linhas,d,contexto){
-   LT_BUSCA_DA_TABELA=d.v;
+   LT_BUSCA_DA_TABELA=d.v; _ltLinhaDasAntigas(null);
    el('pasta').value=contexto.pasta;
    var o=LT_OPCOES;LT_OPCOES={};LT_LER=null;
    _ltFim(linhas,d,null,contexto.dias,contexto.pasta,o);
-  },aoErro:function(m){_ltCancelarParcial();msg(m,false)},aoFechar:function(){_ltCancelarParcial();LT_FECHOU_A_MAO=true}});
+  },aoErro:function(m){_ltLinhaDasAntigas(null);_ltCancelarParcial();msg(m,false)},
+  aoFechar:function(){_ltLinhaDasAntigas(null);_ltCancelarParcial();LT_FECHOU_A_MAO=true}});
  return LT_CARREGAR;
 }
 function varrer(o){
@@ -5995,7 +7199,7 @@ function _ltFim(linhas, d, ler, dias, p, o){
  window.PASTA_VARRIDA = r.pasta || p;
  try{ sessionStorage.setItem('radai_lote_pasta', window.PASTA_VARRIDA); }
  catch(e){}
- if(!o.quieto) psAbrir('cx2', true);
+ if(!o.quieto && LT_ANTIGAS !== d.v) psAbrir('cx2', true);
  var umExame = !!r.um_exame;
  var molde = umExame
    ? '%s série(s) encontrada(s) — mesmo exame, reconstruído várias vezes'
@@ -6003,11 +7207,9 @@ function _ltFim(linhas, d, ler, dias, p, o){
  _achouNaTela(molde.replace('%s', SERIES.length), nota,
               interrompida ? 'A busca foi interrompida: a lista tem só o que foi achado até ali.' : '');
  _tituloDoPasso2(false);
- SERIES.forEach(function(s){
-   var k = chaveDe(s);
-   if(VISTAS[k]) return;
-   VISTAS[k] = true;
-   if(podeVoltarAoCarrinho(s) && (!umExame || s.sugerida)) porNoCarrinho(s, true)});
+ // GUARDA: o que veio de fora do período entra na lista sem ir sozinho para a fila. A exceção é a pasta de um só paciente sem nada no período.
+ var pessoas = new Set(SERIES.map(function(s){return s.pid || s.nome || ''})).size;
+ _ltSelecionarNovas(umExame, function(s){return s.antiga && (LT_ANTIGAS === d.v || pessoas > 1)});
  SERIES.forEach(function(s){
    var k = chaveDe(s); if(!CARRINHO[k]) return;
    var ant = CARRINHO[k];
@@ -6072,8 +7274,10 @@ function celulaModalidade(s){
  return '<td class="mod"><span title="o cabeçalho desta série não declarou a modalidade; o processamento vai seguir como TC">—</span></td>';
 }
 
+var CART_CONTOU = false;
 function cartMsg(h, ok){
  var m = el('cartmsg'); if(!m) return;
+ CART_CONTOU = false;
  uiHTML(m, h || '');
  m.style.color = ok ? 'var(--success,#5BC57F)' : 'var(--perigo,#E96A5C)';
 }
@@ -6102,8 +7306,18 @@ function pintarCarrinho(){
   el('nSelecionadas').textContent = '(' + L.length + ')';
   bt.disabled = !L.length || ENVIANDO_PARA_FILA || L.some(function(s){return !!s.busca_do_lote});
  }
- if(be) be.disabled = !SERIES.some(noCarrinho);
- var livres = SERIES.filter(function(s){ return !s.carregando && s.situacao !== 'processando' });
+ // GUARDA: a mensagem do botão de selecionar conta um instante; depois de outra mudança ela contradiria o carrinho.
+ if(CART_CONTOU) cartMsg('');
+ var filtrada = ftLigado();
+ if(be) be.disabled = !SERIES.some(function(s){ return noCarrinho(s) && !s._fora });
+ var livres = SERIES.filter(function(s){ return !s.carregando && s.situacao !== 'processando' && _aparece(s) });
+ if(bs) uiTexto(bs, filtrada ? 'Selecionar só as que aparecem' : 'Selecionar todas as séries');
+ if(be) uiTexto(be, filtrada ? 'Desmarcar só as que aparecem' : 'Esvaziar seleção');
+ var nota = el('ft_nota'), fora = SERIES.filter(function(s){ return s._fora && noCarrinho(s) }).length;
+ if(nota){
+  nota.hidden = !fora;
+  if(fora) uiTexto(el('ft_nota_t'), uiMolde('%s série(s) selecionada(s) estão escondidas pelo filtro e também vão para a fila.', [fora]));
+ }
  if(bs) bs.disabled = !livres.length
    || livres.every(function(s){ return noCarrinho(s) });
 }
@@ -6157,15 +7371,16 @@ function observarMiniaturasLote(tabela){
  };
 }
 function pintarTabela(){
- pintarCarrinho();
+ _abrirNosAchados();
+ ftCalcular();
  _soltarSeletores();
- el('tab').innerHTML='<tr><th>Paciente</th><th>Data</th><th>Modalidade</th>'
-  +'<th>Cortes</th>'
-  +'<th data-radai-frase>Espessura (mm)</th><th>Descrição</th><th>Série</th><th>Situação</th>'
-  +'<th>Ações</th><th>Modo</th></tr>'
+ CICLOS = [];
+ el('ft_cx').hidden = false;
+ el('tab_corpo').innerHTML=''
   +gruposDeEstudo().map(function(g){
-    return g.itens.map(linhaDaSerie).join('');
-   }).join('');
+    return linhasDoEstudo(g.itens);
+   }).join('')
+  +(SERIES.length ? '<tr id="ft_vazio" hidden><td colspan="10" class="sub" data-radai-frase>Nenhuma série com estes filtros.</td></tr>' : '');
  if(!SERIES.length){
   var txt;
   if((window.CURTAS||[]).length){
@@ -6180,13 +7395,107 @@ function pintarTabela(){
        +'Se o exame veio empacotado, aponte a pasta onde o <code>.zip</code> '
        +'foi salvo — ele é lido sem precisar extrair.';
   }
-  el('tab').innerHTML += '<tr><td colspan=10 style="color:var(--text-dim,#72829b)">'
+  el('tab_corpo').innerHTML += '<tr><td colspan="10" style="color:var(--text-dim,#72829b)">'
    +txt+'</td></tr>';
  }
  observarMiniaturasLote(el('tab'));
  _montarSeletores();
  _reporPaineis();
  _reporPrevias();
+ ftEsconder();
+}
+
+// As sequências que o NEURO RT vai usar, ditas na linha da série escolhida.
+var NR_SEQ = {}, NR_T = {}, NR_CHAVE = {};
+var NR_NOMES = {T1:'T1', T1c:'T1 com contraste', T2:'T2', FLAIR:'FLAIR'};
+function _neuroLigadas(s, e){
+ var d = _opcDaSerie(s);
+ if(!d || modalidadeDe(s) !== 'MR' || modoDe(s) !== 'perso') return [];
+ var on = tasksLigadas(s, e);
+ return (d.tasks || []).filter(function(t){ return t.neuro && on[t.task] }).map(function(t){ return t.task });
+}
+function _seriesDoEstudo(s){
+ return SERIES.filter(function(o){
+  return o !== s && o.pasta && o.uid && !o.carregando && modalidadeDe(o) === 'MR' && estudoDe(o) === estudoDe(s);
+ }).slice(0, 40).map(function(o){ return {pasta:o.pasta, uid:o.uid} });
+}
+function _seqHTML(i){
+ var s = SERIES[i], d = s && INCL[i] ? NR_SEQ[chaveDe(s)] : null;
+ if(!d || !_neuroLigadas(s, escolhaDe(s)).length) return '';
+ if(d.espera) return '<span class="tec2 desc-l" data-radai-frase>O NEURO RT está abrindo. As sequências aparecem em seguida.</span>';
+ var vistos = {}, h = '', e = escolhaDe(s), trocas = e.papeis || {}, papeis = [];
+ (d.linhas || []).forEach(function(l){
+  (l.papeis || []).forEach(function(p){ if(!papeis.includes(p)) papeis.push(p) });
+  var usa = l.usa.map(function(u){
+   var outra = SERIES.find(function(o){ return o.uid === u.uid });
+   return _nomeNaTela(NR_NOMES[u.papel] || u.papel) + ': ' + (u.esta ? _nomeNaTela('esta série') : (outra && (outra.desc || outra.curto)) || u.uid.slice(-8))
+    + (trocas[u.papel] === u.uid ? ' (' + _nomeNaTela('escolhida à mão') + ')' : '');
+  }).join(' · ');
+  var falta = l.faltam.map(function(p){ return _nomeNaTela(NR_NOMES[p] || p) }).join(', ');
+  var chave = usa + '|' + falta;
+  if(vistos[chave]){ vistos[chave].push(l.rotulo); return }
+  vistos[chave] = [l.rotulo]; vistos[chave].usa = usa; vistos[chave].falta = falta;
+ });
+ Object.keys(vistos).forEach(function(k){
+  var v = vistos[k], nomes = v.map(_nomeNaTela).join(', ');
+  h += '<span class="tec2 desc-l' + (v.falta ? ' nr-falta' : '') + '"><b>' + esc(nomes) + '</b> · '
+     + (v.falta ? esc(_nomeNaTela('Falta no estudo: %s.').replace('%s', v.falta)) : esc(v.usa)) + '</span>';
+ });
+ (d.linhas || []).map(function(l){return l.erro || ''}).filter(function(x, n, t){return x && t.indexOf(x) === n}).forEach(function(x){
+  h += '<span class="tec2 desc-l nr-falta" data-radai-frase>' + esc(x) + '</span>';
+ });
+ var outras = papeis.length ? _seriesDoEstudo(s) : [];
+ if(!outras.length) return h;
+ h += '<button type="button" class="mini" id="nrt_' + i + '" aria-expanded="' + !!e.trocando + '" onclick="abrirTroca(' + i + ')" data-radai-frase>trocar</button>';
+ if(!e.trocando) return h;
+ var opcoes = [{uid:s.uid, nome:_nomeNaTela('esta série')}].concat(outras.map(function(o){
+  var q = SERIES.find(function(x){return x.uid === o.uid}) || {};
+  return {uid:o.uid, nome:(q.desc || q.curto || o.uid.slice(-8)) + (q.cortes ? ' (' + q.cortes + ')' : '')};
+ }));
+ return h + '<span class="nr-troca">' + ['T1', 'T1c', 'T2', 'FLAIR'].filter(function(p){return papeis.includes(p)}).map(function(p){
+  var nome = _nomeNaTela(NR_NOMES[p]);
+  return '<label for="nrp_' + i + p + '">' + esc(nome) + '</label><select id="nrp_' + i + p + '" onchange="trocarSequencia(' + i + ',\\'' + p + '\\',this.value)" aria-label="'
+   + esc(_nomeNaTela('Série para %s').replace('%s', nome)) + '"><option value="">' + esc(_nomeNaTela('Automática')) + '</option>'
+   + opcoes.map(function(o){return '<option data-radai-t="1" value="' + esc(o.uid) + '"' + (trocas[p] === o.uid ? ' selected' : '') + '>' + esc(o.nome) + '</option>'}).join('') + '</select>';
+ }).join('') + '</span>';
+}
+function abrirTroca(i){
+ var e = escolhaDe(SERIES[i]);
+ e.trocando = !e.trocando;
+ _pintarSeq(i);
+ var bt = el('nrt_' + i); if(bt) bt.focus({preventScroll:true});
+}
+function trocarSequencia(i, papel, uid){
+ var e = escolhaDe(SERIES[i]), t = e.papeis || (e.papeis = {});
+ // GUARDA: uma série não serve a duas sequências no mesmo pedido. Vale a última escolha.
+ Object.keys(t).forEach(function(p){ if(t[p] === uid) delete t[p] });
+ if(uid) t[papel] = uid; else delete t[papel];
+ pedirSequencias(i);
+}
+function _pintarSeq(i){
+ var cx = el('nrs_' + i), rf = el('rfz_' + i), s = SERIES[i];
+ if(cx) uiHTML(cx, _seqHTML(i));
+ if(rf && s) rf.hidden = !!_neuroLigadas(s, escolhaDe(s)).length;
+}
+function pedirSequencias(i){
+ var s = SERIES[i]; if(!s) return;
+ var k = chaveDe(s), ligadas = _neuroLigadas(s, escolhaDe(s)), pedido = ligadas.join() + '|' + _seriesDoEstudo(s).length + '|' + JSON.stringify(escolhaDe(s).papeis || {});
+ if(!ligadas.length){ delete NR_CHAVE[k]; delete NR_SEQ[k]; _pintarSeq(i); return }
+ if(NR_CHAVE[k] === pedido){ _pintarSeq(i); return }
+ NR_CHAVE[k] = pedido;
+ clearTimeout(NR_T[k]);
+ NR_T[k] = setTimeout(function(){
+  var j = _indiceDaChave(k); if(j < 0) return;
+  fetch('/api/lote/neuro_sequencias', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({serie: payloadDaSerie(SERIES[j])})})
+  .then(function(r){ return r.json() }).then(function(d){
+   if(NR_CHAVE[k] !== pedido) return;
+   NR_SEQ[k] = d;
+   if(d.espera || d.erro) delete NR_CHAVE[k];
+   if(d.espera) NR_T[k] = setTimeout(function(){ var n = _indiceDaChave(k); if(n >= 0) pedirSequencias(n) }, 4000);
+   var n = _indiceDaChave(k); if(n >= 0) _pintarSeq(n);
+  }).catch(function(){ delete NR_CHAVE[k] });
+ }, 300);
 }
 
 function estudoDe(s){
@@ -6202,11 +7511,187 @@ function gruposDeEstudo(){
  return grupos;
 }
 
+var CICLOS = [], CICLO_ABERTO = {};
+function linhasDoEstudo(itens){
+ if(!itens.some(function(i){ return SERIES[i].ciclo_4d })) return itens.map(linhaDaSerie).join('');
+ var soltas = [], ciclos = {}, ordem = [];
+ itens.forEach(function(i){
+  var k = SERIES[i].ciclo_4d;
+  if(!k){ soltas.push(i); return }
+  if(!ciclos[k]){ ciclos[k] = []; ordem.push(k) }
+  ciclos[k].push(i);
+ });
+ function vez(i){ return SERIES[i].sugerida ? 0 : (SERIES[i].media_4d ? 2 : 1) }
+ soltas.sort(function(a, b){ return vez(a) - vez(b) || a - b });
+ return soltas.map(linhaDaSerie).join('') + ordem.map(function(k){
+  var fases = ciclos[k].sort(function(a, b){ return SERIES[a].fase_4d - SERIES[b].fase_4d || a - b });
+  if(fases.length < 3) return fases.map(linhaDaSerie).join('');
+  CICLOS.push({chave: k, itens: fases});
+  return linhaDoCiclo(CICLOS.length - 1) + fases.map(linhaDaSerie).join('');
+ }).join('');
+}
+function linhaDoCiclo(k){
+ var itens = CICLOS[k].itens, s = SERIES[itens[0]];
+ var n = itens.map(function(i){ return Number(SERIES[i].cortes) || 0 });
+ var a = Math.min.apply(null, n), b = Math.max.apply(null, n);
+ return '<tr class="fase" id="ciclo_' + k + '"><td>' + (s.nome ? '<b>' + esc(s.nome) + '</b><br><span class="tec2">' + esc(s.pid) + '</span>' : esc(s.pid)) + '</td>'
+  + '<td>' + esc(dataBr(s.date)) + (horaBr(s.hora) ? '<div class="tec2">' + esc(horaBr(s.hora)) + '</div>' : '') + '</td>' + celulaModalidade(s)
+  + '<td>' + (a === b ? a : a + '–' + b) + '</td><td class="sub"><span class="tec2">'
+  + (s.espessura_mm != null ? Number(s.espessura_mm).toFixed(2).replace('.', ',') + ' mm' : '—') + '</span></td>'
+  + '<td colspan="5"><button type="button" class="ciclo-bt" onclick="ltAbrirCiclo(' + k + ')"><i aria-hidden="true">▸</i><span class="ciclo-t"></span></button>'
+  + '<span class="ciclo-n"></span></td></tr>';
+}
+function _cicloAberto(k){
+ var c = CICLOS[k], v = CICLO_ABERTO[c.chave];
+ return v !== undefined ? v : !!FT.desc || c.itens.some(function(i){ return SERIES[i].sugerida });
+}
+function ltAbrirCiclo(k){
+ CICLO_ABERTO[CICLOS[k].chave] = !_cicloAberto(k);
+ ftEsconder();
+}
+
+// GUARDA: o filtro só esconde linha. Quem decide o que vai para a fila é o carrinho, e nada aqui mexe nele.
+var FT = {}, FT_N = 0, FT_T = 0;
+var FT_CAMPOS = {ft_pac: 'pac', ft_de: 'de', ft_ate: 'ate', ft_mod: 'mod', ft_desc: 'desc', ft_sit: 'sit'};
+function _ftLimpo(t){ return String(t == null ? '' : t).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase() }
+function _ftTem(valor, pedacos){
+ var v = _ftLimpo(valor);
+ return pedacos.every(function(p){ return v.indexOf(p) >= 0 });
+}
+function situacoesDe(s){
+ if(s.carregando) return ['Lendo os cortes da série…'];
+ if(s.incompleta) return ['não pode ser selecionada'];
+ var c = {processando: 'em processamento', retomavel: 'parou no meio', refazer: 'a refazer: marcador sem RTSTRUCT',
+          concluida: 'já segmentada', incerta: 'não consegui listar esta pasta'}[s.situacao];
+ if(!c) c = s.tem_rs ? 'já tem um RTSTRUCT na pasta' : 'livre';
+ return s.situacao === 'concluida' && s.faltou && s.faltou.length ? [c, 'Parcial'] : [c];
+}
+function _ftModalidade(s){ return {CT: 'TC', MR: 'RM'}[modalidadeDe(s)] || '—' }
+// GUARDA: fase de um 4D recolhido não está à vista; com filtro ligado, selecionar em bloco não a leva para a fila sem a pessoa ver.
+function _aparece(s){ return !s._fora && !(s._recolhida && ftLigado()) }
+function ftLigado(){ return !!(FT.pac || FT.de || FT.ate || FT.mod || FT.desc || FT.sit) }
+function ftCalcular(){
+ var on = ftLigado(), pac = _ftLimpo(FT.pac).split(/\\s+/), desc = _ftLimpo(FT.desc).split(/\\s+/);
+ var de = String(FT.de || '').replace(/-/g, ''), ate = String(FT.ate || '').replace(/-/g, '');
+ FT_N = 0;
+ SERIES.forEach(function(s){
+  var d = String(s.date || '').replace(/\\D/g, '').slice(0, 8);
+  var passa = !on || (_ftTem((s.nome || '') + ' ' + (s.pid || ''), pac) && _ftTem(s.desc, desc)
+   && (!FT.mod || _ftModalidade(s) === FT.mod) && (!FT.sit || situacoesDe(s).indexOf(FT.sit) >= 0)
+   && (!de || (d && d >= de)) && (!ate || (d && d <= ate)));
+  s._fora = !passa && !(FT.marcadas && FT.marcadas.has(chaveDe(s)));
+  if(!s._fora) FT_N++;
+ });
+}
+function _ftLista(id, todas, valores){
+ var x = el(id), v = x.value;
+ if(v && valores.indexOf(v) < 0) valores.push(v);
+ valores.sort();
+ if(x.dataset.v === valores.join('|')) return;
+ x.dataset.v = valores.join('|');
+ x.innerHTML = '<option value="" data-radai-frase>' + todas + '</option>' + valores.map(function(o){
+  return '<option value="' + esc(o) + '" data-radai-frase>' + esc(o) + '</option>' }).join('');
+ x.value = v;
+}
+function ftEsconder(){
+ var on = ftLigado();
+ el('ft_linha').hidden = !SERIES.length;
+ SERIES.forEach(function(s){ s._recolhida = false });
+ CICLOS.forEach(function(c, k){
+  var tr = el('ciclo_' + k), aberto = _cicloAberto(k);
+  var vis = c.itens.filter(function(i){ return !SERIES[i]._fora });
+  var marcadas = c.itens.filter(function(i){ return noCarrinho(SERIES[i]) }).length;
+  c.itens.forEach(function(i){ SERIES[i]._recolhida = !aberto });
+  tr.hidden = !vis.length;
+  tr.querySelector('.ciclo-bt').setAttribute('aria-expanded', String(aberto));
+  uiTexto(tr.querySelector('.ciclo-t'), vis.length < c.itens.length
+   ? uiMolde('4D respiratório: %s de %s fases', [vis.length, c.itens.length]) : uiMolde('4D respiratório: %s fases', [c.itens.length]));
+  uiTexto(tr.querySelector('.ciclo-n'), marcadas ? uiMolde('%s selecionada(s)', [marcadas]) : '');
+ });
+ SERIES.forEach(function(s, i){
+  ['linha_', 'perso_', 'prev_'].forEach(function(p){
+   var tr = el(p + i); if(!tr) return;
+   tr.hidden = !!(s._fora || s._recolhida);
+  });
+ });
+ pintarCarrinho();
+ if(!SERIES.length) return;
+ el('ft_vazio').hidden = SERIES.some(function(s){ return !s._fora });
+ _ftLista('ft_mod', 'Todas', Array.from(new Set(SERIES.map(_ftModalidade))));
+ _ftLista('ft_sit', 'Todas', Array.from(new Set([].concat.apply([], SERIES.map(situacoesDe)))));
+ Object.keys(FT_CAMPOS).forEach(function(id){ el(id).classList.toggle('usado', !!FT[FT_CAMPOS[id]]) });
+ var de = dataBr(String(FT.de || '').replace(/-/g, '')), ate = dataBr(String(FT.ate || '').replace(/-/g, '')), bd = el('ft_data');
+ bd.classList.toggle('usado', !!(FT.de || FT.ate));
+ if(FT.de || FT.ate) bd.textContent = (FT.de ? de : '…') + '\\n' + (FT.ate ? ate : '…');
+ else uiTexto(bd, 'Todas');
+ uiTexto(el('ft_n'), on ? uiMolde('%s de %s séries', [FT_N, SERIES.length]) : uiMolde('%s série(s)', [SERIES.length]));
+ el('ft_limpar').classList.toggle('sem', !on);
+}
+function ftAplicar(){ ftCalcular(); ftEsconder() }
+function ftLimpar(foco){
+ clearTimeout(FT_T); FT = {}; if(!foco) CICLO_ABERTO = {};
+ Object.keys(FT_CAMPOS).forEach(function(id){ el(id).value = '' });
+ ftAplicar();
+ if(foco) el('ft_pac').focus();
+}
+function ftMostrarMarcadas(){
+ FT.marcadas = new Set(SERIES.filter(function(s){ return s._fora && noCarrinho(s) }).map(chaveDe));
+ ftAplicar();
+}
+function ftPeriodo(aberto){
+ var bt = el('ft_data'), cx = el('ft_per');
+ if(aberto === undefined) aberto = cx.hidden;
+ cx.hidden = !aberto; bt.setAttribute('aria-expanded', String(aberto));
+ if(aberto) el('ft_de').focus();
+}
+document.addEventListener('pointerdown', function(e){ if(!el('ft_per').hidden && !e.target.closest('.ft-cel')) ftPeriodo(false) });
+el('ft_per').addEventListener('keydown', function(e){
+ if(e.key === 'Escape'){ e.stopPropagation(); ftPeriodo(false); el('ft_data').focus() }
+});
+el('ft_per').addEventListener('focusout', function(e){ if(e.relatedTarget && !e.relatedTarget.closest('.ft-cel')) ftPeriodo(false) });
+['input', 'change'].forEach(function(ev){
+ el('ft_cx').addEventListener(ev, function(e){
+  var k = FT_CAMPOS[e.target.id];
+  if(!k || (FT[k] || '') === e.target.value) return;
+  FT[k] = e.target.value; FT.marcadas = false;
+  clearTimeout(FT_T);
+  if(SERIES.length > 150) FT_T = setTimeout(ftAplicar, 140); else ftAplicar();
+ });
+});
+// O que o Watcher já deixou pronto, em poucas palavras. O protocolo aparece com o nome dele.
+var PASSOS_DO_WATCHER = {total: 'todas as estruturas', auto: 'AUTO', ossos: 'vértebras e costelas', mama_drenagens: 'Drenagens da mama', restante: 'demais estruturas',
+ estudo: 'Estudo Anatômico'};
+function _nomesDaPronta(p){
+ var fr = window.radaiFrase || String, nomes = [];
+ (p.prontas || []).forEach(function(c){
+  var n = String(c).indexOf('achado') === 0 ? fr('achados')
+        : PASSOS_DO_WATCHER[c] ? fr(PASSOS_DO_WATCHER[c]) : window.radaiNomeDoProtocolo ? radaiNomeDoProtocolo(c) : c;
+  if(nomes.indexOf(n) < 0) nomes.push(n);
+ });
+ return nomes;
+}
+function _htmlDaPronta(s, i){
+ var p = s.pronta, ha = p && (p.prontas || []).length; if(!ha && !(p && p.editadas)) return '';
+ var nomes = _nomesDaPronta(p), curta = nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? ' +' + (nomes.length - 3) : '');
+ return '<div class="pronta-l">' + (ha ? '<span class="' + (s._do_zero ? 'editadas ignora' : '') + '" title="' + esc(nomes.join(', ')) + '">'
+  + uiMolde('Pronta: %s', [esc(curta)]) + '</span>' : '')
+  + (p.editadas ? '<span class="tec2 editadas' + (s._sem_corrigidas ? ' ignora' : '') + '">' + uiMolde('Editadas à mão: %s', [p.editadas]) + '</span>'
+   + '<button type="button" class="mini so-codigo" aria-pressed="' + !!s._sem_corrigidas + '" onclick="alternarDaSerie(' + i + ',\\'_sem_corrigidas\\',\\'.so-codigo\\')"'
+   + ' title="Entrega as estruturas com o contorno automático. As suas correções continuam guardadas." data-radai-frase>Usar o contorno automático</button>' : '')
+  + (ha ? '<button type="button" class="mini do-zero" aria-pressed="' + !!s._do_zero + '" onclick="alternarDaSerie(' + i + ',\\'_do_zero\\',\\'.do-zero\\')"'
+  + ' title="Ignora o que já está pronto e segmenta tudo de novo." data-radai-frase>Refazer do zero</button>' : '') + '</div>';
+}
+function alternarDaSerie(i, campo, botao){
+ var s = SERIES[i]; if(!s) return;
+ s[campo] = !s[campo];
+ pintarTabela();
+ var b = document.querySelector('#linha_' + i + ' ' + botao); if(b) b.focus({preventScroll: true});
+}
 function linhaDaSerie(i){
    var s = SERIES[i];
    if(!s) return '';
-   if(s.carregando || s.incompleta) return '<tr aria-busy="'+(s.carregando?'true':'false')+'"><td>'+esc(s.nome||s.pid||'')+'</td><td>'+esc(dataBr(s.date))+'</td>'
-    +celulaModalidade(s)+'<td>'+esc(s.cortes)+'</td><td></td><td>'+esc(s.desc||'')+'</td><td></td>'
+   if(s.carregando || s.incompleta) return '<tr id="linha_'+i+'" aria-busy="'+(s.carregando?'true':'false')+'"><td>'+esc(s.nome||s.pid||'')+'</td><td>'+esc(dataBr(s.date))+'</td>'
+    +celulaModalidade(s)+'<td>'+esc(s.cortes)+'</td><td></td><td>'+esc(s.desc||'')+'</td><td class="serie"></td>'
     +'<td colspan="3"><span data-radai-frase>'+esc(s.recusa||'Lendo os cortes da série…')+'</span></td></tr>';
    var trava = (s.situacao==='processando');
    var feita = (s.situacao==='concluida');
@@ -6229,17 +7714,19 @@ function linhaDaSerie(i){
       :(s.tem_rs?sit('&#9888;','já tem um RTSTRUCT na pasta'):sit('','livre'))))));
    if(feita && s.faltou && s.faltou.length){
     var fr = window.radaiFrase || function(t){ return t; };
-    var ftx = fr('Faltou nesta série: %s').replace('%s', s.faltou.join(', ').split('(incompleta)').join(fr('(incompleta)')));
+    var ftx = fr('Faltou nesta série: %s').replace('%s', s.faltou.join(', ').replace(/\\([^)]+\\)/g, function(p){return fr(p)}));
     txt += ' <span class="sit-parcial" data-radai-frase title="' + esc(ftx)
       + '">Parcial</span><br><span class="tec2 sit-faltou">' + esc(ftx) + '</span>';
    }
    if(feita && s.pos){
     if(s.pos.receita_mudou) txt += '<br><span class="tec2" data-radai-frase>'
       + 'a receita do pós-processamento mudou desde a entrega</span>';
-    if(s.pos.refazivel) txt += '<br><button class="mini" type="button" '
+    // GUARDA: o NEURO RT não guarda o que a rede deu. Com tarefa dele ligada, só a série inteira refaz o arquivo.
+    if(s.pos.refazivel) txt += '<br><button class="mini" type="button" id="rfz_'+i+'" '+(_neuroLigadas(s, escolhaDe(s)).length ? 'hidden ' : '')
       + 'onclick="refazerPos('+i+')" data-radai-frase>'
       + 'Refazer só o pós-processamento</button>';
    }
+   txt += _htmlDaPronta(s, i);
    var lau = s.espessura_laudo || {};
    var marca = (lau.nivel === 'acima' || lau.nivel === 'muito_acima')
              ? ' <span class="tec2" style="opacity:.75">&#9432;</span>' : '';
@@ -6249,13 +7736,16 @@ function linhaDaSerie(i){
            + '>'
            + (s.espessura_mm!=null? Number(s.espessura_mm).toFixed(2).replace('.',',')+' mm':'—')
            + (s.kernel? ' · '+esc(s.kernel):'') + marca + '</span>';
+   var motivo = !s.porque_sugerida ? '' : '<span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao">'
+      + String(s.porque_sugerida).split('; ').map(function(f){ return '<p data-radai-frase>'+esc(f)+'</p>' }).join('')+'</span></span>';
    var pq = (s.axial===false && modalidadeDe(s)!=='MR')
       ? '<span class="tec2 desc-l" style="color:var(--text-dim,#72829b)" data-radai-frase title="reconstrução coronal ou sagital, não a série axial da aquisição">reconstrução coronal ou sagital, não a série axial da aquisição</span>'
-      : (s.sugerida?'<span class="sub desc-l" style="color:var(--success,#5BC57F)" data-radai-frase title="melhor reconstrução deste exame">melhor reconstrução deste exame</span>'
+      : (s.sugerida?'<span class="rec-l"><span class="sub desc-l" style="color:var(--success,#5BC57F)" data-radai-frase title="melhor reconstrução deste exame">melhor reconstrução deste exame</span>'+motivo+'</span>'
           +(s.porque_sugerida?'<span class="tec2 desc-l" style="color:var(--text-dim,#72829b)">'
             +String(s.porque_sugerida).split('; ').map(function(f){
                return '<span data-radai-frase title="'+esc(f)+'">'+esc(f)+'</span>' }).join('; ')
-            +'</span>':''):'');
+            +'</span>':'')
+        : (s.media_4d ? '<span class="tec2 desc-l" data-radai-frase>média das fases do 4D</span>' : ''));
    var dentro = !!INCL[i];
    var bt = trava
      ? '<button class="mini" disabled title="outra estação está com esta série">travada</button>'
@@ -6267,7 +7757,8 @@ function linhaDaSerie(i){
      : '<button class="mini" id="vi_'+i+'" onclick="verNoPasso4('+i+')">'
        +(PREV_ABERTA[chaveDe(s)] ? 'fechar visualizador' : 'ver imagens')
        +'</button>';
-   return '<tr id="linha_'+i+'"'+(dentro?' class="linhaon"':'')+'>'
+   var classes = [dentro?'linhaon':'', s.sugerida?'recom':(s.ciclo_4d?'fase':'')].filter(Boolean).join(' ');
+   return '<tr id="linha_'+i+'"'+(classes?' class="'+classes+'"':'')+'>'
     +'<td>'+(s.nome? ('<b>'+esc(s.nome)+'</b><br><span class="tec2">'
                       +esc(s.pid)+'</span>') : esc(s.pid))+'</td>'
     +'<td>'+esc(dataBr(s.date))
@@ -6277,7 +7768,7 @@ function linhaDaSerie(i){
     +'<td>'+esc(s.cortes)+'</td>'
     +'<td class="sub">'+tec+'</td>'
     +'<td class="desc"><div class="desc-cx"><span class="desc-t" data-radai-t="1" title="'
-      +esc(s.desc)+'">'+esc(s.desc)+'</span>'+pq+'</div></td><td class="serie">'+celulaSerie(i)+'</td>'
+      +esc(s.desc)+'">'+esc(s.desc)+'</span>'+pq+'<span class="nr-seq" id="nrs_'+i+'">'+_seqHTML(i)+'</span></div></td><td class="serie">'+celulaSerie(i)+'</td>'
     +'<td style="color:'+cor+'">'+txt+'</td>'
     +'<td class="acoes"><span class="acoes-bts">'+bt+ver+'</span></td>'
     +'<td class="modo">'+celulaModo(i)+'</td></tr>';
@@ -6356,12 +7847,20 @@ function alternar(i){
 
 // GUARDA: marcar e esvaziar mexem so nas series desta lista; esvaziar o que veio de outra pasta seria apagar escolha que a tela nao mostra.
 function marcar(v){
+ var n = 0, fases = 0;
  SERIES.forEach(function(s){
-   if(s.situacao !== 'processando' && !s.carregando && s.b !== null && s.bilhete !== null){
-    VISTAS[chaveDe(s)]=true; porNoCarrinho(s, !!v);
+   if(s.situacao !== 'processando' && !s.carregando && s.b !== null && s.bilhete !== null && !s._fora){
+    if(v && !_aparece(s)){ fases++; return }
+    VISTAS[chaveDe(s)]=true; porNoCarrinho(s, !!v); n++;
    }
  });
- sincronizarIncl(); pintarTabela()}
+ sincronizarIncl(); pintarTabela();
+ if(v && ftLigado()){
+  cartMsg(esc(uiMolde('%s série(s) selecionada(s): só as que aparecem com o filtro.', [n]))
+   + (fases ? ' ' + esc(uiMolde('%s fase(s) do 4D recolhido ficaram de fora: abra a linha do 4D para selecioná-las.', [fases])) : ''), true);
+  CART_CONTOU = true;
+ }
+}
 
 function incluidas(){ return carrinhoLista() }
 
@@ -6380,6 +7879,11 @@ function rodar(){
   uiTremer(el('btrodar'));
   return }
 
+ if(sel.some(_faltaMarcarAchado)){
+  cartMsg('<span data-radai-frase>Marque pelo menos uma tarefa em Achados de volumes de interesse.</span>', false);
+  uiTremer(el('btrodar'));
+  return }
+
  var refeitas=sel.filter(function(s){
    return s.situacao==='concluida' || s.tem_rs
        || (s.radai_na_pasta && s.radai_na_pasta.length)});
@@ -6391,6 +7895,8 @@ function rodar(){
          +((s.radai_na_pasta&&s.radai_na_pasta.length)
            ? ('  ('+s.radai_na_pasta.length+' arquivo(s))') : '')}).join('\\n');
   perguntar({
+   fala: 'lote.refazer_series', sim: 'substituir', itens: refeitas.map(alvoDaSubstituicao),
+   valores: {n: refeitas.length, arquivos: nArq || (window.radaiFrase ? radaiFrase('a entrega anterior') : 'a entrega anterior')},
    titulo: 'Séries já segmentadas',
    corpo: refeitas.length+' das series marcadas JA FORAM SEGMENTADAS:\\n\\n'+lista
     +'\\n\\nRodar de novo leva o mesmo tempo da primeira vez, e vai APAGAR '
@@ -6407,7 +7913,7 @@ function rodar(){
 
 var CAMPOS_DA_ESCOLHA = ['estudos', 'tasks_extra', 'motores_extra', 'modo',
                          'protocolos', 'protocolos_3d', 'tasks', 'comparacao',
-                         'oar_fora', 'vertebras_alvo', 'acabamento', 'esforco', 'anatomia_geral_full', 'tasks_marcadas', 'protocolo_proprio', 'achado_declarado', 'personalizado_derivado', 'origem_personalizada'];
+                         'oar_fora', 'vertebras_alvo', 'vertebras_so_marcadas', 'so_achados', 'pelve_c19', 'mama_drenagens', 'neuro_series', 'neuro_papeis', 'acabamento', 'esforco', 'anatomia_geral_full', 'tasks_marcadas', 'protocolo_proprio', 'achado_declarado', 'personalizado_derivado', 'origem_personalizada'];
 function chavesDeFabrica(s, e, d){
  var ids = protocolosLigados(s, e), semExtras = d.protocolos_sem_extras_de_tronco || [];
  if(ids.length && !protocolos3dLigados(s,e).length && ids.every(function(id){return semExtras.includes(id)})) return [];
@@ -6431,7 +7937,9 @@ function payloadDaSerie(s){
   if(Object.prototype.hasOwnProperty.call(s, c) && c.charAt(0) !== '_') d[c] = s[c];
  }
  CAMPOS_DA_ESCOLHA.forEach(function(k){ delete d[k] });
- delete d.substituir;
+ delete d.substituir; delete d.pronta; delete d.do_zero; delete d.sem_corrigidas;
+ if(s._do_zero) d.do_zero = true;
+ if(s._sem_corrigidas) d.sem_corrigidas = true;
  var e = escolhaDe(s);
  d.modo = modoDe(s);
  if(d.modo==='perso' && modalidadeDe(s)==='CT' && e.esforco_manual) d.esforco=e.esforco;
@@ -6439,7 +7947,8 @@ function payloadDaSerie(s){
   d.protocolos = protocolosLigados(s, e);
   d.protocolos_3d = protocolos3dLigados(s, e);
   d.tasks = chavesFinais(s, e);
-  if(e.livre){
+  if(e.achados) d.so_achados = true;
+  else if(e.livre){
    d.personalizado_derivado = true;
    d.origem_personalizada = e.origem_personalizada || {};
   }
@@ -6452,9 +7961,20 @@ function payloadDaSerie(s){
   var fora = e.oar_fora || {};
   d.oar_fora = Object.keys(fora).filter(function(k){return fora[k]});
   var alvo = vertebrasDaSerie(s, e);
-  if(alvo.length) d.vertebras_alvo = alvo;
+  if(alvo.length && !_vertebrasGuardadas(s, e).length){
+   d.vertebras_alvo = alvo.map(function(v){return v + (_soCorpo(s, e, v) ? ':corpo' : '')});
+   if(e.livre || e.pp) d.vertebras_so_marcadas = true;
+  }
+  if(_neuroLigadas(s, e).length){
+   d.neuro_series = _seriesDoEstudo(s);
+   if(Object.keys(e.papeis || {}).length) d.neuro_papeis = Object.assign({}, e.papeis);
+   if(e.base_opcional && e.base_ligada) d.tasks[_opcDaSerie(s).base_item.task] = 1;
+  }
+  if(_somaMudou(s, e)) d.pelve_c19 = {somar: _pecasDaSerie(s, e).filter(function(q){return _pecaLigada(e, q)}).map(function(q){return q.cod})};
   var pp = _ppDaSerie(s, e);
   if(pp) d.protocolo_proprio = pp.id;
+  var drenagens = _drenagensDaMama(s, e);
+  if(drenagens.length) d.mama_drenagens = drenagens;
  }
  return d;
 }
@@ -6466,6 +7986,7 @@ function _abrirAFila(){
 function refazerPos(i){
  var s = SERIES[i], versao = LT_LISTA; if(!s) return;
  perguntar({
+  fala: 'lote.refazer_acabamento', sim: 'substituir', itens: [alvoDaSubstituicao(s)],
   titulo: 'Refazer só o pós-processamento',
   corpo: alvoDaSubstituicao(s)+'\\n\\nO RTSTRUCT entregue desta série será substituído por um novo, refeito do cache desta estação, sem inferência. O exame não é tocado.',
   ok: 'Substituir', perigo: true,
@@ -6492,7 +8013,8 @@ function _achadosAPedir(sel){
  return itens;
 }
 function _pedirADeclaracao(itens, aoSim){
- perguntar({titulo: 'Detecção (ACHADO) no protocolo próprio', ok: 'Declarar e enviar à fila',
+ perguntar({fala: 'lote.declarar_achado', sim: 'declarar', itens: itens,
+  titulo: 'Detecção (ACHADO) no protocolo próprio', ok: 'Declarar e enviar à fila',
   html: '<div class="tk-b"><p data-radai-frase>A detecção (ACHADO) roda só por ato declarado, e se declara de novo a cada envio à fila. O resultado sai no arquivo próprio.</p>'
    + _chipsHTML(itens) + '</div>',
   aoSim: aoSim});
@@ -6521,6 +8043,7 @@ function mandarParaAFila(sel, refazer, declarado){
   if(!d.ok){ cartMsg(esc('ERRO: '+(d.erro||'')), false); return }
   if(typeof radaiFilaPintar === 'function') radaiFilaPintar(d);
   _abrirAFila();
+  if(window.radaiFala && !(d.lote||{}).rodando && !Number((d.resumo||{}).rodando||0)) radaiFala.dizer('lote.fila_parada');
   sel.forEach(function(s){porNoCarrinho(s, false)});
   marcarEnviadas(sel);
   guardarRascunhoLote();
@@ -6686,6 +8209,8 @@ function carregarOpcoes(){
 var ESCOLHA = {};
 var LT_RASCUNHO = null;
 var LT_PROTOCOLO_PEDIDO = new URLSearchParams(location.search).get('protocolo_3d');
+var LT_ACHADO_PEDIDO = new URLSearchParams(location.search).get('achados') || '', LT_ACHADO_VISTO = {};
+if(LT_ACHADO_PEDIDO) history.replaceState(null, '', location.pathname);
 var LT_PROTOCOLO_3D = ['anatomia_toracica','anatomia_geral'].includes(LT_PROTOCOLO_PEDIDO) ? LT_PROTOCOLO_PEDIDO : '';
 function guardarRascunhoLote(){
  try{sessionStorage.setItem('radai_lote_rascunho_v814',JSON.stringify({
@@ -6698,6 +8223,26 @@ try{var draft=JSON.parse(sessionStorage.getItem('radai_lote_rascunho_v814')||'nu
  if(draft&&draft.pasta){LT_RASCUNHO=draft;el('pasta').value=draft.pasta;
   if(window.uiDias)uiDias('cx1_dias',draft.dias);}}
 catch(e){}
+if(LT_ACHADO_PEDIDO){setTimeout(function(){msg('Selecione as séries. Elas abrem em Protocolos de achados, com a tarefa à vista.',true)},0);}
+function _abrirNosAchados(){
+ // Vale uma vez por série: depois disso a escolha é da pessoa.
+ if(!LT_ACHADO_PEDIDO) return;
+ var mostrar = -1;
+ SERIES.forEach(function(s, i){
+  var d = _opcDaSerie(s), k = chaveDe(s);
+  if(!INCL[i] || !d || LT_ACHADO_VISTO[k]) return;
+  if(!(d.tasks || []).some(function(t){return t.task === LT_ACHADO_PEDIDO})) return;
+  LT_ACHADO_VISTO[k] = true;
+  var e = escolhaDe(s); e.modo = 'perso'; ligarAchados(s, e, true);
+  if(mostrar < 0) mostrar = i;
+ });
+ if(mostrar >= 0) setTimeout(function(){
+  var tr = el('perso_' + mostrar), linha = tr && tr.querySelector('[data-ln-task="' + CSS.escape(LT_ACHADO_PEDIDO) + '"]');
+  if(!linha) return;
+  linha.scrollIntoView({block:'center'});
+  var ck = linha.querySelector('input'); if(ck) ck.focus({preventScroll:true});
+ }, 60);
+}
 if(LT_PROTOCOLO_3D){setTimeout(function(){msg(LT_PROTOCOLO_3D==='anatomia_geral' ? 'Selecione as séries para preparar Anatomia Geral. Confira as escolhas e adicione à fila quando desejar.' : 'Selecione as séries para preparar Anatomia Torácica. Confira as escolhas e adicione à fila quando desejar.',true)},0);}
 function escolhaDe(s){
  var k = chaveDe(s || {});
@@ -6713,6 +8258,21 @@ function escolhaDe(s){
  if(!e.complementos) e.complementos = {};
  if(e.modo === 'fast') e.modo = 'auto';
  return ESCOLHA[k];
+}
+function _ehAchado(t){ return !!(t.achado || t.alerta_anatomico) }
+function _faltaMarcarAchado(s){
+ var e = escolhaDe(s), on = modoDe(s) === 'perso' && e.achados ? tasksLigadas(s, e) : null;
+ return !!on && !((_opcDaSerie(s) || {}).tasks || []).some(function(t){return _ehAchado(t) && on[t.task]});
+}
+// GUARDA: a escolha anterior vai inteira para `antes`, e desligar a devolve como estava. Só o modo da série não volta.
+function ligarAchados(s, e, ligar){
+ if(!!e.achados === !!ligar) return;
+ var antes = ligar ? JSON.parse(JSON.stringify(e)) : e.antes, modo = e.modo;
+ Object.keys(e).forEach(function(k){ delete e[k] });
+ if(!ligar){ Object.assign(e, antes, {modo:modo}); return }
+ Object.assign(e, {modo:modo, prot:{}, p3d:{}, mao:{}, comp:{}, oar_fora:{}, livre:true, pp:'', marcadas:{}, complementos:{},
+  herdadas:[], achados:true, antes:antes, esforco:antes.esforco, esforco_manual:antes.esforco_manual});
+ ((_opcDaSerie(s) || {}).tasks || []).forEach(function(t){ if(t.complemento) e.complementos[t.task] = false; else e.mao[t.task] = 0 });
 }
 function _ppsDaSerie(s){ return (_opcDaSerie(s) || {}).protocolos_proprios || [] }
 function _ppDaSerie(s, e){
@@ -6739,40 +8299,111 @@ function _travadasPeloPp(s, e){
 function _protocoloDasVertebras(s){
  return ((_opcDaSerie(s) || {}).protocolos || []).find(function(p){return p.expande === 'vertebras'});
 }
+function _ppDeBase(s, e){
+ return _ppDaSerie(s, e.livre ? {pp:(e.origem_personalizada || {}).protocolo_proprio} : e);
+}
+function _escolheVertebras(s, e){
+ var p = _protocoloDasVertebras(s);
+ if(!p) return false;
+ if(e.prot[p.cod]) return true;
+ if(!e.livre && !e.pp) return false;
+ var on = tasksLigadas(s, e), mapa = p.cod === 'coluna_rm' ? 'vertebrae_mr' : 'vertebrae_body';
+ if(on[mapa]) return true;
+ if(mapa === 'vertebrae_mr') return false;
+ return ((e.livre && (e.origem_personalizada || {}).protocolos) || []).includes(p.cod) || !!((_ppDeBase(s, e) || {}).vertebras || []).length;
+}
+// GUARDA: sem mudança nesta série, o protocolo guardado vai sem marcação, e a entrega dele não muda.
+function _vertebrasGuardadas(s, e){
+ return Object.keys(e.vertebras || {}).length || e.prot[(_protocoloDasVertebras(s) || {}).cod] ? [] : (_ppDeBase(s, e) || {}).vertebras || [];
+}
 function vertebrasDaSerie(s, e){
  var p = _protocoloDasVertebras(s), marcadas = e.vertebras || {};
- var origem = (e.livre && (e.origem_personalizada || {}).protocolos) || [];
- if(!p || !(e.prot[p.cod] || origem.includes(p.cod))) return [];
- return [].concat.apply([], p.vertebras).filter(function(v){return marcadas[v]});
+ if(!_escolheVertebras(s, e)) return [];
+ var guardadas = _vertebrasGuardadas(s, e);
+ return [].concat.apply([], p.vertebras).filter(function(v){return guardadas.length ? guardadas.includes(v) : marcadas[v]});
+}
+function _soCorpo(s, e, v){
+ return !!((e.corpos || {})[v] && ((_protocoloDasVertebras(s) || {}).com_corpo || []).includes(v));
+}
+function _nomesDasVertebras(s, e){
+ return vertebrasDaSerie(s, e).map(function(v){return v + (_soCorpo(s, e, v) ? ' (' + _nomeNaTela('corpo') + ')' : '')}).join(' ');
+}
+function _corposHTML(s, e, alvo){
+ var com = ((_protocoloDasVertebras(s) || {}).com_corpo || []).filter(function(v){return alvo.includes(v)});
+ var opcoes = [['Toda a vértebra', false], ['Somente o corpo', true]];
+ if(!com.length) return '';
+ return '<div class="p4-vc-l p4-vc-t" aria-hidden="true"><b></b>'
+  + opcoes.map(function(o){return '<span data-radai-frase>' + esc(_nomeNaTela(o[0])) + '</span>'}).join('') + '</div>'
+  + com.map(function(v){
+  var so = _soCorpo(s, e, v);
+  return '<div class="p4-vc-l" role="radiogroup" aria-label="' + v + '"><b>' + v + '</b>'
+   + opcoes.map(function(o){
+      return '<button type="button" class="p4-vc-b" role="radio" data-corpo="' + v + (o[1] ? ':corpo' : '') + '" aria-checked="' + (o[1] === so) + '" tabindex="'
+       + (o[1] === so ? 0 : -1) + '" aria-label="' + esc(_nomeNaTela(o[0])) + '"></button>'}).join('') + '</div>'}).join('');
+}
+function _escolherCorpo(bt){
+ var cx = bt.closest('.p4'), i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i]; if(!s) return;
+ var e = escolhaDe(s), qual = bt.getAttribute('data-corpo'), v = qual.split(':')[0];
+ _assumirGuardadas(s, e);
+ (e.corpos || (e.corpos = {}))[v] = qual !== v;
+ // GUARDA: o corpo é separado do mapa desta tarefa; desligada, ela contradiria a escolha.
+ if(qual !== v && e.livre) e.mao.vertebrae_body = 1;
+ invalidarPrevia(i);
+ _acertarVertebras(cx, s, e);
+ pedirPrevia(i);
+ pintarCarrinho();
+ var novo = cx.querySelector('[data-corpo="' + qual + '"]'); if(novo) novo.focus({preventScroll: true});
 }
 function _vertebrasHTML(p, ligado){
  return '<div class="p4-vert" role="group" data-vert-prot="' + esc(p.cod) + '" aria-label="' + esc(_nomeNaTela('Vértebras-alvo')) + '"'
-  + (ligado ? '' : ' hidden') + '>'
+  + (ligado ? '' : ' hidden') + '><p class="p4-vert-t" data-radai-frase>Vértebras no arquivo</p>'
   + p.vertebras.map(function(linha){
      return '<div class="p4-vert-l">' + linha.map(function(v){
       return '<button type="button" class="p4-vt" data-vert="' + v + '" aria-pressed="false" tabindex="-1"'
        + (v === 'S' ? ' data-radai-frase>Sacro' : '>' + v) + '</button>'}).join('') + '</div>'}).join('')
-  + '<p class="p4-vert-n" role="status"></p></div>';
+  + '<div class="p4-vc" hidden></div><p class="p4-vert-n" role="status"></p></div>';
+}
+function _notaDasVertebras(s, e, alvo){
+ var origem = (e.livre && (e.origem_personalizada || {}).protocolos) || [], p = _protocoloDasVertebras(s);
+ if(!e.livre && !e.pp) return alvo.length ? 'Marcadas em vermelho, as demais em cor de osso.' : 'Nenhuma marcada. Todas saem separadas, em cor de osso.';
+ if(_vertebrasGuardadas(s, e).length) return 'As vértebras com que o protocolo foi guardado. O que você mudar aqui vale só para esta série.';
+ if(alvo.length) return 'Só as marcadas saem no arquivo, em vermelho.';
+ if(origem.includes(p.cod)) return 'Nenhuma marcada. Todas saem separadas, em cor de osso.';
+ return ((_ppDeBase(s, e) || {}).vertebras || []).length ? 'Nenhuma marcada. Saem as vértebras com que o protocolo foi guardado.' : 'Nenhuma marcada. Todas as vértebras saem.';
 }
 function _acertarVertebras(tr, s, e){
  var cx = tr.querySelector('.p4-vert'), p = _protocoloDasVertebras(s); if(!cx || !p) return;
- cx.hidden = e.livre || !e.prot[p.cod];
+ var linha = tr.querySelector('input[data-prot="' + p.cod + '"]').closest('.p4-ln'), proprio = !e.prot[p.cod];
+ var antes = proprio ? tr.querySelector('.p4-pp') : linha;
+ if(antes.nextElementSibling !== cx) antes.after(cx);
+ cx.classList.toggle('no-proprio', proprio);
+ cx.classList.toggle('guardadas', proprio && !!_vertebrasGuardadas(s, e).length);
+ cx.hidden = !_escolheVertebras(s, e);
  var alvo = vertebrasDaSerie(s, e), botoes = Array.prototype.slice.call(cx.querySelectorAll('.p4-vt'));
  botoes.forEach(function(b){
-  var n = alvo.indexOf(b.getAttribute('data-vert')), cor = n < 0 ? null : p.cores_alvo[n % p.cores_alvo.length];
+  var n = alvo.indexOf(b.getAttribute('data-vert')), cor = n < 0 || cx.classList.contains('guardadas') ? null : p.cores_alvo[n % p.cores_alvo.length];
   b.setAttribute('aria-pressed', String(n >= 0));
   // A mesma cor que a ROI recebe no RTSTRUCT.
   b.style.background = cor ? 'rgb(' + cor.join(',') + ')' : '';
   b.style.color = !cor ? '' : (cor[0] * .3 + cor[1] * .59 + cor[2] * .11 > 130 ? 'var(--img-fundo,#000)' : 'var(--ok-txt,#fff)');
  });
  if(!botoes.some(function(b){return b.tabIndex === 0})) botoes[0].tabIndex = 0;
- var nota = cx.querySelector('.p4-vert-n'), texto = alvo.length ? 'Marcadas em vermelho, as demais em cor de osso.' : 'Nenhuma marcada. Todas saem separadas, em cor de osso.';
+ var partes = cx.querySelector('.p4-vc'), html = _corposHTML(s, e, alvo);
+ if(partes._html !== html){ partes._html = html; partes.innerHTML = html; partes.hidden = !html }
+ var nota = cx.querySelector('.p4-vert-n'), texto = _notaDasVertebras(s, e, alvo);
  if(nota.getAttribute('data-texto') !== texto){ nota.setAttribute('data-texto', texto); nota.textContent = _nomeNaTela(texto) }
+}
+function _assumirGuardadas(s, e){
+ var guardadas = _vertebrasGuardadas(s, e);
+ if(!e.vertebras) e.vertebras = {};
+ guardadas.forEach(function(v){ e.vertebras[v] = true });
 }
 function _marcarVertebra(bt){
  var cx = bt.closest('.p4'), i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i]; if(!s) return;
  var e = escolhaDe(s), v = bt.getAttribute('data-vert');
- (e.vertebras || (e.vertebras = {}))[v] = !e.vertebras[v];
+ _assumirGuardadas(s, e);
+ e.vertebras[v] = !e.vertebras[v];
+ if(!e.vertebras[v] && e.corpos) delete e.corpos[v];
  _focarVertebra(bt);
  invalidarPrevia(i);
  _acertarVertebras(cx, s, e);
@@ -6783,13 +8414,157 @@ function _focarVertebra(bt){
  Array.prototype.forEach.call(bt.closest('.p4-vert').querySelectorAll('.p4-vt'), function(b){ b.tabIndex = b === bt ? 0 : -1 });
  bt.focus({preventScroll: true});
 }
+function _protocolo(s, cod){
+ return ((_opcDaSerie(s) || {}).protocolos || []).find(function(p){return p.cod === cod});
+}
+function _ligadoNaChave(s, e, chave){
+ return e.livre ? '' : protocolosLigados(s, e).find(function(c){return c === chave || _protocolo(s, c).chave === chave}) || '';
+}
+function _opcoesDaChave(s, e, chave){
+ var cod = _ligadoNaChave(s, e, chave);
+ return chave === 'mama'
+  ? Object.assign({direita: !!e.ambas || cod === 'mama_direita', esquerda: !!e.ambas || cod === 'mama_esquerda'}, e.drenagens)
+  : {loja: cod === 'loja_prostatica' || cod === 'loja_sem_drenagens', drenagens: cod === 'loja_prostatica' || cod === 'prostata_pelve'};
+}
+function _codigoDasOpcoes(chave, o){
+ if(chave === 'mama') return o.direita === o.esquerda ? 'mama' : o.direita ? 'mama_direita' : 'mama_esquerda';
+ return o.loja ? (o.drenagens ? 'loja_prostatica' : 'loja_sem_drenagens') : o.drenagens ? 'prostata_pelve' : 'prostata';
+}
+function _comAOpcao(s, e, chave, op){
+ var o = _opcoesDaChave(s, e, chave);
+ if(op === 'prostata' || op === 'loja') o.loja = op === 'loja'; else o[op] = !o[op];
+ // A drenagem de um lado liga a mama dele, e desligar a mama leva a drenagem junto.
+ if(o[op] && op.indexOf('dren_') === 0) o[op.slice(5)] = true;
+ if(!o[op]) delete o['dren_' + op];
+ return o;
+}
+function _drenagensDaMama(s, e){
+ var o = _ligadoNaChave(s, e, 'mama') ? _opcoesDaChave(s, e, 'mama') : {};
+ return [].concat(o.dren_direita ? 'right' : [], o.dren_esquerda ? 'left' : []);
+}
+var NOTAS_DA_CHAVE = {
+ prostata: 'Saem a próstata, as vesículas seminais e os órgãos de risco da pelve.',
+ prostata_pelve: 'Saem a próstata, as vesículas seminais, as drenagens pélvicas e os órgãos de risco da pelve.',
+ loja_sem_drenagens: 'Para próstata já operada. Saem a loja prostática e os órgãos de risco da pelve.',
+ loja_prostatica: 'Para próstata já operada. Saem a loja prostática, as drenagens pélvicas e os órgãos de risco da pelve.',
+ mama: 'Marque o lado a irradiar. Sem marcar, vale como as duas. Saem também fígado, baço e ventrículo esquerdo.',
+ ambas: 'As duas mamas marcadas, para irradiação bilateral. Saem também fígado, baço e ventrículo esquerdo.',
+ mama_direita: 'A mama esquerda também sai, como órgão de risco. O fígado sai. Baço e ventrículos não saem.',
+ mama_esquerda: 'A mama direita também sai, como órgão de risco. Baço e ventrículo esquerdo saem. O fígado não sai.'
+};
+var VASOS_NA_AJUDA = '<p data-radai-frase>Com drenagens, as artérias e as veias da região saem já somadas: GreatArteries_ai, em vermelho, e GreatVeins_ai, em azul.</p>';
+var DRENAGENS_DA_MAMA = 'As drenagens são rascunhos feitos por regras anatômicas, sem rede treinada, para revisão médica.';
+function _opcoesHTML(s, p, ligado){
+ var chave = p.expande, porque = 'p4o_' + chave + '_' + SERIES.indexOf(s);
+ var preso = _opcDaSerie(s).protocolos.find(function(x){return x.chave === chave && x.disponivel === false});
+ var motivo = chave === 'mama' ? (p.bloqueio_drenagens || DRENAGENS_DA_MAMA) : preso ? preso.bloqueio : '';
+ function bt(op, papel, rotulo, nome){
+  return '<button type="button" class="p4-ob" data-op="' + op + '" ' + papel
+   + (motivo && (op === 'loja' || op.indexOf('dren') === 0) ? ' aria-describedby="' + porque + '"' : '')
+   + (nome ? ' aria-label="' + esc(_nomeNaTela(nome)) + '"' : '') + ' data-radai-frase>' + rotulo + '</button>';
+ }
+ var linhas = chave === 'mama'
+  ? '<div class="p4-op-l lados">'
+    + ['direita', 'esquerda'].map(function(lado){
+       return '<div class="p4-op-l">' + bt(lado, 'aria-pressed="false"', 'Mama ' + lado)
+        + bt('dren_' + lado, 'aria-pressed="false"', 'Incluir drenagens', 'Incluir drenagens da mama ' + lado) + '</div>'}).join('') + '</div>'
+  : '<div class="p4-op-l" role="radiogroup" aria-label="' + esc(_nomeNaTela('Alvo')) + '">'
+    + bt('prostata', 'role="radio" aria-checked="true"', 'Próstata e vesículas')
+    + bt('loja', 'role="radio" aria-checked="false" tabindex="-1"', 'Loja prostática') + '</div>'
+    + '<div class="p4-op-l">' + bt('drenagens', 'aria-pressed="false"', 'Incluir drenagens pélvicas') + '</div>';
+ var notas = Object.keys(NOTAS_DA_CHAVE).filter(function(c){return c === chave || (c === 'ambas' ? chave === 'mama' : _protocolo(s, c).chave === chave)});
+ return '<div class="p4-op" role="group" data-op-chave="' + esc(chave) + '" aria-label="' + esc(_nomeNaTela(p.rotulo)) + '"' + (ligado ? '' : ' hidden') + '>'
+  + linhas + (motivo ? '<p class="p4-vert-n" id="' + porque + '" data-radai-frase>' + esc(motivo) + '</p>' : '')
+  // GUARDA: todas as notas ficam por baixo, invisíveis. A altura é a da maior, e a lista não anda ao clicar.
+  + '<div class="p4-op-n"><p class="p4-vert-n" role="status"></p>'
+  + notas.map(function(c){return '<p class="p4-vert-n" aria-hidden="true" data-radai-frase>' + NOTAS_DA_CHAVE[c] + '</p>'}).join('') + '</div></div>';
+}
+function _acertarOpcoes(tr, s, e){
+ Array.prototype.forEach.call(tr.querySelectorAll('.p4-op'), function(cx){
+  var chave = cx.getAttribute('data-op-chave'), cod = _ligadoNaChave(s, e, chave), o = _opcoesDaChave(s, e, chave);
+  cx.hidden = !cod;
+  Array.prototype.forEach.call(cx.querySelectorAll('.p4-ob'), function(b){
+   var op = b.getAttribute('data-op'), radio = b.getAttribute('role') === 'radio', ligada = op === 'prostata' ? !o.loja : !!o[op];
+   var leva = _protocolo(s, _codigoDasOpcoes(chave, _comAOpcao(s, e, chave, op)));
+   b.setAttribute(radio ? 'aria-checked' : 'aria-pressed', String(ligada));
+   if(radio) b.tabIndex = ligada ? 0 : -1;
+   if(leva.disponivel === false || (op.indexOf('dren_') === 0 && _protocolo(s, chave).bloqueio_drenagens)) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+  });
+  var nota = cx.querySelector('[role=status]'), texto = cod ? NOTAS_DA_CHAVE[e.ambas ? 'ambas' : cod] : '';
+  if(nota.getAttribute('data-texto') === texto) return;
+  nota.setAttribute('data-texto', texto); nota.textContent = _nomeNaTela(texto);
+  var ajuda = cx.previousElementSibling.querySelector('.ui-balao');
+  if(ajuda) ajuda.remove();
+ });
+}
+function _escolherNaChave(bt){
+ var cx = bt.closest('.p4'), i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i];
+ if(!s || bt.getAttribute('aria-disabled') === 'true' || bt.getAttribute('aria-checked') === 'true') return;
+ var e = escolhaDe(s), chave = bt.closest('.p4-op').getAttribute('data-op-chave'), o = _comAOpcao(s, e, chave, bt.getAttribute('data-op'));
+ var p = _protocolo(s, _codigoDasOpcoes(chave, o));
+ e.ambas = !!(o.direita && o.esquerda);
+ e.drenagens = {dren_direita: !!o.dren_direita, dren_esquerda: !!o.dren_esquerda};
+ e.prot = {}; e.prot[p.cod] = true;
+ _soAsDele(s, e, (p.tasks || []).concat(p.motores || []));
+ invalidarPrevia(i);
+ _acertarChaves(i);
+ pedirPrevia(i);
+ pintarCarrinho();
+}
+var NOTAS_DA_SOMA = ['O resto do volume não muda.', 'Ligue as drenagens pélvicas para somar ou tirar.'];
+function _pecasDaSerie(s, e){
+ var cods = e.livre ? (e.origem_personalizada || {}).protocolos || [] : protocolosLigados(s, e);
+ return cods.reduce(function(a, c){return a.length ? a : (_protocolo(s, c) || {}).pecas || a}, []);
+}
+function _pecaLigada(e, q){ return Object.hasOwn(e.somar || {}, q.cod) ? e.somar[q.cod] : q.ligada }
+function _somaMudou(s, e){ return _pecasDaSerie(s, e).some(function(q){return _pecaLigada(e, q) !== q.ligada}) }
+function _pecasHTML(s, p, ligado){
+ var com = _opcDaSerie(s).protocolos.find(function(x){return x.pecas && (x.cod === p.cod || x.chave === p.cod)});
+ if(!com) return '';
+ var nota = 'p4c_' + p.cod + '_' + SERIES.indexOf(s);
+ return '<div class="p4-pc" role="group" data-pc="' + esc(p.cod) + '" aria-labelledby="' + nota + '_t"' + (ligado ? '' : ' hidden') + '>'
+  + '<b id="' + nota + '_t" data-radai-frase>Somar ao volume</b>'
+  + com.pecas.map(function(q){
+     return '<div class="p4-pc-l"><button type="button" class="p4-ob" data-peca="' + q.cod + '" aria-pressed="false" aria-describedby="' + nota
+      + '" data-radai-frase>' + esc(q.rotulo) + '</button>' + _ajHTML('peca', q.cod, q.rotulo) + '</div>'}).join('')
+  + '<div class="p4-op-n"><p class="p4-vert-n" id="' + nota + '" role="status"></p>'
+  + NOTAS_DA_SOMA.map(function(t){return '<p class="p4-vert-n" aria-hidden="true" data-radai-frase>' + t + '</p>'}).join('') + '</div></div>';
+}
+function _acertarPecas(tr, s, e){
+ Array.prototype.forEach.call(tr.querySelectorAll('.p4-pc'), function(cx){
+  var ligado = _ligadoNaChave(s, e, cx.getAttribute('data-pc')), pecas = ligado ? _pecasDaSerie(s, e) : [];
+  cx.hidden = !ligado;
+  Array.prototype.forEach.call(cx.querySelectorAll('[data-peca]'), function(b){
+   var q = pecas.find(function(x){return x.cod === b.getAttribute('data-peca')});
+   b.setAttribute('aria-pressed', String(!!q && _pecaLigada(e, q)));
+   if(q) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true');
+  });
+  cx.querySelector('[role=status]').textContent = _nomeNaTela(NOTAS_DA_SOMA[pecas.length ? 0 : 1]);
+ });
+}
+function _somarPeca(bt){
+ var cx = bt.closest('.p4'), i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i];
+ if(!s || bt.getAttribute('aria-disabled') === 'true') return;
+ var e = escolhaDe(s), peca = bt.getAttribute('data-peca'), liga = bt.getAttribute('aria-pressed') !== 'true';
+ // O volume do canal anal é o do reto com os externos, os inguinais e o canal.
+ (liga && peca === 'canal' ? ['externa', 'inguinal', 'canal'] : [peca]).forEach(function(p){ (e.somar || (e.somar = {}))[p] = liga });
+ invalidarPrevia(i);
+ _acertarChaves(i);
+ pedirPrevia(i);
+ pintarCarrinho();
+}
 function reiniciarProtocolo(e){
+ e.somar = {};
  e.marcadas = {};
  e.vertebras = {};
+ e.corpos = {};
+ e.ambas = false;
+ delete e.drenagens;
  e.oar_fora = {};
  e.complementos = {};
  e.reto_reposto = false;
  delete e.herdadas;
+ delete e.base_ligada;
  delete e.destinos_complementos;
  delete e.coracao_na_entrega;
  delete e.origem_personalizada;
@@ -6822,6 +8597,12 @@ function _porTask(d){
 }
 function _arrastavel(t){ return !!t && !t.achado && t.permitida !== false }
 
+// A chave que leva outra a mantém ligada: enquanto a primeira estiver ligada, a segunda não se desliga.
+function _levadas(d, on){
+ var fora = {};
+ (d.tasks || []).forEach(function(t){ if(!on || on[t.task]) (t.leva || []).forEach(function(k){ fora[k] = 1 }) });
+ return fora;
+}
 function complementoLigado(s, e, t, on){
  if(t.instalado === false) return false;
  // O complemento que acompanha outra tarefa liga e desliga com ela; a escolha à mão só o desliga.
@@ -6873,6 +8654,7 @@ function tasksLigadas(s, e){
  (d.tasks || []).forEach(function(t){if(t.complemento){
   if(complementoLigado(s,e,t,on)) on[t.task] = 1; else delete on[t.task];
  }});
+ Object.keys(_levadas(d, on)).forEach(function(k){ on[k] = 1 });
  return on;
 }
 function _acompanhantes(s, e, t, ligar){
@@ -6897,7 +8679,7 @@ function ligarProtocolo(s, e, cod, ligar){
  (d.protocolos || []).forEach(function(x){ if(x.cod === cod) p = x });
  if(!p || p.disponivel === false) return;
  reiniciarProtocolo(e);
- if(!ligar){ delete e.prot[cod]; e.mao = {}; return }
+ if(!ligar){ e.prot = {}; e.mao = {}; return }
  e.prot = {}; e.prot[cod] = true; e.comp = {};
  e.p3d = {}; e.livre = false; e.pp = '';
  _soAsDele(s, e, (p.tasks || []).concat(p.motores || []));
@@ -6910,13 +8692,16 @@ function ligarSelecaoLivre(s, e, ligar){
  var d = _opcDaSerie(s) || {}, on = tasksLigadas(s, Object.assign({}, e, {anatomia_geral_full:false}));
  e.origem_personalizada = {protocolos:protocolosLigados(s,e), protocolos_3d:protocolos3dLigados(s,e),
                            protocolo_proprio:e.pp || ''};
+ var drenagens = _drenagensDaMama(s, e);
+ if(drenagens.length) e.origem_personalizada.mama_drenagens = drenagens;
  e.mao = {};
  (d.tasks || []).forEach(function(t){ if(!t.complemento) e.mao[t.task] = on[t.task] ? 1 : 0 });
  // O STUDY continua usando as estruturas, exclusões e uniões que originaram a seleção.
  e.prot = {}; e.p3d = {}; e.pp = ''; e.livre = true;
 }
 function chaveDaTask(s, e, t, ligar){
- var item = _porTask(_opcDaSerie(s))[t];
+ var item = _porTask(_opcDaSerie(s))[t], base = _opcDaSerie(s).base_item;
+ if(base && base.task === t){ e.base_ligada = !!ligar; return }
  if(item && item.permitida === false) return;
  if(ligar && item && item.pelve){
   (_opcDaSerie(s).tasks || []).forEach(function(other){
@@ -6929,6 +8714,7 @@ function chaveDaTask(s, e, t, ligar){
   if(outra.acompanha === t){ delete e.marcadas[outra.task]; if(e.complementos) delete e.complementos[outra.task] }
  });
  e.marcadas[t] = !!ligar;
+ if(t === 'vertebrae_body' && !ligar) e.corpos = {};
  if(t === 'prv_da'){
   if(ligar) delete e.oar_fora[t]; else e.oar_fora[t] = true;
  }
@@ -6972,7 +8758,7 @@ function chavesFinais(s, e){
 }
 function _compBloqueada(c){ return c.disponivel === false || c.instalado === false }
 function comparacaoDe(s, e){
- var fora = {ts:0, nv:0, cads:0, mse:0};
+ var fora = {nv:0, cads:0, mse:0};
  ((_opcDaSerie(s) || {}).comparacao || []).forEach(function(c){
   if(_compBloqueada(c)) return;
   var tarefas = c.tarefas || [];
@@ -7002,9 +8788,12 @@ function resumoDoModo(s){
  if(m === 'perso'){
   var e = escolhaDe(s);
   var alvo = vertebrasDaSerie(s, e);
-  if(e.livre){ fora.push('Protocolo personalizado'); return fora.concat(alvo.length ? [alvo.join(' ')] : []) }
+  if(e.achados){ fora.push('Protocolos de achados'); return fora }
+  if(e.livre){ fora.push('Protocolo personalizado'); return fora.concat(alvo.length ? [_nomesDasVertebras(s, e)] : []) }
   (d.protocolos || []).forEach(function(p){ if(e.prot[p.cod]) fora.push(p.rotulo) });
-  if(alvo.length) fora.push(alvo.join(' '));
+  if(alvo.length) fora.push(_nomesDasVertebras(s, e));
+  var lados = _drenagensDaMama(s, e);
+  if(lados.length) fora.push(lados.length > 1 ? 'Drenagens das duas mamas' : lados[0] === 'right' ? 'Drenagens da mama direita' : 'Drenagens da mama esquerda');
   (d.protocolos_3d || []).forEach(function(p){ if((e.p3d || {})[p.cod]) fora.push(p.rotulo) });
   var pp = _ppDaSerie(s, e);
   if(pp) fora.push(pp.nome);
@@ -7182,18 +8971,19 @@ function _nomeNaTela(t){
 function _ajHTML(tipo, cod, rotulo){
  var rot = 'abrir a ajuda de %s'.replace('%s', _nomeNaTela(String(rotulo || cod)));
  return '<button type="button" class="tk-aj ui-ajuda" data-p4-aj="' + tipo + '" data-cod="'
-  + esc(cod) + '"' + (tipo === 'task' ? ' aria-haspopup="dialog"' : '') + ' aria-label="' + esc(rot) + '">?</button>';
+  + esc(cod) + '" aria-haspopup="dialog" aria-label="' + esc(rot) + '">?</button>';
 }
-function _linhaTask(t, ligada, base, travada){
+function _linhaTask(t, ligada, base, travada, levada){
  var proibida = (t.permitida === false || (t.complemento && t.instalado === false));
- var h = '<div class="p4-ln' + (t.achado || t.alerta_anatomico ? ' p4-achado' : '') + '" data-ln-task="'
+ var h = '<div class="p4-ln' + (_ehAchado(t) ? ' p4-achado' : '') + '" data-ln-task="'
    + esc(t.task) + '">'
    + _swHTML('p4-task-ck', 'data-task="' + esc(t.task) + '"',
-             base || (!proibida && (travada || ligada)), base || proibida || travada,
+             base || (!proibida && (travada || ligada)), base || proibida || travada || levada,
              t.rotulo || t.task, true);
  if(t.fonte_breve) h += '<em class="p4-fonte">' + esc(t.fonte_breve) + '</em>';
  if(t.achado) h += '<span class="selo-achado">ACHADO</span>';
  if(travada && !base && !proibida) h += '<span class="p4-trava" data-exigida data-radai-frase>exigida pelo protocolo próprio</span>';
+ if(!proibida && levada !== undefined) h += '<span class="p4-trava" data-levada data-radai-frase' + (levada ? '' : ' hidden') + '>acompanha a segmentação cardíaca completa</span>';
  if(!base && proibida) h += '<span class="p4-trava" data-radai-frase>'
                           + esc(t.bloqueio_do_peso || (t.complemento && t.instalado === false ? 'não instalado' : 'não permitida neste motor')) + '</span>';
  return h + _ajHTML('task', t.task, t.rotulo || t.task) + '</div>';
@@ -7210,23 +9000,25 @@ window.addEventListener('radai-esforco-caso',function(event){
 function painelPerso(i){
  var s = SERIES[i], e = escolhaDe(s), d = _opcDaSerie(s) || {};
  var on = tasksLigadas(s, e);
- var h = '<div class="p4' + (e.verComparacao ? ' p4-expandida' : '') + '" data-i="' + i + '">';
+ var h = '<div class="p4' + (e.verComparacao ? ' p4-expandida' : '') + (e.achados ? ' so-achados' : '') + '" data-i="' + i + '">';
 
  var cats = {};
  (d.categorias || []).forEach(function(c){ cats[c.cod] = c.rotulo });
  h += '<section class="p4-col p4-prot" aria-labelledby="p4h_p_' + i + '">'
    + '<h4 id="p4h_p_' + i + '"><span data-radai-frase>' + esc(cats.rt || 'PROTOCOLOS RT')
    + '</span></h4><div>';
- var protos = d.protocolos || [];
+ var protos = (d.protocolos || []).filter(function(p){return !p.chave});
  if(!protos.length)
   h += '<p class="p4-vazio" data-radai-frase>Nenhum protocolo nesta modalidade.</p>';
  protos.forEach(function(p){
+  var ligado = !!_ligadoNaChave(s, e, p.cod);
   h += '<div class="p4-ln">'
-    + _swHTML('p4-prot-ck', 'data-prot="' + esc(p.cod) + '"', !e.livre && !!e.prot[p.cod], p.disponivel === false,
+    + _swHTML('p4-prot-ck', 'data-prot="' + esc(p.cod) + '"', ligado, p.disponivel === false,
               p.rotulo || p.cod, true)
     + (p.disponivel === false ? '<span class="p4-trava" data-radai-frase>'+esc(p.bloqueio || 'NEURO RT indisponível')+'</span>' : '')
     + _ajHTML('prot', p.cod, p.rotulo || p.cod) + '</div>'
-    + (p.expande === 'vertebras' ? _vertebrasHTML(p, !e.livre && !!e.prot[p.cod]) : '');
+    + (p.expande === 'vertebras' ? _vertebrasHTML(p, ligado) : p.expande ? _opcoesHTML(s, p, ligado) : '')
+    + _pecasHTML(s, p, ligado);
  });
  h += '</div>';
  var p3d = d.protocolos_3d || [];
@@ -7242,7 +9034,7 @@ function painelPerso(i){
  }
  var pps = _ppsDaSerie(s), ppAt = e.livre ? null : _ppDaSerie(s, e);
  h += '<h4 class="p4-h3d"><span id="p4h_pp_' + i + '" data-radai-frase>PROTOCOLO PRÓPRIO</span>' + _ajHTML('pp', 'pp', 'Protocolo próprio') + '</h4>'
-   + '<div class="p4-pp">' + _swHTML('p4-pp-ck', 'aria-label="Protocolo próprio"', !!(e.livre || ppAt), false, '')
+   + '<div class="p4-pp">' + _swHTML('p4-pp-ck', 'aria-label="Protocolo próprio"', !e.achados && !!(e.livre || ppAt), false, '')
    + '<select class="p4-pp-sel" aria-labelledby="p4h_pp_' + i + '"><option value="">Personalizado</option>';
  if(pps.length){
   h += '<optgroup label="' + esc(_nomeNaTela('Da estação')) + '">';
@@ -7255,37 +9047,47 @@ function painelPerso(i){
  h += '</select></div>';
  if(ppAt && ppAt.tem_achado)
   h += '<p class="p4-pp-nota" role="note"><span class="selo-achado">ACHADO</span> <span data-radai-frase>Este protocolo inclui detecção: ela é declarada a cada envio à fila.</span></p>';
+ if((d.tasks || []).some(function(t){return !t.oculta && _ehAchado(t)}))
+  h += '<h4 class="p4-h3d"><span id="p4h_ac_' + i + '" data-radai-frase>PROTOCOLOS DE ACHADOS</span>' + _ajHTML('achados', 'achados', 'Protocolos de achados') + '</h4>'
+    + '<div class="p4-ln p4-ac">' + _swHTML('p4-ac-ck', '', !!e.achados, false, modalidadeDe(s) === 'MR' ? 'Somente achados' : 'Somente achados e drenagens', true) + '</div>'
+    + '<p class="p4-vert-n p4-ac-n" data-radai-frase' + (e.achados ? '' : ' hidden') + '>O arquivo traz só o que você marcar em Achados de volumes de interesse.</p>';
  h += '</section>';
 
- var trava = _travadasPeloPp(s, e);
+ var trava = _travadasPeloPp(s, e), levadas = _levadas(d);
+ Object.keys(levadas).forEach(function(k){ levadas[k] = !!_levadas(d, on)[k] });
  var dos = [], avulsas = [], achados = [];
  (d.tasks || []).forEach(function(t){
-  (t.achado || t.alerta_anatomico ? achados : ((t.protocolos || []).length ? dos : avulsas)).push(t);
+  if(t.oculta) return;
+  (_ehAchado(t) ? achados : ((t.protocolos || []).length ? dos : avulsas)).push(t);
  });
  h += '<section class="p4-col p4-tasks" aria-labelledby="p4h_t_' + i + '">'
    + '<h4 id="p4h_t_' + i + '"><span data-radai-frase>Tasks</span>'
-   + '<button type="button" class="p4-comparar" aria-controls="p4cmp_' + i + '" aria-expanded="' + !!e.verComparacao + '"><span data-radai-frase>Comparar modelos</span><b></b></button>'
+   + '<button type="button" class="p4-comparar" aria-controls="p4cmp_' + i + '" aria-expanded="' + !!e.verComparacao + '"' + (e.achados ? ' hidden' : '') + '><span data-radai-frase>Comparar modelos</span><b></b></button>'
    + '<span class="p4-n" id="p4n_' + i + '"></span></h4><div class="p4-rola">';
+ h += '<div class="p4-anat"' + (e.achados ? ' hidden' : '') + '>';
  if(d.base_item) h += '<div class="p4-grupo" data-radai-frase>base</div>'
-                   + _linhaTask(d.base_item, true, true);
+                   + _linhaTask(d.base_item, true, true)
+                   + (modalidadeDe(s) === 'MR' ? '<p class="p4-nota" id="p4b_' + i + '" hidden data-radai-frase>Só há tarefa de encéfalo ligada, e a base não roda. Ligue para levar também os órgãos do corpo.</p>' : '');
  if(dos.length){
   h += '<div class="p4-grupo" data-radai-frase>dos protocolos</div>';
-  dos.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task]) });
+  dos.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task], levadas[t.task]) });
  }
  if(avulsas.length){
   h += '<div class="p4-grupo" data-radai-frase>avulsas</div>';
-  avulsas.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task]) });
+  avulsas.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task], levadas[t.task]) });
  }
+ h += '</div>';
  if(achados.length){
   h += '<div class="p4-grupo achado" data-radai-frase>Achados de volumes de interesse</div>';
-  achados.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task]) });
+  achados.forEach(function(t){ h += _linhaTask(t, !!on[t.task], false, !!trava[t.task], levadas[t.task]) });
  }
  h += '</div></section>';
 
+ // GUARDA: quem roda tudo é o Estudo Anatômico. A chave só aparece quando um pedido antigo já chega com o FULL ligado.
  var gravacoes = '<h4 id="p4h_g_' + i + '"><span data-radai-frase>Gravações para estudo</span></h4><div class="p4-grav">'
    + '<div class="p4-ln">' + _swHTML('p4-study-ck', '', true, true, 'STUDY', true)
    + _ajHTML('grav', 'study', 'STUDY') + '</div>'
-   + '<div class="p4-ln">' + _swHTML('p4-full-ck', '', !!e.anatomia_geral_full, false, 'FULL', true)
+   + '<div class="p4-ln p4-ln-full"' + (e.achados || !e.anatomia_geral_full ? ' hidden' : '') + '>' + _swHTML('p4-full-ck', '', !!e.anatomia_geral_full, false, 'FULL', true)
    + '<span class="p4-trava" data-radai-frase>Processamento pesado</span>'
    + _ajHTML('grav', 'full', 'FULL') + '</div></div>';
  h += '<section class="p4-col p4-comp" id="p4cmp_' + i + '" aria-labelledby="p4h_c_' + i + '"' + (e.verComparacao ? '' : ' hidden') + '>'
@@ -7300,7 +9102,7 @@ function painelPerso(i){
               bloq, c.rotulo || c.cod, true)
     + (motivo ? ('<span class="p4-trava" data-radai-frase>' + esc(motivo) + '</span>') : '')
     + _ajHTML('comp', c.cod, c.rotulo || c.cod) + '</div>';
-  if(c.tarefas && c.tarefas.length){
+  if(c.tarefas && c.tarefas.length > 1){
    h += '<details class="p4-comp-tarefas"><summary data-radai-frase>Tarefas do MOOSE</summary>';
    c.tarefas.forEach(function(t){
     var travado = bloq || t.instalado === false;
@@ -7358,11 +9160,26 @@ function _acertarPainel(i){
  var ult = PREV_ULT[chaveDe(SERIES[i])];
  if(ult) _pintarEntregas(i, ult);
  if(novo && window.uiRevelar) window.uiRevelar(tr.querySelector('.p4'), true);
+ if(novo && window.radaiFala && radaiFala.apresentar) radaiFala.apresentar('lote.personalizado', function(){ return _painelAberto(i) });
  try{ if(window.radaiRetraduzir) window.radaiRetraduzir() }catch(x){}
  pedirPrevia(i);
 }
 function _reporPaineis(){
  for(var i = 0; i < SERIES.length; i++) if(_painelAberto(i)) _acertarPainel(i);
+}
+function _acertarAchados(i, tr, e){
+ var ck = tr.querySelector('input.p4-ac-ck'), on = !!e.achados;
+ if(!ck) return;
+ ck.checked = on;
+ tr.querySelector('.p4-ac-n').hidden = !on;
+ ['.p4-anat', '.p4-comparar'].forEach(function(q){ tr.querySelector(q).hidden = on });
+ tr.querySelector('.p4-ln-full').hidden = on || !e.anatomia_geral_full;
+ var aberta = !!e.verComparacao, bt = tr.querySelector('.p4-comparar');
+ el('p4cmp_' + i).hidden = !aberta;
+ tr.querySelector('.p4').classList.toggle('p4-expandida', aberta);
+ tr.querySelector('.p4').classList.toggle('so-achados', on);
+ bt.setAttribute('aria-expanded', String(aberta));
+ tr.querySelector('input.p4-full-ck').checked = !!e.anatomia_geral_full;
 }
 function _acertarChaves(i){
  var tr = el('perso_' + i), s = SERIES[i];
@@ -7378,27 +9195,42 @@ function _acertarChaves(i){
   var cod=x.getAttribute('data-comp'), pai=x.getAttribute('data-grupo');
   x.checked=!x.disabled && !!(Object.hasOwn(comp,cod) ? comp[cod] : comp[pai]);
  });
- var paradas = e.paradas || [];
+ var base = (_opcDaSerie(s) || {}).base_item, paradas = e.paradas || [], levadas = _levadas(_opcDaSerie(s) || {}, on);
  Array.prototype.forEach.call(tr.querySelectorAll('input.p4-task-ck'), function(x){
   var t = x.getAttribute('data-task'), parada = paradas.includes(t);
+  if(base && base.task === t){
+   var livre = !!e.base_opcional && !!_neuroLigadas(s, e).length, nota = el('p4b_' + i);
+   x.disabled = !livre; x.checked = !livre || !!e.base_ligada;
+   x.closest('.sw').classList.toggle('travada', !livre);
+   if(nota) nota.hidden = !livre || !!e.base_ligada;
+   return;
+  }
   var exigida = x.closest('.p4-ln').querySelector('[data-exigida]');
   if(exigida){ x.checked = !parada; exigida.hidden = parada }
-  if(x.disabled) return;
+  var levada = x.closest('.p4-ln').querySelector('[data-levada]');
+  if(levada && !exigida && levada.hidden === !!levadas[t]){
+   levada.hidden = !levadas[t]; x.disabled = !!levadas[t]; x.closest('.sw').classList.toggle('travada', !!levadas[t]);
+  }
+  if(x.disabled && !levadas[t]) return;
   x.checked = !!on[t] && !parada;
+  if(e.achados && x.closest('.p4-anat')) return;
   tot++; if(x.checked) n++;
  });
  Array.prototype.forEach.call(tr.querySelectorAll('input.p4-prot-ck'), function(x){
-  x.checked = !e.livre && !!e.prot[x.getAttribute('data-prot')];
+  x.checked = !!_ligadoNaChave(s, e, x.getAttribute('data-prot'));
  });
  _acertarVertebras(tr, s, e);
+ _acertarOpcoes(tr, s, e);
+ _acertarPecas(tr, s, e);
  Array.prototype.forEach.call(tr.querySelectorAll('input.p4-p3d-ck'), function(x){
   x.checked = !e.livre && !!(e.p3d || {})[x.getAttribute('data-p3d')];
  });
  var ppCk = tr.querySelector('input.p4-pp-ck'), ppAt = e.livre ? null : _ppDaSerie(s, e);
  if(ppCk){
-  ppCk.checked = !!(e.livre || ppAt);
+  ppCk.checked = !e.achados && !!(e.livre || ppAt);
   tr.querySelector('select.p4-pp-sel').value = ppAt ? ppAt.id : '';
  }
+ _acertarAchados(i, tr, e);
  var mini = tr.querySelector('.effort-miniform');
  if(mini) window.radaiMiniAtualizar(mini,esforcoDaSerie(s,e));
  var c = el('p4n_' + i);
@@ -7426,6 +9258,7 @@ function _indiceDaChave(k){
 function pedirPrevia(i){
  var s = SERIES[i]; if(!s) return;
  var k = chaveDe(s);
+ pedirSequencias(i);
  var alvo = el('p4e_' + i); if(alvo) alvo.classList.add('carregando');
  clearTimeout(PREV_T[k]);
  var seq = PREV_SEQ[k] = (PREV_SEQ[k] || 0) + 1;
@@ -7449,7 +9282,7 @@ function _condHTML(it){
   + (it.variante ? '<span class="oar-cond oar-var' + (it.pericardio === false ? ' sem' : '')
      + '" data-radai-frase>' + esc(it.variante) + '</span>' : '');
 }
-function _tagHTML(it, fora){
+function _tagHTML(it, fora, levada){
  var nome = esc(it.nome || it.chave);
  if(fora){
   var rv = _nomeNaTela('Incluir %s na entrega').replace('%s', it.nome || it.chave);
@@ -7459,15 +9292,27 @@ function _tagHTML(it, fora){
  }
  var rx = _nomeNaTela('Remover %s da entrega').replace('%s', it.nome || it.chave);
  return '<span class="oar-tag" role="listitem"><span class="oar-nome">' + nome + '</span>' + _condHTML(it)
-   + '<button type="button" class="oar-x" data-oar-x="' + esc(it.chave) + '"'
-   + ' aria-label="' + esc(rx) + '" title="' + esc(rx) + '">&times;</button></span>';
+   + (levada ? '</span>' : '<button type="button" class="oar-x" data-oar-x="' + esc(it.chave) + '"'
+   + ' aria-label="' + esc(rx) + '" title="' + esc(rx) + '">&times;</button></span>');
 }
 function _porNome(a, b){
  return String(a.nome || a.chave).localeCompare(String(b.nome || b.chave), 'en', {numeric: true, sensitivity: 'base'});
 }
+// Os achados do encéfalo só têm rede para RM. A TC de crânio diz isso e aponta a RM que já está na lista.
+function _rmDoCranioHTML(s){
+ var e = escolhaDe(s);
+ if(modalidadeDe(s) !== 'CT' || !(e.prot.cranio || (modoDe(s) === 'perso' && tasksLigadas(s, e).cranio_ct))) return '';
+ var rms = SERIES.filter(function(o){return !o.carregando && modalidadeDe(o) === 'MR'}), daqui = rms.filter(function(o){return estudoDe(o) === estudoDe(s)});
+ var mesmo = daqui.length > 0, lista = mesmo ? daqui : rms.filter(function(o){return s.pid && o.pid === s.pid});
+ var nomes = lista.slice(0, 4).map(function(o){return o.desc || o.curto || ''}).filter(Boolean).join(', ') + (lista.length > 4 ? '…' : '');
+ return '<p class="ent-nota" data-ent-rm><span data-radai-frase>Na TC sai a anatomia do encéfalo. Metástases, gliomas e meningiomas são procurados só em RM.</span> '
+  + (lista.length ? esc(_nomeNaTela(mesmo ? 'RM do mesmo estudo: %s' : 'RM do mesmo paciente: %s').replace('%s', nomes))
+     : '<span data-radai-frase>Não há RM deste paciente nesta lista.</span>') + '</p>';
+}
+function _minutosPorPlaca(m){ return Object.keys(m||{}).map(function(k){return k.toUpperCase()+' ~'+m[k]+' min'}) }
 function custo3dHTML(c){
  if(!c) return '';
- var tempos=Object.keys(c.minutos||{}).map(function(k){return k.toUpperCase()+' ~'+c.minutos[k]+' min'});
+ var tempos=_minutosPorPlaca(c.minutos);
  return '<p class="ent-nota">'+esc(c.tasks)+' tasks · '+esc(c.bases)+' <span data-radai-frase>bases equivalentes</span>'
   +' · <span data-radai-frase>Inferência de referência</span> (35 Mvox): '+esc(tempos.join(' / '))+'</p>';
 }
@@ -7497,22 +9342,30 @@ function _pintarEntregas(i, d, focar){
  });
  h += '</ul>';
  (d.avisos_protocolo || []).forEach(function(aviso){ h += '<p class="ent-nota" role="status">' + esc(aviso) + '</p>' });
+ if(d.minutos_das_drenagens)
+  h += '<p class="ent-nota">' + esc(_nomeNaTela('Tempo a mais das drenagens da mama, estimado: %s.').replace('%s', _minutosPorPlaca(d.minutos_das_drenagens).join(' / '))) + '</p>';
+ var tn = d.tempo_do_neuro;
+ if(tn) h += '<p class="ent-nota">' + esc(_nomeNaTela('Tempo a mais do NEURO RT nesta série: cerca de %s min.').replace('%s', tn.minutos))
+  + (tn.medido ? '' : ' <span data-radai-frase>Estimativa inicial. Depois da primeira vez, vale o tempo medido nesta estação.</span>') + '</p>';
+ h += _rmDoCranioHTML(SERIES[i]);
  var oar = d.oar || {};
  var serie = SERIES[i], escolha = escolhaDe(serie);
  var destinos = (oar.estruturas || []).map(function(it){return String(it.chave || '').toLowerCase()});
  var previsto = d.complementos_previstos || {};
  escolha.coracao_na_entrega = d.coracao_na_entrega;
  escolha.paradas = d.tasks_paradas || [];
+ escolha.base_opcional = !!d.base_opcional;
  escolha.destinos_complementos = {
   prv_da: !!previsto.prv_da,
   moose_ribs: !!previsto.moose_ribs,
   jhu_rectum: !!previsto.jhu_rectum || (!!escolha.reto_reposto && destinos.includes('rectum'))
  };
  _acertarChaves(i);
+ var levadas = _levadas(_opcDaSerie(serie) || {}, tasksLigadas(serie, escolha));
  var ests = (oar.estruturas || []).slice().sort(_porNome);
  var fora = (oar.fora || []).slice().sort(_porNome);
  h += '<div class="ent-sub"><b>' + ests.length + '</b> <span data-radai-frase>estruturas no STUDY</span></div>'
-    + '<div class="oar-tags" role="list">' + ests.map(function(x){ return _tagHTML(x, false) }).join('') + '</div>';
+    + '<div class="oar-tags" role="list">' + ests.map(function(x){ return _tagHTML(x, false, levadas[x.chave]) }).join('') + '</div>';
  comparadores.forEach(function(a){
   h += '<div class="ent-sub ent-sub-arq"><b>' + a.estruturas.length + '</b> <span>' + esc(_nomeNaTela('estruturas em %s').replace('%s', a.nome || a.cod)) + '</span></div>'
      + '<div class="oar-tags" role="list">' + a.estruturas.slice().sort(_porNome).map(function(x){ return _tagHTML(x, false) }).join('') + '</div>';
@@ -7564,79 +9417,85 @@ function _tirarDoOar(bt, tirar){
 
 @TASKHELPJS@
 function _ajudaDoPainel(q){
- if(q.querySelector('.ui-balao')) return;
  var cx = q.closest('.p4'); if(!cx) return;
  var s = SERIES[parseInt(cx.getAttribute('data-i'), 10)]; if(!s) return;
  var d = _opcDaSerie(s) || {}, tipo = q.getAttribute('data-p4-aj'), cod = q.getAttribute('data-cod');
- function balao(o){
-  var fonte=document.createElement('span'); fonte.className='ui-balao'; fonte.setAttribute('role','tooltip');
-  uiHTML(fonte,'<p><b>'+esc(o.titulo)+'</b></p>'+o.html);
-  q.appendChild(fonte);
+ function abrir(o){
+  var figuras = (d.figuras_da_ajuda || {})[o.figuras || cod] || [];
+  uiAbrirAjudaIlustrada({titulo: o.titulo, html: '<div class="tk-b">' + o.html + _figurasHTML(figuras) + (o.depois || '') + '</div>',
+                         figuras: figuras}, q);
  }
  if(tipo === 'task'){
-  var t = (d.base_item && d.base_item.task === cod) ? d.base_item : _porTask(d)[cod];
-  if(t) balao({titulo: t.rotulo || t.task, html: _fichaHTML(t)});
+  uiAbrirFichaDaTask((d.base_item && d.base_item.task === cod) ? d.base_item : _porTask(d)[cod], q);
   return;
  }
  if(tipo === 'prot'){
-  var p = null; (d.protocolos || []).forEach(function(x){ if(x.cod === cod) p = x });
+  var p = _protocolo(s, _ligadoNaChave(s, escolhaDe(s), cod) || cod);
   if(!p) return;
   var por = _porTask(d), nomes = (p.tasks || []).concat(p.motores || []).map(function(x){
    return (por[x] && por[x].rotulo) || x });
-  balao({titulo: p.rotulo || p.cod,
-   html: '<div class="tk-b">' + (p.ajuda ? ('<p data-radai-frase>' + esc(p.ajuda) + '</p>') : '')
-    + '<div class="tk-sec"><span class="tk-k" data-radai-frase>ligar este protocolo liga</span>'
-    + _chipsHTML(nomes) + '</div></div>'});
+  abrir({titulo: p.rotulo || p.cod, figuras: cod === 'mama' && _drenagensDaMama(s, escolhaDe(s)).length ? 'mama_drenagens' : p.cod,
+   html: (p.ajuda ? ('<p data-radai-frase>' + esc(p.ajuda) + '</p>') : '')
+    + (cod === 'mama' ? '<p data-radai-frase>Incluir drenagens acrescenta, do lado ligado, os níveis I, II com o interpeitoral, III e IV da axila, a mamária interna e a união deles.</p>'
+     + VASOS_NA_AJUDA + '<p data-radai-frase>Não há rede treinada para esses níveis. São rascunhos feitos por regras anatômicas, para revisão médica. A descrição de cada estrutura no RTSTRUCT diz os limites usados.</p>' : p.pecas ? VASOS_NA_AJUDA : ''),
+   depois: '<div class="tk-sec"><span class="tk-k" data-radai-frase>ligar este protocolo liga</span>'
+    + _chipsHTML(nomes) + '</div>'});
+  return;
+ }
+ if(tipo === 'peca'){
+  var pc = d.protocolos.reduce(function(a, p){return a || (p.pecas || []).find(function(x){return x.cod === cod})}, null);
+  if(pc) abrir({titulo: pc.rotulo, figuras: 'peca_' + cod, html: '<p data-radai-frase>' + esc(pc.ajuda) + '</p>', depois: _chipsHTML(pc.nomes)});
   return;
  }
  if(tipo === 'p3d'){
   var q3 = null; (d.protocolos_3d || []).forEach(function(x){ if(x.cod === cod) q3 = x });
   if(!q3) return;
-  balao({titulo: q3.rotulo || q3.cod,
-   html: '<div class="tk-b">' + custo3dHTML(q3.custo) + (q3.ajuda ? ('<p data-radai-frase>' + esc(q3.ajuda) + '</p>') : '')
-    + '</div>'});
+  abrir({titulo: q3.rotulo || q3.cod,
+   html: custo3dHTML(q3.custo) + (q3.ajuda ? ('<p data-radai-frase>' + esc(q3.ajuda) + '</p>') : '')});
   return;
  }
  if(tipo === 'grav'){
-  balao(cod === 'full' ? {titulo: 'FULL',
-   html: '<div class="tk-b"><p data-radai-frase>Grava um RTSTRUCT a mais com todas as estruturas potenciais das tarefas processadas nesta série: cada parte (lobos, costelas, vértebras) e os compostos, com o pós-processamento.</p>'
-    + '<p data-radai-frase>É o conjunto de estudo e revisão. O arquivo é grande e aumenta o tempo de gravação e de importação no TPS.</p></div>'}
+  abrir(cod === 'full' ? {titulo: 'FULL',
+   html: '<p data-radai-frase>Grava um RTSTRUCT a mais com todas as estruturas potenciais das tarefas processadas nesta série: cada parte (lobos, costelas, vértebras) e os compostos, com o pós-processamento.</p>'
+    + '<p data-radai-frase>É o conjunto de estudo e revisão. O arquivo é grande e aumenta o tempo de gravação e de importação no TPS.</p>'
+    + (modalidadeDe(s) === 'CT' ? '<p data-radai-frase>O AUTO e o FULL não levam próstata, vesículas seminais, loja prostática nem útero: eles saem pelo protocolo Próstata ou Pelve Ginecológica.</p>' : '')}
    : {titulo: 'STUDY',
-   html: '<div class="tk-b"><p data-radai-frase>Sempre gravado. É a entrega voltada para radioterapia: os órgãos de risco e as estruturas pedidas pelos protocolos e tarefas desta série, com o acabamento clínico e os nomes TG-263.</p>'
-    + '<p data-radai-frase>Cada chave ligada nesta coluna acrescenta um RTSTRUCT separado; o STUDY não recebe as estruturas dos outros arquivos.</p></div>'});
+   html: '<p data-radai-frase>Sempre gravado. É a entrega voltada para radioterapia: os órgãos de risco e as estruturas pedidas pelos protocolos e tarefas desta série, com o acabamento clínico e os nomes TG-263.</p>'
+    + '<p data-radai-frase>Cada chave ligada nesta coluna acrescenta um RTSTRUCT separado; o STUDY não recebe as estruturas dos outros arquivos.</p>'});
   return;
  }
  if(tipo === 'pp'){
-  balao({titulo: _nomeNaTela('Protocolo próprio'),
-   html: '<div class="tk-b"><p data-radai-frase>Personalizado vale só para esta série: mexa nas tarefas e o resto continua como estava.</p>'
+  abrir({titulo: 'Protocolo próprio',
+   html: '<p data-radai-frase>Personalizado vale só para esta série: mexa nas tarefas e o resto continua como estava.</p>'
     + '<p data-radai-frase>Os protocolos da estação ficam em Configurações, Estruturas e Protocolos. É lá que você edita, apaga ou cria outros.</p>'
-    + '<p data-radai-frase>As tarefas que o protocolo da estação exige ficam ligadas e travadas. O FULL não muda.</p></div>'});
+    + '<p data-radai-frase>As tarefas que o protocolo da estação exige ficam ligadas e travadas.</p>'});
+  return;
+ }
+ if(tipo === 'achados'){
+  abrir({titulo: 'Protocolos de achados',
+   html: '<p data-radai-frase>Para quem quer só os achados ou as drenagens. A base e as outras tarefas saem da lista e do arquivo. As redes de que a tarefa depende rodam, mas não entram no arquivo.</p>'
+    + '<p data-radai-frase>Ao desligar, volta a escolha que estava aqui antes.</p>'
+    + '<p data-radai-frase>Se a série já tem contornos do RadAI, o arquivo novo substitui o anterior. Para ter anatomia e achados juntos, use um protocolo e marque o achado nele.</p>'
+    + (modalidadeDe(s) === 'CT' ? '<p data-radai-frase>Metástases cerebrais, gliomas e meningiomas são procurados em RM. Selecione a série de RM do mesmo estudo.</p>'
+       + '<p data-radai-frase>Os resultados exigem revisão médica. A ausência de contorno não exclui nódulos.</p>'
+       : '<p data-radai-frase>Os resultados exigem revisão médica. A ausência de contorno não exclui lesão.</p>')});
   return;
  }
  if(tipo === 'comp'){
   var c = null; (d.comparacao || []).forEach(function(x){ if(x.cod === cod) c = x });
   if(!c) return;
-  var h = '<div class="tk-b">';
+  var h = '';
   var av = [];
   if(c.disponivel === false && c.porque_nao) av.push(c.porque_nao);
   if(c.instalado === false) av.push('não instalado');
   if(av.length) h += '<div class="tk-avisos">' + av.map(function(a){
    return '<div data-radai-frase>' + esc(a) + '</div>' }).join('') + '</div>';
-  if(c.ajuda) String(c.ajuda).split('\\n').forEach(function(l){
-   if(l) h += '<p data-radai-frase>' + esc(l) + '</p>' });
   h += '<p data-radai-frase>Cada comparador ligado grava um RTSTRUCT próprio, com o nome do modelo no arquivo e em cada estrutura.</p>';
-  if(c.licenca) h += '<div class="tk-l"><span class="tk-k" data-radai-frase>licença</span>'
-                  + '<span class="tk-v">' + esc(c.licenca) + '</span></div>';
-  balao({titulo: c.rotulo || c.cod, html: h + '</div>'});
+  abrir({titulo: c.rotulo || c.cod, html: h,
+   depois: c.licenca ? '<div class="tk-l"><span class="tk-k" data-radai-frase>licença</span>'
+                  + '<span class="tk-v">' + esc(c.licenca) + '</span></div>' : ''});
  }
 }
-
-function _prepararAjudaDoPainel(ev){
- var alvo=ev.target.closest&&ev.target.closest('[data-p4-aj]');
- if(alvo) _ajudaDoPainel(alvo);
-}
-document.addEventListener('pointerover',_prepararAjudaDoPainel,true);
-document.addEventListener('focusin',_prepararAjudaDoPainel,true);
 
 document.addEventListener('change', function(ev){
  var t = ev.target; if(!t || !t.classList) return;
@@ -7645,8 +9504,17 @@ document.addEventListener('change', function(ev){
  var i = parseInt(cx.getAttribute('data-i'), 10), s = SERIES[i];
  if(!s) return;
  var e = escolhaDe(s), tinhaPp = !e.livre && !!e.pp;
- var recriar = false;
- if(t.classList.contains('p4-p3d-ck')){
+ var recriar = false, voltou = false;
+ if(e.achados && ['p4-p3d-ck', 'p4-pp-ck', 'p4-pp-sel', 'p4-prot-ck'].some(function(c){return t.classList.contains(c)})){
+  // GUARDA: ligar outra chave da coluna sai dos achados antes; se era a que já valia, basta devolvê-la.
+  ligarAchados(s, e, false);
+  voltou = t.classList.contains('p4-pp-ck') ? e.livre || !!e.pp
+   : t.classList.contains('p4-p3d-ck') ? !!e.p3d[t.getAttribute('data-p3d')]
+   : t.classList.contains('p4-prot-ck') && !!_ligadoNaChave(s, e, t.getAttribute('data-prot'));
+ }
+ if(voltou) recriar = false;
+ else if(t.classList.contains('p4-ac-ck')) ligarAchados(s, e, t.checked);
+ else if(t.classList.contains('p4-p3d-ck')){
   ligarProtocolo3d(s, e, t.getAttribute('data-p3d'), t.checked);
   recriar = true;
  }
@@ -7658,23 +9526,38 @@ document.addEventListener('change', function(ev){
  }
  else if(t.classList.contains('p4-full-ck')) e.anatomia_geral_full = t.checked;
  else if(t.classList.contains('p4-prot-ck')) ligarProtocolo(s, e, t.getAttribute('data-prot'), t.checked);
- else if(t.classList.contains('p4-task-ck')){
-  var chave=t.getAttribute('data-task');
-  chaveDaTask(s, e, chave, t.checked);
-  if(chave==='hnlnl' && t.checked && window.uiModal){
-   var item=_porTask(_opcDaSerie(s)||{})[chave];
-   if(item) uiAbrirFichaDaTask(item,t);
-  }
- }
+ else if(t.classList.contains('p4-task-ck')) chaveDaTask(s, e, t.getAttribute('data-task'), t.checked);
  else if(t.classList.contains('p4-comp-ck')) mudarComparador(s,e,t.getAttribute('data-comp'),t.checked,t.getAttribute('data-grupo'));
  else return;
+ if(e.achados || t.classList.contains('p4-ac-ck')) cartMsg('');
  invalidarPrevia(i);
- if(recriar || tinhaPp !== (!e.livre && !!e.pp)) _acertarPainel(i);
+ if(recriar || tinhaPp !== (!e.livre && !!e.pp)){
+  _acertarPainel(i);
+  if(t.classList.contains('p4-ac-ck')) el('perso_' + i).querySelector('.p4-ac-ck').focus({preventScroll:true});
+ }
  else {
   _acertarChaves(i);
   pedirPrevia(i);
  }
+ if(e.achados && t.classList.contains('p4-ac-ck')){
+  // GUARDA: o cabeçalho preso da lista de séries cobre o alto da tela. Se a lista não couber inteira, vale o começo dela, com a chave à vista.
+  var lista = el('perso_' + i).querySelector('.p4-tasks'), margem = parseFloat(getComputedStyle(lista).scrollMarginTop);
+  lista.scrollIntoView({block:'nearest'});
+  if(lista.getBoundingClientRect().top < margem) lista.scrollIntoView({block:'start'});
+  var linha = el('perso_' + i).querySelector('.p4-ac-ck').closest('.p4-ln'), primeira = [].find.call(lista.querySelectorAll('[data-ln-task]'), function(x){return x.offsetHeight});
+  linha.scrollIntoView({block:'nearest'});
+  if(primeira && primeira.getBoundingClientRect().top < margem) lista.scrollIntoView({block:'start'});
+ }
  pintarCarrinho();
+});
+document.addEventListener('keydown', function(ev){
+ var radio = ev.target && ev.target.closest && ev.target.closest('.p4-ob[role=radio]');
+ if(!radio || ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(ev.key) < 0) return;
+ ev.preventDefault();
+ // GUARDA: o apagado também recebe o foco, para o motivo ser lido. Ele só não é escolhido.
+ var outro = radio.nextElementSibling || radio.previousElementSibling;
+ outro.focus({preventScroll: true});
+ _escolherNaChave(outro);
 });
 document.addEventListener('keydown', function(ev){
  var bt = ev.target && ev.target.closest && ev.target.closest('.p4-vt');
@@ -7683,10 +9566,21 @@ document.addEventListener('keydown', function(ev){
  var passo = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 1, outro = lista[lista.indexOf(bt) + passo];
  ev.preventDefault(); if(outro) _focarVertebra(outro);
 });
+document.addEventListener('keydown', function(ev){
+ var bt = ev.target && ev.target.closest && ev.target.closest('.p4-vc-b');
+ if(!bt || ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(ev.key) < 0) return;
+ ev.preventDefault(); _escolherCorpo(bt.nextElementSibling || bt.previousElementSibling);
+});
 document.addEventListener('click', function(ev){
  var t = ev.target; if(!t || !t.closest) return;
  var vt = t.closest('.p4-vt');
  if(vt){ _marcarVertebra(vt); return }
+ var vc = t.closest('.p4-vc-b');
+ if(vc){ if(vc.getAttribute('aria-checked') !== 'true') _escolherCorpo(vc); return }
+ var soma = t.closest('[data-peca]');
+ if(soma){ _somarPeca(soma); return }
+ var op = t.closest('.p4-ob');
+ if(op){ _escolherNaChave(op); return }
  var aj = t.closest('[data-md-aj]');
  if(aj){ ev.preventDefault(); balaoDosModos(aj); return }
  var x = t.closest('[data-oar-x]');
@@ -7694,17 +9588,7 @@ document.addEventListener('click', function(ev){
  var v = t.closest('[data-oar-volta]');
  if(v){ ev.preventDefault(); _tirarDoOar(v, false); return }
  var q = t.closest('[data-p4-aj]');
- if(q){
-  ev.preventDefault();
-  if(q.getAttribute('data-p4-aj') === 'task' && window.uiModal){
-   var s = SERIES[Number(q.closest('.p4').getAttribute('data-i'))], d = _opcDaSerie(s) || {};
-   var cod = q.getAttribute('data-cod'), item = d.base_item && d.base_item.task === cod ? d.base_item : _porTask(d)[cod];
-   if(item) uiAbrirFichaDaTask(item,q);
-  } else {
-   _ajudaDoPainel(q); if(window.uiAbrirAjudaFlutuante) window.uiAbrirAjudaFlutuante(q);
-  }
-  return;
- }
+ if(q){ ev.preventDefault(); _ajudaDoPainel(q); return }
  if(!t.closest('#md_balao')) fecharBalaoDosModos(false);
 });
 
@@ -7769,7 +9653,7 @@ def _escolha():
             + radai_ui.formulario_carregar_imagens("cx1", titulo="Carregar imagens"))
 
 
-def _pagina():
+def _pagina(estudo=False):
     import radai_ui
     import radai_task_help
     from radai_fast_ui import page as com_esforco
@@ -7779,16 +9663,21 @@ def _pagina():
         css, js = radai_viewer.CSS, radai_viewer.JS
     except Exception:
         pass
-    return com_esforco(PAGINA.replace("@VISORCSS@", css)
+    pag, cabeca = PAGINA, _cabeca_da_tela()
+    if estudo:
+        import radai_estudo_pagina
+        pag, cabeca = radai_estudo_pagina.da_pagina(PAGINA), radai_estudo_pagina.cabeca()
+        com_esforco = lambda html, caso: html
+    return com_esforco(pag.replace("@VISORCSS@", css)
                   .replace("@TASKHELPCSS@", radai_task_help.CSS)
                   .replace("@TASKHELPJS@", radai_task_help.JS)
                   .replace("@VISORJS@", js)
-                  .replace("@CABECA@", _cabeca_da_tela())
+                  .replace("@CABECA@", cabeca)
                   .replace("@ALERTA@", _alerta_da_tela())
                   .replace("@CARREGAR@", radai_ui.cartao_de_serie(
                       "cd_add", "", u"Adicionar novas séries",
                       vazio=u"Pasta com as séries",
-                      chave_modulo="autocontorno", numero="1", acao="novasSeries"))
+                      chave_modulo="recon3d" if estudo else "autocontorno", numero="1", acao="novasSeries"))
                   .replace("@ESCOLHA@", _escolha()), caso=True)
 
 
@@ -7913,7 +9802,7 @@ def _corpo_da_folha_do_turno():
 
 
 PAGINA_VIGIA = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Overnight Run · Local Suite</title>
+<title>Vigia &amp; Ronda Automática · Local Suite</title>
 <style>
 .ov-pagina{max-width:1320px;margin:0 auto;padding-bottom:30px}
 .ov-controle{margin:0 28px 16px;padding:20px;background:var(--panel);
@@ -7925,13 +9814,15 @@ PAGINA_VIGIA = u"""<!doctype html><html><head><meta charset="utf-8">
 @VIGIACSS@
 </style></head><body><main class="ov-pagina">
 @CABECA@
-<section class="ov-controle" aria-label="Overnight Run">
+@WATCHER@
+<section class="ov-controle" aria-labelledby="ov_h">
+ <h2 class="wt-tit" id="ov_h" data-radai-frase>Ronda Automática</h2>
  <div class="ov-acoes">
   <button id="cd_night" type="button" class="ui-bt pri" onclick="folhaOvernight()">
-   @ICO_LUA@<span id="cd_night_acao" data-radai-frase>Incluir Overnight Run</span>
+   @ICO_LUA@<span id="cd_night_acao" data-radai-frase>Incluir Ronda Automática</span>
   </button>
   <button id="ov_interromper" type="button" class="ui-bt perigo" hidden
-   onclick="ovInterromper()" data-radai-frase>Interromper Overnight Run</button>
+   onclick="ovInterromper()" data-radai-frase>Interromper Ronda Automática</button>
  </div>
  <p id="cd_night_tx" role="status" data-radai-frase>Entra como último card da fila: quando ela chegar nele, a estação passa a varrer sozinha.</p>
 </section>
@@ -8197,7 +10088,7 @@ function folhaOvernight(){
  var corpo = document.getElementById('ov_folha_corpo');
  OV.cfg = null; OV.laudo = null; OV.tremerAoAbrir = false; OV.vivas = {};
  OV.painel = uiPainel({
-  titulo: 'Incluir Overnight Run',
+  titulo: 'Incluir Ronda Automática',
   html: corpo ? corpo.innerHTML : '',
   ok: 'Salvar e incluir na fila',
   cancelar: 'Cancelar',
@@ -8288,7 +10179,7 @@ function _ovPintarEstacoes(alvo, pedido, d){
  }
  es.filter(duvidosa).forEach(function(m){
   var li = identificar(m); li.className = 'ov-est velha';
-  por(li, 'p', 'O vigia desta estação foi aberto há mais de 24 horas e parou de dar sinal. Ela ainda está rodando, ou é resquício de um encerramento e posso limpar?');
+  por(li, 'p', 'O Vigia desta estação foi aberto há mais de 24 horas e parou de dar sinal. Ela ainda está rodando, ou é resquício de um encerramento e posso limpar?');
   if((d.limpar || []).indexOf(m.maquina) >= 0)
    por(li, 'p', 'Não consegui limpar: a estação voltou a dar sinal ou a pasta não aceita a exclusão.', 'aviso');
   var acoes = por(li, 'div', '', 'ov-est-acoes');
@@ -8313,11 +10204,17 @@ document.addEventListener('visibilitychange',function(){
 window.addEventListener('pagehide',_ovSoltar);
 function _ovCard(txt){ var tx = document.getElementById('cd_night_tx'); if(tx && txt) uiTexto(tx, txt) }
 function _ovErro(msg){
- uiPainel({titulo: 'Overnight Run', corpo: String(msg || ''), ok: 'Fechar', so_ok: true});
+ var fala = window.radaiFala, motivo = String(msg || '');
+ function caixa(){ uiPainel({titulo: 'Ronda Automática', corpo: motivo, ok: 'Fechar', so_ok: true}) }
+ if(!fala || !fala.dizer) return caixa();
+ fala.dizer('vigia.falhou', {motivo: window.radaiFrase ? radaiFrase(motivo) : motivo})
+  .then(function(disse){ if(!disse) caixa() }, caixa);
 }
+function _ovCalarErro(){ if(window.radaiFala) radaiFala.calar('vigia.falhou') }
 function ovIniciar(salvar, valores){
  var v = valores || _ovValores();
- _ovCard('Preparando o Overnight Run…');
+ _ovCard('Preparando a Ronda Automática…');
+ _ovCalarErro();
  var passo = Promise.resolve(true);
  if(salvar){
   passo = _ovConferirEscrita(v).then(function(){
@@ -8337,21 +10234,26 @@ function _ovPorNaFila(temporarios){
  return filaOvernight(true,temporarios).then(function(d){
   if(!d || d.erro) throw new Error((d && d.erro) || 'Não consegui incluir o turno na fila.');
   _ovCard('Na fila, aguardando INICIAR.');
+  clearTimeout(OV.lembrete);
+  OV.lembrete = setTimeout(function(){
+   if(OV.semIniciar && window.radaiFala) radaiFala.dizer('vigia.falta_iniciar');
+  }, 20000);
  });
 }
 function _ovTextoAberto(){
  if(OV.rootAdiado)
-  return 'Overnight Run aberto: a pasta nova vale a partir do próximo turno, e este segue na pasta em que abriu. Clique para encerrar.';
+  return 'Ronda Automática aberta: a pasta nova vale a partir do próximo turno, e este segue na pasta em que abriu. Clique para encerrar.';
  return OV.pendente
-  ? 'Overnight Run aberto: a configuração nova vale quando a série em curso terminar. Clique para encerrar.'
-  : 'Overnight Run aberto: a estação está varrendo sozinha. Clique para encerrar.';
+  ? 'Ronda Automática aberta: a configuração nova vale quando a série em curso terminar. Clique para encerrar.'
+  : 'Ronda Automática aberta: a estação está varrendo sozinha. Clique para encerrar.';
 }
 function _ovJaNaFila(){
  fetch('/api/status').then(function(r){ return r.json() }).catch(function(){ return {} })
  .then(function(st){
   if(!(st && st.overnight)){ filaOvernight(false); return }
-  uiPainel({
-   titulo: 'Encerrar o Overnight Run',
+  uiConfirmar({
+   fala: 'vigia.encerrar_turno', sim: 'encerrar',
+   titulo: 'Encerrar a Ronda Automática',
    corpo: 'A série em curso termina e a estação deixa de varrer sozinha.',
    ok: 'Encerrar o turno',
    aoSim: function(){
@@ -8362,9 +10264,10 @@ function _ovJaNaFila(){
  });
 }
 function ovInterromper(){
- uiPainel({titulo:'Interromper Overnight Run',
+ uiConfirmar({fala:'vigia.interromper_turno', sim:'interromper', titulo:'Interromper Ronda Automática',
   corpo:'A série em curso será interrompida; as concluídas serão preservadas.',
   ok:'Interromper', perigo:true, aoSim:function(){
+   _ovCalarErro();
    fetch('/api/overnight/interromper', {method:'POST'}).then(function(r){return r.json()})
     .then(function(d){ if(d && d.ok){ OV.turno=false; filaOvernight(false) } })
     .catch(function(e){ _ovErro(String(e)) });
@@ -8391,10 +10294,12 @@ function filaEstadoPintar(d){
  NIGHT_ON = !!cardTurno;
  if(!NIGHT_ON){ OV.turno = false; OV.pendente = false; OV.rootAdiado = false }
  if(cardTurno && cardTurno.estado === 'rodando') OV.turno = true;
+ OV.semIniciar = !!(cardTurno && cardTurno.estado === 'esperando' && !cardTurno.iniciar_pedido);
+ if(!OV.semIniciar && window.radaiFala) radaiFala.calar('vigia.falta_iniciar');
  var parar = document.getElementById('ov_interromper'); if(parar) parar.hidden = !(NIGHT_ON && OV.turno);
  var acao = document.getElementById('cd_night_acao'), tx = document.getElementById('cd_night_tx');
  if(acao) uiTexto(acao, OV.turno ? 'Encerrar o turno'
-   : (NIGHT_ON ? 'Retirar da fila' : 'Incluir Overnight Run'));
+   : (NIGHT_ON ? 'Retirar da fila' : 'Incluir Ronda Automática'));
  if(tx) uiTexto(tx, (NIGHT_ON && OV.turno)
    ? _ovTextoAberto()
    : (cardTurno && cardTurno.estado === 'falhou'
@@ -8442,14 +10347,16 @@ def pagina_vigia():
     import radai_ui
 
     cabeca = radai_ui.cabeca_de_funcao(
-        radai_ui.icone(u"lua"), u"Overnight Run",
-        u"Organize a varredura automática de exames nesta estação.",
+        radai_ui.icone(u"lua"), u"Vigia & Ronda Automática",
+        u"O Vigia prepara as estruturas. A Ronda Automática pega o que ele segmentou e grava sozinha o RTSTRUCT do AUTO.",
         radai_ui.ajuda(
             u"Escolha as pastas, as modalidades e o período dos exames.",
             u"O turno entra no fim da fila e começa quando chegar a vez dele."),
         u"autocontorno",
     )
+    import radai_watcher_tela
     pagina = (PAGINA_VIGIA.replace(u"@CABECA@", cabeca)
+              .replace(u"@WATCHER@", radai_watcher_tela.tela_html())
               .replace(u"@ALERTA@", _alerta_da_tela())
               .replace(u"@FOLHA_TURNO@", _corpo_da_folha_do_turno())
               .replace(u"@VIGIACSS@", CSS_VIGIA)
@@ -8498,7 +10405,7 @@ _OCULTAS = frozenset(("$recycle.bin", "system volume information",
 
 
 def listar_pastas_do_explorador(caminho="", busca="", ordem="nome",
-                                sentido="asc", teto=TETO_PASTAS, teto_s=8.0, dias=0, referencia=None):
+                                sentido="asc", teto=TETO_PASTAS, teto_s=8.0, dias=0, referencia=None, com_zip=False):
     ordem = "data" if str(ordem or "").lower() == "data" else "nome"
     sentido = "desc" if str(sentido or "").lower() == "desc" else "asc"
     r = {"caminho": "", "pai": "", "pastas": [], "erro": "", "busca": "",
@@ -8506,6 +10413,10 @@ def listar_pastas_do_explorador(caminho="", busca="", ordem="nome",
          "mostrando": 0, "dica": ""}
     bruto = str(caminho or "").strip().strip('"')
     if not bruto:
+        return r
+    if com_zip and bruto.lower().endswith(".zip") and os.path.isfile(bruto):
+        r.update(caminho=os.path.abspath(bruto), pai=os.path.dirname(os.path.abspath(bruto)),
+                 dica=u"Arquivo .zip escolhido. Clique em Usar esta pasta.")
         return r
     import heapq
     from radai_varrer import intervalo_da_data
@@ -8527,7 +10438,7 @@ def listar_pastas_do_explorador(caminho="", busca="", ordem="nome",
             if entrada.name.lower() in _OCULTAS or (termo and termo not in _sem_acento(entrada.name)):
                 continue
             try:
-                if not entrada.is_dir():
+                if not entrada.is_dir() and not (com_zip and entrada.name.lower().endswith(".zip")):
                     continue
             except OSError:
                 continue
@@ -8598,17 +10509,17 @@ def listar_pastas_do_explorador(caminho="", busca="", ordem="nome",
 def consultar_explorador(dados):
     resposta = listar_pastas_do_explorador(dados.get("caminho") or "", dados.get("busca") or "",
                                            dados.get("ordem") or "nome", dados.get("sentido") or "asc",
-                                           dias=dados.get("dias", 0), referencia=dados.get("referencia"))
+                                           dias=dados.get("dias", 0), referencia=dados.get("referencia"),
+                                           com_zip=dados.get("com_zip") is True)
     if dados.get("unidades"):
         resposta["unidades"] = unidades_do_explorador()
     return resposta
 
 
 def conferencia_das_series(series, lista_explicita=None):
-    import radai_pelve
+    import radai_axila, radai_pelve
     md = _md()
     tasks, mot = [], dict((m, False) for m in MOTORES_DO_LOTE)
-    mot["ts"] = False
     modos, problemas = {}, []
     for s in series or ():
         u8 = str((s or {}).get("uid") or "")[-8:]
@@ -8633,13 +10544,14 @@ def conferencia_das_series(series, lista_explicita=None):
             modos[""] = modos.get("", 0) + 1
             continue
         e = escolha_da_serie(s)
+        if e_estudo(s):
+            modos[md.ESTUDO] = modos.get(md.ESTUDO, 0) + 1
+            continue
         modos[e["modo"]] = modos.get(e["modo"], 0) + 1
         if e["modo"] == md.MODO_AUTO and e["modalidade"] == "CT":
             mot["hnlnl"] = True
         if e["modo"] == md.MODO_PERSO:
-            if (e.get("comparacao") or {}).get("ts"):
-                mot["ts"] = True
-            for p in radai_pelve.protocolos_pedidos(e["protocolos"], e.get("pelve_c19")):
+            for p in radai_axila.protocolos_pedidos(radai_pelve.protocolos_pedidos(e["protocolos"], e.get("pelve_c19")), e.get("mama_drenagens")):
                 k = u"perso:%s" % p
                 modos[k] = modos.get(k, 0) + 1
             for p in (e.get("protocolos_3d") or ()):
@@ -8650,7 +10562,7 @@ def conferencia_das_series(series, lista_explicita=None):
 
 def montar(app, opcoes=None):
     from fastapi import Request
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import HTMLResponse, RedirectResponse
 
     cfg = dict(opcoes or {})
     _CFG.clear()
@@ -8662,8 +10574,13 @@ def montar(app, opcoes=None):
             return {"erro": radai_pelve.CONFLITO}
         return {"erro": "%s: %s" % (type(e).__name__, str(e)[:300])}
 
+    import radai_estudo_pagina
+    radai_estudo_pagina.montar(app)
+
     @app.get("/lote", response_class=HTMLResponse)
-    def _tela():
+    def _tela(protocolo_3d: str = ""):
+        if protocolo_3d == "anatomia_toracica":
+            return RedirectResponse("/estudo/rodar", 307)
         pag = radai_menu.aplicar(_pagina(), "lote")
         try:
             import radai_review
@@ -8887,8 +10804,11 @@ def montar(app, opcoes=None):
             return Response(status_code=404)
         if figura not in FONTES_DAS_FIGURAS:
             return Response(status_code=404)
-        caminho = os.path.join(os.path.dirname(__file__), "data", "ajuda-tasks", figura + ".png")
-        return FileResponse(caminho, media_type="image/png") if os.path.isfile(caminho) else Response(status_code=404)
+        for tipo in ("webp", "png"):
+            caminho = os.path.join(os.path.dirname(__file__), "data", "ajuda-tasks", figura + "." + tipo)
+            if os.path.isfile(caminho):
+                return FileResponse(caminho, media_type="image/" + tipo)
+        return Response(status_code=404)
 
     @app.post("/api/lote/previa_da_entrega")
     async def _previa_da_entrega(request: Request):
@@ -8900,6 +10820,24 @@ def montar(app, opcoes=None):
             ser = c.get("serie") if isinstance(c.get("serie"), dict) else c
             s = (_com_escolhas_da_tela({"series": [ser or {}]}) or [{}])[0]
             return await radai_web.no_threadpool(previa_da_entrega, s)
+        except Exception as e:
+            return _erro(e)
+
+    @app.post("/api/lote/neuro_sequencias")
+    async def _neuro_sequencias(request: Request):
+        """Quais sequências do estudo cada tarefa do NEURO RT vai usar nesta série."""
+        import radai_neuro_rodar
+        try:
+            c = await request.json() or {}
+            s = (_com_escolhas_da_tela({"series": [c.get("serie") or {}]}) or [{}])[0]
+            tarefas = neuro_da_escolha(escolha_da_serie(s))
+            servico = getattr(app.state, "neuro_rt", None)
+            if not tarefas or not radai_neuro_rodar.disponiveis():
+                return {"linhas": []}
+            if servico is None:
+                return {"linhas": [], "espera": True}
+            return {"linhas": await radai_web.no_threadpool(
+                radai_neuro_rodar.sequencias, servico, s, s.get("neuro_series") or (), tarefas)}
         except Exception as e:
             return _erro(e)
 
@@ -8976,8 +10914,7 @@ def montar(app, opcoes=None):
                     incluir_nv=_mot["nv"], incluir_cads=_mot["cads"],
                     incluir_moose=_mot["mse"],
                     incluir_hnlnl=_mot["hnlnl"], origem="lote",
-                    estudos=_modos, problemas=_problemas,
-                    incluir_ts=_mot.get("ts"))}
+                    estudos=_modos, problemas=_problemas)}
 
     @app.post("/api/pipeline/iniciar")
     def _pipeline_iniciar():
@@ -9027,7 +10964,7 @@ def montar(app, opcoes=None):
     @app.post("/api/lote/enfileirar")
     async def _enfileirar(request: Request):
         try:
-            return por_na_fila(_com_escolhas_da_tela(await request.json() or {}))
+            return por_na_fila(exigir_achado_marcado(_com_escolhas_da_tela(await request.json() or {})))
         except Exception as e:
             return _erro(e)
 
@@ -9036,7 +10973,9 @@ def montar(app, opcoes=None):
         from fastapi.responses import JSONResponse as _JR
         try:
             corpo = await request.json() or {}
-            series = _com_escolhas_da_tela(corpo)
+            series = exigir_achado_marcado(_com_escolhas_da_tela(corpo))
+            if any(map(e_estudo, series)):
+                return _JR({"ok": False, "erro": ESTUDO_SEM_SO_POS}, status_code=409)
             marc = cfg.get("marcadores") or {}
             ler = marc.get("read_marker") or (lambda *a: None)
             prontas = []
@@ -9048,6 +10987,13 @@ def montar(app, opcoes=None):
                                status_code=409)
                 from radai_velocidade_tc import incompatibilidade_do_cache
                 escolha = escolha_da_serie(s)
+                if neuro_da_escolha(escolha):
+                    import radai_neuro_rodar
+                    return _JR({"ok": False, "erro": radai_neuro_rodar.SEM_CACHE}, status_code=409)
+                if escolha.get("pelve_c19"):
+                    # GUARDA: a rede da pelve não roda no refazer, e a drenagem pedida agora ficaria de fora sem aviso.
+                    import radai_pelve
+                    return _JR({"ok": False, "erro": radai_pelve.SEM_CACHE}, status_code=409)
                 divergencia = incompatibilidade_do_cache(
                     escolha, done.get("base_tc_mm", "1.5"), done.get("body_ultra", False))
                 if divergencia:

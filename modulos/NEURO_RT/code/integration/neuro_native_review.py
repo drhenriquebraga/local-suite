@@ -10,7 +10,9 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
 from neuro_rt.contracts import validate_identifier
+from neuro_rt.lesion_refine import SCHEMA
 from neuro_rt.result_store import sha256_file
+from neuro_rt.study_protocols import METASTASIS
 
 PLANES = ('axial', 'coronal', 'sagittal')
 
@@ -57,7 +59,7 @@ class NeuroReview:
                         str(ds.get('SeriesInstanceUID',''))!=ref.series_uid or
                         str(ds.get('FrameOfReferenceUID',''))!=ref.frame_of_reference_uid):
                     continue
-                return dict(nome=str(ds.get('PatientName','')).replace('^',' ').strip(),
+                return dict(nome=' '.join(str(ds.get('PatientName','')).replace('^',' ').split()),
                             date=str(ds.get('StudyDate','')),pid=str(ds.get('PatientID','')),
                             espessura_mm=float(ds.get('SliceThickness') or 0) or None)
             except (OSError,ValueError,TypeError,pydicom.errors.InvalidDicomError):
@@ -216,6 +218,35 @@ class NeuroReview:
                  vaso=False, osso=False, caixa=boxes.get(name)) for name,r in rois.items()],
             caixa=boxes.get(None,scene['bounds']),
             eixos=['esq','post','sup'], camadas=[], marcar_ate=45, sem_segmentacao=False, erro='')
+
+    def lesions(self, ident='', revision=0, series_uid=''):
+        """Medidas das metástases de uma revisão, ou da mais nova sobre a série: (dados, estudo, artefatos por nome).
+
+        Estudo que saiu sem medidas devolve só o motivo, em `notice`.
+        """
+        if ident:
+            m = self.store.load_manifest(ident, revision)
+        else:
+            # GUARDA: vale o estudo mais novo, mesmo sem medidas; a tabela de um estudo antigo descreveria outro contorno.
+            _, m = max(self.store.iter_with_metastases(series_uid), key=lambda item: item[0], default=(0, None))
+            if m is None:
+                return None
+        names = {a['logical_name']: a for a in m.artifacts if a['kind'] == 'lesion' and a.get('logical_name')}
+        if 'lesoes.json' in names:
+            checked = self.store.resolve_artifact(m.study_id, names['lesoes.json']['artifact_id'])
+            return (json.loads(checked.path.read_bytes()), m.study_id, {name: a['artifact_id'] for name, a in names.items()})
+        result = next((r for r in m.results if r.model_id == METASTASIS and r.status in ('completed', 'empty')), None)
+        if result is None:
+            return None
+        kept = next((w.details.get('reason') for w in result.warnings if w.code == 'fine_border_unavailable'), None)
+        notice = kept if result.masks else 'none_found'
+        return ({'schema': SCHEMA, 'lesions': [], 'notice': notice}, m.study_id, {}) if notice else None
+
+    def display_grid(self, ticket):
+        _, scene, _, _, _ = self._revision(ticket)
+        low, step = scene['bounds'][0], scene['render_spacing_xyz_mm']
+        return {'indices': lambda lps: [(lps[k] - low[k]) / step[k] for k in (2, 1, 0)],
+                'forma': [scene['planes'][p]['count'] for p in PLANES], 'adquirido': step}
 
     def bounds(self, ticket, rois):
         import numpy as np

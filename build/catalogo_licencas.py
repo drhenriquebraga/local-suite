@@ -25,6 +25,7 @@ MOOSE = "https://github.com/ENHANCE-PET/MOOSE"
 CADS = "https://github.com/murong-xu/CADS"
 NVIDIA = "https://huggingface.co/nvidia/NV-Segment-CT"
 JHU = "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg"
+MUSCLEMAP = "https://github.com/MuscleMap/MuscleMap"
 HNLNL = "https://github.com/putzfn/HNLNL_autosegmentation_trained_models"
 BUTI = "https://huggingface.co/GregoryButi/CT_Brain_Segmentation_Radiotherapy"
 CC_BY = "https://creativecommons.org/licenses/by/4.0/"
@@ -60,6 +61,10 @@ MODEL_CARD = {
     "jhu_rectum": ("JHU/MICA · reto pélvico", "Localização pélvica e refinamento do reto na TC.",
         "Rahul Pemmaraju e colaboradores, Johns Hopkins University", "MIT", "O release de checkpoints não especifica uma licença própria de pesos.",
         JHU, JHU+"/releases/tag/models", "O repositório publica código MIT. A licença para redistribuição ou uso dos pesos deve ser esclarecida com os autores. O modelo publicado foi desenvolvido para pelve masculina."),
+    "musculos_ombro": ("MuscleMap · músculos do ombro", "Músculos que limitam os níveis das drenagens da mama na TC.",
+        "Marnee J. McKay, Kenneth A. Weber II, Evert O. Wesselink, James M. Elliott e colaboradores, MuscleMap", "MIT",
+        "MIT, conforme o repositório do modelo.", MUSCLEMAP, "https://zenodo.org/records/21929873",
+        "Só roda quando uma drenagem da mama é pedida. Os músculos limitam os níveis e não são entregues como contorno."),
     "cads_open": ("CADS open · Dataset556_GC256", "Comparação das estruturas pélvicas e de radioterapia da tarefa 556.",
         "Murong Xu e colaboradores, projeto CADS", "Apache-2.0", "CC BY-SA 4.0", CADS, CADS+"#model-variants",
         "A variante open é a selecionada. Atribuição e compartilhamento pela mesma licença se aplicam segundo os termos. Os conjuntos de treinamento têm termos independentes."),
@@ -153,7 +158,8 @@ def modelos():
         version = meta.get("revisao") or {"totalsegmentator":artefatos.VERSOES["totalsegmentator"],
                     "cads_open":"cads-model-open_v1.0.0", "cads_558":"cads-model-open_v1.0.0", "cubero_hn":"Zenodo 17303778",
                     "moose":"moosez-v.3.1.3", "moose_ribs":"moosez-v.3.1.3",
-                    "jhu_rectum":"release models", "hnlnl":"nnUnet_model_export"}.get(key)
+                    "jhu_rectum":"release models", "hnlnl":"nnUnet_model_export",
+                    "musculos_ombro":"1.4 · Zenodo 21929873"}.get(key)
         links = [("Projeto dos autores",url)]
         if terms:
             links.append(("Termos ou distribuição dos pesos",terms))

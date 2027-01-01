@@ -96,7 +96,7 @@ class QuiasmaEHipofise(unittest.TestCase):
         self.assertEqual(Q.ndi.label(r["quiasma"], np.ones((3, 3, 3)))[1], 1)
 
     def inteiro(self, *partes):
-        self.assertTrue(via.inteira(partes))
+        self.assertEqual(Q.ndi.label(np.logical_or.reduce(partes), np.ones((3, 3, 3)))[1], 1)
 
     def test_o_nervo_chega_ao_quiasma_sem_corte_vazio(self):
         r = Q.montar(self.hu, np.ones(3), self.nervos)
@@ -239,7 +239,8 @@ class QuiasmaEHipofise(unittest.TestCase):
         masks = {**{k: fora["orgaos"][k] for k in Q.DESTINOS}, Q.NERVOS[0]: MascaraCompacta.de(curto)}
         antes = int(curto.sum())
         ditas = []
-        saida._levar_nervos_ao_quiasma(masks, {"optic_chiasm": QUIASMA, Q.NERVOS[0]: FONTE_PADRAO}, fora, ditas.append)
+        saida._levar_nervos_ao_quiasma(masks, {"optic_chiasm": QUIASMA, Q.NERVOS[0]: FONTE_PADRAO}, fora)
+        saida._soldar_via_optica(masks, np.ones(3), ditas.append)
         nervo, quiasma = np.asarray(masks[Q.NERVOS[0]]), np.asarray(masks["optic_chiasm"])
         self.assertGreater(int(nervo.sum()), antes)
         self.assertFalse((nervo & quiasma).any())
@@ -257,7 +258,8 @@ class QuiasmaEHipofise(unittest.TestCase):
         self.assertTrue(motores.quiasma_na_serie(imagem(self.hu), cruas, fora, linhas.append), linhas)
         dos_nervos = cruas["head_glands_cavities"] if eleita == FONTE_PADRAO else fora["reservas"]
         masks = {**fora["orgaos"], **{k: MascaraCompacta.de(np.asarray(dos_nervos[k])) for k in Q.NERVOS}}
-        saida._levar_nervos_ao_quiasma(masks, {**fora["origem"], **dict.fromkeys(Q.NERVOS, eleita)}, fora, linhas.append)
+        saida._levar_nervos_ao_quiasma(masks, {**fora["origem"], **dict.fromkeys(Q.NERVOS, eleita)}, fora)
+        saida._soldar_via_optica(masks, np.ones(3), linhas.append)
         partes = {k: np.asarray(m) for k, m in masks.items()}
         self.assertEqual(int(np.sum(list(partes.values()), 0).max()), 1, "duas estruturas no mesmo voxel")
         for k in Q.NERVOS:
@@ -316,7 +318,8 @@ class QuiasmaEHipofise(unittest.TestCase):
         falta, _ = via.completar(self.nervos[0], self.nervos[0], r["quiasma"], self.hu, np.ones(3), r["plano"][1], True)
         ditas = []
         saida._levar_nervos_ao_quiasma(masks, {"optic_chiasm": QUIASMA, **dict.fromkeys(Q.NERVOS, BUTI)},
-                                       {"elos_opticos": {BUTI: {Q.NERVOS[0]: falta}}}, ditas.append)
+                                       {"elos_opticos": {BUTI: {Q.NERVOS[0]: falta}}})
+        saida._soldar_via_optica(masks, np.ones(3), ditas.append)
         self.assertEqual(ditas, ["via óptica: ainda há falha entre o nervo direito e o quiasma; confira o trajeto"])
 
     def test_haste_de_poucos_voxels_vai_ao_arquivo(self):
@@ -357,7 +360,7 @@ class QuiasmaEHipofise(unittest.TestCase):
         self.assertEqual(set(fora["orgaos"]), {"optic_chiasm"})
         self.assertTrue(any("com os nervos ligados a ele" in x for x in linhas), linhas)
         masks = {"optic_chiasm": fora["orgaos"]["optic_chiasm"], **{k: fora["reservas"][k] for k in Q.NERVOS}}
-        self.assertFalse(via.inteira(list(masks.values())))
+        self.assertGreater(Q.ndi.label(np.logical_or.reduce([np.asarray(m) for m in masks.values()]), np.ones((3, 3, 3)))[1], 1)
         saida._levar_nervos_ao_quiasma(masks, {"optic_chiasm": BUTI, **{k: BUTI for k in Q.NERVOS}}, fora)
         self.inteiro(*masks.values())
 
