@@ -70,12 +70,24 @@ def _consultar(operacao, dados):
             import radai_thumbnail
             pasta, uid = dados["referencia"]
             pedido["bilhete"] = radai_thumbnail.bilhete(pasta, uid)
-        return radai_lung_screen._series_da_escolha(pedido, dados["cfg"])
+        import radai_lung
+        try:
+            return radai_lung_screen._series_da_escolha(pedido, dados["cfg"])
+        except Exception as exc:
+            raise radai_lung.explicar(exc) from exc
     raise ValueError("Consulta desconhecida.")
 
 
 class ConsultaOcupada(ValueError):
     pass
+
+
+class ErroNoFilho(ValueError):
+    """A falha do outro processo chega com a frase inteira: molde e valores, para a tela traduzir."""
+
+    def __init__(self, resposta):
+        super().__init__(resposta["erro"])
+        self.molde, self.valores = resposta.get("molde"), resposta.get("valores") or []
 
 
 def erro_da_consulta(exc):
@@ -92,7 +104,13 @@ def erro_da_consulta(exc):
 
 async def consultar_pastas(request, dados, operacao):
     try:
-        return await ler(request, operacao, dados, prazo=PRAZO_PASTA)
+        try:
+            return await ler(request, operacao, dados, prazo=PRAZO_PASTA)
+        except TimeoutError:
+            # GUARDA: a segunda leitura é só do disco desta estação, que acorda com a primeira. Rede sem resposta não prende a tela em dobro.
+            if _externa(operacao, dados):
+                raise
+            return await ler(request, operacao, dados, prazo=PRAZO_PASTA)
     except (OSError, ValueError) as exc:
         return {"caminho": dados.get("caminho", ""), "pastas": [], "arquivos": [],
                 "unidades": [], **erro_da_consulta(exc)}
@@ -183,10 +201,10 @@ async def ler(request, operacao, dados, prazo=120):
                 raise TimeoutError("O tempo de leitura da pasta se esgotou.")
         saida, _ = conversa.result()
         if processo.returncode:
-            raise ValueError("O processo de leitura foi interrompido.")
+            raise ValueError("A leitura parou no meio, quase sempre por falta de memória. Feche outros programas e tente de novo.")
         resposta = json.loads(saida)
         if "erro" in resposta:
-            raise ValueError(resposta["erro"])
+            raise ErroNoFilho(resposta)
         return resposta["dados"]
     finally:
         try:
@@ -209,5 +227,5 @@ if __name__ == "__main__":
         with contextlib.redirect_stdout(sys.stderr):
             resposta = {"dados": _consultar(operacao, dados)}
     except Exception as exc:
-        resposta = {"erro": str(exc)[:500]}
+        resposta = {"erro": str(exc)[:500], "molde": getattr(exc, "molde", None), "valores": getattr(exc, "valores", None)}
     sys.stdout.buffer.write(json.dumps(resposta, ensure_ascii=False).encode("utf-8"))

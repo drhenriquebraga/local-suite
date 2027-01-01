@@ -238,6 +238,7 @@ class NodulosPequenos(unittest.TestCase):
             dito = " ".join(str(c.args[1]) for c in log.call_args_list)
             self.assertIn("2 na busca; 1 ponto(s) com menos de 3 mm fora da conta e do contorno", dito)
             self.assertFalse(np.asarray(cruas["lung_nodules"]["lung_nodules"])[5, 5, 5])
+            self.assertEqual(cruas["lung_nodules"].pontos_fora, 1)
             log.reset_mock()
             engine._mascaras_do_arr(np.ones_like(rot), "lung_nodules", None, {}, False, espacamento=(1.5, 1.5, 1.5))
             self.assertIn("a busca não encontrou nódulo", " ".join(str(c.args[1]) for c in log.call_args_list))

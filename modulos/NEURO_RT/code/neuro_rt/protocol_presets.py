@@ -7,7 +7,7 @@ import threading
 import uuid
 
 from .result_store import atomic_json
-from .study_protocols import validate_delivery_plan
+from .study_protocols import restored_plan, stored_plan, validate_delivery_plan
 
 SCHEMA = 'neuro-rt/protocols/1'
 
@@ -54,7 +54,7 @@ class ProtocolPresets:
         for row in rows:
             if modality is None or row.get('modality') == modality:
                 try:
-                    result.append(self._record(row,row.get('id')))
+                    result.append(self._record({**row, 'plan': restored_plan(row.get('plan'))},row.get('id')))
                 except ValueError:
 
 
@@ -66,6 +66,7 @@ class ProtocolPresets:
             raise ValueError('Protocolo NEURO inválido.')
         ident = row.get('id') or 'p' + uuid.uuid4().hex
         record = self._record(row,ident)
+        record['plan'] = stored_plan(record['plan'])
         with self.storage() as path:
             rows = self._read(path)
             existing = False

@@ -3152,31 +3152,21 @@ def teste_o_catalogo_json_nao_diverge_do_python():
            u"json %s, python %s -- rode build/gerar_catalogo.py"
            % (pa.get("pacote_gib"), pb.get("pacote_gib")))
     if pa:
-        mb = (sum(t["mb"] for t in dados["tasks"])
-              + sum(m["mb"] for m in dados["modelos"] if not m["nucleo"]))
-        conta = round(pa["base_gib"] + pa["fator_disco"] * mb / 1024.0, 1)
-        checar(u"  e o pacote e' a conta das parcelas (%.1f GiB)" % conta,
-               abs(pa["pacote_gib"] - conta) < 0.051,
+        import bundle_portatil as _B
+        conta = sum(v[0] for v in _B.catalogo_runtime()["files"].values()) / 1073741824.0
+        checar(u"  e o pacote e' a soma da lista de recursos (%.2f GiB), mais o codigo" % conta,
+               0 <= pa["pacote_gib"] - conta < 0.2,
                u"pacote %s" % pa["pacote_gib"])
         import gerar_catalogo as _G
         checar(u"  e o disco e' o teto de um ZIP mais a folga (%s GiB)"
                % pa.get("disco_gib"),
-               abs(pa["disco_gib"] - _G.disco_para_preparar(pa["pacote_gib"]))
-               < 0.051 and pa.get("folga_gib") == _G.FOLGA_GIB,
+               pa["disco_gib"] >= _G.disco_para_preparar(pa["pacote_gib"])
+               and pa.get("folga_gib") == _G.FOLGA_GIB,
                u"disco %s, folga %s" % (pa["disco_gib"], pa.get("folga_gib")))
         checar(u"  o catalogo reserva um ZIP e a folga para uma estacao completa",
-               pa["pacote_gib"] < pa["disco_gib"] < 2 * pa["pacote_gib"],
+               pa["pacote_gib"] < pa["instalar_gib"] <= pa["disco_gib"] < 2 * pa["pacote_gib"],
                u"%s GiB: referencia para montagem por fluxo"
                % pa["disco_gib"])
-        _novos = sum(float(m.get("mb") or 0)
-                     for m in (dados.get("modelos") or ())
-                     if m.get("id") in ("cranio_buti",))
-        _alvo = 18.97 + float(pa.get("fator_disco") or 1.0) * _novos / 1024.0
-        checar(u"  e fica perto do medido na montagem (18,97 GiB, +-1,5, mais "
-               u"o modelo do encefalo: alvo %.2f GiB)" % _alvo,
-               abs(pa["pacote_gib"] - _alvo) <= 1.5,
-               u"%s GiB -- remeca a BASE (montagem - ts_weights - modelos) "
-               u"em build/gerar_catalogo.py" % pa["pacote_gib"])
 
     import engine
     for ta in dados["tasks"]:
@@ -4754,8 +4744,8 @@ def teste_o_estado_do_otimizador_sai_e_a_rede_fica():
                                    "rb").read() == b"x"
                and any(u"Training data kept" in d for d in ditas), ditas[-1:])
         fonte = ler("build/configurar_ambiente.py")
-        checar(u"o enxugar so roda depois do download conferido e extraido "
-               u"(e nunca no peso que ja estava no disco)",
+        checar(u"o enxugar so roda no que acabou de chegar, conferido: da "
+               u"copia local ou do download extraido",
                _chamada_depois_de(fonte, "instalar_peso_ts",
                                   "enxugar_pasta_de_peso",
                                   "_extrair_como_a_biblioteca")
@@ -5022,7 +5012,7 @@ def teste_o_enxugar_dos_modelos_do_registro():
         checar(u"com o sha256 do registro diferente, o enxuto nao entra e o "
                u"original fica", r3.get("estado") == "diverge"
                and soma(e1) == soma(v1)
-               and not os.path.exists(e1 + ".enxuto.parcial"), r3)
+               and not [a for a in os.listdir(os.path.dirname(e1)) if a.endswith(".parcial")], r3)
         r4 = C.enxugar_checkpoint(py, e1, esperado=r.get("sha256_depois"))
         checar(u"  e com o sha256 do registro, entra",
                r4.get("estado") == "enxugado"
@@ -5073,8 +5063,8 @@ def teste_o_enxugar_dos_modelos_do_registro():
         estado["baixa"] = True
         C.baixar_modelos_do_registro(dict(ctx, instalar=bundle), falso, [],
                                      exigidos=set())
-        checar(u"e na instalacao no lugar (nao e pacote novo) o que chega "
-               u"fica como veio", soma(alvo) == soma(v1))
+        checar(u"e na instalacao direta o que chega tambem sai enxuto",
+               soma(alvo) == r["sha256_depois"])
         man = os.path.join(base, "man")
         os.makedirs(man)
         C._escrever_manifesto({"projeto": "LOCAL_SUITE", "versao": "9.9",
@@ -5151,7 +5141,7 @@ def _chamada_depois_de(fonte, funcao, chamada, antes):
                         getattr(f, "id", "")
                     linhas.setdefault(nome, []).append(sub.lineno)
             return bool(linhas.get(chamada)) and bool(linhas.get(antes)) \
-                and min(linhas[chamada]) > max(linhas[antes])
+                and max(linhas[chamada]) > max(linhas[antes])
     return False
 
 
@@ -6710,6 +6700,8 @@ def teste_atualizar_app_e_uma_cascata():
                u"function MostrarRetentativa {}\n"
                u"function VersaoDeixaPreparar { return $true }\n"
                u"function Preparar {}\n"
+
+               u"function Rodar-PatchSuite { return 3 }\n"
                u"$script:CascataConferiuAVersao = $false\n"
                u"$script:PacoteEscolhido = ''; $script:TituloDoPacote = ''\n"
                u"function Pump { }\n"

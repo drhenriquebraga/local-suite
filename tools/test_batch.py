@@ -40,6 +40,8 @@ import _componentes
 os.environ["RADAI_CALIB_DIR"] = _tempfile.mkdtemp(prefix="radai_ac_lote_")
 
 os.environ["RADAI_REGISTRO_DIR"] = _tempfile.mkdtemp(prefix="radai_ac_lote_reg_")
+_PROTOCOLOS_RM = ("snc_rm", "neuro_completa_rm", "neuro_nucleos_rm", "hipocampos_rm", "quiasma_rm", "metastases_rm",
+                  "glioma_rm", "glioma_pos_rm", "meningioma_rm", "coluna_rm", "abdome_rm", "pelve_rm", "corpo_rm")
 _REGISTRO_DO_REPOSITORIO = _componentes.fonte("app/registro")
 
 
@@ -736,8 +738,9 @@ def teste_o_carrinho_atravessa_a_troca_de_pasta():
     checar(u"`varrer` nao zera a inclusao",
            not re.search(r"(?m)^(?!\s*//)\s*INCL\s*=\s*\{\s*\}", corpo),
            u"a linha que matava a escolha na troca de pasta")
+    novas = _corpo_js(pag, u"_ltSelecionarNovas")
     checar(u"  e a sugestao vale UMA VEZ por serie",
-           u"if(VISTAS[" in corpo and u"VISTAS[k] = true" in corpo,
+           u"if(VISTAS[" in novas and u"VISTAS[k] = true" in novas,
            u"sem isto, revarrer devolve ao carrinho o que a pessoa tirou")
     checar(u"  e a serie do carrinho e trocada pela recem-lida",
            u"CARRINHO[k] = s" in corpo,
@@ -767,7 +770,7 @@ def teste_o_carrinho_atravessa_a_troca_de_pasta():
            u"CARRINHO = {}" not in corpo_m and u"porNoCarrinho(s" in corpo_m)
     corpo_env = _sem_comentario_js(_corpo_js(pag, u"mandarParaAFila"))
     checar(u"o envio a fila limpa a selecao pela faxina que NAO pergunta",
-           u"limparSelecao()" in corpo_env
+           u"porNoCarrinho(s, false)" in corpo_env
            and u"esvaziarSelecao(" not in corpo_env
            and u"esvaziarCarrinho(" not in corpo_env
            and u"perguntar(" not in corpo_env,
@@ -791,7 +794,7 @@ def teste_o_carrinho_atravessa_a_troca_de_pasta():
            corpo_limp[:160])
     _p = pag.index(u"function perguntar(")
     checar(u"  e `perguntar` cai no confirm nativo sem a biblioteca",
-           u"window.uiPainel" in pag[_p:_p + 700]
+           u"window.uiConfirmar" in pag[_p:_p + 700]
            and u"confirm(" in pag[_p:_p + 700])
 
     import radai_batch as _b
@@ -901,7 +904,8 @@ def teste_a_tabela_agrupa_por_estudo():
            u"a aspa do JSON fecha o atributo no meio -- o botao nao faz nada")
     corpo = _corpo_js(pag, u"pintarTabela")
     checar(u"a ordem das linhas continua sendo a dos estudos",
-           u"gruposDeEstudo()" in corpo and u"linhaDaSerie" in corpo)
+           u"gruposDeEstudo()" in corpo and u"linhasDoEstudo(" in corpo
+           and u"linhaDaSerie" in _corpo_js(pag, u"linhasDoEstudo"))
 
 
 def teste_os_tres_cards_e_o_turno_da_noite():
@@ -961,8 +965,8 @@ def teste_o_nome_do_paciente_aparece_na_tela_e_so_nela():
     secao(u"o nome do paciente aparece na tela, e so nela")
     import radai_batch as LT
 
-    casos = [(u"FANTOMA^JOAO^C^^", u"JOAO C FANTOMA"),
-             (u"ISCA^PAULO^R B^^", u"PAULO R B ISCA"),
+    casos = [(u"FANTOMA^JOAO^C^^", u"FANTOMA JOAO C"),
+             (u"ISCA^PAULO^R B^^", u"ISCA PAULO R B"),
              (u"SOBRENOME", u"SOBRENOME"),
              (u"", u""), (None, u"")]
     for bruto, esperado in casos:
@@ -1148,7 +1152,7 @@ def teste_o_dropdown_do_rodar_agora_executa_a_trava_das_categorias():
     _mr = L.opcoes_da_tela("MR")
     checar(u"  e os da RM sao os dela (SNC, Coluna e Abdomen)",
            [p["cod"] for p in _mr.get("protocolos") or ()]
-           == ["snc_rm", "coluna_rm", "abdome_rm"],
+           == list(_PROTOCOLOS_RM),
            str([p["cod"] for p in _mr.get("protocolos") or ()]))
     cp = [p for p in opc.get("protocolos") or () if p["cod"] == "cabeca_pescoco"]
     checar(u"o Cabeca e Pescoco avancado inclui os escalenos, os modelos eleitos e os "
@@ -1204,15 +1208,15 @@ def teste_o_dropdown_do_rodar_agora_executa_a_trava_das_categorias():
            u"saiu: o servidor nao manda dependencia nenhuma",
            opc.get("ao_ligar") == {}, str(opc.get("ao_ligar")))
     comp = [(c["cod"], c.get("disponivel")) for c in opc.get("comparacao") or ()]
-    checar(u"a comparacao: TS cru, NV, CADS e MOOSE, todos disponiveis na TC",
-           comp == [("ts", True), ("nv", True), ("cads", True),
+    checar(u"a comparacao: NV, CADS e MOOSE, todos disponiveis na TC",
+           comp == [("nv", True), ("cads", True),
                     ("mse", True)], str(comp))
     comp_mr = [(c["cod"], c.get("disponivel"))
                for c in _mr.get("comparacao") or ()]
-    checar(u"  e na RM so o TS cru (os tres modelos sao de TC), com o motivo",
-           comp_mr == [("ts", True), ("nv", False), ("cads", False),
+    checar(u"  e na RM nenhum (os tres modelos sao de TC), com o motivo",
+           comp_mr == [("nv", False), ("cads", False),
                        ("mse", False)]
-           and all(c.get("porque_nao") for c in _mr["comparacao"][1:]),
+           and all(c.get("porque_nao") for c in _mr["comparacao"]),
            str(comp_mr))
     checar(u"  e cada uma diz se esta instalada e a licenca",
            all("instalado" in c and "licenca" in c
@@ -1288,7 +1292,7 @@ def teste_o_dropdown_do_rodar_agora_executa_a_trava_das_categorias():
            u"chaves 0/1, comparacao e o «x» do OAR",
            p0.get("modo") == "perso" and p0.get("protocolos") == ["torax_mama"]
            and p0.get("tasks") == {"lung_nodules": 1, "abdominal_muscles": 0}
-           and p0.get("comparacao") == {"ts": 1, "nv": 1, "cads": 0, "mse": 0}
+           and p0.get("comparacao") == {"nv": 1, "cads": 0, "mse": 0}
            and p0.get("oar_fora") == ["heart", "bag_bowel"], str(p0))
     checar(u"  e a escolha da v8.2 que veio junto sai, e fica o nome dela",
            "estudos" not in p0 and p0.get("legado_v82") == ["estudos"],
@@ -1302,7 +1306,7 @@ def teste_o_dropdown_do_rodar_agora_executa_a_trava_das_categorias():
            and "protocolos" not in p2, str(p2))
     checar(u"na RM o protocolo de TC cai, e NV/CADS/MOOSE ficam em 0",
            p3.get("protocolos") == ["abdome_rm"]
-           and p3.get("comparacao") == {"ts": 1, "nv": 0, "cads": 0, "mse": 0},
+           and p3.get("comparacao") == {"nv": 0, "cads": 0, "mse": 0},
            str(p3))
     checar(u"somente os dois protocolos SBRT habilitam os adornos do torax",
            all(L.torax_pedido({"modo": "perso", "protocolos": [cod]}) is True
@@ -1554,7 +1558,7 @@ def teste_a_coluna_de_modalidade_roteia_os_plugins_da_linha():
                    cods_ct != cods_mr,
                    u"CT=%s | MR=%s" % (cods_ct, cods_mr))
             checar(u"e a de RM traz os protocolos dela (SNC, Coluna e Abdomen)",
-                   cods_mr == ["snc_rm", "coluna_rm", "abdome_rm"], str(cods_mr))
+                   cods_mr == list(_PROTOCOLOS_RM), str(cods_mr))
             checar(u"que nao aparecem na de TC",
                    not (set(cods_mr) & set(cods_ct)), str(cods_ct))
             _cmp_mr = dict((c["cod"], c.get("disponivel"))
@@ -1647,8 +1651,8 @@ def teste_a_coluna_de_modalidade_roteia_os_plugins_da_linha():
            u"«nao sei» nao pode virar recusa")
 
     pag = L._pagina()
-    i = pag.find(u"<tr><th>Paciente</th>")
-    cab = pag[i:pag.find(u"</tr>", i)] if i >= 0 else u""
+    i = pag.find(u'<tr id="ft_nomes">')
+    cab = re.sub(u'<th [^>]*>', u"<th>", pag[i:pag.find(u"</tr>", i)]) if i >= 0 else u""
     p_data = cab.find(u"<th>Data</th>")
     p_mod = cab.find(u"<th>Modalidade</th>")
     p_cor = cab.find(u"<th>Cortes</th>")
@@ -1658,7 +1662,7 @@ def teste_a_coluna_de_modalidade_roteia_os_plugins_da_linha():
            % (p_data, p_mod, p_cor))
     n_th = cab.count(u"<th>")
     checar(u"e os dois `colspan` acompanham as %d colunas" % n_th,
-           (u"colspan=%d " % n_th) in pag and (u'colspan="%d"' % n_th) in pag,
+           n_th == 10 and pag.count(u'colspan="%d"' % n_th) >= 4,
            u"colspan desalinhado quebra a previa e a linha do vazio")
 
     import engine as _eng
@@ -1784,6 +1788,8 @@ class _SaidaEspia(object):
     def _alvo(self, infixo):
         return os.path.join(u"espia", self._rs.replace(
             u"RS_RadAI_", u"RS_RadAI_" + infixo))
+
+    lados = ()
 
     def __getattr__(self, nome):
         if nome.startswith(u"__") or nome.startswith(u"meta_do_"):
@@ -1955,8 +1961,8 @@ def teste_o_modo_e_da_serie_e_chega_ao_motor():
         checar(u"AUTO e FAST antigo entregam STUDY sem rotinas de comparacao",
                all(_lado[k] == [] for k in ("fast", "auto", "sem")), str(_lado))
         cmp = (an["perso"].get("full_e_oar") or {}).get("comparadores") or {}
-        checar(u"os comparadores TS, NV e MOOSE escolhidos seguem no STUDY",
-               set(cmp) == {"ts", "nv", "mse"} and cmp["ts"] is True
+        checar(u"os comparadores NV e MOOSE escolhidos seguem no STUDY, e o TS cru de um pedido antigo nao",
+               set(cmp) == {"nv", "mse"}
                and set(_lado["perso"]) == {"rodou_nv", "rodou_mse"}, str(cmp))
         _dm = dict((c, (dones.get(u) or {}).get("modo")) for c, u in
                    uids.items())
@@ -1982,14 +1988,14 @@ def teste_o_modo_e_da_serie_e_chega_ao_motor():
         checar(u"ISCA: trocar PERSONALIZADO por AUTO altera o modo no gravador",
                achou and m1 == "auto", str(m1))
         achou, f2 = _com(u"        if _origem == _md.MODO_PERSO:\n"
-                         u"            if ts_cru_pedido(s):",
+                         u"            if _mot.get(\"nv\"):",
                          u"        if True:\n            if True:",
                          "<isca-lado>")
         _rodar_as_quatro(f2)
         compar = ((_SaidaEspia.anotado.get(uids["fast"]) or {}).get(
             "full_e_oar") or {}).get("comparadores") or {}
-        checar(u"ISCA: forcar a comparacao no AUTO inclui o TS sem pedido",
-               achou and compar.get("ts") is True, str(compar))
+        checar(u"ISCA: forcar a comparacao no AUTO inclui o NV sem pedido",
+               achou and "nv" in compar, str(compar))
         achou, f3 = _com(u"                     modo=(_origem if _origem in "
                          u"_md.MODOS_DA_SERIE\n", u"                     "
                          u"modo=(None if _origem in _md.MODOS_DA_SERIE\n",
@@ -2182,9 +2188,8 @@ def teste_os_niveis_cervicais_saem_pelo_rodar_agora():
                            for l in a.split(u"\n")),
                str([l[:50] for a in _aj.values() for l in a.split(u"\n")
                     if l not in _lits]))
-        checar(u"a ajuda dos comparadores explica o modelo dentro do mesmo RTSTRUCT",
-               all("mesmo RTSTRUCT" in a and "modelo" in a
-                   for c, a in _aj.items() if c != "hnlnl"), str(_aj))
+        checar(u"a ajuda dos comparadores não diz que eles entram no mesmo RTSTRUCT",
+               len(_aj) > 1 and not any("mesmo RTSTRUCT" in a for a in _aj.values()), str(_aj))
         checar(u"nenhuma ajuda de motor tem crase (a tela a mostraria)",
                all(u"`" not in a for a in _aj.values()),
                str([c for c, a in _aj.items() if u"`" in a]))
@@ -2430,7 +2435,7 @@ def teste_a_conferencia_soma_os_modos_das_series():
                % (rv.get("tasks"), so_base))
         sai = dict((c["cod"], c["sai"]) for c in rv.get("conjuntos") or ())
         checar(u"a fila anuncia STUDY único com comparadores no mesmo arquivo",
-               sai == {"oar": True} and _pedido.get("incluir_ts") is True, str(sai))
+               sai == {"oar": True} and not _pedido.get("incluir_ts"), str(sai))
         checar(u"modelos solicitados continuam na conferência das tarefas",
                _pedido.get("incluir_hnlnl") and _pedido.get("incluir_nv")
                and _pedido.get("incluir_cads") and _pedido.get("incluir_moose"))
@@ -2731,6 +2736,8 @@ def teste_a_modalidade_e_o_registro_saem_da_serie():
                           u"em CPU")
             return {"estruturas": ["Liver_ai"], "oar": "", "full": ""}
 
+        lados = ()
+
         def __getattr__(self, nome):
             return lambda *a, **k: None
 
@@ -2875,7 +2882,7 @@ def teste_a_modalidade_e_o_registro_saem_da_serie():
            _pr.get("modo") == "perso"
            and _pr.get("protocolos") == ["torax_mama"]
            and "trunk_cavities" in (_pr.get("tasks_ligadas") or ())
-           and _pr.get("comparacao") == {"ts": 0, "nv": 0, "cads": 0,
+           and _pr.get("comparacao") == {"nv": 0, "cads": 0,
                                          "mse": 0}
            and "remocoes" not in _pr
            and isinstance(_pr.get("travamentos"), list), str(_pr)[:300])
@@ -2965,6 +2972,8 @@ def teste_a_rm_sem_modo_nao_roda_a_base_de_tc():
         def full_e_oar(self, *a, **k):
             _rs_dublado(self, self._a[2], self._a[3])
             return {}
+
+        lados = ()
 
         def __getattr__(self, nome):
             return lambda *a, **k: None
@@ -3387,6 +3396,8 @@ def teste_a_primeira_entrega_vale_no_lote():
             _rs_dublado(self, self._a[2], self._a[3])
             return {"estruturas": ["Liver_ai"], "oar": "", "full": ""}
 
+        lados = ()
+
         def __getattr__(self, nome):
             return lambda *a, **k: None
 
@@ -3640,6 +3651,8 @@ def teste_rodar_agora_nao_apaga_a_entrega_de_outra_serie_da_pasta():
                 _rtstruct_de_teste(alvo)
                 self.gravados.append(cod)
             return {"estruturas": ["Liver_ai"], "oar": "", "full": ""}
+
+        lados = ()
 
         def __getattr__(self, nome):
             return lambda *a, **k: None
@@ -3995,6 +4008,8 @@ console.log('JSON:' + JSON.stringify(CAP));
                 _rtstruct_de_teste(self._alvo(RS.POR_COD[c]["infixo"]))
                 self.gravados.append(c)
             return {"estruturas": ["Liver_ai"], "oar": "", "full": ""}
+
+        lados = ()
 
         def __getattr__(self, nome):
             return lambda *a, **k: None
@@ -4561,6 +4576,8 @@ def _uma_serie_com_passos(passos, falhar=False, isca=None, run_ts=None,
                 ent["oar_fora_por_regiao"] = dict(fora_regiao)
             return ent
 
+        lados = ()
+
         def __getattr__(self, nome):
             return lambda *a, **k: None
 
@@ -4738,6 +4755,11 @@ def teste_a_task_marcada_que_falha_nao_derruba_a_serie():
            and tf[0].get("task") == "breasts"
            and tf[0].get("classe") == "recurso"
            and "MemoryError" in (tf[0].get("erro") or ""), str(tf))
+    vazia, _ = _uma_serie_com_passos([], run_ts=lambda ref, t, **k: _run(ref, t) if t == "breasts" else {},
+                                     protocolos=["torax_mama"], cfg=cfg)
+    checar(u"  e, sem estrutura nenhuma, a serie que falha diz que task falhou",
+           "nenhuma estrutura gerada" in str(vazia.get("erro"))
+           and [f.get("task") for f in vazia.get("tasks_falharam") or []] == ["breasts"], str(vazia)[:300])
     done = json.loads(dones[-1]) if dones else {}
     checar(u"o `done` diz o que rodou e o que nao saiu",
            "breasts" not in (done.get("tasks_ok") or [])
@@ -5454,7 +5476,7 @@ def teste_a_serie_do_lote_manda_o_toast_do_windows():
         src = inspect.getsource(L._uma_serie)
         alvo = u'_notificar_a_serie("ok"'
         ns = dict(vars(L))
-        exec(compile(src.replace(alvo, u'(lambda *a, **k: None)("ok"', 1),
+        exec(compile(src.replace(alvo, u'(lambda *a, **k: None)("ok"'),
                      "<isca-toast>", "exec"), ns)
         _uma_serie_com_passos([], gravados=["oar", "full"],
                               fn=ns["_uma_serie"])
@@ -5491,7 +5513,7 @@ def teste_o_caso_leva_o_processamento_da_v83():
     import radai_records as RG
     esc = L.escolha_da_serie({"modo": "perso", "protocolos": ["torax_mama"],
                               "tasks": {"abdominal_muscles": 0},
-                              "comparacao": {"ts": 1}})
+                              "comparacao": {"nv": 1}})
     meta = {"regras_de_gravacao": [
         {"regra": u"R1 borda do campo", "nome": "lung_left", "cm3": 12.0,
          "inteira": True, "motivo": u"grande na borda cranial"}],
@@ -5519,7 +5541,7 @@ def teste_o_caso_leva_o_processamento_da_v83():
     checar(u"o modo, os protocolos, a chave desligada e a comparacao",
            pr.get("modo") == "perso" and pr.get("protocolos") == ["torax_mama"]
            and pr.get("tasks_desligadas") == ["abdominal_muscles"]
-           and pr.get("comparacao", {}).get("ts") == 1, str(pr)[:200])
+           and pr.get("comparacao", {}).get("nv") == 1, str(pr)[:200])
     checar(u"as remocoes R1-R4 do entregue, pela funcao do vigia (a regra "
            u"CURTA, e a frase inteira no comeco do motivo)",
            pr.get("remocoes") == RG.remocoes_do_full(
@@ -5647,8 +5669,8 @@ def teste_as_chaves_da_tela_e_o_servidor_concordam():
     import json as _json
     import radai_modes as _md
     pag = L.PAGINA
-    nomes = (u"chavesDeFabrica", u"_porTask", u"_arrastavel", u"complementoLigado", u"tasksLigadas", u"_soAsDele",
-             u"_acompanhantes",
+    nomes = (u"chavesDeFabrica", u"_porTask", u"_arrastavel", u"_levadas", u"complementoLigado", u"tasksLigadas", u"_soAsDele",
+             u"_acompanhantes", u"_ligadoNaChave", u"_opcoesDaChave", u"_drenagensDaMama",
              u"ligarProtocolo", u"ligarSelecaoLivre", u"ligarProtocolo3d",
              u"chaveDaTask", u"chavesFinais",
              u"_compBloqueada", u"comparacaoDe", u"_ppsDaSerie",
@@ -5707,7 +5729,8 @@ def teste_as_chaves_da_tela_e_o_servidor_concordam():
             continue
         quer = arrastaveis(list(p.get("tasks") or ()) + list(p.get("motores") or ()),
                            p.get("achados") or ())
-        quer.update(t["task"] for t in opc["tasks"] if t.get("complemento")
+
+        quer.update(t["task"] for t in opc["tasks"] if t.get("complemento") and t["task"] != "prv_da"
                     and t.get("instalado") and cod in t["protocolos"])
         checar(u"[%s] o protocolo liga SO as tasks dele" % cod,
                set(r["ligadas"]) == quer,
@@ -5808,8 +5831,8 @@ def teste_a_linha_da_serie_e_o_modal_do_turno_da_v83():
     checar(u"  e so o PERSONALIZADO leva protocolos, chaves, comparacao e o «x»",
            u"d.modo === 'perso'" in corpo_pl and u"d.oar_fora" in corpo_pl
            and u"d.comparacao" in corpo_pl and u"d.tasks = chavesFinais" in corpo_pl)
-    i = pag.find(u"<tr><th>Paciente</th>")
-    cab = pag[i:pag.find(u"</tr>", i)]
+    i = pag.find(u'<tr id="ft_nomes">')
+    cab = re.sub(u'<th [^>]*>', u"<th>", pag[i:pag.find(u"</tr>", i)])
     checar(u"a coluna do modo e a ULTIMA, e a das acoes a penultima",
            cab.endswith(u"<th>Ações</th><th>Modo</th>")
            and u"Processamento" not in cab, cab[-80:])
@@ -5829,7 +5852,7 @@ def teste_a_linha_da_serie_e_o_modal_do_turno_da_v83():
            and u"data-ui-balao" not in _corpo_js(L.PAGINA, u"seletorAcabamento"))
     pt = _corpo_js(L.PAGINA, u"pintarTabela")
     checar(u"  e os seletores soltam o `resize` antes de a tabela ser trocada",
-           0 <= pt.find(u"_soltarSeletores();") < pt.find(u"el('tab').innerHTML=")
+           0 <= pt.find(u"_soltarSeletores();") < pt.find(u"el('tab_corpo').innerHTML=")
            and u"removeEventListener('resize'" in _corpo_js(L.PAGINA, u"_soltarSeletores"))
     checar(u"  e o modo e decidido na inclusao: nasce AUTO",
            u"if(!e.modo) e.modo = MODO_DE_FABRICA;" in _corpo_js(L.PAGINA,
@@ -6411,7 +6434,8 @@ def teste_os_constritores_na_previa_so_com_o_pescoco():
 def teste_a_rm_sagital_nao_e_reconstrucao_impropria():
     secao(u"a lista: a RM sagital nao e «reconstrucao coronal ou sagital»")
     fontes = [_corpo_js(L.PAGINA, n) for n in (u"linhaDaSerie",
-                                                u"modalidadeDe")]
+                                                u"modalidadeDe",
+                                                u"_htmlDaPronta", u"_seqHTML")]
     checar(u"as funcoes da linha estao na pagina", all(fontes))
     if not all(fontes):
         return
@@ -6600,7 +6624,7 @@ def teste_o_pericardio_nasce_ligado_no_personalizado():
 
     pag = L.PAGINA
     nomes = (u"chavesDeFabrica", u"_porTask", u"_arrastavel", u"tasksLigadas", u"chaveDaTask",
-             u"_acompanhantes", u"complementoLigado",
+             u"_acompanhantes", u"_ligadoNaChave", u"_opcoesDaChave", u"_drenagensDaMama", u"_levadas", u"complementoLigado",
              u"ligarSelecaoLivre", u"chavesFinais", u"_ppsDaSerie",
              u"_ppDaSerie", u"_travadasPeloPp", u"tasksDeFabrica",
              u"reiniciarProtocolo", u"protocolos3dLigados", u"protocolosLigados")
@@ -6851,7 +6875,13 @@ def teste_o_marcador_so_com_rtstruct_no_disco():
     fn = [n for n in ast.walk(ast.parse(fonte))
           if isinstance(n, ast.FunctionDef) and n.name == "_uma_serie"]
     linhas = {"exigir": None, "entregou": None, "done": None}
+
+    prontas = {id(x) for n in (ast.walk(fn[0]) if fn else ())
+               if isinstance(n, ast.If) and getattr(n.test, "id", "") == "_pronta"
+               for x in ast.walk(n)}
     for n in ast.walk(fn[0]) if fn else ():
+        if id(n) in prontas:
+            continue
         if isinstance(n, ast.Call):
             nome = getattr(n.func, "id", None) or getattr(n.func, "attr", "")
             if nome == "exigir_rtstruct_no_disco":

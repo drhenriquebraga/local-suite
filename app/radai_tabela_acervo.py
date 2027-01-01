@@ -2,6 +2,8 @@
 import json
 import os
 
+from radai_dicom import nome_de_pessoa
+
 COLUNAS = (u"Data do exame", u"Paciente", u"ID", u"Modalidade", u"Cortes",
            u"Espessura", u"Estruturas", u"Modo", u"Esforço", u"Tasks", u"Contornada em",
            u"Levou", u"Abrir")
@@ -20,14 +22,44 @@ def _bilhete(pasta, uid):
 
 
 def _chave(pasta, uid):
-    return (os.path.normcase(os.path.abspath(str(pasta or u""))), str(uid or u""))
+    from radai_dicom import sem_prefixo
+    return (os.path.normcase(os.path.abspath(sem_prefixo(str(pasta or u"")))), str(uid or u""))
 
 
-def linhas(limite=LIMITE, parar=None, com_arquivo=False):
+def _preparadas(parar=None):
+    """As séries que o Watcher desta estação preparou, por (pasta, uid)."""
+    try:
+        import radai_guarda
+        return {_chave(r.get("pasta"), r.get("uid")): r for r in radai_guarda.listar(parar) if r.get("pasta") and r.get("uid")}
+    except Exception:
+        return {}
+
+
+def _com_as_preparadas(fora, limite, parar):
+    """Marca as que o Watcher preparou e põe na frente as que ainda não têm RTSTRUCT."""
+    import radai_thumbnail
+    prontas = _preparadas(parar)
+    for linha in fora:
+        if prontas.pop(_chave(*radai_thumbnail.resolver(linha["bilhete"])), None):
+            linha["preparada"] = True
+    novas = [{"bilhete": _bilhete(r["pasta"], r["uid"]), "uid8": str(r["uid"])[-8:], "pid": str(r.get("pid") or u""),
+              "date": str(r.get("date") or u""), "estruturas": int(r.get("estruturas") or 0), "secs": 0, "quando": str(r.get("quando") or u"").replace("T", " "),
+              "esforco": None, "modalidade": r.get("modalidade") or "", "estado": "ok", "preparada": True, "sem_rtstruct": True}
+             for r in prontas.values()]
+    novas.sort(key=lambda x: x["quando"], reverse=True)
+    return (novas + fora)[:int(limite or LIMITE)]
+
+
+def linhas_editaveis(parar=None):
+    """A tabela do Click AI Studio: as segmentadas e as que o Watcher preparou."""
+    return linhas(parar=parar, preparadas=True)
+
+
+def linhas(limite=LIMITE, parar=None, com_arquivo=False, preparadas=False):
     try:
         import radai_archive
         fora, sumiram = [], 0
-        # O índice já contém a lista. Só se abre uma pasta ao pedir seu conteúdo.
+
         for reg in radai_archive.iterar_acervo(parar):
             if parar and parar():
                 break
@@ -51,6 +83,8 @@ def linhas(limite=LIMITE, parar=None, com_arquivo=False):
                 fora[-1]["arquivo_indexado"] = os.path.basename(str(reg.get("rs") or ""))
             if len(fora) >= int(limite or LIMITE):
                 break
+        if preparadas:
+            fora = _com_as_preparadas(fora, limite, parar)
         return {"series": fora, "sumiram": sumiram}
     except Exception as e:
         return {"series": [], "sumiram": 0,
@@ -68,7 +102,8 @@ def resolver(bilhete, conhecidas=None):
         return None, None
     chave = _chave(pasta, uid)
     if conhecidas is None:
-        valido = any(_chave(r.get("pasta"), r.get("uid")) == chave for r in radai_archive.iterar_acervo())
+        valido = (any(_chave(r.get("pasta"), r.get("uid")) == chave for r in radai_archive.iterar_acervo())
+                  or chave in _preparadas())
     else:
         valido = chave in conhecidas
     if not valido:
@@ -123,8 +158,7 @@ def _buscar_cabecalho(entradas, pasta, uid, pydicom, parar):
             continue
         if str(getattr(ds, "SeriesInstanceUID", "") or "") != str(uid):
             continue
-        nome = u" ".join(str(getattr(ds, "PatientName", "") or "")
-                         .replace("^", " ").split())
+        nome = nome_de_pessoa(getattr(ds, "PatientName", ""))
         esp = None
         for k in ("SpacingBetweenSlices", "SliceThickness"):
             try:
@@ -160,7 +194,7 @@ def detalhe_da_serie(pasta, uid, parar=None, registro=None):
     tasks = (done.get("tasks_ok") or done.get("tasks_da_serie")
              or done.get("tasks") or [])
     try:
-        cortes = int(done.get("cortes")) if done.get("cortes") else None
+        cortes = int(done.get("cortes") or (registro or {}).get("cortes") or 0) or None
     except Exception:
         cortes = None
     registro = registro or {}
@@ -193,6 +227,8 @@ def detalhes(bilhetes, parar=None):
             conhecidas[chave] = reg
             if len(conhecidas) == len(alvos):
                 break
+    if len(conhecidas) < len(alvos):
+        conhecidas = {**{k: r for k, r in _preparadas(parar).items() if k in alvos}, **conhecidas}
     fora = []
     for b in pedidos:
         if parar and parar():

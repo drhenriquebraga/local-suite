@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -1120,6 +1121,7 @@ def _peso_completo(pasta):
 
 
 def _extrair_como_a_biblioteca(zip_path, pai, pasta):
+    import radai_tasks
     pai = Path(str(pai))
     pai.mkdir(parents=True, exist_ok=True)
     passagem = pai / (".x" + (re.sub(r"\D", "", pasta.split("_")[0])[:6]
@@ -1129,7 +1131,7 @@ def _extrair_como_a_biblioteca(zip_path, pai, pasta):
     passagem.mkdir(parents=True)
     try:
         with zipfile.ZipFile(str(zip_path)) as z:
-            z.extractall(str(passagem))
+            z.extractall(str(passagem), [n for n in z.namelist() if radai_tasks.PLANO_MENOR not in n])
         for nome in sorted(os.listdir(str(passagem))):
             de = passagem / nome
             para = pai / nome
@@ -1159,6 +1161,7 @@ def instalar_peso_ts(item, pesos, cache, py_recuo=None, registro=None,
     if cache_local is not None and not _peso_completo(alvo):
         if cache_local.restaurar_ts(item):
             log("  %s: verified in the local package" % rot)
+            enxugar_pasta_de_peso(py_do_pacote, alvo, pesos, enxutos)
     if _peso_completo(alvo):
         log("  %s: already on disk (%s)" % (rot, item["pasta"]))
         return "ja"
@@ -1257,8 +1260,9 @@ import torch
 FORMATOS = (('network_weights', 'optimizer_state', None),
             ('state_dict', 'optimizer_state_dict', 'plot_stuff'))
 AVISO = 'radai_modificacao'
+# GUARDA: este texto entra no sha256 de cada enxuto do registro de modelos e do inventario; mudar uma letra faz toda limpeza ser recusada
 def texto(rede, chave):
-    return ('Local Suite, preparo do pacote: %s '
+    return ('Radioterapia.AI Local Suite, preparo do pacote: %s '
             'removido (so serve ao treino); %s e as demais '
             'entradas sem alteracao.' % (chave, rede))
 def formato(ck):
@@ -1332,7 +1336,7 @@ def comparar(pa, pb):
     sair({'estado': 'iguais' if not fora and da == db else 'diferentes',
           'diferem': fora, 'digest_a': da[0], 'digest_b': db[0],
           'tensores': da[1]})
-def enxugar(c, esperado=''):
+def enxugar(c, esperado='', tmp=''):
     base = {'bytes_antes': os.path.getsize(c), 'sha256_antes': soma(c)}
     ck = ler(c)
     f = formato(ck)
@@ -1349,7 +1353,7 @@ def enxugar(c, esperado=''):
         if k != chave:
             novo[k] = v
     novo[AVISO] = aviso
-    tmp = c + '.enxuto.parcial'
+    tmp = tmp or c + '.enxuto.parcial'
     # GUARDA: gravar pelo objeto de arquivo; pelo caminho o torch poe o nome do arquivo dentro do zip e o sha256 do enxuto deixa de ser reprodutivel
     with open(tmp, 'wb') as saida:
         torch.save(novo, saida)
@@ -1378,7 +1382,7 @@ def enxugar(c, esperado=''):
 if sys.argv[1] == 'comparar':
     comparar(sys.argv[2], sys.argv[3])
 else:
-    enxugar(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '')
+    enxugar(*sys.argv[2:5])
 """
 
 
@@ -1404,9 +1408,41 @@ def _rodar_enxugar(py, args, timeout):
     return json.loads(linha[len("ENXUGAR_JSON "):])
 
 
+def _ja_enxuto(caminho):
+    """O aviso gravado na limpeza está no data.pkl: dá para saber sem abrir o torch."""
+    try:
+        with zipfile.ZipFile(str(caminho)) as z:
+            return any(b"radai_modificacao" in z.read(n) for n in z.namelist() if n.endswith("/data.pkl"))
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+_SOBRA_DO_ENXUGAR = re.compile(r".+\.enxuto(-[0-9a-f]{8})?\.parcial")
+
+
+def limpar_sobras_do_enxugar(pasta, nome=""):
+    """Apaga as gravações que uma limpeza interrompida deixou ao lado dos pesos."""
+    pasta = Path(str(pasta))
+    # GUARDA: só o nome que a própria limpeza dá; o .parcial de um download em andamento não é dela.
+    for p in list(pasta.glob("*.parcial") if nome else pasta.rglob("*.parcial")):
+        if p.name.startswith(nome) and _SOBRA_DO_ENXUGAR.fullmatch(p.name):
+            try:
+                p.unlink()
+            except OSError:
+                log("  WARNING: could not remove the unfinished file %s" % p.name)
+
+
 def enxugar_checkpoint(py, caminho, timeout=1800, esperado=None):
-    return _rodar_enxugar(py, ["enxugar", caminho]
-                          + ([esperado] if esperado else []), timeout)
+    caminho = Path(str(caminho))
+    limpar_sobras_do_enxugar(caminho.parent, caminho.name)
+    if _ja_enxuto(caminho):
+        return {"estado": "sem_estado_do_otimizador"}
+    parcial = caminho.with_name("%s.enxuto-%s.parcial" % (caminho.name, secrets.token_hex(4)))
+    try:
+        return _rodar_enxugar(py, ["enxugar", caminho, esperado or "", parcial], timeout)
+    finally:
+        # GUARDA: disco cheio ou processo encerrado no meio deixa a gravação parcial ao lado do peso.
+        limpar_sobras_do_enxugar(caminho.parent, caminho.name)
 
 
 def comparar_checkpoints(py, original, enxuto, timeout=1800):
@@ -1622,7 +1658,7 @@ def modelos_exigidos():
     _ligar_caminho()
     import radai_motores_full
     return tuple(sorted(set(radai_motores_full.modelos_do_entregue()) | {
-        "moose_ribs", "jhu_rectum", "moose", "cads_open", "cads_558", "cubero_hn"}))
+        "moose_ribs", "jhu_rectum", "musculos_ombro", "moose", "cads_open", "cads_558", "cubero_hn"}))
 
 
 def conferir_modelos_exigidos(bundle, exigidos=None):
@@ -1710,6 +1746,9 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                 log("  -- %s: no automatic download available, skipped" % ident)
                 continue
             try:
+                pasta = radai_models.pasta_do_modelo(ident)
+                antes = dict((rel, _assinatura(Path(str(pasta)) / rel))
+                             for rel in (m.get("enxuto") or {}))
                 if cache_local is not None:
                     copiados = cache_local.restaurar(ident, m)
                     pesos_do_preparo.conferir_marcas(radai_models.pasta_do_modelo(ident), ident, m)
@@ -1719,9 +1758,6 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                 log("  -- %s (%s, %.0f MB)"
                     % (ident, m["licenca"].split("·")[-1].strip()[:46],
                        (e["bytes_total"] or 0) / 1e6))
-                pasta = radai_models.pasta_do_modelo(ident)
-                antes = dict((rel, _assinatura(Path(str(pasta)) / rel))
-                             for rel in (m.get("enxuto") or {}))
                 if ident == "cubero_hn":
                     conversor_anterior = os.environ.get("RADAI_PY_CONVERSAO")
                     os.environ["RADAI_PY_CONVERSAO"] = str(ctx["py"])
@@ -1758,9 +1794,8 @@ def baixar_modelos_do_registro(ctx, radai_models, fora_por_escolha,
                         % (ident, type(e2).__name__, e2))
                     log("     The app works without it.")
             else:
-                if not ctx.get("instalar"):
-                    enxugar_modelo_do_registro(ctx.get("py"), ident, m, pasta,
-                                               antes, enxutos)
+                enxugar_modelo_do_registro(ctx.get("py"), ident, m, pasta,
+                                           antes, enxutos)
         entraram = [i for i, m in radai_models.MODELOS.items()
                     if not m.get("embutido")
                     and (permitidos is None or i in permitidos)
@@ -1807,6 +1842,8 @@ def etapa_pesos(ctx):
            % (7 if ctx.get("instalar") else 8, len(alvo), custo / 1024.0))
     pesos = ctx["bundle"] / "ts_weights"
     pesos.mkdir(parents=True, exist_ok=True)
+    for pasta in (pesos, ctx["bundle"] / "modelos"):
+        limpar_sobras_do_enxugar(pasta)
     env = dict(os.environ, TOTALSEG_WEIGHTS_PATH=str(pesos))
     cache = ctx.get("cache") or Path(str(ctx["bundle"])).parent / "cache"
     oficina = ctx.get("destino")
@@ -2078,7 +2115,8 @@ def _montar_codigo(ctx):
         ajuda = dados / "ajuda-tasks"
         if not (ajuda / "fontes.json").is_file():
             raise RuntimeError("The task help needs the figure and attribution catalog.")
-        recursos = referencias + sorted(p for p in ajuda.rglob("*") if p.is_file())
+        recursos = referencias + sorted(p for pasta in (ajuda, dados / "novidades")
+                                        for p in pasta.rglob("*") if p.is_file())
         import galeria_publica
         estacao = ctx.get("reutilizar_instalacao")
         candidatas = [Path(estacao) / "data" / "fast_previews"] if estacao else []
@@ -2086,12 +2124,13 @@ def _montar_codigo(ctx):
         if not ctx.get("galeria_adiada"):
             galeria_publica.instalar(dados, alvo_dados / "fast_previews", candidatas,
                                      ctx.get("cache"), baixar, log)
-        recursos += [dados / "roteiro-suite.js", dados / "roteiro-suite.css"]
+        recursos += [dados / "roteiro-suite.js", dados / "roteiro-suite.css", dados / "puxar.js",
+                     dados / "novidades-suite.js", dados / "novidades-suite.css"]
         recursos += [dados / ("guia-" + nome + ".webp")
                      for nome in ("avatar", "boas-vindas", "dicas", "atualizar")]
         for obsoleto in _FIGURAS_ANTIGAS:
             (alvo_dados / "ajuda-tasks" / obsoleto).unlink(missing_ok=True)
-        recursos += [dados / "LICENCA-JHU-MICA.txt"]
+        recursos += [dados / "LICENCA-JHU-MICA.txt", dados / "LICENCA-MUSCLEMAP.txt"]
         for p in recursos:
             alvo = alvo_dados / p.relative_to(dados)
             alvo.parent.mkdir(parents=True, exist_ok=True)
@@ -2211,7 +2250,7 @@ def _copiar_versao_publicada(ctx, b):
 
 
 _PASTAS_DE_MODELO = ("nv_segment_ct", "cads_open", "cads_558", "cubero_hn", "hnlnl",
-                     "nninteractive", "moose", "moose_ribs", "jhu_rectum", "cranio_buti")
+                     "nninteractive", "moose", "moose_ribs", "jhu_rectum", "musculos_ombro", "cranio_buti")
 
 
 def conferir_resolucoes_ct_no_perfil(ctx):
@@ -2420,12 +2459,13 @@ def _escrever_manifesto(ctx, pasta=None):
                               "AUSENTE (opcional, recusado)" if opc else "AUSENTE"))
                 continue
             achados += 1
-            _rel = chave.split("/", 1)[1] if chave.startswith("ts/") else ""
+            _rel = chave.split("/", 1)[1] if chave.startswith("ts/") else "modelos/" + chave
             if _rel in _enx:
                 linhas.append(_linha_do_enxuto(artefatos, chave, caminho,
                                                _enx[_rel]))
             else:
-                linhas.append(artefatos.linha_manifesto(chave, str(caminho)))
+                linhas.append(artefatos.linha_manifesto(chave, str(caminho),
+                                                        _soma_do_limpo(chave)))
     linhas.append("")
     linhas.append("  %d arquivo(s) presente(s), %d ausente(s)." % (achados, ausentes))
     linhas.append("")
@@ -2504,6 +2544,13 @@ def _escrever_manifesto(ctx, pasta=None):
     return alvo
 
 
+def _soma_do_limpo(chave):
+    """Soma do mesmo peso sem o estado do otimizador, como a lista do pacote o leva."""
+    import bundle_portatil
+    rel = "ts_weights/" + chave[3:] if chave.startswith("ts/") else "modelos/" + chave
+    return bundle_portatil.limpos().get(rel, "")
+
+
 def _linha_do_enxuto(artefatos, chave, caminho, reg):
     a = artefatos.ARTEFATOS.get(chave) or {}
     esperado = a.get("sha256") or ""
@@ -2515,6 +2562,9 @@ def _linha_do_enxuto(artefatos, chave, caminho, reg):
         agora, veredito = "", "NAO FOI POSSIVEL SOMAR (%s)" % str(e)[:60]
     if not agora:
         veredito = veredito or "NAO FOI POSSIVEL SOMAR"
+    elif agora != reg.get("sha256_depois") and agora in (esperado, _soma_do_limpo(chave)):
+        # GUARDA: o recibo é de uma montagem anterior; o peso trocado depois por outro conhecido continua conferido.
+        return artefatos.linha_manifesto(chave, str(caminho), _soma_do_limpo(chave))
     elif agora != reg.get("sha256_depois"):
         veredito = ("NAO CONFERE com o recibo do preparo: o arquivo mudou "
                     "depois de enxugado")
@@ -2625,6 +2675,15 @@ def _privativo_da_estacao(partes):
     return norm[:1] in (("registro",), ("plugins",)) or norm[:2] == ("modelos", "rocards")
 
 
+def _peso_sem_uso(partes):
+    """A rede menor do TotalSegmentator e os checkpoints que o registro marca: o app não os abre."""
+    import radai_models
+    import radai_tasks
+    if partes[0] == "modelos" and len(partes) > 2:
+        return "/".join(partes[2:]) in radai_models.MODELOS.get(partes[1], {}).get("sem_uso", ())
+    return partes[0] == "ts_weights" and any(radai_tasks.PLANO_MENOR in p for p in partes)
+
+
 def _arquivos_do_bundle(raiz, omitidos=()):
     from empacotar_instalador import ARQUIVOS_DA_ESTACAO
     ajuda = RAIZ / "app" / "data" / "ajuda-tasks"
@@ -2655,9 +2714,10 @@ def _arquivos_do_bundle(raiz, omitidos=()):
         if len(partes) > 1 and partes[0] == "modelos" and partes[1] in omitidos:
             continue
         if (p.is_file() and p.name.lower() not in ARQUIVOS_DA_ESTACAO
+                and not _SOBRA_DO_ENXUGAR.fullmatch(p.name)
                 and not p.name.lower().startswith("licencas_aceitas")
                 and "__pycache__" not in p.parts and p.suffix.lower() not in (".pyc", ".pyo")
-                and not _peso_aposentado(p.relative_to(raiz))):
+                and not _peso_aposentado(p.relative_to(raiz)) and not _peso_sem_uso(partes)):
             yield p
 
 
@@ -2754,8 +2814,12 @@ administrador, nem de Python instalado: o runtime vem aqui dentro.
     Se ja houver uma versao instalada, ele PRESERVA o que voce
     configurou, incluindo protocolos, nomes de estruturas e calibracao.
     Revise os termos de cada ferramenta nesta estacao. O instalador
-    cria o atalho e registra a versao em
+    pede nome, e-mail e instituicao de quem instala. Esses dados ficam
+    na estacao, e o instalador nao envia nada.
+    Ele cria o atalho e registra a versao em
     C:\\RADIOTERAPIA_AI\\_instalados.json.
+    Sem tela, informe na linha de comando:
+    INSTALL.ps1 -Nome "..." -Email "..." -Instituicao "..."
 
  4. Abra a suite pelo atalho, e em Configuracoes ->
     Diagnosticos e Registros, clique em Diagnosticar: tem de dar
@@ -2766,7 +2830,7 @@ administrador, nem de Python instalado: o runtime vem aqui dentro.
     roda sem janela; para fechar, FECHAR APP no painel).
     Na primeira vez ele pede o aceite e, logo depois, a pasta
     favorita, que e opcional. No ContourLab, abra o cartao
-    Overnight Run · Vigia para escolher as pastas que o turno vai
+    Vigia & Ronda Automatica para escolher as pastas que o turno vai
     varrer. Os aneis saem no padrao Eclipse / Monaco;
     para Xio / Focal, Configuracoes, Geral.
 
@@ -3066,6 +3130,10 @@ def _disco_para_preparar_gib():
     return float(_bloco_pacote().get("disco_gib") or 42.0)
 
 
+def _disco_para_instalar_gib():
+    return float(_bloco_pacote().get("instalar_gib") or 26.0)
+
+
 def _gravar_selecao_modelos(ctx, destino):
     linhas = [
         "# O que este pacote levou. Gerado pelo preparo; nao editar.",
@@ -3201,7 +3269,7 @@ def main(argv=None):
     log("  Free space .... %s" % gb(livre))
     _disco = _disco_para_preparar_gib()
     if no_lugar:
-        _disco = float(_bloco_pacote().get("pacote_gib") or 20.0) + 2.0
+        _disco = _disco_para_instalar_gib()
     if no_lugar and livre < _disco * 1073741824 and not marca_de_instalacao_antiga(no_lugar):
         log("  WARNING: less than %.0f GB free for the complete program."
             % _disco)

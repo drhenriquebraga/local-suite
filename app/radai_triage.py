@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import math
+import re
 
 import numpy as np
 
@@ -151,6 +152,23 @@ def escolher_para_contorno(series):
     if not aptas:
         return fora
     escolhidas = escolher_simulacao(aptas)
+    estudos = {}
+    for x in aptas:
+        estudos.setdefault(_chave_do_exame(x), []).append(x)
+    for grupo in estudos.values():
+        ciclo, vezes = fases_do_ciclo(grupo), {}
+        for x in sorted(grupo, key=_quando) if ciclo else ():
+            uid = str(x.get("uid") or "")
+            if uid in ciclo:
+                x["fase_4d"] = ciclo[uid]
+                x["ciclo_4d"] = _chave_do_ciclo(x)
+                # GUARDA: a mesma porcentagem no mesmo sentido, com o mesmo nome, é outro 4D do exame.
+                vez = (x["ciclo_4d"],) + tuple(re.findall(r"[\d.,]+\s*%\s*-?\s*(?:EX|IN)?", _texto(x).upper())) + (ciclo[uid],)
+                vezes[vez] = vezes.get(vez, 0) + 1
+                if vezes[vez] > 1:
+                    x["ciclo_4d"] += "|%d" % vezes[vez]
+            elif _media_do_ciclo(x):
+                x["media_4d"] = True
     for x in fora:
         motivo = escolhidas.get(str(x.get("uid") or ""))
         if motivo:
@@ -190,9 +208,9 @@ COBERTURA_MINIMA = 0.85
 
 EMPATE_ESPESSURA = 0.20
 
-QUATRO_D_MIN_SERIES = 10
+EMPATE_COBERTURA = 0.05
 
-MARCAS_DE_AVG = ("AVE", "AVG")
+QUATRO_D_MIN_SERIES = 10
 
 
 def espessura_varrida(s):
@@ -239,13 +257,67 @@ def _quando(s):
     return (d, h, n)
 
 
+def _texto(s):
+    return u" ".join(str(s.get(k) or "") for k in ("desc", "descricao", "serie_desc")).strip()
+
+
+# GUARDA: o aparelho cola o número ou um prefixo no nome (MIP3.0, tMIP, 4DAVG); o limite é a letra vizinha, não a palavra inteira.
+_COMECO = r"(?:(?<![^\W\d_])|(?<=4D)|(?<=4DCT))"
+_FIM = r"(?![^\W\d_])"
+PROJECAO = re.compile(
+    _COMECO + r"T?(?:MIPS?|M(?:IN|AX)(?:[IÍ]M[AO]|IMUM)?[-_ ]*(?:IPS?|INT|INTENSIT(?:Y|IES)|INTENSIDADE))" + _FIM, re.I)
+_PROJECAO_NO_4D = re.compile(r"4D.*" + _COMECO + r"M(?:IN|AX)" + _FIM, re.I)
+MEDIA_DITA = re.compile(_COMECO + r"T?(?:AVG|AVE|AVERAGE\w*|AVE?G?IP|MEANIP)" + _FIM, re.I)
+MEDIA_ESCRITA = re.compile(_COMECO + r"(?:MEAN|M[EÉ]DIA|AIP)" + _FIM, re.I)
+_CITA_O_4D = re.compile(r"(?<![A-Z0-9])4D(?:CT)?(?![A-Z0-9])", re.I)
+_LIVRE = re.compile(r"\b(?:LIVRE|FREE|FB|(?:PRE|PRÉ|SEM|ANTES)[- _]*(?:D[OE] )?4D)\b", re.I)
+_CHAVE_DO_CICLO = re.compile(r"[\d.,]+|(?<=%)\s*-?\s*(?:EX|IN)[A-Z]*\b", re.I)
+
+
+def _tipo(s):
+    return str(s.get("tipo_imagem") or "").replace("\\", " ")
+
+
+def tipo_da_imagem(ds):
+    v = getattr(ds, "ImageType", None)
+    return "\\".join(str(p) for p in ([v] if isinstance(v, str) else v or ()))
+
+
 def _e_media(s):
-    import re as _re
-    texto = u" ".join(str(s.get(k) or "") for k in ("desc", "descricao", "serie_desc"))
-    for p in _re.split(r"[^A-Za-z0-9]+", texto.upper()):
-        if p in MARCAS_DE_AVG or p.startswith("AVERAGE") or p.startswith("AVEIP"):
-            return True
-    return False
+    return bool(MEDIA_DITA.search(_texto(s)))
+
+
+def _media_do_ciclo(s):
+    t = _texto(s) + " " + _tipo(s)
+    return bool(MEDIA_DITA.search(t) or MEDIA_ESCRITA.search(t))
+
+
+def _e_projecao(s):
+    return bool(PROJECAO.search(_texto(s)) or PROJECAO.search(_tipo(s)))
+
+
+def _chave_do_ciclo(s):
+    return _chave_do_exame(s) + "|" + _CHAVE_DO_CICLO.sub("", _texto(s))
+
+
+def fases_do_ciclo(grupo):
+    """{uid: porcentagem} das séries do exame que são uma fase da respiração."""
+    from radai_lung_4d import RESPIRA, ler_fase
+    lidas, nomes = {}, {}
+    for s in grupo:
+        if e_rm(s) or _e_projecao(s):
+            continue
+        valor, certa = ler_fase({"SeriesDescription": _texto(s), "ImageType": _tipo(s),
+                                 "NominalPercentageOfRespiratoryPhase": s.get("fase_cabecalho")})
+        if valor is not None:
+            diz = s.get("fase_cabecalho") is not None or bool(RESPIRA.search(_texto(s).replace("_", " ")))
+            lidas[str(s.get("uid") or "")] = (valor, certa, diz, _chave_do_ciclo(s))
+            nomes.setdefault(_chave_do_ciclo(s), set()).add(valor)
+    # GUARDA: porcentagem que não diz de que é só vale como fase num exame grande o bastante para ser 4D; num exame comum ela é contraste ou filtro.
+    if len(grupo) < QUATRO_D_MIN_SERIES and not any(x[1] for x in lidas.values()):
+        return {}
+    # GUARDA: sem 4D nem respiração no texto, uma ou duas porcentagens soltas não fazem um ciclo.
+    return dict((u, v) for u, (v, _c, diz, k) in lidas.items() if diz or len(nomes[k]) >= 3)
 
 
 COS_MINIMO_AXIAL = 0.95
@@ -263,7 +335,7 @@ def orientacao_axial(iop):
     return abs(nz) >= COS_MINIMO_AXIAL
 
 
-def captura_secundaria(image_type, sop_class=None):
+def captura_secundaria(image_type, sop_class=None, desc=""):
     try:
         if isinstance(image_type, str):
             partes = image_type.upper().replace("/", "\\").split("\\")
@@ -271,8 +343,10 @@ def captura_secundaria(image_type, sop_class=None):
             partes = [str(v).upper() for v in (image_type or ())]
     except Exception:
         partes = []
-    return ("SECONDARY" in partes
-            or str(sop_class or "").startswith(SOP_DE_CAPTURA_SECUNDARIA))
+    if str(sop_class or "").startswith(SOP_DE_CAPTURA_SECUNDARIA):
+        return True
+    # GUARDA: a média do 4D calculada no aparelho sai como SECONDARY e é volume de verdade; captura de tela se reconhece pela classe do objeto.
+    return "SECONDARY" in partes and not _media_do_ciclo({"desc": desc, "tipo_imagem": "\\".join(partes)})
 
 
 def e_rm(s):
@@ -301,7 +375,8 @@ def escolher_simulacao(series, so_axial=True):
     escolhidas = {}
     for _pasta, grupo in por_exame.items():
         volumes = [(u, s) for u, s in grupo
-                   if not (so_axial and _nao_e_volume_de_contorno(s))]
+                   if not (so_axial and _nao_e_volume_de_contorno(s))
+                   and not _e_projecao(s)]
         cand = [(u, s) for u, s in volumes if _pode_ser_tc(s)]
         rm = not cand
         if rm:
@@ -313,7 +388,7 @@ def escolher_simulacao(series, so_axial=True):
         com = [(u, s, e) for u, s, e in medidas if e > 0]
         if not com:
             for u, s in cand:
-                escolhidas[u] = u"sem espessura legivel: nao da para escolher"
+                escolhidas[u] = u"a espessura do corte não está no arquivo: não dá para comparar as séries"
             continue
 
         piso = SIM_PISO_MM - SIM_FOLGA_MM
@@ -328,6 +403,36 @@ def escolher_simulacao(series, so_axial=True):
         aptas = [x for x in com
                  if x[2] >= piso
                  and _cobertura(x[1], x[2]) <= SIM_COBERTURA_MAX_MM]
+
+        fases = {} if rm else fases_do_ciclo([s for _u, s in grupo])
+        nivel, duvida = u"", False
+        if fases:
+            do_4d = [(x, _cobertura(x[1], x[2])) for x in com if x[0] in fases]
+            regiao = max((c for _x, c in do_4d), default=0.0)
+            fora = [x for x in com if x[0] not in fases and not _PROJECAO_NO_4D.search(_texto(x[1]))]
+            medias = [x for x in fora if _media_do_ciclo(x[1])]
+            inteiras = [x for x in fora if x not in medias
+                        and _cobertura(x[1], x[2]) >= regiao * COBERTURA_MINIMA]
+
+            def _completa(x):
+                n = int(x[1].get("cortes") or x[1].get("count") or 0)
+                if _cobertura(x[1], x[2]) > SIM_COBERTURA_MAX_MM:
+                    return False
+                if _LIVRE.search(_texto(x[1])):
+                    return True
+                # GUARDA: com o corte e o número de cortes das fases, pode ser média ou projeção sem nome; não se afirma que é a completa.
+                return not _CITA_O_4D.search(_texto(x[1])) and not any(
+                    abs(x[2] - y[2]) <= SIM_FOLGA_MM
+                    and abs(n - int(y[1].get("cortes") or y[1].get("count") or 0)) <= 2 for y, _c in do_4d)
+
+            completas = [x for x in inteiras if _completa(x)]
+            # GUARDA: o piso de 1 mm só desempata entre completas e entre médias; se a única é mais fina, ela ganha da fase.
+            completas = [x for x in completas if x in aptas] or completas
+            medias = [x for x in medias if x in aptas] or medias
+            duvida = bool(inteiras) and not completas
+            inteiras = [x for x in inteiras if x in aptas]
+            nivel = u"completa" if completas else u"media" if medias else u"" if inteiras else u"fase"
+            aptas = completas or medias or inteiras or [x for x in aptas if x[0] in fases]
         if not aptas:
             continue
 
@@ -350,33 +455,58 @@ def escolher_simulacao(series, so_axial=True):
         if base and melhor[2] > 0:
             perto = [x for x in base
                      if abs(x[2] - melhor[2]) <= melhor[2] * EMPATE_ESPESSURA]
-            if len(perto) > 1:
+            maior = max(_cobertura(x[1], x[2]) for x in perto)
+            perto = [x for x in perto
+                     if _cobertura(x[1], x[2]) >= maior * (1 - EMPATE_COBERTURA)]
+            if melhor not in perto:
+                melhor = max(perto, key=lambda x: (x[2], _quando(x[1])))
+                _pq_extra = u"; entre as de espessura parecida, a que cobre mais o corpo"
+            if nivel == u"fase":
+                melhor = min(perto, key=lambda x: abs(fases.get(x[0], 100.0) - 50.0))
+            elif len(perto) > 1:
                 recente = max(perto, key=lambda x: _quando(x[1]))
                 if recente[0] != melhor[0] and _quando(recente[1]) > _quando(melhor[1]):
                     melhor = recente
-                    _pq_extra = (u"; entre %d reconstrucoes de espessura "
-                                 u"equivalente (ate %s), a mais recente"
+                    _pq_extra = (u"; entre %d reconstruções de espessura "
+                                 u"equivalente (até %s), a mais recente"
                                  % (len(perto),
                                     u"%d%%" % int(EMPATE_ESPESSURA * 100)))
 
-        if len(grupo) >= QUATRO_D_MIN_SERIES:
+        if not nivel and len(grupo) >= QUATRO_D_MIN_SERIES:
             medias = [x for x in (na_faixa or aptas) if _e_media(x[1])]
             if medias:
                 melhor = max(medias, key=lambda x: (x[2], x[1].get("cortes")
                                                     or x[1].get("count") or 0))
-                _pq_extra = (u"; estudo com %d series (4D): a AVG e' a media "
-                             u"das fases, e e' nela que se planeja"
+                _pq_extra = (u"; exame com %d séries (4D): a AVG é a média "
+                             u"das fases, e é nela que se planeja"
                              % len(grupo))
-        if _cortadas:
-            _pq = (u"; e a que cobre mais o paciente -- %d serie(s) cobrem "
-                   u"menos e ficaram de fora da sugestao (fases de 4D, "
-                   u"reconstrucoes parciais)" % _cortadas)
+        if nivel == u"completa":
+            _pq = (u"; série completa, fora do ciclo respiratório; cada uma das %d "
+                   u"fases do 4D mostra só um momento da respiração" % len(fases))
+        elif nivel == u"media":
+            _pq = u"; é a média das %d fases do 4D" % len(fases)
+            if not duvida:
+                _pq += (u"; não há neste exame uma série completa "
+                        u"da mesma região, fora do ciclo respiratório")
+        elif nivel == u"fase":
+            _pq = u"; é uma fase do 4D, a mais próxima do meio do ciclo"
+            if not duvida:
+                _pq += (u"; o exame não tem a média "
+                        u"das fases nem uma série completa da mesma região")
+        elif _cortadas:
+            _pq = (u"; e a que cobre mais o paciente: %d série(s) cobrem "
+                   u"menos e ficaram de fora da sugestão (fases de 4D, "
+                   u"reconstruções parciais)" % _cortadas)
         elif len(medidas) > 1 and not rm:
-            _pq = (u"; a mais grossa das %d series axiais que cobrem o mesmo, "
-                   u"com piso em %s mm" % (len(medidas), u"%.2f" % SIM_PISO_MM))
+            _pq = (u"; a de corte mais espesso das %d séries axiais da mesma região, "
+                   u"sem contar cortes com menos de %s mm" % (len(medidas), u"%.2f" % SIM_PISO_MM))
         else:
             _pq = u""
+        if duvida and nivel:
+            _pq += u"; outra série cobre a mesma região, mas não deu para confirmar que é a completa: confira"
+        elif duvida:
+            _pq = u"; cobre a mesma região do 4D, mas não deu para confirmar que é a série completa: confira"
         escolhidas[melhor[0]] = (
-            (u"RM do exame: %s mm" if rm else u"TC de simulacao do exame: %s mm")
+            (u"RM do exame: %s mm" if rm else u"TC de simulação do exame: %s mm")
             % (u"%.2f" % melhor[2]) + _pq + _pq_extra)
     return escolhidas

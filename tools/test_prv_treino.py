@@ -1,4 +1,6 @@
-"""O pacote de treino da PRV_DA numa bancada sintética: fila, rótulos, dobras sem vazamento, licenças, hashes e medidor."""
+"""O pacote de treino da PRV_DA numa bancada sintética: fila, rótulos, dobras sem vazamento, licenças, hashes, medidor, revisões do médico
+e o roteiro da máquina alugada."""
+import argparse
 import concurrent.futures as cf
 import contextlib
 import hashlib
@@ -10,9 +12,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from collections import Counter
+from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,7 +41,7 @@ def linha_do_vaso():
     return (1 - t) * np.array([34.0, 48.0, 66.0]) + t * np.array([24.0, 62.0, 24.0])
 
 
-def caso(pasta, nome, semente, conjunto="treino", colecao="acervo_a", contraste="sem", aprovado=True, aorta_solta=False, vazado=False):
+def caso(pasta, nome, semente, conjunto="treino", colecao="acervo_a", contraste="sem", aprovado=True, aorta_solta=False, vazado=False, tracado="v1"):
     """Um caso como a bancada grava. A mesma semente dá a mesma TC."""
     d = pasta / "casos" / nome
     d.mkdir(parents=True)
@@ -61,17 +65,19 @@ def caso(pasta, nome, semente, conjunto="treino", colecao="acervo_a", contraste=
     for vol, arq in ((hu, "tc"), (camaras, "camaras"), (apendice.astype(np.uint8), "apendice"), (pericardio.astype(np.uint8), "pericardio"), (prv.astype(np.uint8), "prv_da")):
         nib.save(nib.Nifti1Image(vol, AFIM), str(d / (arq + ".nii.gz")))
     (d / "linha_central.json").write_text(json.dumps(dict(linha_mm=linha.tolist())), encoding="utf-8")
+    (d / "miniatura.png").write_bytes(b"figura")
     (d / "ficha.json").write_text(json.dumps(dict(
         id=nome, conjunto=conjunto, contraste=contraste, hu_aorta=40, cortes_somados=1, aprovado=aprovado, motivos=[] if aprovado else ["curva de 90 graus"],
         origem=dict(origem="idc", colecao=colecao, serie="1.2.3." + nome, licenca="CC BY 4.0", fonte="https://doi.org/10.0/" + colecao, corte_mm=3.0, pixel_mm=2.0),
-        prv=dict(comprimento_mm=45.0, tronco_mm=10.0, volume_ml=5.0), gerado_em="2026-01-01T00:00:00")), encoding="utf-8")
+        prv=dict(comprimento_mm=45.0, tronco_mm=10.0, volume_ml=5.0, gerado_em="2026-01-01T00:00:00", autoria={}), tracado=tracado, medidas={},
+        gerado_em="2026-01-01T00:00:00")), encoding="utf-8")
 
 
 def rodar(script, *argumentos):
     r = subprocess.run([sys.executable, "-B", str(TREINO / script), *map(str, argumentos)], capture_output=True, text=True, encoding="utf-8", timeout=300,
                        env=dict(os.environ, PYTHONUTF8="1"))
     if r.returncode:
-        raise AssertionError(r.stdout + r.stderr)
+        raise AssertionError("%s saiu com %#x\n%s%s" % (script, r.returncode, r.stdout, r.stderr))
     return r.stdout
 
 
@@ -180,13 +186,42 @@ class PacoteDeTreino(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "2 versões do traçado"):
                 rodar("exportar.py", "--dados", t, "--saida", Path(t) / "raw", "--processos", 1)
 
+    def test_falta_de_memoria_para_em_vez_de_perder_o_caso(self):
+        sys.path[:0] = [str(TREINO)]
+        import exportar
+        de_verdade = exportar.um_caso
+
+        def um_caso(pasta, *resto):
+            if pasta.name == "a02":
+                raise MemoryError
+            return de_verdade(pasta, *resto)
+        trocar = unittest.mock.patch.object
+        with tempfile.TemporaryDirectory() as t, trocar(exportar, "um_caso", um_caso), trocar(exportar.cf, "ProcessPoolExecutor", cf.ThreadPoolExecutor), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "Faltou memória para exportar: a02"):
+                exportar.main(SimpleNamespace(dados=self.dados, saida=Path(t), forge=None, numero=510, processos=2, sem_somas=True, minimo=(10, 5)))
+            self.assertFalse((Path(t) / "Dataset510_PRV_DA/dataset.json").exists(), "um conjunto com um caso a menos não pode parecer pronto")
+
     def test_roteiro_da_nuvem(self):
         b = (TREINO / "nuvem.sh").read_bytes()
         self.assertNotIn(b"\r", b, "com CRLF o bash da máquina alugada não roda")
         t = b.decode("utf-8")
-        self.assertIn('TREINADOR="nnUNetTrainerNoMirroring"', t)
+        treinadores = (TREINO / "forja_treinadores.py").read_text(encoding="utf-8")
+        for nome, base in re.findall(r"^class (nnUNetTrainerForja\w*)\((?:_Prova, )?(\w+)\)", treinadores, re.M):
+            self.assertTrue(base.startswith("nnUNetTrainerForja") or base == "nnUNetTrainerNoMirroring", nome + " espelharia o lado da artéria")
+        for nome in re.findall(r'(?:TREINO|AJUSTE)="(nnUNet\w+)"', t):
+            self.assertRegex(treinadores, r"(?m)^class %s\(" % nome)
         self.assertIn("splits_final.json", t)
         self.assertNotRegex(t, r"(?i)api[_-]?key|token|senha=|password")
+
+    def test_maquina_alugada_instala_as_versoes_daqui(self):
+        """O que lê, reamostra e grava os volumes, e o nnU-Net que abre o modelo. O batchgeneratorsv2 é outro de propósito, com o motivo no roteiro."""
+        fixas = dict(re.findall(r"([\w-]+)==([\w.]+)", re.search(r'^VERSOES="([^"]+)"', (TREINO / "nuvem.sh").read_text(encoding="utf-8"), re.M)[1]))
+        for nome in ("nnunetv2", "batchgenerators", "acvl-utils", "dynamic-network-architectures", "SimpleITK", "blosc2", "scipy", "scikit-image"):
+            try:
+                aqui = metadata.version(nome)
+            except metadata.PackageNotFoundError:
+                self.skipTest("sem o nnU-Net completo nesta máquina")
+            self.assertEqual(fixas.get(nome), aqui, nome)
 
     def test_processos_de_dados_pela_cota_da_maquina(self):
         bash = shutil.which("bash")
@@ -200,6 +235,364 @@ class PacoteDeTreino(unittest.TestCase):
                 r = subprocess.run([bash, "-euo", "pipefail", "-c", funcao + "\nprocessadores " + cota], cwd=t, capture_output=True, text=True,
                                    env=dict(os.environ, RUNPOD_CPU_COUNT=str(maquina)))
                 self.assertEqual(r.stdout.strip(), str(certo), (maquina, cota, r.stderr))
+
+    def test_comando_por_ssh_acha_as_variaveis_da_maquina(self):
+        """Sem o número da máquina, DESLIGAR=1 não desliga nada, e ela fica cobrando depois do fim."""
+        bash = shutil.which("bash")
+        if not bash or "system32" in bash.lower():
+            self.skipTest("sem bash nesta máquina")
+        funcao = re.search(r"^variaveis_da_runpod\(\) \{.*?^\}", (TREINO / "nuvem.sh").read_text(encoding="utf-8"), re.S | re.M)[0]
+        ver = "\nvariaveis_da_runpod $1\nbash -c 'echo \"${RUNPOD_POD_ID:-nada}|${RUNPOD_API_KEY:-nada}|${OUTRA:-nada}|${PATH##*:}\"'"
+        limpo = {k: v for k, v in os.environ.items() if not k.startswith("RUNPOD_")}
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "environ").write_bytes(b"RUNPOD_POD_ID=abc123\0RUNPOD_API_KEY=duas palavras\0OUTRA=1\0PATH=/da/imagem\0")
+            for arquivo, antes, certo in (("environ", {}, "abc123|duas palavras|nada|/da/imagem"), ("environ", {"RUNPOD_POD_ID": "ja_tinha"}, "ja_tinha|nada|nada"),
+                                          ("nao_existe", {}, "nada|nada|nada")):
+                r = subprocess.run([bash, "-euo", "pipefail", "-c", funcao + ver, "x", arquivo], cwd=t, capture_output=True, text=True, env=dict(limpo, **antes))
+                self.assertEqual(r.stdout.strip()[:len(certo)], certo, (arquivo, antes, r.stderr))
+
+
+def revisar(dados, desenhos):
+    """O que o médico faz na Forja: abre o caso, muda o desenho e marca como revisado, ou só salva o rascunho."""
+    sys.path[:0] = [str(RAIZ / "forge/app")]
+    from forge_servidor import Forge
+    forja = Forge(dict(dados=dados, revisor="Médica do teste", porta=0, config=""))
+    for caso_forja in forja.projeto("prv_da")["casos"]:
+        if caso_forja["original"] in desenhos:
+            mudar, estado = desenhos[caso_forja["original"]]
+            aberto = forja.abrir_caso("prv_da", caso_forja["id"], "prv_da")
+            m = mudar(aberto["estruturas"]["prv_da"]["carregada"][aberto["corte"]].copy())
+            gravada = next(e["gravada"] for e in aberto["meta"]["estruturas"] if e["id"] == "prv_da")
+            forja.salvar("prv_da", caso_forja["id"], m.astype(np.uint8).tobytes(order="F"), estado, dict(minutos=3, sha256_tc=aberto["sha256_tc"], gravada=gravada),
+                         "prv_da", aberto["meta"]["caixa"])
+
+
+@unittest.skipUnless(TREINO.is_dir(), "a pasta de treino só existe na oficina")
+class RevisaoDoMedico(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        sys.path[:0] = [str(TREINO)]
+        import bancada
+        versao = bancada.versao_do_tracado()
+        cls.forja = Path(cls.tmp.name) / "forja"
+        cls.banco = cls.forja / "PRV_DA_v5"
+        for k in range(6):
+            caso(cls.banco, "a%02d" % k, k, tracado=versao)
+        for k in range(3):
+            caso(cls.banco, "t%02d" % k, 40 + k, "teste", "acervo_t", tracado=versao)
+        rodar("projeto.py", "--dados", cls.forja)
+
+        def engrossar(m):
+            return ndi.binary_dilation(m)
+
+        def partir(m):
+            m[:, :, m.shape[2] // 2 - 2:m.shape[2] // 2 + 2] = False
+            return m
+        revisar(cls.forja, dict(a00=(engrossar, "revisado"), a01=(engrossar, "revisado"), a02=(partir, "revisado"), a03=(engrossar, "rascunho"),
+                                a04=(engrossar, "duvida"), t00=(engrossar, "revisado"), t01=(engrossar, "revisado")))
+        cls.pacote, cls.preparo = Path(cls.tmp.name) / "pacote", Path(cls.tmp.name) / "preparo"
+        cls.comum = ["--bancada", cls.banco, "--preparo", cls.preparo, "--forge", cls.forja, "--processos", 2]
+        cls.saida = rodar("pacote.py", *cls.comum, "--saida", cls.pacote, "--minimo", 2, 2)
+        cls.principal, cls.conjunto = (cls.pacote / "nnUNet_raw" / n for n in ("Dataset510_PRV_DA", "Dataset511_PRV_DA_REVISADA"))
+
+    @staticmethod
+    def mascara(arquivo, valor=10):
+        return np.asarray(nib.load(str(arquivo)).dataobj) == valor
+
+    def test_so_o_que_o_medico_deu_por_revisado(self):
+        nomes = lambda p: {q.name.split(".")[0].removesuffix("_0000") for q in (self.conjunto / p).iterdir()}
+        self.assertEqual((nomes("imagesTr"), nomes("labelsTr")), ({"a00", "a01"},) * 2)
+        self.assertEqual((nomes("imagesTs"), nomes("labelsTs"), nomes("codigoTs")), ({"t00", "t01"},) * 3)
+        self.assertIn("a02 | a PRV revisada está vazia ou em mais de uma peça", self.saida)
+        self.assertNotIn("a03", self.saida, "rascunho em curso não é revisão")
+        procedencia = json.loads((self.conjunto / "procedencia.json").read_text(encoding="utf-8"))
+        self.assertEqual((procedencia["revisao_medica"], set(procedencia["revisoes_sha256"])), ("feita", {"a00", "a01", "t00", "t01"}))
+        self.assertIn("revisada por médico", (self.conjunto / "LICENCAS.md").read_text(encoding="utf-8"))
+
+    def test_o_desenho_do_medico_e_o_rotulo_e_o_do_codigo_fica_para_comparar(self):
+        do_codigo = self.mascara(self.banco / "casos/t00/prv_da.nii.gz", 1)
+        do_medico = ndi.binary_dilation(do_codigo)
+        np.testing.assert_array_equal(self.mascara(self.conjunto / "labelsTs/t00.nii.gz"), do_medico)
+        np.testing.assert_array_equal(self.mascara(self.conjunto / "codigoTs/t00.nii.gz"), do_codigo)
+        np.testing.assert_array_equal(self.mascara(self.principal / "labelsTs/t00.nii.gz"), do_codigo, "o primeiro treino não pode ver a revisão dos casos de teste")
+        linhas = json.loads((self.conjunto / "linhas.json").read_text(encoding="utf-8"))
+        t = np.linspace(0, 1, 200)[:, None]
+        certa = (1 - t) * linha_do_vaso()[0] + t * linha_do_vaso()[-1]
+        longe = np.linalg.norm(np.array(linhas["t00"])[:, None] - certa[None], axis=2).min(1)
+        self.assertLess(longe.max(), 2.5, "a linha do meio saiu do vaso")
+        self.assertLess(np.linalg.norm(np.array(linhas["t00"][0]) - certa[0]), 9, "a linha não começa no óstio")
+        self.assertLess(np.linalg.norm(np.array(linhas["t00"][-1]) - certa[-1]), 9)
+
+    def test_o_medidor_diz_quem_ficou_mais_perto_do_medico(self):
+        rede = Path(self.tmp.name) / "rede"
+        rede.mkdir()
+        for n in ("t00", "t01"):
+            shutil.copyfile(self.conjunto / "labelsTs" / (n + ".nii.gz"), rede / (n + ".nii.gz"))
+        torto = Path(self.tmp.name) / "torto"
+        torto.mkdir()
+        for n in ("t00", "t01"):
+            im = nib.load(str(self.conjunto / "labelsTs" / (n + ".nii.gz")))
+            nib.save(nib.Nifti1Image(np.roll(np.asarray(im.dataobj), 3, 0), im.affine), str(torto / (n + ".nii.gz")))
+        saida = rodar("avaliar.py", "--conjunto", self.conjunto, "--predicao", rede, "--saida", Path(self.tmp.name) / "medidas", "--processos", 1,
+                      "--comparar", "codigo=%s" % (self.conjunto / "codigoTs"), "torto=%s" % torto)
+        d = json.loads((Path(self.tmp.name) / "medidas/resumo.json").read_text(encoding="utf-8"))
+        self.assertEqual(d["geral"]["dice"]["mediana"], 1.0)
+        self.assertLess(d["rivais"]["codigo"]["dice"]["mediana"], 0.95)
+        self.assertEqual(d["rivais"]["torto"]["contra a rede"], dict(casos=2, rede_mais_perto=2, rede_mais_longe=0))
+        self.assertIn("mais perto da referência em 2 de 2 casos", saida)
+        self.assertIn("desenho revisado pelo médico", saida)
+
+    def test_segunda_volta_leva_so_o_revisado_e_a_rede(self):
+        modelo = Path(self.tmp.name) / "PRV_DA_modelo.zip"
+        modelo.write_bytes(b"rede")
+        menor = Path(self.tmp.name) / "menor"
+        rodar("pacote.py", *self.comum, "--saida", menor, "--modelo", modelo, "--minimo", 2, 2)
+        self.assertEqual([p.name for p in (menor / "nnUNet_raw").iterdir()], ["Dataset511_PRV_DA_REVISADA"])
+        somas = {l.split("  ", 1)[1]: l.split("  ", 1)[0] for l in (menor / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()}
+        self.assertEqual(set(somas), {"nuvem.sh", "avaliar.py", "forja_treinadores.py", "LEIA-ME.txt", "PRV_DA_modelo.zip"})
+        for nome, h in somas.items():
+            self.assertEqual(hashlib.sha256((menor / nome).read_bytes()).hexdigest(), h)
+
+    def test_poucos_revisados_nao_viram_ajuste(self):
+        fora = Path(self.tmp.name) / "poucos"
+        saida = rodar("exportar.py", "--dados", self.preparo, "--saida", fora, "--forge", self.forja, "--processos", 1)
+        self.assertIn("há 2 revisados de treino e 2 de teste; pede pelo menos 10 e 5", saida)
+        self.assertEqual([p.name for p in fora.glob("Dataset*")], ["Dataset510_PRV_DA"])
+
+    def test_o_preparo_nao_muda_a_bancada(self):
+        origem, copia = self.banco / "casos/a00", self.preparo / "casos/a00"
+        self.assertTrue(os.path.samefile(origem / "tc.nii.gz", copia / "tc.nii.gz"))
+        for nome in ("prv_da.nii.gz", "linha_central.json", "ficha.json"):
+            self.assertFalse(os.path.samefile(origem / nome, copia / nome), nome + " por vínculo: o retraçado mudaria a bancada")
+
+
+@unittest.skipUnless(TREINO.is_dir(), "a pasta de treino só existe na oficina")
+class RoteiroDaMaquina(unittest.TestCase):
+    """O nuvem.sh de verdade, com um nnU-Net de mentira que cai, trava ou termina na hora marcada."""
+    TREINO_FALSO = '''#!/usr/bin/env bash
+pasta="$nnUNet_results/$1/$7__$5__$2/fold_$3"; mkdir -p "$pasta/validation"
+echo "vez ${10:-}" >> "$RAIZ/chamadas"; vez=$(grep -c vez "$RAIZ/chamadas"); echo "$$" > "$RAIZ/pid"
+gravar() { echo "$vez" >> "$pasta/checkpoint_$1.pth"; }
+travar() { sleep 280 > /dev/null 2>&1; }
+'''
+    PYTHON_FALSO = '''#!/usr/bin/env bash
+case "$1" in
+  -c) echo "$RAIZ/pacote" ;;
+  -) cat > /dev/null; for a in "$@"; do case "$a" in *.zip) : > "$a" ;; esac; done ;;
+esac
+'''
+
+    def setUp(self):
+        self.bash = shutil.which("bash")
+        if not self.bash or "system32" in self.bash.lower():
+            self.skipTest("sem bash nesta máquina")
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.raiz = Path(tmp.name)
+        shutil.copyfile(TREINO / "nuvem.sh", self.raiz / "nuvem.sh")
+        for p in ("bin", "pacote/training/nnUNetTrainer", "nnUNet_raw/Dataset510_PRV_DA", "nnUNet_preprocessed/Dataset510_PRV_DA"):
+            (self.raiz / p).mkdir(parents=True)
+        (self.raiz / "forja_treinadores.py").touch()
+        (self.raiz / "nnUNet_preprocessed/Dataset510_PRV_DA/pronto_M").touch()
+        conjunto = self.raiz / "nnUNet_raw/Dataset510_PRV_DA"
+        (conjunto / "dataset.json").write_text("{}", encoding="ascii")
+        (conjunto / "SHA256SUMS.txt").write_text(hashlib.sha256(b"{}").hexdigest() + "  dataset.json\n", encoding="ascii", newline="\n")
+        self.programa("python", self.PYTHON_FALSO)
+        self.programa("nnUNetv2_predict_from_modelfolder", "#!/usr/bin/env bash\n")
+        self.programa("runpodctl", '#!/usr/bin/env bash\necho "$*" >> "$RAIZ/runpod"\n')
+
+    def programa(self, nome, texto):
+        (self.raiz / "bin" / nome).write_text(texto, encoding="utf-8", newline="\n")
+        (self.raiz / "bin" / nome).chmod(0o755)
+
+    def rodar(self, etapa, treino, **variaveis):
+        self.programa("nnUNetv2_train", self.TREINO_FALSO + treino)
+        ambiente = dict(os.environ, PATH=str(self.raiz / "bin") + os.pathsep + os.environ["PATH"], RAIZ=self.raiz.as_posix(), PROVA="1", INSTALAR="0", ESPERA="0",
+                        SOLTO="1", MINUTO="1") | variaveis
+        r = subprocess.run([self.bash, (self.raiz / "nuvem.sh").as_posix(), etapa], env=ambiente, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=300)
+        feitas = self.raiz / "chamadas"
+        return r.returncode, r.stdout.decode("utf-8", "replace"), [l.removeprefix("vez ").strip() for l in feitas.read_text().splitlines()] if feitas.is_file() else []
+
+    def test_queda_continua_do_ultimo_ponto_gravado(self):
+        saiu, texto, chamadas = self.rodar("treinar", '''case "$vez" in
+  1) gravar latest; exit 1 ;;
+  2) gravar final; rm "$pasta/checkpoint_latest.pth"; exit 1 ;;
+  3) echo {} > "$pasta/validation/summary.json" ;;
+esac''')
+        self.assertEqual((saiu, chamadas), (0, ["", "--c", "--val"]), texto)
+        self.assertIn("pronta", texto)
+        self.assertEqual(self.rodar("treinar", "")[2], chamadas, "o que já terminou não se treina de novo")
+
+    def test_cair_andando_nao_conta_como_defeito(self):
+        saiu, texto, chamadas = self.rodar("treinar", '''if [ "$vez" -lt 6 ]; then gravar latest; exit 1; fi
+gravar final; echo {} > "$pasta/validation/summary.json"''')
+        self.assertEqual((saiu, len(chamadas)), (0, 6), texto)
+
+    def test_defeito_repetido_para_em_vez_de_gastar(self):
+        saiu, texto, chamadas = self.rodar("treinar", "exit 1")
+        self.assertNotEqual(saiu, 0)
+        self.assertEqual(len(chamadas), 3, texto)
+        self.assertIn("três quedas no mesmo ponto", texto)
+
+    def test_teto_de_gasto_para_tudo_e_desliga(self):
+        saiu, texto, chamadas = self.rodar("tudo", "travar", PRECO="60", TETO="12", DESLIGAR="1", RUNPOD_POD_ID="maquina")
+        self.assertNotEqual(saiu, 0)
+        self.assertEqual(len(chamadas), 1)
+        self.assertIn("Chegou ao teto", texto)
+        self.assertIn("pod stop maquina", (self.raiz / "runpod").read_text())
+        self.assertEqual((self.raiz / "segundos_ligada").read_text().strip(), "720")
+        vivo = subprocess.run([self.bash, "-c", "kill -0 " + (self.raiz / "pid").read_text().strip()], capture_output=True).returncode == 0
+        self.assertFalse(vivo, "o treino seguiu rodando depois do teto")
+
+    def test_erro_da_tempo_de_ler_e_nao_derruba_quem_recomecou(self):
+        self.programa("flock", '#!/usr/bin/env bash\n[ ! -f "$RAIZ/outro" ]\n')
+        comeco = time.monotonic()
+        saiu, texto, _ = self.rodar("tudo", "exit 1", DESLIGAR="1", RUNPOD_POD_ID="maquina", ESPERA="1")
+        self.assertNotEqual(saiu, 0)
+        self.assertGreater(time.monotonic() - comeco, 15, "a máquina parou antes de dar para ler o motivo")
+        self.assertLess(texto.index("A máquina para em 15 minutos"), texto.index("Parando a máquina"))
+        self.assertIn("pod stop maquina", (self.raiz / "runpod").read_text())
+        (self.raiz / "runpod").unlink()
+        self.rodar("tudo", 'touch "$RAIZ/outro"; exit 1', DESLIGAR="1", RUNPOD_POD_ID="maquina")
+        self.assertFalse((self.raiz / "runpod").exists(), "parou a máquina com outro treino rodando nela")
+
+    def test_processo_que_sobrou_nao_segura_a_maquina_ligada(self):
+        """O treino acaba e deixa um processo vivo, que herdou a trava. Aqui não há o flock do Linux; o do perl do Git trava do mesmo jeito."""
+        if subprocess.run([self.bash, "-c", "perl -MFcntl -e 1"], capture_output=True).returncode:
+            self.skipTest("sem perl nesta máquina")
+        self.programa("flock", '''#!/usr/bin/env perl
+use Fcntl ':flock';
+my ($op, $alvo, @cmd) = @ARGV; my $f;
+if ($alvo =~ /^\\d+$/) { open($f, ">&=", $alvo) or exit 1; exit(flock($f, $op eq "-u" ? LOCK_UN : LOCK_EX | LOCK_NB) ? 0 : 1); }
+open($f, ">>", $alvo) or exit 1;
+exit(flock($f, LOCK_EX | LOCK_NB) ? system(@cmd) >> 8 : 1);
+''')
+        saiu, texto, _ = self.rodar("tudo", '''sleep 280 > /dev/null 2>&1 & echo "$!" > "$RAIZ/sobrou"
+gravar final; echo {} > "$pasta/validation/summary.json"''', DESLIGAR="1", RUNPOD_POD_ID="maquina")
+        vivo = subprocess.run([self.bash, "-c", "kill " + (self.raiz / "sobrou").read_text().strip()], capture_output=True).returncode == 0
+        self.assertEqual((saiu, vivo), (0, True), texto)
+        self.assertTrue((self.raiz / "runpod").is_file(), "a máquina ficou ligada, cobrando: " + texto)
+
+    def test_travado_e_derrubado_e_continua(self):
+        saiu, texto, chamadas = self.rodar("tudo", '''if [ "$vez" = 1 ]; then gravar latest; travar; fi
+gravar final; echo {} > "$pasta/validation/summary.json"''', PARADO="0.2")
+        self.assertEqual((saiu, chamadas), (0, ["", "--c"]), texto)
+        self.assertIn("Nada foi gravado", texto)
+        self.assertTrue((self.raiz / "PRV_DA_modelo.zip").is_file())
+
+    def test_avisa_quando_a_maquina_tem_poucos_processadores(self):
+        """Na RunPod a RTX 4090 vem com 6 e a RTX 3090 com 16: a placa mais rápida ficaria parada, e a hora dela corre."""
+        for processos, avisa in (("6", True), ("16", False)):
+            saiu, texto, _ = self.rodar("conferir", "", PROVA="0", PROCESSOS=processos)
+            self.assertEqual(saiu, 0, texto)
+            self.assertEqual("processadores: a placa vai passar parte da hora paga esperando" in texto, avisa, texto)
+
+    def test_ensaio_da_a_conta_e_respeita_o_teto(self):
+        ensaiar = lambda epoca, teto: self.rodar("ensaio", 'echo "{\\"x\\": {\\"gpu_name\\": \\"Placa\\", \\"fastest_epoch\\": $EPOCA}}" > "$pasta/benchmark_result.json"', PROVA="0",
+                                                 PYTHON=Path(sys.executable).as_posix(), PYTHONUTF8="1", PRECO="0.5", DOBRAS="0 1", EPOCA=epoca, TETO=teto)
+        saiu, texto, chamadas = ensaiar('"Not enough VRAM!"', "20")
+        self.assertNotEqual(saiu, 0)
+        self.assertIn("o ensaio caiu", texto)
+        saiu, texto, chamadas = ensaiar("36", "10")
+        self.assertEqual(len(chamadas), 2, "a falha do primeiro ensaio não pode valer para o segundo")
+        self.assertNotEqual(saiu, 0, texto)
+        self.assertIn("Passa do teto de US$ 10", texto)
+        saiu, texto, chamadas = ensaiar("36", "20")
+        self.assertEqual((saiu, len(chamadas)), (0, 2), texto)
+        self.assertIn("36 s por época, perto de 11 h por dobra", texto)
+        self.assertIn("US$ 11 no que falta (2)", texto)
+
+    def test_o_combinado_vale_na_volta(self):
+        self.rodar("tudo", "exit 1", PRECO="0.89", TETO="20", DOBRAS="0 1")
+        combinado = (self.raiz / "combinado").read_text()
+        for q in ("PRECO:=0.89", "TETO:=20", "DOBRAS:=0 1", "PRESET:=M"):
+            self.assertIn(q, combinado)
+        ver = subprocess.run([self.bash, "-c", 'eval "$(sed -n "/^RAIZ=/,/^PARADO=/p" nuvem.sh)"; echo "$PRECO $TETO $DOBRAS $PRESET"'], cwd=self.raiz, capture_output=True, text=True,
+                             env=dict(os.environ, AQUI=".", TETO="5"))
+        self.assertEqual(ver.stdout.strip(), "0.89 5 0 1 M", ver.stderr)
+
+    def test_o_nnunet_de_verdade_entende_cada_comando(self):
+        """O de mentira aceita qualquer coisa. Aqui cada comando do roteiro passa pela leitura de argumentos do nnU-Net instalado."""
+        try:
+            entradas = {x.name: x for x in metadata.distribution("nnunetv2").entry_points}
+            import nnunetv2.run.run_training  # noqa: F401
+        except (ImportError, metadata.PackageNotFoundError) as erro:
+            self.skipTest("sem o nnU-Net nesta máquina: %s" % erro)
+        anotar = '(printf "%s" "${0##*/}"; printf "\\t%s" "$@"; echo) >> "$RAIZ/comandos"\n'
+        (self.raiz / "nnUNet_preprocessed/Dataset510_PRV_DA/pronto_M").unlink()
+        shutil.copytree(self.raiz / "nnUNet_raw/Dataset510_PRV_DA", self.raiz / "nnUNet_raw/Dataset511_PRV_DA_REVISADA")
+        (self.raiz / "nnUNet_preprocessed/Dataset511_PRV_DA_REVISADA").mkdir()
+        for p in ("nnUNet_raw/Dataset510_PRV_DA", "nnUNet_raw/Dataset511_PRV_DA_REVISADA", "nnUNet_preprocessed/Dataset510_PRV_DA"):
+            (self.raiz / p / "splits_final.json").write_text("[]", encoding="ascii")
+        for nome in ("plan_and_preprocess", "extract_fingerprint", "preprocess", "move_plans_between_datasets", "predict_from_modelfolder"):
+            self.programa("nnUNetv2_" + nome, "#!/usr/bin/env bash\n" + anotar)
+
+        self.programa("nnUNetv2_plan_and_preprocess", "#!/usr/bin/env bash\n" + anotar + '[ "$nnUNet_n_proc_DA" -ge 1 ]\n')
+        saiu, texto, _ = self.rodar("tudo", anotar + 'gravar final; echo {} > "$pasta/../plans.json"; echo {} > "$pasta/validation/summary.json"')
+        self.assertEqual(saiu, 0, texto)
+        comandos = [l.split("\t") for l in (self.raiz / "comandos").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([c[0].removeprefix("nnUNetv2_") for c in comandos], ["plan_and_preprocess", "train", "extract_fingerprint", "move_plans_between_datasets", "preprocess", "train"]
+                         + ["predict_from_modelfolder"] * 3, texto)
+
+        class Entendeu(Exception):
+            pass
+        de_verdade = argparse.ArgumentParser.parse_known_args
+
+        def ler(*a, **k):
+            sobra = de_verdade(*a, **k)[1]
+            raise AssertionError("o nnU-Net não conhece %s" % sobra) if sobra else Entendeu
+        for comando in comandos:
+            with self.subTest(" ".join(comando)), unittest.mock.patch.object(argparse.ArgumentParser, "parse_known_args", ler), unittest.mock.patch.object(sys, "argv", comando), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(Entendeu):
+                entradas[comando[0]].load()()
+
+
+@unittest.skipUnless(TREINO.is_dir(), "a pasta de treino só existe na oficina")
+class Treinadores(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path[:0] = [str(TREINO)]
+        try:
+            import forja_treinadores
+        except ImportError as erro:
+            raise unittest.SkipTest("sem o nnU-Net nesta máquina: %s" % erro)
+        cls.modulo = forja_treinadores
+
+    def test_a_taxa_sobe_devagar_e_desce_ate_o_fim(self):
+        import torch
+        otimizador = torch.optim.SGD([torch.nn.Parameter(torch.zeros(1))], lr=1e-3)
+        curva = self.modulo.SubirEDescer(otimizador, 1e-3, 250, 50)
+        taxas = []
+        for epoca in range(250):
+            curva.step(epoca)
+            taxas.append(otimizador.param_groups[0]["lr"])
+        self.assertAlmostEqual(taxas[0], 1e-3 / 50)
+        self.assertAlmostEqual(max(taxas), 1e-3)
+        self.assertEqual(int(np.argmax(taxas)), 49)
+        self.assertTrue(all(a < b for a, b in zip(taxas[:49], taxas[1:50])) and all(a > b for a, b in zip(taxas[50:], taxas[51:])))
+        self.assertGreater(taxas[-1], 0)
+
+    def test_queda_no_meio_da_gravacao_nao_estraga_o_ponto_antigo(self):
+        treinador = object.__new__(self.modulo.nnUNetTrainerForja)
+
+        def gravar(quebra):
+            def salvar(eu, arquivo):
+                Path(arquivo).write_text("novo")
+                if quebra:
+                    raise OSError("disco cheio")
+            return unittest.mock.patch.object(self.modulo.nnUNetTrainerNoMirroring, "save_checkpoint", salvar)
+        with tempfile.TemporaryDirectory() as t:
+            ponto = Path(t) / "checkpoint_latest.pth"
+            ponto.write_text("antigo")
+            with gravar(True), self.assertRaises(OSError):
+                treinador.save_checkpoint(str(ponto))
+            self.assertEqual(ponto.read_text(), "antigo")
+            with gravar(False):
+                treinador.save_checkpoint(str(ponto))
+            self.assertEqual((ponto.read_text(), len(list(Path(t).iterdir()))), ("novo", 1))
 
 
 @unittest.skipUnless(TREINO.is_dir(), "a pasta de treino só existe na oficina")

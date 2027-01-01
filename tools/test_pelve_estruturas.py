@@ -189,6 +189,332 @@ class Reto(unittest.TestCase):
         self.assertTrue(r[74].any())
 
 
+class AlvoDeReto(unittest.TestCase):
+    """As regras do alvo neoadjuvante numa pelve inventada: pré-sacral, laterais, alça e obturatória."""
+    CANTO = 78
+
+    @classmethod
+    def setUpClass(cls):
+        cls.org = pelve()
+
+        frente = np.where(Z < cls.CANTO, 118 - .35 * (Z - 40), 118 - .35 * (cls.CANTO - 40) + .3 * (Z - cls.CANTO))
+        cls.sacro = cls.org["sacrum"] = (np.abs(X - MEIO) < 30) & (Z >= 40) & (Z < 90) & (Y > frente) & (Y < frente + 22)
+        osso = cls.sacro | cls.org["hip_left"] | cls.org["hip_right"]
+        cls.cav = (np.abs(X - MEIO) < 46) & (Y > 40) & (Y <= frente) & (Z >= 14) & ~osso
+        cls.reto = tubo(96, MEIO, 8, 6, 62)
+        ct = np.where(cls.cav, -100, 40).astype(np.int16)
+        ct[cls.reto] = 35
+        ct[cls.org["urinary_bladder"]] = 5
+        cls.ct, cls.osso = ct, osso
+        nos = linfonodos(cls.org) & ~cls.reto & ~cls.org["urinary_bladder"]
+        cls.rot, cls.marcos = cadeias.separar(nos, cls.org, MM)
+        cls.r = cls.montar_com(cls.org["urinary_bladder"])
+
+    @classmethod
+    def montar_com(cls, orgaos, rot=None):
+        lados = cls.marcos["lados"].values()
+        return reto.montar(cls.ct, cls.reto, cls.org["colon"], cls.cav, orgaos, cls.osso, cls.rot if rot is None else rot, MM, 62,
+                           max(p["cabeca"] for p in lados) + 7, max(p["bifurcacao"] for p in lados), cls.sacro)
+
+    def test_promontorio_no_canto_da_parede(self):
+        self.assertAlmostEqual(reto.promontorio(self.sacro, self.cav, MM, 62), self.CANTO, delta=2)
+
+    def test_faixa_de_dez_milimetros_ate_o_promontorio(self):
+
+        rot = np.where(self.rot == cadeias.NOMES.index("presacral") + 1, 0, self.rot).astype(np.uint8)
+        u = self.montar_com(self.org["urinary_bladder"], rot)["uniao"]
+        for z in range(65, self.CANTO - 1):
+            fim = np.flatnonzero(self.cav[z, :, MEIO])[-1]
+            self.assertTrue(u[z, fim - 5:fim + 1, MEIO].all(), f"faixa incompleta no corte {z}")
+            self.assertFalse(u[z, fim - 9, MEIO], f"faixa mais grossa que o pedido no corte {z}")
+        self.assertFalse(u[self.CANTO + 4:, :, MEIO - 6:MEIO + 7].any(), "nada na linha média acima do promontório")
+
+    def test_faixa_nao_passa_do_sacro_para_baixo_nem_do_psoas_para_o_lado(self):
+
+        sem = reto.uniao(self.r["mesorreto"], self.rot, self.r["cavidade"], self.org["urinary_bladder"], self.osso, MM, 62)
+        np.testing.assert_array_equal(self.r["uniao"][:40], sem[:40])
+        cav = self.cav.copy()
+        cav[:, 80:, MEIO + 34:] = False
+        faixa = reto.faixa_presacral(cav, self.sacro, MM, 40, self.CANTO)
+        self.assertTrue(faixa[70, :, MEIO + 28].any())
+        self.assertFalse(faixa[70, :, MEIO + 36:].any())
+
+    def test_a_lateral_encosta_no_mesorreto(self):
+        lat = np.isin(self.rot, [cadeias.NOMES.index(n) + 1 for n in reto.ENTRAM if n != "presacral"])
+        meso, u = self.r["mesorreto"], self.r["uniao"]
+        vistos = 0
+        for z in range(max(p["cabeca"] for p in self.marcos["lados"].values()), 62):
+            if not meso[z].any():
+                continue
+            lab, _ = nd.label(u[z])
+            for lado in (np.s_[:, :MEIO], np.s_[:, MEIO:]):
+                if lat[z][lado].sum() > 20:
+                    vistos += 1
+                    self.assertTrue(set(np.unique(lab[lado][lat[z][lado] & u[z][lado]])) & set(np.unique(lab[meso[z]])) - {0}, f"lateral solta no corte {z}")
+        self.assertGreater(vistos, 20)
+
+    def test_a_alca_sai_ou_fica_inteira(self):
+        alca = np.broadcast_to(tubo(80, MEIO, 8, 50, 62), FORMA)
+        for frente, dentro in ((84, True), (92, False)):
+            corte = reto._sem_alca(alca, MM, frente, 61)[57]
+            self.assertTrue(alca[57, :int(frente - 4 * reto.RAMPA - 1)].any(), "a rampa passa pelo meio da alça")
+            np.testing.assert_array_equal(corte, alca[57] if dentro else np.zeros_like(corte))
+
+    def test_cadeia_dentro_de_orgao_sai(self):
+        k = cadeias.NOMES.index("obturatoria_E") + 1
+        z = int(np.median(np.where(self.rot == k)[0]))
+        yy, xx = np.where(self.rot[z] == k)
+        orgao = self.org["urinary_bladder"] | tubo(yy.mean(), xx.mean(), 5, z - 6, z + 7)
+        self.assertTrue(((self.rot == k) & orgao).any())
+        self.assertFalse((self.montar_com(orgao)["uniao"] & orgao).any())
+
+    def test_cadeia_fina_sobrevive_ao_alisamento(self):
+        k = cadeias.NOMES.index("obturatoria_E") + 1
+        rot = np.where(self.rot == k, 0, self.rot).astype(np.uint8)
+        fina = np.zeros(FORMA, bool)
+        fina[44:56, 66:92, MEIO + 41:MEIO + 43] = True
+        rot[fina & self.cav] = k
+        self.assertTrue((self.montar_com(self.org["urinary_bladder"], rot)["uniao"] | ~(fina & self.cav)).all())
+
+    def test_obturatoria_sem_falha_junto_da_parede(self):
+        k = cadeias.NOMES.index("obturatoria_E") + 1
+        z = int(np.median(np.where(self.rot == k)[0]))
+        y = int(np.median(np.where(self.rot[z] == k)[0]))
+        falha = np.zeros(FORMA, bool)
+        falha[z - 3:z + 4, y - 2:y + 2] = True
+        falha &= self.rot == k
+        u = self.montar_com(self.org["urinary_bladder"], np.where(falha, 0, self.rot).astype(np.uint8))["uniao"]
+        parede = nd.distance_transform_edt(self.cav[z], sampling=1.5) <= 9
+        self.assertGreater((falha[z] & parede).sum(), 12)
+        self.assertGreater((u[z] & falha[z] & parede).sum(), .9 * (falha[z] & parede).sum(), "a falha entre dois pedaços da mesma faixa é fechada")
+
+    def test_na_linha_media_a_comum_abaixo_do_promontorio_vira_presacral(self):
+        comum = cadeias.NOMES.index("comum_E") + 1
+        rot = self.rot.copy()
+        z = self.CANTO - 4
+        fim = np.flatnonzero(self.cav[z, :, MEIO])[-1]
+        rot[z - 2:z + 2, fim - 5:fim + 1, MEIO:MEIO + 6] = comum
+        rot[z - 2:z + 2, fim - 5:fim + 1, MEIO + 12:MEIO + 16] = comum
+        u = self.montar_com(self.org["urinary_bladder"], rot)["uniao"]
+        self.assertTrue(u[z, fim - 3, MEIO + 2])
+        self.assertFalse(u[z, fim - 3, MEIO + 14], "fora da linha média continua sendo ilíaca comum")
+
+
+class DeUmCorteParaOOutro(unittest.TestCase):
+    """O contorno à mão não tem bico de um corte só nem degrau."""
+
+    def setUp(self):
+        yy, xx = np.indices((90, 90))
+        self.disco = lambda y, x, r: (yy - y) ** 2 + (xx - x) ** 2 <= r * r
+
+    def test_bico_sai_e_o_resto_nao_muda(self):
+        m = np.stack([self.disco(60, 45, 12 + z // 3) for z in range(20)])
+        antes = m.copy()
+        np.testing.assert_array_equal(reto._manso(m, MM), antes)
+        m[9] |= self.disco(20, 45, 9) | self.disco(35, 45, 6)
+        r = reto._manso(m, MM)
+        self.assertFalse(r[:, :30].any())
+        np.testing.assert_array_equal(r[[0, -1]], antes[[0, -1]])
+
+    def test_degrau_se_reparte(self):
+        m = np.stack([self.disco(55, 45, 10 if z < 10 else 30) for z in range(20)])
+        r = reto._manso(m, MM)
+        raio = np.sqrt(r.sum((1, 2)) / np.pi) * 1.5
+        self.assertLessEqual(float(np.abs(np.diff(raio)).max()), reto.PASSO * 1.5 + 1.5)
+        self.assertAlmostEqual(float(raio[0]), 15, delta=1)
+        self.assertAlmostEqual(float(raio[-1]), 45, delta=1)
+        self.assertGreater(int(r[9].sum()), int(m[9].sum()))
+        self.assertLess(int(r[10].sum()), int(m[10].sum()))
+
+    def test_peca_solta_de_um_corte_so(self):
+        corpo = np.stack([self.disco(60, 45, 15)] * 8)
+        braco = np.zeros_like(corpo)
+        braco[4] = self.disco(20, 20, 6)
+        np.testing.assert_array_equal(reto._sem_solta(corpo | braco), corpo)
+        braco[3:6] = braco[4]
+        r = reto._sem_solta(corpo | braco)
+        self.assertTrue(r[4, 20, 20], "o braço que continua nos vizinhos é do alvo")
+        self.assertFalse(r[3, 20, 20] or r[5, 20, 20])
+
+    def test_vazio_e_curto(self):
+        for n in (0, 1, 2):
+            m = np.zeros((6, 90, 90), bool)
+            m[2:2 + n] = self.disco(45, 45, 10)
+            np.testing.assert_array_equal(reto._manso(m, MM), m)
+
+    def test_alca_que_so_aparece_no_corte_mais_alto(self):
+        r = np.stack([self.disco(60, 45, 12)] * 20)
+        r[14:] |= self.disco(25, 45, 11)
+        limpo = reto._sem_alca(r, MM, 45, 14)
+        self.assertFalse(limpo[:15, :35].any(), "a alça ficou no corte mais alto do mesorreto")
+        self.assertTrue(limpo[:15, 60, 45].all())
+
+
+class ComoOMedico(unittest.TestCase):
+    """O traço de quem desenha à mão: limites no osso, faixa à frente, margem no canal, contorno redondo e sem músculo."""
+    FORAME = 20
+
+    @classmethod
+    def setUpClass(cls):
+        AlvoDeReto.setUpClass()
+        cls.p = AlvoDeReto
+        cls.s1 = cls.p.sacro & (Z >= 74)
+        cls.quadris = []
+        for s in (-1, 1):
+            x = (X - MEIO) * s
+            lado = (x > 30) & (x < 44) & (Z >= 6) & (Z < 60)
+            ramo = (Y >= 50) & (Y <= 90) & ((Z < cls.FORAME) | (Z >= 44))
+            cls.quadris.append(lado & ((Y > 38) & (Y < 50) | (Y > 90) & (Y < 110) | ramo))
+        cls.r = cls.montar(np.zeros(FORMA, bool))
+        cls.u, cls.meso = cls.r["uniao"], cls.r["mesorreto"]
+        cls.zs = np.flatnonzero(cls.u.any((1, 2)))
+
+    @classmethod
+    def montar(cls, alca, parede=None, veias=True, adiante=0):
+        p, lados = cls.p, cls.p.marcos["lados"].values()
+        parede = p.osso if parede is None else parede
+        return reto.montar(p.ct, p.reto, p.org["colon"], p.cav & ~parede, p.org["urinary_bladder"] | alca, parede, p.rot, MM, 62,
+                           max(q["cabeca"] for q in lados) + 7, max(q["bifurcacao"] for q in lados), p.sacro, s1=cls.s1, quadris=cls.quadris,
+                           veias={k: np.roll(p.org["iliac_vena_" + n], -adiante, 1) for k, n in (("D", "right"), ("E", "left"))} if veias else None, alca=alca)
+
+    def test_vai_do_promontorio_ao_forame_obturado(self):
+        self.assertAlmostEqual(int(self.zs[-1]), AlvoDeReto.CANTO, delta=2)
+        self.assertEqual(int(self.zs[0]), self.FORAME)
+        self.assertEqual(len(self.zs), self.zs[-1] - self.zs[0] + 1, "corte vazio no meio do alvo")
+
+    def test_forame_fechado_ou_cortado(self):
+        self.assertEqual(reto.forame_obturado(self.quadris, 60, MM), self.FORAME)
+        self.assertIsNone(reto.forame_obturado([np.zeros(FORMA, bool)], 60, MM))
+        inteiro = self.quadris[0] | self.quadris[0].any(0)
+        self.assertIsNone(reto.forame_obturado([inteiro], 60, MM), "sem forame à vista não há limite")
+
+    def test_o_topo_e_o_ponto_mais_anterior_do_sacro(self):
+
+        sacro, cav = self.p.sacro & (Z < 74), self.p.cav & (Z < 70)
+        self.assertAlmostEqual(reto.promontorio(sacro, cav, MM, 62, self.s1), AlvoDeReto.CANTO, delta=1)
+        self.assertLess(reto.promontorio(sacro, cav, MM, 62), AlvoDeReto.CANTO - 3)
+
+    def test_osso_e_musculo_ficam_fora_com_folga(self):
+        musculo = (np.abs(X - MEIO) > 40) & (Z >= 14) & (Z < 70) & (Y > 60) & (Y < 112)
+        parede = self.p.osso | musculo
+        r = self.montar(np.zeros(FORMA, bool), parede)
+        u, meso = r["uniao"], r["mesorreto"]
+        self.assertFalse((u & parede).any())
+
+        encosta = sum(int((u[z] & ~meso[z] & (nd.distance_transform_edt(~parede[z], sampling=1.5) <= 1.5)).sum()) for z in np.flatnonzero(u.any((1, 2))))
+        self.assertLess(encosta / (u & ~nd.binary_erosion(u)).sum(), .02, "sem folga na parede")
+
+    def test_uma_peca_por_corte_e_o_mesorreto_inteiro(self):
+        for z in self.zs:
+            self.assertEqual(nd.label(self.u[z])[1], 1, f"alvo partido no corte {z}")
+        self.assertFalse((self.meso & ~self.u).any())
+
+        parede = self.p.osso | (np.abs(X - MEIO) > 24) & (Z >= 14) & (Z < 60) & (Y > 84) & (Y < 112)
+        inteiro = self.montar(np.zeros(FORMA, bool), parede, veias=False)["mesorreto"]
+        u = self.montar(np.zeros(FORMA, bool), parede)["uniao"]
+        falta = (inteiro & ~u)[self.FORAME:]
+        self.assertLess(falta.sum(), .001 * inteiro.sum())
+
+    def test_a_faixa_da_frente_passa_sobre_o_vizinho_e_nao_sobre_a_alca(self):
+        meio = [z for z in range(44, 56) if self.meso[z, :, MEIO].any()]
+        self.assertGreater(len(meio), 8)
+        for z in meio:
+            avanco = (np.flatnonzero(self.meso[z, :, MEIO])[0] - np.flatnonzero(self.u[z, :, MEIO])[0]) * 1.5
+            self.assertTrue(6 <= avanco <= 12, f"{avanco} mm à frente no corte {z}")
+        self.assertTrue((self.u & self.p.org["urinary_bladder"]).any())
+        alca = self.p.org["urinary_bladder"]
+        r = self.montar(alca)
+        self.assertLess((r["uniao"] & alca).sum(), .1 * (self.u & alca).sum())
+
+    def test_acima_do_mesorreto_enche_entre_os_vasos(self):
+
+        adiante = 14
+        u = self.montar(np.zeros(FORMA, bool), adiante=adiante)["uniao"]
+        topo = int(np.flatnonzero(self.meso.any((1, 2)))[-1])
+        for z in range(topo + 1, topo + 7):
+            meio, antes = (float(m[z][:, MEIO].sum()) * 1.5 for m in (u, self.u))
+            self.assertGreater(meio, antes + 2, f"vão entre os vasos no corte {z}")
+
+    def test_acima_do_mesorreto_o_alvo_nao_fica_raso(self):
+
+        topo = int(np.flatnonzero(self.meso.any((1, 2)))[-1])
+        parede = self.p.osso | (np.abs(X - MEIO) <= 10) & (Z > topo) & (Y > 101) & (Y < 112)
+        u = self.montar(np.zeros(FORMA, bool), parede, adiante=14)["uniao"]
+        for z in range(topo + 3, AlvoDeReto.CANTO - 2):
+            frente = int(np.flatnonzero(u[z][:, MEIO])[0])
+            self.assertGreaterEqual((102 - frente) * 1.5, reto.RETAIS_MM - 5, f"alvo raso no corte {z}")
+
+    def test_a_peca_de_um_corte_so_sai_no_fim(self):
+        with patch.object(reto, "_sem_solta", side_effect=lambda m: m & (Z != 40)) as limpa:
+            u = self.montar(np.zeros(FORMA, bool))["uniao"]
+        self.assertEqual(limpa.call_count, 2, "antes e depois do alisamento em 3D")
+        self.assertFalse(u[40].any())
+
+    def com_bico(self):
+        """O promontório avança 24 mm nos três cortes de cima, e logo abaixo o sacro recua."""
+        canto = AlvoDeReto.CANTO
+        return self.montar(np.zeros(FORMA, bool), self.p.osso | (np.abs(X - MEIO) <= 14) & (Z >= canto - 2) & (Y > 86) & (Y < 112), adiante=14)["uniao"]
+
+    def test_o_alto_nao_tem_lingua(self):
+
+        u = self.com_bico()
+        frente = [int(np.flatnonzero(u[z][:, MEIO - 3:MEIO + 4].any(1))[0]) for z in range(AlvoDeReto.CANTO, AlvoDeReto.CANTO - 9, -1)]
+        for a, b in zip(frente, frente[1:]):
+            self.assertLessEqual((b - a) * 1.5, reto.RECUO * 1.5 + 1.6, f"a frente salta: {frente}")
+        for z in range(AlvoDeReto.CANTO, AlvoDeReto.CANTO - 9, -1):
+            self.assertGreaterEqual(u[z][:, MEIO].sum() * 1.5, 12, f"alvo fino no corte {z}")
+
+    def test_o_alvo_sai_liso_nos_tres_planos(self):
+        for u in (self.u, self.com_bico()):
+            aberto = nd.binary_opening(np.pad(u, ((4, 4), (0, 0), (0, 0)), mode="edge"), nd.generate_binary_structure(3, 1), iterations=2)[4:-4]
+            self.assertLess((u & ~aberto).sum() / u.sum(), .019, "sobra aba ou prateleira no alvo")
+
+    def test_alisar_entre_cortes_nao_entra_na_alca(self):
+        topo = int(np.flatnonzero(self.meso.any((1, 2)))[-1])
+        alca = (np.abs(X - MEIO) <= 12) & (Z > topo + 2) & (Z < topo + 6) & (Y > 80) & (Y < 102)
+        u = self.montar(alca, adiante=14)["uniao"]
+        self.assertGreater(int((self.montar(np.zeros(FORMA, bool), adiante=14)["uniao"] & alca).sum()), 250)
+        self.assertEqual(int((u & alca).sum()), 0)
+
+    def test_a_borda_anda_aos_poucos_de_um_corte_para_o_outro(self):
+
+        for u in (self.u, self.montar(np.zeros(FORMA, bool), adiante=14)["uniao"]):
+            passos = {z: max(float(nd.distance_transform_edt(~a, sampling=1.5)[b].max()) for a, b in ((u[z], u[z + 1]), (u[z + 1], u[z]))) for z in range(self.zs[0], self.zs[-1])}
+            self.assertLessEqual(max(passos.values()), 17)
+            self.assertLessEqual(len([p for p in passos.values() if p > 10]), 1, f"degraus: { {z: round(p, 1) for z, p in passos.items() if p > 10} }")
+
+    def test_no_canal_so_a_margem(self):
+        for z in range(self.FORAME, 28):
+            longe = nd.distance_transform_edt(~(self.p.reto[z] | self.meso[z]), sampling=1.5)
+            self.assertLessEqual(longe[self.u[z]].max(), reto.CANAL_MM + 1.5, f"passa da margem no corte {z}")
+            self.assertGreater(self.u[z].sum(), 1.8 * self.p.reto[z].sum())
+
+    def test_a_externa_nao_entra_na_altura_da_cabeca_do_femur(self):
+        externas = np.isin(self.p.rot, [cadeias.NOMES.index("externa_" + lado) + 1 for lado in "DE"])
+        self.assertTrue(externas[40:60].any())
+        self.assertLess((self.u & externas)[40:60].sum(), .1 * externas[40:60].sum())
+
+    def test_braco_solto_se_liga_e_farelo_sai(self):
+        corte = np.zeros((80, 120), bool)
+        corte[30:60, 50:80] = True
+        corte[30:46, 24:40] = True
+        corte[5:9, 5:9] = True
+        impede = np.zeros_like(corte)
+        ligado = reto._ligar(corte, impede, MM)
+        self.assertEqual(nd.label(ligado)[1], 1)
+        self.assertTrue(ligado[corte & (np.indices(corte.shape)[0] > 20)].all())
+        self.assertFalse(ligado[5:9, 5:9].any())
+        longe = corte.copy()
+        longe[:, 40:80] = False
+        longe[30:60, 80:110] = True
+        self.assertEqual(nd.label(reto._ligar(longe, impede, MM))[1], 2, "longe demais para ser a mesma peça")
+
+    def test_sem_as_veias_vale_a_uniao_antiga(self):
+        antiga = AlvoDeReto.r["uniao"]
+        self.assertGreater((antiga ^ self.u).sum(), 0)
+        np.testing.assert_array_equal(AlvoDeReto.montar_com(self.p.org["urinary_bladder"])["uniao"], antiga)
+
+
 class UniaoDoReto(unittest.TestCase):
     """O que é vetado, cadeia de fora, órgão, osso ou trecho cortado, nunca volta ao preencher vão e buraco."""
     def conferir(self, meso, rot, vetada, cavidade=None, orgaos=None, topo=1):
@@ -220,7 +546,10 @@ class UniaoDoReto(unittest.TestCase):
                             meso, rot, vetada = self.peca(dentro, fora, onde)
                             u = self.conferir(meso, rot, vetada)
 
-                            np.testing.assert_array_equal(u, meso | (rot > 0) & ~vetada)
+                            cadeia = meso | (rot > 0) & ~vetada
+                            self.assertTrue((u | ~cadeia).all())
+                            if not dentro.startswith("obturatoria"):
+                                np.testing.assert_array_equal(u, cadeia)
 
         meso, rot, livre = self.peca("interna_D", "externa_D", borda)
         rot[livre] = 0
@@ -302,16 +631,56 @@ class Loja(unittest.TestCase):
         b = np.where(self.org["urinary_bladder"][alto])[0]
         self.assertGreater(np.where(a[alto])[0].min(), b.min() + 10)
 
+    def montar(self, bexiga=None, **k):
+        ct = self.ct.copy()
+        ct[bexiga if bexiga is not None else np.zeros(FORMA, bool)] = 5
+        return loja.montar(ct, self.org["urinary_bladder"] if bexiga is None else bexiga, self.reto, self.org["hip_left"], self.org["hip_right"], MM, prostata=self.colo, **k)
+
+    def test_a_frente_troca_o_pubis_pela_bexiga_de_um_corte_para_o_outro(self):
+        abre = 28
+        a, m = self.montar(self.org["urinary_bladder"] | tubo(60, MEIO, 12, abre, 40))
+        meio = slice(MEIO - 6, MEIO + 7)
+        frente = {z: np.median(a[z].argmax(0)[meio]) * MM[1] for z in range(m["baixo"], m["alto"] + 1)}
+        passos = {z: frente[z] - frente[z - 1] for z in list(frente)[1:]}
+        self.assertEqual(max(passos, key=passos.get), abre)
+        self.assertGreater(passos.pop(abre), 20)
+        self.assertLess(max(map(abs, passos.values())), 8, "sem corte intermediário")
+
+    def test_em_cima_vai_de_lado_a_lado_e_entra_pouco_na_bexiga(self):
+        a, m = self.alvo, self.m
+        largura = lambda z: np.abs(np.where(a[z])[1] - MEIO).max() * MM[2]
+        self.assertLessEqual(largura(m["baixo"] + 2), 25)
+        self.assertAlmostEqual(largura(m["alto"] - 2), 45, delta=3)
+        for z in range(m["sinfise"][1] + 4, m["alto"] - 2):
+            b = self.org["urinary_bladder"][z]
+            fundo = nd.distance_transform_edt(b, sampling=MM[1:])[a[z] & b].max(initial=0)
+            self.assertTrue(3 <= fundo <= 10.5, (z, fundo))
+
+    def test_a_bexiga_encostada_no_reto_nao_parte_a_loja(self):
+
+        anel = tubo(98, MEIO, 13, 4, 80) & ~self.reto
+        a, m = self.montar(self.org["urinary_bladder"] | tubo(65, MEIO, 19, 30, 60) & ~anel, intestino=anel)
+        self.assertFalse((a & anel).any())
+        for z in range(m["sinfise"][1] + 1, m["alto"]):
+            self.assertGreaterEqual(a[z][:, MEIO - 3:MEIO + 4].sum(0).min() * MM[1], 12, z)
+            self.assertEqual(nd.label(a[z])[1], 1)
+
+    def test_acima_da_sinfise_ha_folga_ate_o_musculo(self):
+        a, m = self.montar(parede=np.broadcast_to(np.abs(X - MEIO) >= 28, FORMA))
+        largura = lambda z: np.abs(np.where(a[z])[1] - MEIO).max() * MM[2]
+        for z in range(m["sinfise"][1] + 8, m["alto"] - 1):
+            self.assertAlmostEqual(largura(z), 42 - 8, delta=3)
+
+    def test_acima_da_bexiga_nao_ha_loja(self):
+        a, m = self.montar(self.org["urinary_bladder"] & (Z < 42))
+        self.assertEqual((m["alto"], np.flatnonzero(a.any((1, 2))).max(), m["cortado"]), (41, 41, []))
+
     def test_leito_inteiro_sobe_mais(self):
         a, m = loja.montar(self.ct, self.org["urinary_bladder"], self.reto, self.org["hip_left"], self.org["hip_right"], MM, leito_inteiro=True, prostata=self.colo)
         self.assertGreater(m["alto"], self.m["alto"])
         self.assertGreater(a.sum(), self.alvo.sum())
 
-    def test_obturatoria_e_cavidade_limitam_o_lado(self):
-        obt = np.abs(X - MEIO) > 14
-        a, _ = loja.montar(self.ct, self.org["urinary_bladder"], self.reto, self.org["hip_left"], self.org["hip_right"], MM,
-                           obturatoria=np.broadcast_to(obt, FORMA))
-        self.assertFalse((a & obt).any())
+    def test_a_cavidade_limita_o_lado(self):
         cav = np.broadcast_to(np.abs(X - MEIO) < 12, FORMA)
         a, _ = loja.montar(self.ct, self.org["urinary_bladder"], self.reto, self.org["hip_left"], self.org["hip_right"], MM, cavidade=cav)
 
@@ -438,27 +807,31 @@ class Posicoes(unittest.TestCase):
         ref.SetOrigin((np.array([-127.0, -110.0, -90.0]) + (sentido < 0) * (np.array(ref.GetSize()) - 1) * 1.5).tolist())
         return ref
 
-    def rodar(self, posicao, cod, declarada=None, recusa=None, estimadas=(), rede=None, **avisos):
+    def rodar(self, posicao, cod, declarada=None, recusa=None, estimadas=(), rede=None, disco_em_tudo=False, primario=None, choi=None, **avisos):
         import radai_pelve_exec as px
         import radai_rectum_jhu as jhu
         def perto(ct, *valores):
 
-            return np.any([np.abs(ct - v) <= 2 for v in valores], axis=0)
+            return np.any([np.zeros(ct.shape, bool)] + [np.abs(ct - v) <= 2 for v in valores], axis=0)
         def compor(q, ct, org, *resto):
+            self.topos = [int(np.flatnonzero(np.any(org["femur_" + lado], axis=(1, 2)))[-1]) for lado in ("left", "right")]
             if recusa:
                 raise recusa
             q["marco_sacral"] = 72
-            nos = perto(ct, 60)
-            return nos.copy(), nos, None
+            nos, alvo = perto(ct, 60), primario and primario(ct)
+            return nos.copy() if alvo is None else nos | alvo, nos, alvo
         def iliacas(ref, base, caixa, ct, org, log=None, notas=None):
             notas.update(dict.fromkeys(estimadas, "trecho estimado"))
             return {k: org[k] for k in px.ILIACAS}
+        def limite(pasta, ct, coluna, disco=False):
+            return np.zeros(ct.shape, bool) if disco and not disco_em_tudo else perto(ct, -90, 5, 35, 60)
         zeros = lambda *a: rede(a) if rede and a[1] == "cervix" else np.zeros(a[2].shape, np.uint8)
         base = {k: self.vira(m, posicao).copy() for k, m in self.org.items()}
         with patch.object(perfil, "disponivel", return_value=True), patch.object(perfil, "pastas", return_value=(None,) * 4), \
                 patch.object(px.pi, "predizer", zeros), \
-                patch.object(px.pi, "predizer_choi", side_effect=lambda *a: np.zeros(a[3], np.uint8)), \
-                patch.object(px, "limite", side_effect=lambda pasta, ct, *a: perto(ct, -90, 5, 35, 60)), \
+                patch.object(px.pi, "predizer_choi", side_effect=lambda *a: np.zeros(a[3], np.uint8) if choi is None else
+                             choi[tuple(slice(int(i), int(i) + n) for i, n in zip(a[2], a[3]))].copy()), \
+                patch.object(px, "limite", side_effect=limite), \
                 patch.object(px, "muscular", side_effect=lambda pasta, ct, fem: (np.zeros(ct.shape, bool), 60)), \
                 patch.object(px, "iliacas_inteiras", side_effect=iliacas), \
                 patch.object(px, "compor19", compor), \
@@ -493,12 +866,135 @@ class Posicoes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, perfil.SEM_COMPOSICAO):
             self.rodar("HFS", "pelve_ginecologica", recusa=AssertionError())
 
+    def test_no_reto_e_na_loja_a_composicao_recusada_entrega_as_cadeias_da_reserva(self):
+        import radai_pelve_cadeias as cd
+        import radai_pelve_exec as px
+        rot, _ = cd.separar(self.ct == 60, self.org, (1.5,) * 3)
+        choi = np.zeros(self.forma, np.uint8)
+        for canal, nome in px.CADEIAS_DO_CHOI.items():
+            choi[rot == cd.NOMES.index(nome) + 1] = canal
+        metal = self.ct.copy()
+        metal[10:16, 60:68, 20:28] = 3000
+        for cod, caso, ct, sem_vaso, causa in (
+                ("reto_pelve", "metal", metal, False, "há metal na pelve"),
+                ("reto_pelve", "sem causa visível", self.ct, False, "continuidade insuficiente na pelve"),
+                ("reto_pelve", "sem a divisão pelos vasos", self.ct, True, "vasos ilíacos externos ausentes"),
+                ("loja_prostatica", "metal", metal, False, "há metal na pelve"),
+                ("loja_prostatica", "sem a divisão pelos vasos", self.ct, True, "vasos ilíacos externos ausentes")):
+            with self.subTest(caso, perfil=cod), patch.object(self, "ct", ct), \
+                    patch.object(px, "repartir", side_effect=ValueError("Vasos ilíacos externos ausentes.") if sem_vaso else px.repartir):
+                motivos, notas, avisos = [], {}, []
+                r = self.rodar("HFS", cod, recusa=ValueError("Continuidade insuficiente na pelve."), choi=choi, motivos=motivos, notas=notas, avisos=avisos)
+                primario, prometidas = perfil.PERFIS[cod][4], perfil.CADEIAS_DO_RETO if cod == "reto_pelve" else perfil.CADEIAS
+                self.assertTrue({perfil.ALVO_MONTADO[cod], primario} <= set(r))
+                self.assertGreaterEqual(len(set(r) & set(prometidas)), 4)
+                texto = " ".join(motivos)
+                self.assertIn(causa, texto)
+                self.assertIn("reserva", texto)
+                self.assertEqual({n for n in r if "reserva" in notas.get(n, "")}, set(r) - {primario})
+                (do_cartao,) = avisos
+                self.assertIn(causa, do_cartao["causas"])
+                self.assertEqual(do_cartao["nomes"], [n for n in prometidas if n not in r])
+                for n in do_cartao["nomes"]:
+                    self.assertIn(n, texto)
+
+    def test_as_duas_externas_acabam_no_mesmo_corte(self):
+
+        for cod, sobe, topos in (("loja_prostatica", 0, [0, 0]), ("loja_prostatica", 6, [0, 0]), ("pelve_ginecologica", 6, [0, 0]),
+                                 ("loja_prostatica", 7, [0, 7]), ("reto_pelve", 6, [0, 6])):
+            femur = self.org["femur_right"] | np.pad(np.broadcast_to(tubo(70, MEIO - 66, 9, 40, 44 + sobe), FORMA), ((0, 40), (0, 0), (0, 0)))
+            with self.subTest(perfil=cod, mm=1.5 * sobe), patch.dict(self.org, femur_right=femur):
+                try:
+                    self.rodar("HFS", cod, recusa=ValueError("só a entrada interessa"))
+                except ValueError:
+                    self.assertEqual(cod, "pelve_ginecologica")
+                if not sobe:
+                    base = self.topos[0]
+                self.assertEqual([t - base for t in self.topos], topos)
+
+    def test_a_loja_passa_sobre_a_obturatoria(self):
+
+        faixa = (np.abs(X - MEIO) > 24) & (np.abs(X - MEIO) <= 40) & (Y > 76) & (Y < 104) & (Z >= 36) & (Z < 50)
+        ct = np.where(np.pad(np.broadcast_to(faixa, FORMA), ((0, 40), (0, 0), (0, 0))) & (self.ct == -90), 60, self.ct).astype(np.int16)
+        sem = self.rodar("HFS", "loja_prostatica")["ProstateBed_ai"]
+        with patch.object(self, "ct", ct):
+            r = self.rodar("HFS", "loja_prostatica")
+        obturatoria = r["LN_Obturat_R_ai"] | r["LN_Obturat_L_ai"]
+        self.assertGreater((r["ProstateBed_ai"] & obturatoria).sum(), 300)
+        self.assertLess((r["ProstateBed_ai"] != sem).sum(), .02 * sem.sum(), "as cadeias não mudam a loja")
+
+    def test_na_loja_a_drenagem_comeca_no_plato_de_l5(self):
+        l5 = np.zeros_like(self.org["vertebrae_L5"])
+        l5[84:98, 95:112, MEIO - 15:MEIO + 15] = True
+        l5[84:112, 122:130, MEIO - 15:MEIO + 15] = True
+        with patch.dict(self.org, vertebrae_L5=l5):
+            topo = {cod: int(np.flatnonzero(self.rodar("HFS", cod, primario=lambda ct: np.zeros(ct.shape, bool))["LNL_PELVIS_ai"].any((1, 2)))[-1])
+                    for cod in ("loja_prostatica", "pelve_ginecologica")}
+        self.assertEqual(topo, dict(loja_prostatica=97, pelve_ginecologica=103))
+
+    def test_a_obturatoria_acaba_onde_o_musculo_cruza(self):
+        import radai_pelve_exec as px
+
+        lado = np.where(X < MEIO, 7, 8)
+        rot = np.where((np.abs(X - MEIO) > 30) & (np.abs(X - MEIO) <= 44) & (Y > 70) & (Y < 100) & (Z >= 20) & (Z < 60), lado, 0).astype(np.uint8)
+        rot[(Z >= 60) & (Z < 80) & (np.abs(X - MEIO) < 5) & (Y > 90) & (Y < 110)] = 9
+        solto = (Z == 40) & (Y > 90) & (Y < 93) & (X > MEIO + 50) & (X < MEIO + 53)
+        gomo = (Z == 42) & (Y > 103) & (Y < 112) & (X > MEIO + 40) & (X < MEIO + 50)
+        rot[solto | gomo] = 8
+        canal = (np.abs(X - MEIO) > 34) & ((Z < 30) | (Z < 36) & (Y < 82))
+        cavidade = ~np.broadcast_to(canal, FORMA) & (np.abs(X - MEIO) <= 43)
+        alem = px.alem_do_obturador(rot, dict(lados={l: dict(cabeca=43) for l in "DE"}), cavidade)
+        cadeia = rot >= 7
+        self.assertTrue(alem[:30][cadeia[:30]].all(), "não segue abaixo do cruzamento")
+        self.assertTrue(alem[30:36][(cadeia & ~cavidade)[30:36] & np.broadcast_to(np.abs(X - MEIO) <= 43, FORMA)[30:36]].all(), "nem entra no canal")
+        self.assertFalse((alem & cavidade & ~gomo)[30:].any())
+        self.assertTrue(alem[solto].all(), "nem deixa pedaço solto do outro lado")
+        self.assertTrue(alem[gomo].all(), "nem a sobra da peça que está quase toda lá")
+        self.assertFalse((alem & ~(solto | gomo))[36:].any(), "a faixa fina junto da parede fica")
+        for cod in ("pelve_ginecologica", "reto_pelve"):
+            tirou = []
+            def tirar(rot, *resto):
+                tirou.append((rot == 7) & (np.arange(len(rot))[:, None, None] < 45))
+                return tirou[0]
+            antes = self.rodar("HFS", cod, primario=lambda ct: np.zeros(ct.shape, bool))
+            with patch.object(px, "alem_do_obturador", side_effect=tirar):
+                depois = self.rodar("HFS", cod, primario=lambda ct: np.zeros(ct.shape, bool))
+            with self.subTest(perfil=cod):
+                if cod == "reto_pelve":
+                    self.assertFalse(tirou)
+                    continue
+                self.assertTrue(tirou[0].any())
+                self.assertFalse(depois["LN_Obturat_R_ai"][:44].any())
+                self.assertTrue(antes["LN_Obturat_R_ai"][:44].any())
+                np.testing.assert_array_equal(depois["LN_Obturat_L_ai"], antes["LN_Obturat_L_ai"])
+                np.testing.assert_array_equal(np.logical_or.reduce([depois[n] for n in perfil.CADEIAS if n in depois]), depois["LNL_PELVIS_ai"])
+
     def com(self, funcao, muda, cod):
         """O perfil com o resultado de uma das montagens trocado: (estruturas, motivos, notas)."""
         import radai_pelve_exec as px
         inteira, motivos, notas = getattr(px, funcao), [], {}
         with patch.object(px, funcao, lambda *a, **k: muda(*inteira(*a, **k))):
             return self.rodar("HFS", cod, motivos=motivos, notas=notas), motivos, notas
+
+    def test_o_alvo_que_partiu_da_rede_de_reserva_leva_a_nota(self):
+        import radai_pelve_exec as px
+        motivos, notas = [], {}
+
+        def cervix(a):
+            return np.where(np.abs(a[2] - 35) <= 2, 3, 0).astype(np.uint8)
+        with patch.object(px, "reto_conferido", side_effect=ValueError("fora do lugar")):
+            r = self.rodar("HFS", "reto_pelve", rede=cervix, motivos=motivos, notas=notas)
+        self.assertEqual(tuple(r), perfil.entregas("reto_pelve"))
+        self.assertEqual(motivos, [perfil.RETO_DE_RESERVA])
+        self.assertEqual(notas, dict.fromkeys((perfil.PERFIS["reto_pelve"][4], perfil.ALVO_MONTADO["reto_pelve"]), perfil.RETO_DE_RESERVA))
+
+    def test_na_mulher_o_saco_intestinal_da_rede_nao_corta_o_alvo(self):
+        def cervix(saco):
+            return lambda a: np.where(np.abs(a[2] - 35) <= 2, 3, 2 * saco).astype(np.uint8)
+        certo, outro = (self.rodar("HFS", "reto_pelve", rede=cervix(saco)) for saco in (False, True))
+        self.assertEqual(tuple(outro), perfil.entregas("reto_pelve"))
+        for nome in certo:
+            np.testing.assert_array_equal(outro[nome], certo[nome], nome)
 
     def test_na_mulher_o_reto_nao_leva_o_utero(self):
 
@@ -532,6 +1028,19 @@ class Posicoes(unittest.TestCase):
                 self.assertEqual(sobre == 0, com_utero, sobre)
                 self.assertGreater((vistos["reto"] & (np.abs(vistos["ct"] - 35) <= 2)).sum(), .98 * proprio.sum())
 
+    def test_so_o_protocolo_de_reto_guarda_o_que_esta_a_frente(self):
+        import radai_pelve_exec as px
+        inteira, vistos = px.reto_conferido, []
+
+        def espia(*a):
+            vistos.append(a[5])
+            return inteira(*a)
+        for cod, cortar in (("reto_pelve", False), ("loja_prostatica", True)):
+            with self.subTest(perfil=cod), patch.object(px, "reto_conferido", espia):
+                vistos.clear()
+                self.rodar("HFS", cod)
+                self.assertEqual(vistos, [cortar])
+
     def test_o_que_o_intestino_confirma_fica(self):
         import radai_pelve_exec as px
         reto_, cb, intestino = (np.zeros((1, 40, 40), t) for t in (bool, np.uint8, bool))
@@ -548,6 +1057,13 @@ class Posicoes(unittest.TestCase):
         r, motivos, notas = self.com("montar_reto", lambda uniao, meso, resto: (uniao, np.zeros_like(meso), resto), "reto_pelve")
         self.assertEqual(tuple(r), perfil.CADEIAS_DO_RETO)
         self.assertEqual((motivos, notas), (["O mesorreto não se formou nesta TC."], {}))
+
+    def test_a_parede_que_toma_a_pelve_inteira_deixa_as_cadeias(self):
+
+        motivos = []
+        r = self.rodar("HFS", "reto_pelve", disco_em_tudo=True, motivos=motivos)
+        self.assertEqual(tuple(r), perfil.CADEIAS_DO_RETO)
+        self.assertEqual(motivos, ["O mesorreto não se formou nesta TC."])
 
     def test_alvo_cortado_pela_borda_da_tc_leva_a_nota(self):
         def ate_a_borda(uniao, meso, resto):
@@ -640,6 +1156,15 @@ class Contrato(unittest.TestCase):
         r = perfil.estruturas("reto_pelve", avulsa=False, primario_confiavel=True, cadeias=nos, uniao=nos, primario=alvo, separadas=rot)
         self.assertFalse(any("Com_" in n or "Ext_" in n or n.startswith("LNL") for n in r))
 
+        mais = rot.copy()
+        mais[1, 18, 5:9] = perfil.CADEIAS.index("LN_Presacral_ai") + 1
+        for cod, n_cadeias in (("reto_pelve", 5), ("loja_prostatica", 0)):
+            r = perfil.estruturas(cod, avulsa=False, primario_confiavel=True, cadeias=nos, uniao=nos | alvo | (mais > 0), primario=alvo,
+                                  separadas=mais)
+            self.assertEqual(sum(n.startswith("LN_") for n in r), n_cadeias, cod)
+        r = perfil.estruturas("reto_pelve", avulsa=False, primario_confiavel=True, cadeias=nos, uniao=nos | alvo, primario=alvo, separadas=mais)
+        self.assertEqual(sum(n.startswith("LN_") for n in r), 0)
+
         torto = rot.copy()
         torto[0, 0, 0] = 1
         r = perfil.estruturas("prostata_pelve", avulsa=False, primario_confiavel=False, cadeias=nos, separadas=torto)
@@ -682,7 +1207,7 @@ class Contrato(unittest.TestCase):
         self.assertEqual([(x["perfil"], set(x["destinos"])) for x in p], [("pelve_ginecologica", {"LNL_PELVIS_ai", "LN_IliacCom_L_ai"})])
 
         p = pedidos("Mesorectum_ai", "LN_IliacCom_L_ai")
-        self.assertEqual([x["perfil"] for x in p], ["reto_pelve", None])
+        self.assertEqual([(x["perfil"], x["somar"]) for x in p], [("reto_pelve", ["comum"])])
         self.assertEqual(len(pedidos("Mesorectum_ai", "RECTUM_UNION_ai", "LN_IliacInt_L_ai")), 1)
 
     def test_cores_que_se_distinguem_no_mesmo_corte(self):

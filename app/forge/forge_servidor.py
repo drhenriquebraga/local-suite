@@ -30,6 +30,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+# GUARDA: antes do primeiro import científico. NumPy e SciPy reservam memória por núcleo ao carregar, e o filho herda a escolha.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import nibabel as nib
 import numpy as np
 from scipy import ndimage as ndi
@@ -55,6 +58,7 @@ TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 
 
 
+import forge_anatomia as anatomia
 import forge_bancada as bancada
 import forge_protocolo as protocolo
 
@@ -88,6 +92,15 @@ def achar_local_suite():
     return None
 
 
+def nuvem_dos_dados(dados):
+    """A pasta da cópia fica escrita ao lado dos dados: quem abre a Forja por outro atalho continua copiando para o mesmo lugar."""
+    try:
+        pasta = json.loads((Path(dados) / "nuvem.json").read_text(encoding="utf-8"))["pasta"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return pasta if isinstance(pasta, str) else ""
+
+
 def carregar_config(caminho):
     if caminho is None:
         base = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ForgeRT"
@@ -106,7 +119,7 @@ def carregar_config(caminho):
     # GUARDA: o revisor assina a revisão médica na ficha; sem "revisor" na configuração vale o usuário do Windows,
     # nunca um nome fixo no código.
     return dict(dados=Path(dados), revisor=cfg.get("revisor") or getpass.getuser(), porta=int(cfg.get("porta", 0)),
-                config=str(caminho))
+                config=str(caminho), nuvem=cfg.get("nuvem") or nuvem_dos_dados(dados))
 
 
 
@@ -153,6 +166,32 @@ def sha_do_arquivo(path):
 
 def sha_se_houver(path):
     return sha_do_arquivo(path) if path.is_file() else None
+
+
+def carimbo(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def arvore(pasta):
+    """Nome, data e tamanho de cada arquivo de uma pasta e das de dentro. Se nada disso mudou, o que se leu dela continua valendo."""
+    achados, faltam = [], [str(pasta)]
+    while faltam:
+        try:
+            with os.scandir(faltam.pop()) as itens:
+                for i in itens:
+                    # GUARDA: a data da pasta não entra: o Windows a atualiza depois, e a lista seguinte refaria o caso à toa.
+                    if i.is_dir():
+                        faltam.append(i.path)
+                    else:
+                        st = i.stat()
+                        achados.append((i.path, st.st_mtime_ns, st.st_size))
+        except OSError:
+            continue
+    return sorted(achados)
 
 
 def trocar(novo, path, tentativas=10):
@@ -401,6 +440,43 @@ def gravado(pasta, est, arqs):
                 revisao=conferida(ficha, arqs["revisao"], no_historico))
 
 
+def gravacao_do_desenho(g):
+    """O nome da última gravação do médico, tirado do que gravado() devolve. Muda a cada vez que ele salva; vazio quando ele ainda não desenhou."""
+    return str((g["marca"] if g["vivo"] else g["ficha"].get("versao_revisao") or g["ficha"].get("sha256")) or "")
+
+
+def sugestao_guardada(pasta, est):
+    """(ficha, arquivo) do que o código dá hoje para uma estrutura que o médico já desenhou, ou (None, None). É montar.py quem grava."""
+    # GUARDA: sugestão estragada conta como nenhuma. Ela nunca impede de abrir nem de salvar o desenho.
+    try:
+        ficha = ler_json(pasta / f"sugestao/ficha_{est['id']}.json", {})
+        if ficha.get("arquivo") and ficha.get("acordo"):
+            arq = dentro(pasta, Path("sugestao") / ficha["arquivo"])
+            if sha_se_houver(arq) == ficha.get("sha256"):
+                return ficha, arq
+    except (ValueError, OSError):
+        pass
+    return None, None
+
+
+def sugestao_nova(pasta, est, arqs):
+    """(ficha, arquivo) da sugestão que ainda difere do desenho, ou (None, None). Ela fica à vista enquanto ele desenha, mesmo salvando,
+    até ele dispensar ou concluir a revisão."""
+    ficha, arq = sugestao_guardada(pasta, est)
+    if not ficha or not (ficha["acordo"]["acrescenta_ml"] or ficha["acordo"]["tira_ml"]) or ficha.get("dispensada") == ficha["sha256"]:
+        return None, None
+    g = gravado(pasta, est, arqs)
+    if ficha.get("diante_de") != gravacao_do_desenho(g) and not g["vivo"]:
+        return None, None
+    return ficha, arq
+
+
+def acordo(sugerida, desenho, voxel_ml):
+    """Dice entre os dois e, em mL, o que a sugestão acrescenta ao desenho e o que ela tira."""
+    a, b, dois = int(np.count_nonzero(sugerida)), int(np.count_nonzero(desenho)), int(np.count_nonzero(sugerida & desenho))
+    return dict(dice=round(2 * dois / (a + b), 4) if a + b else 1.0, acrescenta_ml=round((a - dois) * voxel_ml, 2), tira_ml=round((b - dois) * voxel_ml, 2))
+
+
 
 
 class Aberto(dict):
@@ -424,7 +500,9 @@ class Forge:
         self.cfg = cfg
         self.dados = pasta_local(cfg["dados"])
         self.lock = threading.Lock()
+        self.nuvem = anatomia.Nuvem(self.dados, cfg["nuvem"]) if cfg.get("nuvem") else None
         self.abertos = {}
+        self.estados = {}
         self.lote_proc = None
         self.baixar_proc = None
         self.importar_proc = None
@@ -542,11 +620,16 @@ class Forge:
             return len(transferir)
 
     def partida_da_estrutura(self, proj, pasta, caso, est):
-        """Rascunho de partida da estrutura no caso: o do lote (projeto antigo), o marcado no caso ou a segmentação automática."""
+        """Rascunho de partida da estrutura no caso: o do lote (projeto antigo), o que o médico fez em outro projeto, o marcado no caso,
+        o automático guardado na TC ou a segmentação automática. A receita repetida neste projeto vale mais que o que veio de outro."""
         if est.get("legado"):
             return caso.get("partida") if caso.get("partida") and (pasta / caso["partida"]).is_file() else None
         rel = (caso.get("partidas") or {}).get(est["id"])
-        if rel and (pasta / rel).is_file():
+        rel = rel if rel and (pasta / rel).is_file() else None
+        guardada, do_medico = anatomia.partida(pasta, est)
+        if guardada and (not rel or do_medico and not rel.endswith("_receita.nii.gz")):
+            return guardada
+        if rel:
             return rel
         fonte = fonte_de_modelo(est)
         if fonte:
@@ -627,8 +710,10 @@ class Forge:
     def estado_estrutura(self, proj, pasta, caso, est, origem=None):
         try:
             arq, estado, ficha = self.elegibilidade(proj, pasta, caso, est, origem=origem)
+            nova, _ = sugestao_nova(pasta, est, arquivos_da_estrutura(proj, est))
             return dict(estado=estado, revisor=ficha.get("revisor"), fim=ficha.get("fim"),
-                        exportavel=bool(arq and estado in ("revisado", "automatico")), exportavel_com_duvida=bool(arq))
+                        exportavel=bool(arq and estado in ("revisado", "automatico")), exportavel_com_duvida=bool(arq),
+                        **(dict(sugestao=dict(nova["acordo"], ml=nova["ml"], em=nova["em"], sha256=nova["sha256"])) if nova else {}))
         except (OSError, ValueError, KeyError) as erro:
             return dict(estado="invalido", motivo=str(erro), exportavel=False)
 
@@ -680,9 +765,27 @@ class Forge:
                     fim=fichas[-1]["fim"] if fichas else None, estruturas=por, segmentado=segmentado)
 
     def estados_dos_casos(self, proj, casos):
-        """O estado de cada caso, na ordem pedida. Quase todo o tempo é espera do disco, por isso vários de uma vez."""
+        """O estado de cada caso, na ordem pedida. Quase todo o tempo é espera do disco, por isso vários de uma vez, e o caso em que
+        nenhum arquivo mudou desde a última conta não é conferido de novo."""
+        fichas = [carimbo(p) for p in (Path(proj["_pasta"]) / "projeto.json", self.dados / "acervo/acervos.json", self.dados / "acervo/indice.json")]
+
+        def um(caso):
+            chave, pasta = (proj["id"], caso["id"]), dentro(proj["_pasta"], Path("casos") / caso["id"])
+            marca, tc, estado = self.estados.get(chave, (None, None, None))
+            # GUARDA: o carimbo é tirado antes da conta. Quem gravar no meio dela muda o carimbo, e a próxima lista refaz o caso.
+            agora = fichas, arvore(pasta), tc and carimbo(tc)
+            if marca != agora:
+                try:
+                    tc = self.imagem_caso(proj, caso)[2]
+                except (OSError, ValueError):
+                    tc = None
+                agora = fichas, agora[1], tc and carimbo(tc)
+                estado = self.estado_caso(proj, caso)
+
+                self.estados[chave] = (agora if tc else None), tc, estado
+            return estado
         with ThreadPoolExecutor(8) as fila:
-            return list(fila.map(lambda c: self.estado_caso(proj, c), casos))
+            return list(fila.map(um, casos))
 
     def resumo_projetos(self):
         saida = []
@@ -778,7 +881,20 @@ class Forge:
         gravar_json(self.dados / pasta / "projeto.json", info)
         reg["projetos"].append(dict(id=pid, pasta=str(pasta).replace("\\", "/"), editavel=True))
         gravar_json(self.dados / "forge_projetos.json", reg)
+        self.trazer_guardadas(pid, [c["id"] for c in casos])
         return dict(id=pid)
+
+    def trazer_guardadas(self, pid, quais):
+        """O que as TCs já têm das estruturas deste projeto, feito em outro projeto ou no mapa de órgãos, vira a partida delas aqui.
+        Devolve o que falhou: sem a partida guardada, a TC abre do mesmo jeito."""
+        proj, falhas = self.projeto(pid), []
+        for caso in proj.get("casos", []):
+            if caso["id"] in quais:
+                try:
+                    anatomia.trazer(self.dados, proj, caso, dentro(proj["_pasta"], Path("casos") / caso["id"]), [e for e in estruturas_editaveis(proj) if not e.get("legado")])
+                except (OSError, ValueError, Conflito) as erro:
+                    falhas.append(str(erro))
+        return falhas
 
     def estruturas_pedidas(self, lista, info):
         """Estruturas do modelo novo: nome, cor, valor no rótulo e de onde vêm (desenho ou outro modelo, renomeada)."""
@@ -1062,6 +1178,7 @@ class Forge:
         conferir_casos(info["casos"])
         self.conferir_coorte(info)
         gravar_json(proj["_pasta"] / "projeto.json", info)
+        self.trazer_guardadas(pid, [c["id"] for c in info["casos"][len(info["casos"]) - novos:]])
         return dict(adicionados=novos, total=len(info["casos"]))
 
 
@@ -1248,7 +1365,7 @@ class Forge:
         for proibida in proj.get("fontes_proibidas", []):
             if real.is_relative_to(raiz_real(self.dados / proibida)):
                 raise PermissionError(f"Fonte proibida pela sala limpa: {proibida}")
-        if not any(real.is_relative_to(p) for p in (proj["_pasta"], raiz_real(acervo_caso), raiz_real(self.dados / "derivados"))):
+        if not any(real.is_relative_to(p) for p in (proj["_pasta"], raiz_real(acervo_caso), raiz_real(self.dados / "derivados"), raiz_real(self.dados / "anatomia"))):
             raise PermissionError(f"Arquivo fora do projeto e do acervo: {real.name}")
         return real
 
@@ -1454,6 +1571,10 @@ class Forge:
                               visivel=len(segs) <= 6))
             bit += 1
 
+        do_projeto = {slug(e["nome"]) for e in estruturas_do_projeto(proj)}
+        guardadas = [dict(g, cor=g["cor"] or CORES[n % len(CORES)]) for n, g in enumerate(anatomia.camadas(
+            self.dados, ac["id"], caso.get("original", caso["id"]), {o["id"].partition(":")[2] for o in orgaos}, do_projeto))]
+
 
         ref, margens = None, [MARGEM_TRABALHO_MM] * 6
         if isinstance(proj.get("regiao_trabalho"), dict):
@@ -1481,8 +1602,14 @@ class Forge:
         # passava da região ainda pode querer desenhar ali.
         folga = np.ceil(FOLGA_DO_DESENHO_MM / esp).astype(int)
         for e in estruturas.values():
-            limites = bancada.caixa_de(e["carregada"], folga) if e["carregada"] is not None else None
-            for outra in ([(f.start, f.stop) for f in limites] if limites else None, e.get("caixa")):
+            limites = [bancada.caixa_de(e["carregada"], folga) if e["carregada"] is not None else None]
+            sugerida = None if e.get("erro") else sugestao_nova(pasta, e["est"], e["arqs"])[1]
+            if sugerida:
+                try:
+                    limites.append(bancada.caixa_de(ler_mascara(sugerida)[0] > 0, folga))
+                except (ValueError, OSError):
+                    pass
+            for outra in (*([(f.start, f.stop) for f in c] if c else None for c in limites), e.get("caixa")):
                 if outra:
                     caixa = [(min(a, max(int(c), 0)), max(b, min(int(d), int(n)))) for (a, b), (c, d), n in zip(caixa, outra, forma)]
         natural = [list(par) for par in caixa]
@@ -1500,14 +1627,16 @@ class Forge:
                     acervo=ac["nome"], licenca_acervo=ac.get("licenca"),
                     forma=[int(s) for s in vol.shape], espacamento=[float(e) for e in esp],
                     caixa=[list(par) for par in caixa], forma_total=[int(s) for s in forma], guias=guias, orgaos=orgaos,
+                    guardadas=[{k: g[k] for k in ("id", "nome", "cor", "ml", "fonte")} for g in guardadas],
                     sala_limpa=proj.get("sala_limpa", False), janela=proj.get("janela_inicial", dict(largura=800, nivel=200)),
                     reparte=[i for i in proj.get("reparte", []) if i in estruturas],
-                    revisor=self.cfg["revisor"], item=resumo_do_item(item_do_indice(self.dados, ac["id"], caso.get("original", caso["id"]))))
+                    revisor=self.cfg["revisor"], item=resumo_do_item(item_do_indice(self.dados, ac["id"], caso.get("original", caso["id"])), caso))
 
         tela = para_tela(vol)
         return dict(meta=meta, versao=versao, natural=natural, vol=tela, volume=np.frombuffer(tela, "<i2").reshape(vol.shape[::-1]).transpose(2, 1, 0),
                     bits=camadas, mapa=rotulos, marcos=marcos, ler_mascara=ler_mascara, ct=ct, aff_ras=aff_ras, inversa=inversa, corte=corte, forma=tuple(int(s) for s in forma),
-                    pasta=pasta, imagem=ct_path, acervo=pasta_acervo, sha256_tc=sha_tc, caso=caso, estruturas=estruturas, guias_proj=lidas)
+                    pasta=pasta, imagem=ct_path, acervo=pasta_acervo, sha256_tc=sha_tc, caso=caso, estruturas=estruturas, guias_proj=lidas,
+                    guardadas={g["id"]: g for g in guardadas})
 
     def _ver_estrutura(self, base, est, proj):
         """O caso aberto com uma das estruturas em edição: o que o editor recebe e o que o salvar confere."""
@@ -1525,6 +1654,7 @@ class Forge:
             ultima = c or o["revisao_anterior"] or {}
             lista.append(dict(id=o["est"]["id"], nome=o["est"]["nome"], cor=o["est"]["cor"], ajuda=o["est"].get("ajuda", ""), pincel_mm=o["est"].get("pincel_mm"), gravada=o["gravada"],
                               relacionadas=[x["id"] for x in todas if frozenset((int(x["valor"]), int(o["est"]["valor"]))) in podem], livre_em=o["est"].get("livre_em") or [],
+                              dentro_de=o["est"].get("dentro_de"),
                               **self.estado_estrutura(proj, base["pasta"], base["caso"], o["est"]), tem=o["carregada"] is not None and bool(o["carregada"].any()),
                               partida=o["partida"], do_zero=o["primeira_partida"]["tipo"] == "vazio", autoria=o["autoria"], rascunho_em_curso=bool(c), minutos_anteriores=float(ultima.get("minutos_ativos") or 0),
                               observacoes=ultima.get("observacoes") or "", revisao_anterior=o["revisao_anterior"], passos=o["passos"], comentarios=o["comentarios"]))
@@ -1547,8 +1677,18 @@ class Forge:
         if tipo == "editavel":
             e = aberto["estruturas"].get(resto)
             return e["carregada"][regiao] if e and e.get("carregada") is not None else None
+        if tipo in ("guardada", "publicada"):
+            g = aberto["guardadas"].get(nome)
+            return aberto["ler_mascara"](g["arquivo"])[0][regiao] == g["valor"] if g else None
         g = next((g for g in aberto["meta"]["guias"] if g["id"] == nome), None)
         return bancada.levar((aberto["bits"] >> g["bit"]) & 1 > 0, aberto["corte"], regiao) if g else None
+
+    def sugestao_do_caso(self, aberto, sha256=None):
+        """A sugestão do código para a estrutura em edição, na região de trabalho. sha256 é o da que a tela anunciou."""
+        ficha, arq = sugestao_guardada(aberto["pasta"], aberto["est"])
+        if not ficha or sha256 and ficha["sha256"] != sha256:
+            raise Conflito("A sugestão do código mudou depois de aberta. Reabra o caso para ver a de agora.")
+        return aberto["ler_mascara"](arq)[0][aberto["corte"]] > 0
 
     def camada_com_margem(self, aberto, nome, margem):
         """A camada com a margem de uma operação, contada também do que fica logo fora da região de trabalho."""
@@ -1572,7 +1712,7 @@ class Forge:
         return total
 
     def nome_da_camada(self, aberto, nome):
-        todas = aberto["meta"]["orgaos"] + aberto["meta"]["guias"] + [dict(id="editavel:" + e["id"], nome=e["nome"]) for e in aberto["meta"]["estruturas"]]
+        todas = aberto["meta"]["orgaos"] + aberto["meta"]["guias"] + aberto["meta"]["guardadas"] + [dict(id="editavel:" + e["id"], nome=e["nome"]) for e in aberto["meta"]["estruturas"]]
         return next((c["nome"] for c in todas if c["id"] == nome), str(nome))
 
     def camadas_do_estudo(self, aberto, regiao, menos=None):
@@ -1656,6 +1796,32 @@ class Forge:
                     faixas="z: [[y, x, quantos], ...] na grade acima",
                     diferencas=None if partida.get("substituida") else dict(incluir=bancada.faixas(novo & ~ini), retirar=bancada.faixas(ini & ~novo)),
                     estudo=estudo)
+
+    def acordo_em_dia(self, aberto, cheio):
+        """Refaz a conta da sugestão diante do desenho que acabou de ser gravado."""
+        ficha, arq = sugestao_guardada(aberto["pasta"], aberto["est"])
+        if ficha:
+            novo = acordo(aberto["ler_mascara"](arq)[0] > 0, cheio > 0, float(np.prod(aberto["meta"]["espacamento"])) / 1000)
+            gravar_json(aberto["pasta"] / f"sugestao/ficha_{aberto['est']['id']}.json", dict(ficha, acordo=novo))
+
+    def dispensar_sugestao(self, pid, cid, eid, sha256):
+        """O médico já viu esta sugestão: ela sai da tela e da lista. O arquivo fica, e a próxima diferente aparece."""
+        with trava(self.dados, "revisao"):
+            aberto = self.abrir_caso(pid, cid, eid)
+            ficha, _ = sugestao_guardada(aberto["pasta"], aberto["est"])
+            if not ficha or ficha["sha256"] != sha256:
+                raise Conflito("A sugestão do código mudou depois de aberta. Reabra o caso para ver a de agora.")
+            gravar_json(aberto["pasta"] / f"sugestao/ficha_{aberto['est']['id']}.json", dict(ficha, dispensada=sha256))
+            with self.lock:
+                self.abertos.clear()
+        return dict(ok=True)
+
+    @staticmethod
+    def do_codigo(extra):
+        """As partes do desenho que o médico trouxe da sugestão do código, para a ficha dizer de onde elas vieram."""
+        campos = ("toda", "plano", "cortes", "incluidos", "retirados", "sugestao")
+        partes = [{k: p[k] for k in campos if k in p} for p in extra.get("passos") or [] if p.get("op") == "sugestao"]
+        return dict(do_codigo=partes) if partes else {}
 
     def estudo_do_projeto(self, pid, eid):
         """As medidas de todos os desenhos do médico numa estrutura, juntas."""
@@ -1754,7 +1920,7 @@ class Forge:
         gravar_atomico(destino, lambda p: nib.save(img, str(p)), ".nii.gz")
 
     def pacote_do_caso(self, pid, cid):
-        """Os NIfTI e os códigos do caso num zip, na forma mais adiantada de cada estrutura."""
+        """Os NIfTI e os códigos do caso num zip, na forma mais adiantada de cada estrutura. A sugestão do código vai em pasta própria."""
         import io
         import zipfile
         proj = self.projeto(pid)
@@ -1774,6 +1940,10 @@ class Forge:
                         if cod and (pasta / cod).is_file():
                             z.write(pasta / cod, f"{nome}_{estado}_codigo.json")
                         break
+                ficha, arq = sugestao_guardada(pasta, est)
+                if ficha:
+                    z.write(arq, f"sugestao_do_codigo/{nome}_SUGESTAO_DO_CODIGO.nii.gz")
+                    z.writestr(f"sugestao_do_codigo/{nome}_SUGESTAO_DO_CODIGO.json", json.dumps(ficha, ensure_ascii=False, indent=1))
             if not z.namelist():
                 raise ValueError("Este caso ainda não tem estrutura gravada.")
         return saida.getvalue()
@@ -1847,10 +2017,12 @@ class Forge:
             codigo["sha256_mascara"] = sha(reserva)
             gravar_json(pasta / arqs["codigo_rascunho"], codigo)
             gravar_json(pasta / arqs["ficha_rascunho"], dict(**vinculo, id=uuid.uuid4().hex, sha256=codigo["sha256_mascara"], substitui=sha_se_houver(principal), minutos_ativos=extra.get("minutos", 0),
-                        observacoes=extra.get("observacoes", ""), partida=meta["partida"]))
+                        observacoes=extra.get("observacoes", ""), partida=meta["partida"], **self.do_codigo(corpo)))
             tentar(trocar, reserva, principal)
+            tentar(self.acordo_em_dia, aberto, cheio)
             self._depois_de_salvar(aberto, antes)
-            return dict(ok=True, status="rascunho", gravada=marca_da_gravacao(pasta, arqs))
+            vivo = principal if sha_se_houver(principal) == codigo["sha256_mascara"] else reserva
+            return dict(ok=True, status="rascunho", gravada=marca_da_gravacao(pasta, arqs), **self.guardar_na_tc(aberto, vivo, "rascunho", int(cheio.sum())))
         ini = aberto["inicial"] if aberto["inicial"] is not None else np.zeros(aberto["forma"], bool)
         novo = cheio > 0
         a, b = int(ini.sum()), int(novo.sum())
@@ -1860,7 +2032,7 @@ class Forge:
                      fim=datetime.now().isoformat(timespec="seconds"), minutos_ativos=extra.get("minutos", 0),
                      observacoes=extra.get("observacoes", ""), editor=f"The Forge {VERSAO}",
                      partida=meta["partida"], autoria=dict(meta.get("autoria") or {}, revisao_medica=self.cfg["revisor"]),
-                     guias=aberto["guias_proj"], sala_limpa=meta["sala_limpa"],
+                     guias=aberto["guias_proj"], sala_limpa=meta["sala_limpa"], **self.do_codigo(corpo),
                      **(dict(vazio_confirmado=True) if revisada_vazia else {}),
                      voxels=b, volume_ml=round(b * ml, 4), dsc_partida_final=round(2 * int((ini & novo).sum()) / (a + b), 4) if a + b else 1.0,
                      voxels_acrescentados=int((novo & ~ini).sum()), voxels_removidos=int((ini & ~novo).sum()))
@@ -1885,7 +2057,25 @@ class Forge:
         tentar(acrescentar_linha, proj["_pasta"] / "indice_revisao.jsonl", json.dumps(ficha, ensure_ascii=False))
         self._depois_de_salvar(aberto, antes)
         return dict(ok=True, status=status, gravada=marca_da_gravacao(pasta, arqs), voxels=b, volume_ml=ficha["volume_ml"],
-                    partida=dict(tipo="revisao_anterior", arquivo=arqs["revisao"].replace("\\", "/"), sha256=ficha["sha256"]))
+                    partida=dict(tipo="revisao_anterior", arquivo=arqs["revisao"].replace("\\", "/"), sha256=ficha["sha256"]),
+                    **self.guardar_na_tc(aberto, nova, status, b, revisada_vazia))
+
+    def guardar_na_tc(self, aberto, arq, status, voxels, vazia=False):
+        """Põe o desenho gravado na anatomia da TC, onde os outros projetos o encontram. Aqui ele já está salvo no projeto: se a cópia
+        falhar, a tela avisa e nada se perde."""
+        est, caso, meta, estado = aberto["est"], aberto["caso"], aberto["meta"], anatomia.DO_PROJETO.get(status)
+        if not estado or not (voxels or vazia):
+            return {}
+        try:
+            primeira = aberto["estruturas"][est["id"]]["primeira_partida"]
+            anatomia.guardar(self.dados, caso["acervo"], caso.get("original", caso["id"]), arq, nome=est["nome"], estado=estado, projeto=meta["projeto"], nome_projeto=meta["nome_projeto"],
+                             cor=est.get("cor", ""), revisor=self.cfg["revisor"], volume_ml=round(voxels * float(np.prod(meta["espacamento"])) / 1000, 2),
+                             redes=anatomia.redes_de(aberto["pasta"], primeira.get("arquivo")), sha256_tc=aberto["sha256_tc"])
+        except (OSError, ValueError, Conflito) as erro:
+            return dict(anatomia=f"«{est['nome']}» foi salva neste projeto, mas não ficou guardada na TC para os outros: {erro}")
+        if self.nuvem:
+            self.nuvem.pedir(caso["acervo"], caso.get("original", caso["id"]))
+        return {}
 
     def _depois_de_salvar(self, aberto, antes):
         """Relê só a estrutura gravada. Se outra coisa do caso mudou no meio, esquece o caso aberto e lê tudo de novo no próximo pedido."""
@@ -1956,9 +2146,11 @@ def para_tela(arr):
     return np.ascontiguousarray(arr.transpose(2, 1, 0)).tobytes()
 
 
-def resumo_do_item(item):
-    """O que a lista de casos e o editor mostram da TC, tirado do índice do acervo."""
-    return {k: item[k] for k in ("sexo", "idade", "exame", "espacamento_mm", "extensao_z_mm", "contraste", "patologia", "posicao", "nota") if item.get(k)} if item else {}
+def resumo_do_item(item, caso=None):
+    """O que a lista de casos e o editor mostram da TC, tirado do índice do acervo, com a nota do próprio caso."""
+    r = {k: item[k] for k in ("sexo", "idade", "exame", "espacamento_mm", "extensao_z_mm", "contraste", "patologia", "posicao", "nota") if item.get(k)} if item else {}
+    nota = " ".join(n for n in (r.get("nota"), (caso or {}).get("nota")) if n)
+    return dict(r, nota=nota) if nota else r
 
 
 def para_ras_forma(forma, ornt):
@@ -2084,7 +2276,7 @@ def criar_handler(forge):
             if len(p) == 2 and p[0] == "projeto":
                 proj = forge.projeto(p[1])
                 lista = proj.get("casos", []) if proj.get("editavel") else []
-                casos = [dict(c, item=resumo_do_item(item_do_indice(forge.dados, c["acervo"], c.get("original", c["id"]))), **estado)
+                casos = [dict(c, item=resumo_do_item(item_do_indice(forge.dados, c["acervo"], c.get("original", c["id"])), c), **estado)
                          for c, estado in zip(lista, forge.estados_dos_casos(proj, lista))]
                 return self.json(dict({k: v for k, v in proj.items() if not k.startswith("_")}, casos=casos,
                                       estruturas_lista=estruturas_do_projeto(proj) if proj.get("editavel") else []))
@@ -2092,9 +2284,9 @@ def criar_handler(forge):
                 idx = indice(forge.dados)
                 return self.json(dict(gerado_em=idx.get("gerado_em"), total=len(idx["imagens"])))
             if p == ["acervo", "indice"]:
-                caminho = forge.dados / "acervo" / "indice.json"
-                corpo = caminho.read_bytes() if caminho.is_file() else b'{"imagens": []}'
-                return self.responder(200, "application/json; charset=utf-8", corpo)
+                orgaos = ler_json(forge.dados / "derivados/orgaos.json", {})
+                idx = indice(forge.dados)
+                return self.json(dict(idx, imagens=[dict(i, guardadas_ml=anatomia.volumes(forge.dados, i["acervo"], i["id"], orgaos)) for i in idx["imagens"]]))
             if p == ["acervo", "fontes"]:
                 return self.json(forge.fontes())
             if p == ["acervo", "download"]:
@@ -2115,17 +2307,25 @@ def criar_handler(forge):
                 nome = nome_de_arquivo(p[2])
                 return self.responder(200, "application/zip", forge.pacote_do_caso(p[1], p[2]), {"Content-Disposition": f'attachment; filename="{nome}.zip"'})
             if len(p) == 4 and p[0] == "caso":
+                falhas = forge.trazer_guardadas(p[1], [p[2]]) if p[3] == "meta" else []
                 aberto = forge.abrir_caso(p[1], p[2], (q.get("estrutura") or [None])[0], caixa_pedida(q))
                 if "versao" in q and q["versao"][0] != aberto["meta"]["versao"]:
                     raise Conflito("O caso mudou. Reabra a estrutura.")
                 if p[3] == "meta":
-                    return self.json(aberto["meta"])
+                    return self.json(dict(aberto["meta"], aviso=f"O que esta TC já tinha guardado não pôde ser trazido: {falhas[0]}" if falhas else ""))
                 if p[3] == "volume":
                     return self.responder(200, "application/octet-stream", aberto["vol"])
                 if p[3] == "camadas":
                     return self.responder(200, "application/octet-stream", aberto["camadas"])
                 if p[3] == "orgaos":
                     return self.responder(200, "application/octet-stream", para_tela(aberto["mapa"][aberto["corte"]]) if aberto["mapa"] is not None else b"")
+                if p[3] == "guardada":
+                    m = forge.camada_do_caso(aberto, (q.get("camada") or [""])[0])
+                    if m is None:
+                        raise ValueError("Esta estrutura não está mais guardada na TC. Reabra o caso.")
+                    return self.responder(200, "application/octet-stream", para_tela(m.astype(np.uint8)))
+                if p[3] == "sugestao":
+                    return self.responder(200, "application/octet-stream", para_tela(forge.sugestao_do_caso(aberto, (q.get("sha256") or [None])[0]).astype(np.uint8)))
                 if p[3] == "mascara":
                     m = aberto["carregada"]
                     return self.responder(200, "application/octet-stream", para_tela(m[aberto["corte"]].astype(np.uint8)) if m is not None else b"")
@@ -2170,6 +2370,8 @@ def criar_handler(forge):
                 extra = json.loads(unquote(self.headers.get("X-Forge-Ficha") or "%7B%7D"))
                 return self.json(forge.salvar(p[1], p[2], corpo, q.get("status", ["rascunho"])[0], extra, (q.get("estrutura") or [None])[0], caixa_pedida(q),
                                               q.get("vazia") == ["1"]))
+            if len(p) == 4 and p[0] == "caso" and p[3] == "dispensar":
+                return self.json(forge.dispensar_sugestao(p[1], p[2], (q.get("estrutura") or [None])[0], (q.get("sha256") or [""])[0]))
             if len(p) == 4 and p[0] == "caso" and p[3] == "operar":
                 return self.responder(200, "application/octet-stream", forge.operar(p[1], p[2], corpo, (q.get("estrutura") or [None])[0], caixa_pedida(q)))
             if len(p) == 4 and p[0] == "caso" and p[3] == "estudo":
@@ -2228,6 +2430,7 @@ def main():
         pass
     print(f"The Forge {VERSAO} em {url}", flush=True)
     print(f"Dados: {cfg['dados']}", flush=True)
+    print(f"Cópia dos desenhos: {cfg.get('nuvem') or 'desligada'}", flush=True)
     ls = achar_local_suite()
     print(f"Local Suite: {ls if ls else 'não encontrada'}", flush=True)
     if a.abrir:

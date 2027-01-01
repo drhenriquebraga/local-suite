@@ -325,10 +325,10 @@
         "release": "1.2.0"
       },
       "help": {
-        "method": "AGU-Net (Raidionics)",
-        "preparation": "Normalização e reconstrução publicadas pelo Raidionics; máscaras devolvidas à referência. Máscara cerebral auxiliar oficial necessária.",
+        "method": "AGU-Net (Raidionics). Depois da rede, a borda de cada lesão é ajustada pela imagem, e os vasos em volta são desenhados. Se o ajuste não dá certo, a lesão continua com a borda inicial e um aviso.",
+        "preparation": "Normalização e reconstrução publicadas pelo Raidionics; máscaras devolvidas à referência. Máscara cerebral auxiliar oficial necessária. Use T1 com contraste e cortes de até 1 mm. Acima de 1 mm a borda perde precisão; acima de 1,5 mm ela e os vasos não são calculados.",
         "hardware": "Runtime e pesos locais verificados. CPU nesta distribuição; GPU estrita exige ambiente compatível e não faz fallback.",
-        "limitations": "Ensino e pesquisa. Confira lesões e cavidades; contornos não comprovam função ou invasão tumoral.",
+        "limitations": "Rascunho para revisão médica. O modelo pode deixar de achar metástases, inclusive pequenas. Artéria, veia, dura e plexo realçam igual e não são separados. Vaso fino pode faltar.",
         "summary": "Metástases"
       }
     },

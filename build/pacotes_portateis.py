@@ -130,8 +130,9 @@ def adicionar(archive, name, source, size, expected):
 def montar(plugin, output, station=None):
     with ExitStack() as stack:
         source = stack.enter_context(seed_source(plugin))
-        temp = stack.enter_context(tempfile.TemporaryDirectory(prefix="suite-plugin-"))
-        output_temp = stack.enter_context(tempfile.TemporaryDirectory(prefix=".pacote-",dir=output))
+        from bundle_portatil import conferir_espaco, pasta_de_trabalho
+        temp = stack.enter_context(pasta_de_trabalho(tempfile.gettempdir(),"suite-plugin-"))
+        output_temp = stack.enter_context(pasta_de_trabalho(output,".pacote-"))
         work = Path(temp)
         manifest_file = source/"release-manifest.json"
         meta = ler(manifest_file)
@@ -153,7 +154,6 @@ def montar(plugin, output, station=None):
         temporary = Path(output_temp)/"plugin.zip" 
         categories = {k:{"files":0,"bytes":0} for k in ("code","models","wheels","notices","launchers","metadata")}
         inventory = []
-        from bundle_portatil import conferir_espaco
         code_size = manifest_file.stat().st_size + sum(r['size'] for r in meta['files'] + meta.get('launchers',[]))
         root = station / 'Plugins/NEURO RT' if station else None
         models = [(model, name, info) for model in recipe['models'] for name, info in model['files'].items()]

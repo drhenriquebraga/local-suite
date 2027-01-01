@@ -130,7 +130,7 @@ DEFAULT_CFG = u"""# ─── Local Suite · Vigia de Auto-Contorno ────
 # producao por acidente). Preencha quando combinar com o TI.
 # Ex.: ROOT=\\\\servidor\\exames
 ROOT=
-# Lista JSON de pastas adicionais do Overnight Run, preenchida pela folha do turno.
+# Lista JSON de pastas adicionais da Ronda Automática, preenchida pela folha do turno.
 # Fora do turno apenas ROOT e varrido.
 ROOTS=[]
 
@@ -280,6 +280,16 @@ STATUS_DIR=
 # «e' daqui que eu sempre parto».
 PASTA_FAVORITA=
 
+# O Vigia segmenta antes as series novas da pasta favorita e guarda ao lado
+# de cada uma, em _RadAI. Nao grava RTSTRUCT. Vazio em WATCHER_APROVADO = a
+# pessoa ainda nao respondeu, e ele nao liga; 1 = sim, 0 = nao.
+WATCHER_APROVADO=
+WATCHER_AO_ABRIR=1
+# Dias para tras, pela data da serie (1 a 60).
+WATCHER_DIAS=5
+# De quantos em quantos minutos ele procura exame novo (1 a 120).
+WATCHER_BUSCA_MIN=5
+
 # O guia inicial ja foi visto nesta estacao. Quem grava e' o proprio guia, ao
 # concluir ou pular; vazio = o guia abre depois do aceite.
 GUIA_VISTO=
@@ -332,6 +342,7 @@ DEFAULTS = {"ROOT": "", "ROOTS": "[]", "DRY_RUN": "0",
             "MAX_RETRIES": "3", "DAYS_BACK": "0", "OUT_DIR": "",
             "LOG_DIR": "", "STATUS_DIR": "",
             "PASTA_FAVORITA": "",
+            "WATCHER_APROVADO": "", "WATCHER_AO_ABRIR": "1", "WATCHER_DIAS": "5", "WATCHER_BUSCA_MIN": "5",
             "GUIA_VISTO": "", "DICAS_AO_INICIAR":"1", "MODO_DEDICADO":"1", "PRIORIDADE_BAIXA_CPU":"0",
             "SUAVIZAR_MM": "1.0", "FAST_NIVEL": "2", "FAST_TC_MM": "1.5", "ESFORCO_PADRAO": "maximo"}
 
@@ -347,7 +358,7 @@ CHAVES_OBSOLETAS = {
     "INCLUIR_VISTA3D": u"nome antigo do INCLUIR_NV, que saiu",
     "TIMEOUT_VISTA_H": u"nome antigo do TIMEOUT_NV_H, que saiu",
     "ENTREGAR_NV": u"nome antigo do INCLUIR_NV, que saiu",
-    "TASKS": u"o vigia roda sempre o modo AUTO (a base e as tasks que a "
+    "TASKS": u"o Vigia roda sempre o modo AUTO (a base e as tasks que a "
              u"anatomia pede); task avulsa e achado so no PERSONALIZADO",
 }
 VERSAO_DA_SAIDA = {"TASKS": u"v8.4"}
@@ -1139,7 +1150,8 @@ TAGS_UTEIS = ["SeriesInstanceUID", "Modality", "PatientID", "PatientName",
               "ImagePositionPatient",
               "StudyInstanceUID", "SeriesDescription",
               "ImageOrientationPatient", "ImageType", "SamplesPerPixel",
-              "SOPClassUID"]
+              "SOPClassUID", "NumberOfFrames",
+              "NominalPercentageOfRespiratoryPhase"]
 VERSAO_DO_INDICE = 3
 
 SIM_PISO_MM = 1.0
@@ -1155,6 +1167,11 @@ def _orientacao_e_cor(rec, ds):
     ax = _tr.orientacao_axial(getattr(ds, "ImageOrientationPatient", None))
     if ax is not None and rec.get("axial") is not False:
         rec["axial"] = ax
+    if rec.get("fase_cabecalho") is None:
+        from radai_lung_4d import fase_do_cabecalho
+        fase = fase_do_cabecalho(ds)
+        if fase is not None:
+            rec["fase_cabecalho"] = fase
     try:
         spp = int(getattr(ds, "SamplesPerPixel", 0) or 0)
     except (TypeError, ValueError):
@@ -1165,21 +1182,28 @@ def _orientacao_e_cor(rec, ds):
         rec["secundaria"] = (bool(rec.get("secundaria"))
                              or _tr.captura_secundaria(
                                  getattr(ds, "ImageType", None),
-                                 getattr(ds, "SOPClassUID", None)))
+                                 getattr(ds, "SOPClassUID", None),
+                                 getattr(ds, "SeriesDescription", "")))
+    if not rec.get("tipo_imagem"):
+        rec["tipo_imagem"] = _tr.tipo_da_imagem(ds)
 
 
 def _juntar_orientacao_e_cor(s, rec):
     if rec.get("axial") is False or (rec.get("axial") is True
                                      and s.get("axial") is not False):
         s["axial"] = rec.get("axial")
+    if rec.get("fase_cabecalho") is not None:
+        s["fase_cabecalho"] = rec["fase_cabecalho"]
+    if rec.get("tipo_imagem"):
+        s["tipo_imagem"] = rec["tipo_imagem"]
     for k in ("colorida", "secundaria"):
         if rec.get(k) is not None:
             s[k] = bool(s.get(k)) or bool(rec.get(k))
 
 
-def cache_load():
+def cache_load(caminho=None):
     try:
-        c = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        c = json.loads((caminho or CACHE_PATH).read_text(encoding="utf-8"))
     except Exception:
         return {}
     if not isinstance(c, dict) or c.get("_v") != CACHE_VERSAO:
@@ -1187,7 +1211,7 @@ def cache_load():
     return c.get("pastas") or {}
 
 
-def cache_save(c):
+def cache_save(c, caminho=None):
 
     import tempfile
     tmp = None
@@ -1196,7 +1220,7 @@ def cache_save(c):
                                          prefix="index-", suffix=".tmp", delete=False) as arquivo:
             tmp = arquivo.name
             json.dump({"_v": CACHE_VERSAO, "pastas": c}, arquivo)
-        os.replace(tmp, CACHE_PATH)
+        os.replace(tmp, caminho or CACHE_PATH)
         tmp = None
         return True
     except (OSError, TypeError, ValueError):
@@ -1480,7 +1504,7 @@ def _percorrer_raizes(raizes, progressivo, parar):
 
 
 def _series_completas(series, parar=None):
-    fora = {}
+    fora, unicas = {}, []
     limite = (datetime.fromtimestamp(max(0.0, time.time() - DAYS_BACK * 86400))
               .strftime("%Y%m%d%H%M%S")) if DAYS_BACK > 0 else None
     for uid, original in series.items():
@@ -1495,12 +1519,44 @@ def _series_completas(series, parar=None):
                 s["date"] = datetime.fromtimestamp(os.stat(s["dir"]).st_mtime).strftime("%Y%m%d%H%M%S")
             except OSError:
                 s["date"] = "00000000000000"
-        if s["count"] >= MIN_SLICES and (not limite or s["date"] >= limite):
-            fora[uid] = s
+        if not limite or s["date"] >= limite:
+            if _so_arquivo_unico(s):
+                unicas.append(s)
+            elif s["count"] >= MIN_SLICES:
+                fora[uid] = s
+    _avisar_arquivo_unico(unicas)
     return fora
 
 
+_ARQUIVOS_UNICOS_AVISADOS = set()
+
+
+def _so_arquivo_unico(s):
+    import radai_multiquadro
+    return radai_multiquadro.so_arquivo_unico(s["count"], s, MIN_SLICES)
+
+
+def _avisar_arquivo_unico(series):
+    import radai_multiquadro
+    novas = [s for s in series if s["uid"] not in _ARQUIVOS_UNICOS_AVISADOS]
+    for s in novas:
+        _ARQUIVOS_UNICOS_AVISADOS.add(s["uid"])
+        wlog("série ...%s (%s, %d quadros): %s" % (
+            s["uid"][-8:], s.get("modality") or "?", s.get("quadros") or 0,
+            radai_multiquadro.FRASE_ABRIR))
+    if novas:
+        notificar("titulo_erro", "arquivo_unico", novas[0]["uid"][-8:])
+
+
+def _indice_sem_quadros(achadas):
+    # GUARDA: a pasta lida por uma versão que não contava quadros é relida, senão a
+    # série de um arquivo só continua fora da lista sem aviso.
+    return any("unicos" not in rec and rec.get("count", 0) < MIN_SLICES
+               for rec in achadas.values())
+
+
 def _ler_partes_da_pasta(dirpath, filenames, parar):
+    import radai_multiquadro
     achadas = {}
     for fn in filenames:
         if parar is not None and parar():
@@ -1519,11 +1575,13 @@ def _ler_partes_da_pasta(dirpath, filenames, parar):
                 "modality": str(getattr(ds, "Modality", "") or "").upper(),
                 "mais_novo": 0,
                 "z0": None, "z1": None, "esp_dec": None,
+                "unicos": 0, "quadros": 0,
                 "estudo": str(getattr(ds, "StudyInstanceUID", "")
                               or ""),
                 "desc": str(getattr(ds, "SeriesDescription", "")
                             or "")[:64]})
             rec["count"] += 1
+            radai_multiquadro.contar_quadros(rec, ds)
             _orientacao_e_cor(rec, ds)
             try:
                 _z = float(ds.ImagePositionPatient[2])
@@ -1555,9 +1613,9 @@ def _ler_partes_da_pasta(dirpath, filenames, parar):
     return achadas
 
 
-def _somar_partes(series, dirpath, achadas):
+def _somar_partes(series, dirpath, achadas, modalidades=None):
     for uid, rec in achadas.items():
-        if rec.get("modality") not in MODALITIES:
+        if rec.get("modality") not in (MODALITIES if modalidades is None else modalidades):
             continue
         s = series.setdefault(uid, {"dir": dirpath, "dirs": {}, "count": 0,
                                     "date": rec.get("date"), "pid": rec.get("pid"),
@@ -1569,6 +1627,9 @@ def _somar_partes(series, dirpath, achadas):
                                     "desc": rec.get("desc") or ""})
         s["dirs"][dirpath] = rec.get("count", 0)
         s["count"] += rec.get("count", 0)
+        for _k in ("unicos", "quadros"):
+            if rec.get(_k):
+                s[_k] = s.get(_k, 0) + rec[_k]
         for _k, _f in (("z0", min), ("z1", max)):
             _v = rec.get(_k)
             if _v is not None:
@@ -1598,11 +1659,15 @@ def _primeira_descida(raizes, publicar, parar, indice):
         _DESTINO_DO_INDICE.atual = None
 
 
-def scan_root(raizes=None, ao_concluir=None, parar=None):
+def scan_root(raizes=None, ao_concluir=None, parar=None, dias=None, modalidades=None):
+    """As séries das pastas. Com `dias` ou `modalidades`, a busca é do Watcher: índice próprio, sem mexer no do turno."""
     if parar and parar():
         return {}, []
     t0 = time.time()
-    cache = cache_load()
+    proprio = dias is not None or modalidades is not None
+    dias = DAYS_BACK if dias is None else dias
+    arquivo_do_cache = CACHE_PATH.with_name("watcher-index.json") if proprio else CACHE_PATH
+    cache = (cache_load(arquivo_do_cache) if proprio else {}) or cache_load()
     arquivo_indice = CACHE_PATH.with_name("vigia-turno.sqlite3")
 
 
@@ -1618,8 +1683,8 @@ def scan_root(raizes=None, ao_concluir=None, parar=None):
     n_dirs = 0
 
     corte_pasta = None
-    if DAYS_BACK > 0:
-        corte_pasta = time.time() - (DAYS_BACK * 2 + 30) * 86400
+    if dias > 0:
+        corte_pasta = time.time() - (dias * 2 + 30) * 86400
 
     _prefixo_bridge = _prefixo_do_bridge()
     for dirpath, dirnames, filenames in _pastas_da_varredura(
@@ -1675,18 +1740,22 @@ def scan_root(raizes=None, ao_concluir=None, parar=None):
         sig = [st.st_mtime, len(filenames)]
         ent = cache.get(dirpath)
         if (ent and ent.get("sig") == sig
-                and ent.get("v") == VERSAO_DO_INDICE):
+                and ent.get("v") == VERSAO_DO_INDICE
+                and not _indice_sem_quadros(ent.get("series", {}))):
             achadas = ent.get("series", {})
         else:
             achadas = _ler_partes_da_pasta(dirpath, filenames, parar)
         novo_cache[dirpath] = {"sig": sig, "series": achadas,
                                "v": VERSAO_DO_INDICE}
 
-        _somar_partes(series, dirpath, achadas)
+        _somar_partes(series, dirpath, achadas, modalidades)
 
     if parar is not None and parar():
         return {}, []
-    if novo_cache != cache and cache_save(novo_cache) and revisao:
+    if proprio:
+        if novo_cache != cache:
+            cache_save(novo_cache, arquivo_do_cache)
+    elif novo_cache != cache and cache_save(novo_cache) and revisao:
         _incremental.confirmar_json(arquivo_indice, revisao)
 
     for uid, s in series.items():
@@ -1700,12 +1769,17 @@ def scan_root(raizes=None, ao_concluir=None, parar=None):
             except Exception:
                 s["date"] = "00000000000000"
 
-    series = dict((u, s) for u, s in series.items() if s["count"] >= MIN_SLICES)
-
-    if DAYS_BACK > 0:
-        _quando = max(0.0, time.time() - DAYS_BACK * 86400)
+    if dias > 0:
+        _quando = max(0.0, time.time() - dias * 86400)
         limite = datetime.fromtimestamp(_quando).strftime("%Y%m%d%H%M%S")
         series = dict((u, s) for u, s in series.items() if (s["date"] or "") >= limite)
+
+    if not proprio:
+        _avisar_arquivo_unico([s for s in series.values() if _so_arquivo_unico(s)])
+    series = dict((u, s) for u, s in series.items()
+                  if s["count"] >= MIN_SLICES and not _so_arquivo_unico(s))
+    if proprio:
+        return series, done_dates
 
     STATE["series_total"] = len(series)
     STATE["last_scan"] = datetime.now().strftime("%H:%M:%S")
@@ -2498,7 +2572,6 @@ def plano_de_execucao(limite_exames=200, parar=None):
     _liga_conj = {
         "oar": True,
         "full": True,
-        "ts": False,
         "nv": False,
         "cads": False,
         "mse": False,
@@ -2508,7 +2581,7 @@ def plano_de_execucao(limite_exames=200, parar=None):
     _comparacao = u"so por pedido da serie, no PERSONALIZADO do Rodar agora"
     _decide_conj = {
         "oar": u"sempre", "full": u"sempre",
-        "ts": _comparacao, "nv": _comparacao, "cads": _comparacao,
+        "nv": _comparacao, "cads": _comparacao,
         "mse": _comparacao,
         "hnl": (u"os niveis entram no FULL quando o pescoco aparece (C2, C3 "
                 u"e C4); o arquivo proprio deles so sai no PERSONALIZADO do "
@@ -2521,9 +2594,9 @@ def plano_de_execucao(limite_exames=200, parar=None):
          "marcado": _liga_conj.get(c["cod"], True),
          "chave": _chave_conj.get(c["cod"], ""),
          "decide": _decide_conj.get(c["cod"], u"")}
-        for c in radai_sets.CONJUNTOS]
+        for c in radai_sets.CONJUNTOS if not c.get("so_leitura")]
     if not ROOT:
-        fora["erro"] = ("O ROOT esta vazio: o vigia nao varre nada. Configure a "
+        fora["erro"] = ("O ROOT esta vazio: o Vigia nao varre nada. Configure a "
                         "pasta dos exames no passo 1.")
         return fora
     try:
@@ -3258,7 +3331,7 @@ def carregar_engine():
         return _ENGINE
     except Exception as e:
         _ENGINE_ERRO = "%s: %s" % (type(e).__name__, e)
-        raise RuntimeError("engine.py nao carregou (%s). Rode o vigia com o python "
+        raise RuntimeError("engine.py nao carregou (%s). Rode o Vigia com o python "
                            "do bundle, ou use DRY_RUN=1 para testar so o encanamento."
                            % _ENGINE_ERRO)
 
@@ -3419,8 +3492,21 @@ import radai_records as _desempenho
 import radai_cache_tasks as _cache_motores
 
 
+def _com_guarda(fn):
+    """O turno também aproveita o que está ao lado da série, e só grava ali com a aprovação do Watcher."""
+    from functools import wraps
+
+    @wraps(fn)
+    def executar(s):
+        import radai_guarda
+        with radai_guarda.por_serie(s["dir"], s["uid"], ler=True, gravar=radai_guarda.autorizada()):
+            return fn(s)
+    return executar
+
+
 @_desempenho.perfilar_serie
 @_cache_motores.por_serie
+@_com_guarda
 @_memory_phase("pipeline")
 def process_series(s):
     CANCELAR_VIGIA.clear()
@@ -3770,10 +3856,6 @@ def process_series(s):
 
 
                 import radai_v9_motores as _v9m
-                from radai_topography import rotear_pelve_auto
-                escolha = rotear_pelve_auto(escolha, info.get("regioes"), stage, uid, wlog)
-                if "pelve_auto" in escolha:
-                    info["pelve_auto"] = escolha["pelve_auto"]
                 def _falha_v9(t,e):
                     _v9m.registrar_evento(info, info.setdefault("tasks_falharam", []), t, e)
                 tasks_ok.extend(_v9m.executar_selecao(
@@ -3825,24 +3907,32 @@ def process_series(s):
                                tasks=list(tasks_ok))
                 if hasattr(sd, "conferir_promocao"):
                     sd._copiar = lambda o, d: _copiar_atomico(o, Path(d), lambda: conferir_dono_entrega(sdir, uid))
+                import radai_corrigidas
+                corretor = sd.corrigir = radai_corrigidas.da_serie({"uid": uid, "pasta": str(sdir)}, log=wlog)
                 _t_entrega = time.time()
                 opcoes = {"regioes": info.get("regioes", ()), "dispositivo_modelos": dev,
                           "esforco": escolha["esforco"], "base_tc_mm": base_tc_mm,
                           "prv_da": prv_pedido, "python_modelos": sys.executable}
-                if "pelve_auto" in escolha:
-                    opcoes["pelve_auto"] = escolha["pelve_auto"]
                 if _batch._snc_pedido(escolha, info.get("regioes", ())):
                     opcoes["snc"] = _batch._segmentar_snc(stage, uid, (), wlog)
                 sd.uid_execucao = ("vigia", curto)
                 sd.ao_progresso = lambda nome, estado: progresso([nome], estado)
                 progresso(["__pos"], "running")
-                entrega = sd.full_e_oar(
-                    cruas, volume_hu=_hu_serie,
-                    cads={},
-                    cervicais=_HNLNL_DA_VEZ.get("masks") or None,
-                    modo=MODO_DO_VIGIA, extras=_extras_da_vez, **opcoes)
+                try:
+                    entrega = sd.full_e_oar(
+                        cruas, volume_hu=_hu_serie,
+                        cads={},
+                        cervicais=_HNLNL_DA_VEZ.get("masks") or None,
+                        modo=MODO_DO_VIGIA, extras=_extras_da_vez, **opcoes)
+                finally:
+                    if corretor:
+                        corretor.fechar()
+                if corretor and corretor.feito():
+                    info["corrigidas"] = corretor.feito()
                 if isinstance(entrega, dict) and entrega.get("rois_sem_contorno"):
                     info["rois_sem_contorno"] = list(entrega["rois_sem_contorno"])
+                if getattr(sd, "lados", None):
+                    info["lados"] = list(sd.lados)
                 if isinstance(entrega, dict) and isinstance(
                         entrega.get("parcial"), dict):
                     info["parcial"] = {
@@ -3937,7 +4027,7 @@ def process_series(s):
             gravados=info.get("gravados"),
             travamentos=info.get("travamentos"),
             regioes=info.get("regioes"),
-            protocolos=[info["pelve_auto"]] if info.get("pelve_auto") else (),
+            protocolos=(),
             etapas=_etapas_do_done(info),
             tasks_sem_estrutura=info.get("tasks_sem_estrutura"),
             faltou=info.get("faltou"),
@@ -3990,7 +4080,7 @@ def process_series(s):
               if info.get("tasks_falharam") else ""))
         info["ok"] = True
         recurso_voltou()
-        notificar("titulo_ok", "ok", curto, u" + ".join(
+        notificar("titulo_ok", "ok_aviso" if info.get("lados") else "ok", curto, u" + ".join(
             _rotulo_do_gravado(g) for g in (info.get("gravados") or [])))
         return True
     except _PrimeiraEntregaValeu as e:
@@ -4476,7 +4566,7 @@ def _montar_e_registrar_caso(s, t0, info, coletor):
     processamento = {
         "modo": MODO_DO_VIGIA,
         "tasks_ligadas": list(info.get("tarefas") or []),
-        "comparacao": {"ts": 0, "nv": 0, "cads": 0, "mse": 0},
+        "comparacao": {"nv": 0, "cads": 0, "mse": 0},
     }
     if info.get("niveis_cervicais"):
         processamento["niveis_cervicais"] = dict(info["niveis_cervicais"])
@@ -5175,7 +5265,7 @@ FRASE_DO_RECURSO_ESGOTADO = (u"o processo parece sem recurso (memória ou "
 _RECURSO_SEGUIDO = {"n": 0, "avisou": False}
 # GUARDA: quem pede o fechar ao fim (o X do navegador, a atualizacao em espera) diz o motivo no proprio log; esta linha nao o supoe.
 FRASE_DO_FECHAR_AO_FIM = ("pediram o encerramento do programa ao fim da serie "
-                          "em curso: o vigia nao comeca outra serie, e o "
+                          "em curso: o Vigia nao comeca outra serie, e o "
                           "programa se encerra quando a que roda terminar")
 
 
@@ -5405,7 +5495,7 @@ def recarregar_cfg():
 
 
 PASTA_NO_PROXIMO_TURNO = (u"a partir do próximo turno para a pasta dos "
-                          u"exames: este Overnight Run segue na pasta em que "
+                          u"exames: esta Ronda Automática segue na pasta em que "
                           u"abriu")
 
 
@@ -5478,7 +5568,17 @@ def quem_esta_segmentando():
                     "etapa": str(e.get("etapa") or u"")}
     except Exception:
         pass
+    rodadas = sys.modules.get("radai_rodadas")
+    atual = rodadas.em_curso() if rodadas else None
+    if atual:
+        return {"quem": "watcher", "o_que": atual["rotulo"], "etapa": atual["etapa"]}
     return None
+
+
+def quem_segura_a_estacao():
+    """Como `quem_esta_segmentando`, sem o Watcher: ele cede a vez, o fechamento e a energia."""
+    quem = quem_esta_segmentando()
+    return None if (quem or {}).get("quem") == "watcher" else quem
 
 
 def _fila_da_estacao(nome, *args, **kw):
@@ -5497,7 +5597,7 @@ def _rotulo_do_vigia(q):
 TRAVAS_SOLTAS_AO_ABRIR = {}
 FRASE_DA_TRAVA_SOLTA_AO_ABRIR = (
     u"a trava ficou de um processo desta estação que parou; foi solta ao "
-    u"abrir, e a série voltou para a fila do vigia")
+    u"abrir, e a série voltou para a fila do Vigia")
 
 
 def soltar_travas_mortas_do_indice():
@@ -5539,7 +5639,8 @@ def soltar_travas_mortas_ao_abrir(series, parar=None):
 
 
 def _identificacao_da_serie(s):
-    return {"pid": s.get("pid") or "", "modalidade": s.get("modality") or "", "cortes": s.get("count")}
+    return {"pid": s.get("pid") or "", "modalidade": s.get("modality") or "", "cortes": s.get("count"),
+            "desc": s.get("desc") or ""}
 
 
 def _publicar_fila_do_vigia(fila):
@@ -5575,7 +5676,7 @@ def _contar_o_desfecho_a_fila(uid):
         return _fila_da_estacao(
             "vigia_terminou", uid, "cancelado",
             mensagem=u"interrompida pelo operador; o que ela fez foi "
-                     u"descartado, e ela volta para a fila do vigia")
+                     u"descartado, e ela volta para a fila do Vigia")
     if info.get("encerrada"):
         return _fila_da_estacao(
             "vigia_terminou", uid, "falhou",
@@ -5589,6 +5690,7 @@ def _contar_o_desfecho_a_fila(uid):
                     (info.get("faltou") or ()) if isinstance(f, dict)],
             pendentes=info.get("tasks_puladas_por_memoria") or None,
             sem_estrutura=info.get("rois_sem_contorno") or None,
+            lados=info.get("lados"), corrigidas=info.get("corrigidas"),
             parcial=(info.get("parcial") or {}).get("motivo") or u"")
     if str(info.get("erro") or u"").startswith(u"descartada"):
         return _fila_da_estacao(
@@ -5623,7 +5725,7 @@ def cancelar_serie_do_vigia(pausar=True):
     with LOCK:
         atual = dict(STATE["current"]) if STATE.get("current") else None
     if not atual:
-        return {"ok": False, "erro": u"o vigia não está segmentando agora"}
+        return {"ok": False, "erro": u"o Vigia não está segmentando agora"}
     CANCELAR_VIGIA.set()
     import radai_pos_filho
     radai_pos_filho.cancelar(("vigia", atual.get("uid")))
@@ -5894,7 +5996,7 @@ def _reler_alvos(monitor, indice, varrer, eventos, parar):
         partes = {}
         if sig and (corte is None or sig[0] >= corte):
             partes = indice.partes_inalteradas(p, sig) if recuo else None
-            if partes is None:
+            if partes is None or _indice_sem_quadros(partes):
                 partes = _ler_partes_da_pasta(p, nomes, parar)
         novas[p] = sig, partes
 
@@ -6015,6 +6117,92 @@ def _fila_incremental(estado, varrer, eventos, marcas, periodo, parar):
     STATE.update(indice.status(), **contagens, scan_secs=int(time.monotonic()-inicio),
                  last_scan=datetime.now().strftime("%H:%M:%S"))
     return [s for s in ordem if s["uid"] not in repetidas] + [s for s in ordem if s["uid"] in repetidas]
+
+
+def _proxima_do_turno(fila):
+    """(o que fazer, posição): "gravar" o AUTO que já está pronto, "esperar" o Watcher ou "segmentar" aqui mesmo."""
+    try:
+        import radai_rodadas
+        if radai_rodadas.do_turno():
+            for k, q in enumerate(fila):
+                if radai_rodadas.auto_pronto(q["dir"], q["uid"]):
+                    return "gravar", k
+            if radai_rodadas.vai_preparar([q["uid"] for q in fila]):
+                return "esperar", 0
+    except Exception as e:
+        # GUARDA: a noite não fica sem entrega por causa do Watcher; na dúvida, a série roda aqui.
+        wlog("nao consultei o Watcher (%s): o turno segmenta a serie" % type(e).__name__)
+    return "segmentar", 0
+
+
+def _gravar_a_pronta(s):
+    """Grava o RTSTRUCT do AUTO que o Watcher deixou pronto. False: a série precisa rodar, e a trava continua tomada."""
+    import radai_entrega_pronta
+    import radai_sets
+    t0, uid, sdir, curto = time.time(), s["uid"], s["dir"], s["uid"][-8:]
+    modalidade = str(s.get("modality") or "CT").upper()
+    pronta = radai_entrega_pronta.achar({"uid": uid, "pasta": sdir, "modo": "auto", "modalidade": modalidade})
+    if not pronta:
+        return False
+    info = {"uid": uid, "ok": False, "erro": ""}
+    reservada = False
+    try:
+        pode, porque = reservar_entrega(sdir, uid)
+        if not pode:
+            info["erro"] = u"descartada: %s" % porque
+            return True
+        reservada = True
+        destino = _destino(s)
+        _arq.conferir_escrita_no_destino(str(destino), subir=bool(OUT_DIR))
+        destino.mkdir(parents=True, exist_ok=True)
+        nome = "RS_RadAI_%s_%s.dcm" % (radai_sets.data_do_nome(s), curto)
+        recibo = radai_entrega_pronta.publicar(dict(s, pasta=sdir), pronta, str(destino), nome,
+                                               conferir=lambda: conferir_dono_entrega(sdir, uid), log=wlog)
+        campos, estruturas, secs = dict(recibo["campos"]), list(recibo["estruturas"]), int(time.time() - t0)
+        dados = pronta.get("dados") or {}
+        done = dict(campos, uid=uid, date=s["date"], pid=s.get("pid", ""), machine=MACHINE,
+                    finished=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), secs=secs, rs=nome, tasks=TASKS,
+                    cortes=s["count"], structures=estruturas, ver=APPVER, dry_run=False, modo=MODO_DO_VIGIA,
+                    entrega_pronta=True)
+        done.setdefault("tasks_ok", [])
+        done.setdefault("tasks_falharam", [])
+        done.pop("origem", None)
+        if recibo["corrigidas"]:
+            done["corrigidas"] = recibo["corrigidas"]
+        m_path(sdir, uid, "done", criar=True).write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+        _tirar_o_marcador_sem_rtstruct(sdir, uid)
+        _FALHAS_SEM_DISCO.pop((str(sdir), str(uid)), None)
+        try:
+            m_path(sdir, uid, "fail").unlink()
+        except OSError:
+            pass
+        STATE["done_today"] += 1
+        if radai_archive is not None and not radai_archive.registrar_serie(
+                uid=uid, pasta=str(destino), rs=nome, date=s.get("date", ""), pid=s.get("pid", ""),
+                estruturas=len(estruturas), secs=secs, maquina=MACHINE, ver=APPVER, modalidade=modalidade,
+                esforco=campos.get("esforco")):
+            wlog("aviso: nao anotei a serie ...%s no indice do acervo" % curto)
+        if radai_validation is not None:
+            radai_validation.registrar_caso(
+                identificador=uid, versao_app=APPVER, resultado="ok",
+                extra={"estruturas": len(estruturas), "segundos": secs, "cortes": s["count"],
+                       "tasks": list(done["tasks_ok"]), "modelo": "TotalSegmentator+_ai"})
+        info.update(ok=True, faltou=dados.get("faltou") or (), lados=list(dados.get("lados") or ()),
+                    corrigidas=recibo["corrigidas"], segundos=secs, estruturas=len(estruturas))
+        wlog("=== OK ...%s | %d estruturas | gravada do que o Watcher preparou -> %s ===" % (curto, len(estruturas), nome))
+        notificar("titulo_ok", "ok_aviso" if info["lados"] else "ok", curto, _rotulo_do_gravado("oar"))
+        return True
+    except Exception as e:
+        # GUARDA: o atalho falhou antes do marcador de pronta; a serie roda como sempre e a entrega sai do mesmo jeito.
+        wlog("a entrega pronta da serie ...%s nao foi gravada (%s): segmento agora" % (curto, limpar_erro(e)[:160]))
+        return info["ok"]
+    finally:
+        if reservada:
+            soltar_entrega(sdir, uid)
+        if info["ok"] or info["erro"]:
+            unclaim(sdir, uid)
+            ULTIMO_DESFECHO.clear()
+            ULTIMO_DESFECHO.update(info)
 
 
 def _uma_volta(estado):
@@ -6267,10 +6455,18 @@ def _uma_volta(estado):
             _publicar_fila_do_vigia(fila)
         _ACAO_DO_OPERADOR.wait(2)
         return
+    _acao, _posicao = _proxima_do_turno(fila)
+    if _acao == "esperar":
+        _ACAO_DO_OPERADOR.wait(2)
+        return
+    _fila_da_estacao("querer_a_vez", "vigia")
     _ocupado = quem_esta_segmentando()
     if ((_ocupado and _ocupado.get("quem") == "lote")
             or not _fila_da_estacao("tentar_a_vez", "vigia", padrao=True)):
-        if not estado.get("avisou_lote"):
+        if not estado.get("avisou_lote") and (_fila_da_estacao("quem_tem_a_vez") or {}).get("dono") == "bridge-escala":
+            wlog("a deteccao da escala no DicomBridge tem a vez: o vigia espera ela terminar.")
+            estado["avisou_lote"] = True
+        if not estado.get("avisou_lote") and (_ocupado or {}).get("quem") != "watcher":
             wlog("o «Rodar agora» tem a vez (%s) — o vigia espera a serie "
                  "pedida a mao terminar. Duas segmentacoes na mesma maquina "
                  "estouram a memoria."
@@ -6281,7 +6477,7 @@ def _uma_volta(estado):
     estado["avisou_lote"] = False
 
     try:
-        s = fila.pop(0)
+        s = fila.pop(_posicao)
         if progressivo and not estado.get("primeira_com_indice"):
             estado.setdefault("varredura_tentadas", set()).add(s["uid"])
         with LOCK:
@@ -6330,8 +6526,9 @@ def _uma_volta(estado):
             _sinalizar_em_uso_agora()
             if estado.pop("calibracao_pendente", False):
                 _calibracao_do_turno()
-            with _pre_carga.durante_serie(lambda: fila[0] if fila else None):
-                process_series(s)
+            if _acao != "gravar" or DRY_RUN or not _gravar_a_pronta(s):
+                with _pre_carga.durante_serie(lambda: fila[0] if fila else None):
+                    process_series(s)
             _terminou = True
             # GUARDA: so a serie pronta revarre na hora; a que falhou espera o intervalo, senao as tentativas se gastam em segundos.
             if estado.get("primeira_com_indice"):
@@ -6579,7 +6776,7 @@ async def _so_da_propria_tela(request, call_next):
                             % origem[:80],
                     "porque": "esta tela so aceita acao vinda dela mesma. Um "
                               "site aberto noutra aba podia trocar a pasta que "
-                              "o vigia varre sem voce ver."})
+                              "o Vigia varre sem voce ver."})
     return await call_next(request)
 
 
@@ -6760,7 +6957,7 @@ async def _portao_do_navegador(request, call_next):
 
 
 PAGE = u"""<!doctype html><html><head><meta charset="utf-8">
-<title>Vigia de Segmentação · Local Suite</title><style>
+<title>Vigia &amp; Ronda Automática · Local Suite</title><style>
 #pl_fundo{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60}
 #pl_cx{display:none;position:fixed;z-index:61;left:50%;top:4vh;
  transform:translateX(-50%);width:min(940px,94vw);max-height:92vh;overflow:auto;
@@ -6931,12 +7128,12 @@ a.menu:hover{background:var(--line-strong,#2a3a55)}
 .fp .fpmapa{font-size:12px;color:var(--text-dim);margin:6px 0 0}
 .fp .fpmapa:empty{display:none}
 </style></head><body>
-<header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela">Vigia de Segmentação</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
+<header class="rc-topo"><a class="rc-marca" href="/" title="Local Suite"><span class="rc-nome">Local <span class="g">Suite</span></span></a><span class="rc-seta">&#8594;</span><span class="rc-tela" data-radai-frase>Vigia &amp; Ronda Automática</span><div class="dir"><a class="rc-voltar" href="/">&#8592; Voltar ao menu</a></div></header>
 <div class="topo">
  <div class="rc-capa rc-compacta">
   <span class="rc-chip"><i>◐</i> Estação</span>
   <h1 data-radai-frase>Fila de estudo</h1>
-  <p class="rc-frase"><span data-radai-frase>o lote automático da noite,
+  <p class="rc-frase"><span data-radai-frase>a Ronda Automática,
    nesta máquina</span> <b id="mach"></b></p>
  </div>
 </div>
@@ -6952,17 +7149,17 @@ a.menu:hover{background:var(--line-strong,#2a3a55)}
 
 A serie em curso TERMINA; nenhuma nova comeca.
 
-Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a fila</span></button><button id="btNoite" title="Dedica esta estação à noite: liga a fila e passa a pegar o caso mais recente primeiro." onclick="noiteIniciar()">@ICO_LUA@Iniciar overnight run</button></div>
+Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a fila</span></button><button id="btNoite" title="Dedica esta estação à Ronda Automática: liga a fila e passa a pegar o caso mais recente primeiro." onclick="noiteIniciar()">@ICO_LUA@<span data-radai-frase>Iniciar Ronda Automática</span></button></div>
 </div>
 
 <div class="ov-faixa" id="ovFaixa" style="display:none">
  <div class="ov-topo">
   <span class="ov-gira" id="ovGira"></span>
-  <span class="ov-tit">OVERNIGHT RUN</span>
+  <span class="ov-tit" data-radai-frase>RONDA AUTOMÁTICA</span>
   <span class="ov-h" id="ovH"></span>
   <span class="ov-pulso" id="ovPulso">⠋</span>
   <span class="ov-dir">
-   <button id="btNoiteFim" onclick="noiteEncerrar()">@ICO_SOL@<span data-radai-frase>Encerrar overnight run</span></button>
+   <button id="btNoiteFim" onclick="noiteEncerrar()">@ICO_SOL@<span data-radai-frase>Encerrar a Ronda Automática</span></button>
   </span>
  </div>
  <div class="ov-linha" id="ovFrota"></div>
@@ -6974,7 +7171,7 @@ Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a
 <div class="vg-semroot" id="semRoot" style="display:none">
  <span class="ic">&#9888;</span>
  <span><b data-radai-frase>A pasta dos exames ainda não foi apontada.</b>
-  <span data-radai-frase>Sem ela o vigia sobe, mostra este painel e não toca
+  <span data-radai-frase>Sem ela o Vigia sobe, mostra este painel e não toca
   em nada — que é o estado normal de quem acabou de instalar.</span></span>
  <button class="ui-bt" onclick="abrirPasso1()"
   data-radai-frase>Apontar a pasta</button>
@@ -6982,7 +7179,7 @@ Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a
 <section class="ps-cx fechado" id="cx1">
  <h2 class="ps-cab" tabindex="0" role="button"><span class="ps-num">1</span>
   <span data-radai-frase>Pasta dos exames</span>
-  <span class="ps-sub" id="subPasta"></span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>O vigia varre esta pasta e grava o RTSTRUCT ao lado de cada série.</p><p><b>Testar</b> só confere: existe, lê, escreve. <b>Aplicar</b> grava.</p><p>A pasta passa a valer no próximo arranque do vigia.</p></span></span>
+  <span class="ps-sub" id="subPasta"></span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>O Vigia varre esta pasta e grava o RTSTRUCT ao lado de cada série.</p><p><b>Testar</b> só confere: existe, lê, escreve. <b>Aplicar</b> grava.</p><p>A pasta passa a valer no próximo arranque do Vigia.</p></span></span>
   <span class="ps-seta">&#9662;</span></h2>
  <div class="ps-corpo">
   <div class="linha">
@@ -7012,10 +7209,10 @@ Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a
    <button class="ui-bt op" data-mod="CT">CT</button>
    <button class="ui-bt op" data-mod="MR" id="opMR">MR</button>
    <button class="ui-bt op" data-mod="CT,MR" id="opCTMR" data-radai-frase>CT e MR</button>
-   <span id="avisoMR" style="display:none"><span class="ui-alerta">&#9888;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>Não há biblioteca de ressonância neste pacote.</b> Marcar MR faria o vigia varrer, achar séries e falhar em todas.</p><p>Para habilitar, o pacote precisa ser montado com uma tarefa que leia MR (por exemplo <code>total_mr</code>) — é uma troca de pacote, não uma opção de configuração. Fale com quem preparou a instalação.</p></span></span></span>
+   <span id="avisoMR" style="display:none"><span class="ui-alerta">&#9888;</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p><b>Não há biblioteca de ressonância neste pacote.</b> Marcar MR faria o Vigia varrer, achar séries e falhar em todas.</p><p>Para habilitar, o pacote precisa ser montado com uma tarefa que leia MR (por exemplo <code>total_mr</code>) — é uma troca de pacote, não uma opção de configuração. Fale com quem preparou a instalação.</p></span></span></span>
   </div>
 
-  <label><span data-radai-frase>Dias para trás</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Só séries dos últimos N dias. <b>0 = sem limite.</b></p><p>Comece curto: um número alto na primeira noite põe o acervo inteiro na fila de uma vez.</p></span></span></label>
+  <label><span data-radai-frase>Dias para trás</span><span class="ui-ajuda" tabindex="0" aria-label="ajuda">?<span class="ui-balao"><p>Só séries dos últimos N dias. <b>0 = sem limite.</b></p><p>Comece curto: um número alto no primeiro turno põe o acervo inteiro na fila de uma vez.</p></span></span></label>
   <div class="linha passo-num">
    <button class="ui-bt" data-num="cfgDIAS" data-d="-1">&#8722;</button>
    <span class="num" id="vDIAS">0</span>
@@ -7049,7 +7246,7 @@ Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a
 <div style="margin-bottom:10px">
 <div id="pl_fundo" onclick="planoFechar()"></div>
 <div id="pl_cx" role="dialog" aria-labelledby="pl_tit">
- <h3 id="pl_tit">O vigia está pronto para iniciar</h3>
+ <h3 id="pl_tit">O Vigia está pronto para iniciar</h3>
  <p class="sub" id="pl_sub">Revise as ações antes de começar. Nada foi
   reivindicado ainda.</p>
  <div id="pl_resumo" class="pl-resumo"></div>
@@ -7078,7 +7275,7 @@ Desligar?')) act('vigia/desligar')">@ICO_POWER@<span data-radai-frase>Desligar a
 </section>
 <div class="rodape-clinico">
  <span class="ic">&#9888;</span>
- <span>Tudo o que o vigia grava sai como <b>sugestão não aprovada</b>
+ <span>Tudo o que o Vigia grava sai como <b>sugestão não aprovada</b>
  (<code>ApprovalStatus = UNAPPROVED</code>). Revisar e aprovar é ato médico —
  nenhuma estrutura aqui entra em plano sem passar por isso.</span>
 </div>
@@ -7109,18 +7306,18 @@ function salvarRoot(gravar){
   if(t && t.escreve===false){ b.textContent=rot;
    er.textContent='Sem permissao de ESCRITA nessa pasta \u2014 o RTSTRUCT precisa ser gravado ao lado da serie.'; return; }
   if(!gravar){ b.textContent=rot;
-   di.textContent='A pasta existe, le e escreve. Clique em Aplicar: o vigia passa a varre-la na proxima serie.';
+   di.textContent='A pasta existe, le e escreve. Clique em Aplicar: o Vigia passa a varre-la na proxima serie.';
    return; }
   return gravarRoot(v, false).then(function(s){
     if(s && s.precisa_confirmar){
      var L=s.validacao||{};
      var ok=confirm(
-      'Apontar o vigia para outra pasta?\\n\\n'+
+      'Apontar o Vigia para outra pasta?\\n\\n'+
       'de:   '+(s.root_atual||'(vazio)')+'\\n'+
       'para: '+(s.root_novo||'(vazio)')+'\\n\\n'+
       'Laudo do caminho: '+(L.existe?'existe':'NAO EXISTE')+
        ', '+(L.leitura?'le':'NAO LE')+', '+(L.escrita?'escreve':'NAO ESCREVE')+'.\\n\\n'+
-      'E dessa pasta que sai a fila da noite.\\n\\n'+
+      'E dessa pasta que sai a fila da Ronda Automática.\\n\\n'+
       'Ela passa a valer na proxima serie: uma segmentacao em curso '+
       'termina na pasta antiga.\\n\\nConfirma?');
      if(!ok){ b.textContent=rot; er.textContent='Nada foi gravado.'; return null; }
@@ -7251,7 +7448,7 @@ function salvarVarrer(){
  fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({valores:vals})})
  .then(function(r){return r.json()}).then(function(s){
-  m.textContent = s.ok ? 'Gravado. Vale no pr\u00f3ximo arranque do vigia.'
+  m.textContent = s.ok ? 'Gravado. Vale no pr\u00f3ximo arranque do Vigia.'
                        : (s.erro||'Nao consegui gravar.');
   if(s.ok) GRAVADO = estadoVarrer();
   resumirVarrer(); upd();
@@ -7262,8 +7459,8 @@ function act(a){fetch('/api/'+a,{method:'POST'}).then(upd)}
 
 function noiteIniciar(){
  uiPainel({
-  titulo:'Dedicar esta estacao a noite?',
-  ok:'Dedicar a noite',
+  titulo:'Dedicar esta estação à Ronda Automática?',
+  ok:'Dedicar a estação',
   html:'<ul><li>a fila liga e passa a pegar o <b>caso mais recente</b> '
    +'primeiro</li>'
    +'<li>as outras telas da suite ficam trancadas ate voce encerrar</li></ul>',
@@ -7276,7 +7473,7 @@ function noiteIniciar(){
 }
 function noiteEncerrar(){
  uiPainel({
-  titulo:'Encerrar o overnight run?',
+  titulo:'Encerrar a Ronda Automática?',
   ok:'Encerrar o turno',
   html:'<p>A serie em curso <b>termina</b>; nenhuma nova comeca.</p>',
   aoSim:function(){
@@ -7464,7 +7661,7 @@ function planoPintar(d){
   +((r.nao_simulacao||0)?('<div class="p"><b>'+r.nao_simulacao
      +'</b>não são a TC de simulação'
      +'<span class="ui-ajuda" tabindex="0" aria-label="ajuda">?'
-     +'<span class="ui-balao"><p>O vigia contorna <b>uma série por'
+     +'<span class="ui-balao"><p>O Vigia contorna <b>uma série por'
      +' exame</b>: a TC de simulação, que é a mais grossa a partir de'
      +' 1 mm — 5 mm, depois 3,75, depois 2, depois 1.</p>'
      +'<p>Reconstrução abaixo de 1 mm não é simulação, e exame que só'
@@ -7480,7 +7677,7 @@ function planoPintar(d){
     +'<span class="ui-balao"><p>Sai de <b>dois pontos de medicao</b> nesta'
     +' familia de estacao, e do processamento em <b>'+esc(d.device||'?')
     +'</b>.</p><p>Numa maquina ocupada ela erra por um fator: serve para'
-    +' planejar a noite, nao para prometer hora.</p>'
+    +' planejar a ronda, nao para prometer hora.</p>'
     +((d.estimativa_regiao||[]).length?'<p>O primeiro número é só a base; o segundo, a base mais todas as tasks de região que a anatomia pode acrescentar depois dela.</p>':'')
     +'</span></span></div>'):'');
 
@@ -7546,7 +7743,7 @@ function planoPintar(d){
    var bt = (x.estado === 'pronto' || x.estado === 'rodando') ? ''
     : ('<button class="pl-esc'+(x.decisao==='incluir'?' on':'')+'"'
        +' data-dec="incluir" data-uid="'+esc(x.uid)+'"'
-       +' title="contornar esta série nesta noite">incluir</button>'
+       +' title="contornar esta série nesta ronda">incluir</button>'
       +'<button class="pl-esc'+(x.decisao==='pular'?' off':'')+'"'
        +' data-dec="pular" data-uid="'+esc(x.uid)+'"'
        +' title="deixar esta série de fora">pular</button>');
@@ -7598,7 +7795,7 @@ function upd(){if(document.hidden||estadoVigiaCtl)return;var ctl=estadoVigiaCtl=
   } else if(d.paused){
    bl.textContent='\u25B6 Rodar';
    bl.className='pri';
-   bl.title='Retoma o trabalho. Se o vigia tinha parado por problema de '
+   bl.title='Retoma o trabalho. Se o Vigia tinha parado por problema de '
     +'ambiente, este botão confere o ambiente de novo antes de retomar.';
    bl.onclick=function(){ planoAbrir() };
   } else {
@@ -7652,7 +7849,7 @@ function upd(){if(document.hidden||estadoVigiaCtl)return;var ctl=estadoVigiaCtl=
    var i=document.getElementById('rootIn');
    if(i && !i.value){ i.value=v; }
    document.getElementById('rootDica').textContent = v
-     ? 'Esta pasta ja esta no radai_watcher.config. O vigia so passa a usa-la'
+     ? 'Esta pasta ja esta no radai_watcher.config. O Vigia so passa a usa-la'
        + ' depois de reiniciar.'
      : '';
    if(v) mostrarPasta(v);
@@ -7844,8 +8041,8 @@ def home():
         return radai_batch.pagina_vigia()
     except Exception as e:
         wlog("tela do turno indisponivel: %s" % e)
-        erro = (u"<!doctype html><html><head><title>Overnight Run</title></head><body>"
-                u"<main><h1>Overnight Run</h1><p>Não foi possível abrir os controles do turno. "
+        erro = (u"<!doctype html><html><head><title>Vigia &amp; Ronda Automática</title></head><body>"
+                u"<main><h1>Vigia &amp; Ronda Automática</h1><p>Não foi possível abrir os controles do turno. "
                 u"Recarregue a página para tentar novamente.</p></main></body></html>")
         return HTMLResponse(_com_menu(erro, "vigia"), status_code=503)
 
@@ -7997,8 +8194,8 @@ def api_processamento():
                       "40 min so na task `total`, mais o pos-processamento."),
             "base": "dois pontos medidos neste projeto (15/08/2026) — serve para "
                     "dizer a ordem de grandeza, nao para prometer numero",
-            "recomendacao": ("Sem GPU, o lote noturno de uma pasta inteira nao "
-                             "fecha em uma noite. Uma serie por vez, sim.")}
+            "recomendacao": ("Sem GPU, a Ronda Automática de uma pasta inteira não "
+                             "fecha em uma noite. Uma série por vez, sim.")}
     else:
         fora["estimativa"] = {
             "texto": "Com GPU, a inferencia sai em minutos por serie.",
@@ -8006,7 +8203,7 @@ def api_processamento():
             "recomendacao": ""}
     if not fora["gpu"] and dev_cfg.strip().lower() == "gpu":
         fora["aviso"] = ("O DEVICE esta em `gpu` e esta estacao nao tem CUDA "
-                         "disponivel. O vigia vai falhar na primeira serie.")
+                         "disponivel. O Vigia vai falhar na primeira serie.")
     fora["recomendacao"] = _recomendar_processamento(fora)
     return fora
 
@@ -8025,7 +8222,7 @@ async def api_plano(request: Request):
 
 def _conferir_para_ligar():
     if not (ROOT or "").strip():
-        return {"ok": False, "erro": "Preencha o ROOT em Configurações antes de ligar o Vigia."}
+        return {"ok": False, "erro": "Escolha em Configurações a pasta que a Ronda Automática vai processar antes de ligá-la."}
     if STATE["ambiente_erro"] or not STATE["arranque"].get("fila_liberada"):
         ok, detalhe = conferir_ambiente()
         if not ok:
@@ -8158,6 +8355,15 @@ def abrir_turno(origem="tela"):
         return _abrir_turno(origem)
 
 
+def _watcher(nome, *args):
+    try:
+        import radai_rodadas
+        return getattr(radai_rodadas, nome)(*args)
+    except Exception as e:
+        wlog("Watcher: %s nao rodou (%s: %s)" % (nome, type(e).__name__, str(e)[:120]))
+        return None
+
+
 def _abrir_turno(origem):
     quem = (u"pelo card da fila" if origem == "fila" else u"pela tela")
     fila_ov, cfg_turno = None, None
@@ -8260,6 +8466,8 @@ def _abrir_turno(origem):
     with LOCK:
         STATE["ligado"] = True
         STATE["paused"] = False
+    _watcher("turno_abriu", raizes, DAYS_BACK if "DAYS_BACK" not in TURNO_TEMPORARIO
+             else int(TURNO_TEMPORARIO["DAYS_BACK"]))
     RESCAN_NOW.set()
     _acordar_controle_vigia()
     wlog("=== OVERNIGHT RUN aberto nesta estacao (%s) — a fila pega o caso "
@@ -8268,7 +8476,7 @@ def _abrir_turno(origem):
          "ser encerrado, mesmo com a fila vazia")
     aviso = u""
     if pendente:
-        aviso = (u"A configuração nova ainda não foi aplicada: o vigia termina "
+        aviso = (u"A configuração nova ainda não foi aplicada: o Vigia termina "
                  u"a série em curso na pasta de antes, e nenhuma série nova "
                  u"começa antes de a recarga entrar.")
         wlog(u"turno aberto com a recarga pendente: a configuracao nova vale "
@@ -8298,6 +8506,7 @@ def overnight_encerrar():
         STATE["ligado"] = False
         STATE["paused"] = False
     _interromper_leitura_do_turno(VARREDURA_DO_TURNO[0])
+    _watcher("turno_fechou")
     _acordar_controle_vigia()
     _retirar_presencas_em_segundo_plano()
     wlog("=== OVERNIGHT RUN encerrado — a serie atual termina e nenhuma nova "
@@ -8333,7 +8542,7 @@ def _origem_da_frota():
                            "concluidas": 0},
                 "aviso": "Sem STATUS_DIR em Configurações, cada estação só "
                          "enxerga a si mesma. Combine uma pasta comum com o TI "
-                         "para ver a noite inteira numa tela."}
+                         "para ver todas as estações numa tela."}
     estado_sonda = _estado_status_atual()
     if estado_sonda in ("pendente", "inacessivel"):
         return {"ok": True, "configurado": True, "maquinas": [], "estado": estado_sonda,
@@ -8476,6 +8685,55 @@ def _api_fora_da_fila():
     return fora_da_fila()
 
 
+@app.get("/api/avisos")
+def avisos():
+    """Fatos da lista do sininho. A tela escreve a frase de cada um, na língua dela."""
+    import radai_queue_state as F
+
+    def versao():
+        import radai_version
+        return radai_version.para_a_tela()
+
+    def registro():
+        import radai_registro
+        return radai_registro.pendente()
+
+    def termos():
+        import radai_consent
+        return "" if radai_consent.aceito() else radai_consent.VERSAO_DOCS
+
+    def pesos():
+        import radai_install_profile
+        import radai_models
+        import radai_validar_pesos_instalacao as P
+        return [re.split(" [·—] ", radai_models.MODELOS[m]["nome"])[0]
+                for m in P.obrigatorios(radai_install_profile.completo())
+                if not radai_models.estado_do_modelo(m)["instalado"]]
+
+    def vigia():
+        parou = STATE["ambiente_erro"]
+        return [dict(e, frase=_falhas.frase_da_tela(e["frase"])) for e in
+                ([{"assinatura": "ambiente", "series": 0, "frase": parou}] if parou else []) + fora_da_fila()["em_espera"]]
+
+    def series():
+        return [{k: c.get(k) for k in ("id", "rotulo", "origem", "detalhe", "estado", "criado", "fim", "terminou_em",
+                                       "entregue_em", "lados", "corrigidas", "faltou", "tela", "mensagem", "nao_contornavel")}
+                for c in F.para_tela(F.cards())
+                if c.get("tipo") == "serie" and c.get("executor") != "watcher"
+                and c.get("estado") in ("pronto", "parcial", "falhou")
+                and not c.get("ja_concluida") and c.get("neuro_desfecho") != "empty"] + (_watcher("avisos") or [])
+
+    # GUARDA: o registro e o relato têm rota própria; sem ela o sino continua, com outro caminho para o diagnóstico.
+    fora = {"relato": any(getattr(r, "path", "") == "/relato" for r in app.routes)}
+    for fonte in (versao, registro, termos, pesos, vigia, series):
+        # GUARDA: a fonte que falha some sozinha; as outras continuam no sino.
+        try:
+            fora[fonte.__name__] = fonte()
+        except Exception:
+            fora[fonte.__name__] = None
+    return fora
+
+
 @app.post("/api/liberar_falhas")
 def liberar():
     resultado = liberar_falhas()
@@ -8485,6 +8743,9 @@ def liberar():
 
 if radai_panel is not None:
     def _pausar_o_vigia(valor):
+        # GUARDA: iniciar um pedido à mão não solta o que a pessoa pausou pelo botão Pausar a fila.
+        if not valor and _watcher("pausado"):
+            return True
         _definir_pausa_vigia(valor)
         wlog("vigia %s pelo controle do pipeline."
              % ("pausado" if valor else "retomado"))
@@ -8539,6 +8800,12 @@ if radai_panel is not None:
                                     afastar_marcador_sem_rtstruct,
                                 "tirar_sem_rtstruct":
                                     _tirar_o_marcador_sem_rtstruct}}})
+
+    try:
+        import radai_rodadas
+        radai_rodadas.montar(app)
+    except Exception as _e:
+        wlog("rotas do Watcher indisponiveis: %s" % _e)
 
     try:
         import radai_shutdown
@@ -8632,7 +8899,7 @@ def _adiadas_voltam_logo(agora=None):
 
 
 def fila_ocupada():
-    if quem_esta_segmentando() is not None:
+    if quem_segura_a_estacao() is not None:
         return True
 
     if STATE.get("overnight") and not STATE.get("paused"):
@@ -8705,13 +8972,13 @@ def o_que_segura_o_fechar():
     if plugin is not None and plugin.preparo_em_andamento():
         return u"o preparo de um plugin está em andamento"
     if STATE.get("overnight"):
-        return u"o turno da noite esta aberto"
-    q = quem_esta_segmentando()
+        return u"a Ronda Automática está aberta"
+    q = quem_segura_a_estacao()
     if q:
-        return (u"a serie do vigia esta rodando" if q.get("quem") == "vigia"
+        return (u"a serie do Vigia esta rodando" if q.get("quem") == "vigia"
                 else u"o lote do Rodar agora esta rodando")
     if _turno_segue_na_fila():
-        return u"o turno da noite esta na fila"
+        return u"a Ronda Automática está na fila"
     return None
 
 
@@ -8879,6 +9146,7 @@ def encerrar_tudo(motivo=u"pelo operador"):
          "contar como falha" % motivo)
     _cancelar_o_trabalho_em_curso()
     fim = time.time() + TETO_DO_ENCERRAMENTO_S
+    _watcher("encerrar", TETO_DO_ENCERRAMENTO_S)
     while time.time() < fim and quem_esta_segmentando() is not None:
         time.sleep(0.5)
     try:
@@ -9135,6 +9403,7 @@ def main():
          % " e ".join(sorted(hosts_permitidos(PORT))))
     _retirar_presencas_da_sessao_anterior()
     threading.Thread(target=worker_loop, daemon=True).start()
+    _watcher("arrancar", app, wlog)
     iniciar_sinalizacao()
     config = config_do_servidor(app, PORT)
     SERVIDOR["s"] = ServidorDoPainel(config)

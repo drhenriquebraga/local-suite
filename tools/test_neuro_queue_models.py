@@ -84,7 +84,7 @@ class NeuroQueueModelsTests(unittest.TestCase):
         with patch.object(fila, '_ESCOPO_DEDICADO', escopo), patch.object(revisao, '_estacao', return_value={}):
             dados = conferir()['revisao']
             self.assertTrue(dados['so_neuro'])
-            self.assertEqual(dados['neuro'], [{'modelos': ['Glioblastoma pré-operatório']}])
+            self.assertEqual(dados['neuro'], [{'modelos': ['Glioblastoma pré-operatório'], 'minutos': 9}])
             self.assertEqual(dados['tasks'], [])
             self.assertEqual(dados['conjuntos'], [])
             self.assertIsNone(dados['estimativa_min'])

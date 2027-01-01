@@ -466,7 +466,7 @@
     helpAnchor = anchor; el('model-help').hidden = false; el('help-close').focus();
   }
   function closeHelp() { el('model-help').hidden = true; if (helpAnchor && helpAnchor.isConnected) helpAnchor.focus(); }
-  const statusLabels = {queued:'Na fila comum',preparing:'Preparando séries',running:'Segmentando',restoring:'Retornando à referência',exporting:'Exportando RTSTRUCT',visualizing:'Preparando visualização',completed:'Concluído',partial:'Resultado parcial',empty:'Máscaras vazias; isso não confirma ausência de tumor',failed:'Falha no estudo',cancelled:'Estudo cancelado',interrupted:'Estudo interrompido'};
+  const statusLabels = {queued:'Na fila comum',preparing:'Preparando séries',running:'Segmentando',restoring:'Retornando à referência',refining:'Ajustando a borda e os vasos',exporting:'Exportando RTSTRUCT',visualizing:'Preparando visualização',completed:'Concluído',partial:'Resultado parcial',empty:'Máscaras vazias; isso não confirma ausência de tumor',failed:'Falha no estudo',cancelled:'Estudo cancelado',interrupted:'Estudo interrompido'};
   const terminal = status => ['completed','partial','empty','failed','cancelled','interrupted'].includes(status);
   function viewOf(job) { return job.status && !terminal(job.status) ? job : job.result || job.view || job; }
   function jobKey(job) { const v = viewOf(job); return String(v.study_id || job.id || '') + ':' + (v.revision || 0); }
@@ -481,6 +481,7 @@
   function clearScene() {
     if (el('viewer')) delete el('viewer').dataset.contourReference;
     closeExpandedPlane();
+    if (lesionPanel) { lesionPanel.clear(); lesionPanel = null; }
     if (state.abort) state.abort.abort(); state.abort = new AbortController(); state.scene = null; state.rois = {}; state.artifactMap = {}; el('viewer').hidden = true;
     ['axial','coronal','sagittal'].forEach(name => el('slice-' + name).replaceChildren());
     if (window.r3gLimpar) r3gLimpar(); if (window.R3G) { R3G.anim = null; R3M.lig = {}; R3M.alfa = {}; }
@@ -501,6 +502,13 @@
       if (!terminal(data.status || view.status)) state.poll = setTimeout(() => pollJob(generation), 1500);
     } catch (e) { if (e.name !== 'AbortError' && generation === state.generation) el('job-status').textContent = e.message; }
   }
+  const borderReasons = {
+    host_outdated:'Metástases com a borda inicial: atualize o Local Suite para calcular a borda fina e os vasos.',
+    failed:'Metástases com a borda inicial: o cálculo da borda fina falhou.',
+    thick_slices:'Metástases com a borda inicial: o corte passa de 1,5 mm.',
+    no_brain:'Metástases com a borda inicial: faltou a máscara do encéfalo.',
+    no_contrast:'Metástases com a borda inicial: o vaso não brilha nesta série.'
+  };
   function renderJobStatus(job) {
     const view = viewOf(job), status = job.status || view.status;
     const progress=job.progress||{},current=progress.model_id||progress.model||job.current_model;
@@ -514,6 +522,8 @@
       if (warning.code === 'atlas_reference_fallback') {
         return ['O registro do T1 sugerido falhou. O CerebrA usou o T1 da série de referência.'];
       }
+      if (warning.code === 'fine_border_unavailable') return [borderReasons[warning.reason] || borderReasons.failed];
+      if (warning.code === 'lesion_border_kept') return ['Lesões que ficaram com a borda inicial: ' + warning.numbers.map(n => new Intl.NumberFormat(document.documentElement.lang || 'pt-BR').format(n)).join(', ') + '.'];
       if (warning.code === 'class_lost_on_reference_grid') {
         return [model.model_id + ' · ' + warning.class_id + ': Classe não vazia ficou vazia ao retornar à grade de referência. ' +
           warning.working_voxels + ' → ' + warning.reference_voxels + ' voxels. Interpolação: vizinho mais próximo.'];
@@ -542,7 +552,29 @@
     el('viewer').dataset.contourReference = view.reference_ticket || '';
     (scene.rois || []).forEach(roi => { state.rois[roi.id] = {...roi,visible:roi.visible !== false,opacity:roi.opacity == null ? .7 : roi.opacity}; });
     ['axial','coronal','sagittal'].forEach(name => { const p = scene.planes[name], range = el('range-' + name); range.max = Math.max(0,p.count-1); range.value = p.center; loadSlice(name,generation); });
-    renderStructures(); initialize3D(); loadVisibleMeshes(generation);
+    renderStructures(); initialize3D(); loadVisibleMeshes(generation); showLesions(generation);
+  }
+  let lesionPanel = null;
+  async function showLesions(generation) {
+    if (!state.artifactMap['lesoes.json'] || !window.NeuroLesions) return;
+    try {
+      const data = await artifactFetch('lesoes.json','json');
+      if (generation !== state.generation) return;
+      const {scene} = state, color = name => (scene.rois.find(roi => roi.roi_name === name) || {}).color;
+      const colors = {lesion:color('Metastasis_ai'), vessel:color('BrainVessels_ai')};
+      const panel = await NeuroLesions.show({
+        host:el('lesions'), data, colors:Object.fromEntries(Object.entries(colors).filter(([,value]) => value)),
+        acquired:data.acquired_mm || scene.render_spacing_xyz_mm, signal:state.abort.signal,
+        load:name => artifactFetch(name,'arrayBuffer'),
+        goTo:lesion => [['sagittal',0],['coronal',1],['axial',2]].forEach(([name,side]) => {
+          el('range-' + name).value = Math.round((lesion.center_lps[side] - scene.bounds[0][side]) / scene.render_spacing_xyz_mm[side]);
+          loadSlice(name,state.generation);
+        }),
+        show3D:lesion => { NeuroLesions.aim(lesion); document.querySelector('.nr-3d').scrollIntoView({block:'center'}); },
+        bar:document.querySelector('.nr-3d .nr-toolbar'), home:() => { r3gCena(scene.bounds); r3gPedir(); }
+      });
+      if (generation === state.generation) lesionPanel = panel; else if (panel) panel.clear();
+    } catch (e) { if (e.name !== 'AbortError' && generation === state.generation) el('mesh-status').textContent = e.message; }
   }
   const sliceRequests = {};
   async function loadSlice(name,generation) {

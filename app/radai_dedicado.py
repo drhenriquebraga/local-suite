@@ -661,7 +661,7 @@ def medir_recursos():
 
 def _snapshot(f, estado_vigia):
     from radai_queue_state import assinatura_do_pedido
-    cards = f.cards()
+    cards = [c for c in f.cards() if not f.Q.e_do_watcher(c)]
     v = estado_vigia()
     ativos = [c for c in cards if c.get("estado") in ("esperando","rodando")]
     turno = any(f.Q.e_turno(c) for c in ativos)

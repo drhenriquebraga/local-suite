@@ -123,12 +123,20 @@ def completar_item(item):
 
 
 def script_bridge():
-    # Component updates can also run in a suite whose options API predates this catalog.
+
     data = catalogo_publicado()
     codigos = ("en", "es", "de", "fr", "it", "pl", "ja", "zh-CN", "ar", "ko", "bn")
     frases = {row[0]: dict(zip(codigos, row[1:])) for row in TABELA}
     return ("var dcCatalogoPublicado=" + json.dumps(data, separators=(",", ":")) + ";\n"
             + "var dcFrasesDasFichas=" + json.dumps(frases, ensure_ascii=False) + ";\n" + JS)
+
+
+def ajuda_da_tela(titulo, paragrafos, figuras):
+    """O botão de ajuda da tela, que abre a janela ilustrada. A página precisa de CSS e JS deste módulo."""
+    from html import escape
+    dados = json.dumps(dict(titulo=titulo, paragrafos=list(paragrafos), figuras=list(figuras)), ensure_ascii=False)
+    return ('<button type="button" class="tk-aj ui-ajuda" aria-haspopup="dialog" aria-label="ajuda" data-tk-tela="%s">?</button>'
+            % escape(dados, quote=True))
 
 
 CSS = """.selo-vel{font-family:var(--font-mono,monospace);font-size:9.5px;
@@ -152,10 +160,21 @@ CSS = """.selo-vel{font-family:var(--font-mono,monospace);font-size:9.5px;
  right:-4px;bottom:-4px}
 .tk-aj:hover,.tk-aj:focus-visible{color:var(--accent);
  border-color:var(--accent);background:rgba(125,176,255,.08)}
+.ui-fn-tit .tk-aj{margin:0 0 0 6px;margin-inline:6px 0}
 .tk-b{font-size:12px;line-height:1.5}
-body:has(.tk-modal-ficha) .ui-balao-flutuante{display:none}
+.tk-modal-ficha .tk-b>:not(.tk-figura,.tk-atlas){max-width:860px;box-sizing:border-box}
 .tk-figura{margin:9px 0}.tk-figura img{display:block;width:100%;height:auto;border-radius:6px}
 .tk-figura figcaption{margin-top:4px;font-size:11px;line-height:1.4}
+.tk-tira{margin:10px 0 14px}.tk-tira img{border-radius:0}
+.tk-quadros{display:grid;direction:ltr;grid-template-columns:repeat(4,1fr);column-gap:1.111%;margin:0 0 5px;text-align:left;
+ font:600 11px/1.3 var(--font-display,inherit);color:var(--text-muted,#a3b1c6)}
+.tk-cores{display:flex;flex-wrap:wrap;gap:2px 13px;margin:8px 0 0;padding:0;list-style:none;
+ font:400 11px/1.55 var(--font-mono,monospace);color:var(--text,#e6edf7)}
+.tk-cores i{display:inline-block;width:10px;height:10px;margin-inline-end:5px;border-radius:50%;vertical-align:-1px}
+.tk-atlas{display:flex;flex-wrap:wrap;gap:0 16px}
+.tk-atlas .tk-figura{flex:0 1 auto;min-width:0}
+.tk-atlas .tk-figura img{width:auto;max-width:100%}
+.tk-atlas .tk-figura figcaption{contain:inline-size}
 .tk-cod{font-family:var(--font-mono,monospace);font-size:10.5px;
  color:var(--text-dim,#72829b);margin:0 0 10px;
  padding-bottom:9px;border-bottom:1px solid var(--line,#1e293b)}
@@ -196,9 +215,48 @@ function _tkNome(text){
  return (dcFrasesDasFichas[text]||{})[document.documentElement.lang]||text;
 }
 function uiAbrirFichaDaTask(item, origem){
- if(!item || !window.uiModal) return;
- window.uiModal({titulo:_tkNome(item.rotulo || item.task), html:_fichaHTML(item,true),
-                 classe:'tk-modal-ficha', largura:(item.figuras || []).length ? 920 : 580, origem:origem});
+ if(item) uiAbrirAjudaIlustrada({titulo:item.rotulo || item.task, html:_fichaHTML(item), figuras:item.figuras}, origem);
+}
+function uiAbrirAjudaIlustrada(o, origem){
+ if(!window.uiModal) return;
+ var figuras=o.figuras || [], m=window.uiModal({titulo:_tkNome(o.titulo), html:o.html, classe:'tk-modal-ficha', origem:origem,
+  largura:figuras.some(_ehTira) ? 1240 : figuras.length ? 920 : 580,
+  aoTecla:function(e){
+   var c=m.corpo, passo={ArrowDown:48, ArrowUp:-48, PageDown:c.clientHeight*.85, PageUp:-c.clientHeight*.85}[e.key];
+   if(passo){ e.preventDefault(); c.scrollBy(0,passo) }
+  }});
+ m.corpo.querySelectorAll('figure img').forEach(function(i){
+  i.addEventListener('error', function(){ i.closest('figure').remove() });
+ });
+}
+document.addEventListener('click', function(ev){
+ var b=ev.target.closest && ev.target.closest('[data-tk-tela]'); if(!b) return;
+ var o=JSON.parse(b.getAttribute('data-tk-tela'));
+ uiAbrirAjudaIlustrada({titulo:o.titulo, figuras:o.figuras, html:'<div class="tk-b">' + o.paragrafos.map(function(p){
+  return '<p data-radai-frase>' + _tkEsc(p) + '</p>' }).join('') + _figurasHTML(o.figuras) + '</div>'}, b);
+});
+function _ehTira(fig){ return !!(fig.fonte && fig.fonte.cores) }
+function _figurasHTML(figuras){
+ var tiras=(figuras || []).filter(_ehTira), outras=(figuras || []).filter(function(f){ return !_ehTira(f) });
+ var atlas=outras.map(_figuraHTML).join('');
+ return tiras.map(_figuraHTML).join('') + (tiras.length && atlas ? '<div class="tk-atlas">' + atlas + '</div>' : atlas);
+}
+function _figuraHTML(fig){
+ var f=fig.fonte, tira=_ehTira(fig), quadros=['3D','Axial','Coronal','Sagital'];
+ var alt=tira ? quadros.map(_tkNome).join(', ') : _tkNome(fig.legenda), h='<figure class="tk-figura' + (tira ? ' tk-tira' : '') + '">';
+ if(tira) h+='<div class="tk-quadros" aria-hidden="true">' + quadros.map(function(n){
+  return '<span data-radai-frase>' + n + '</span>' }).join('') + '</div>';
+ h+='<img ' + (tira ? 'width="1440" height="348"' : 'loading="lazy"') + ' src="' + _tkEsc(fig.url) +
+    '" alt="' + _tkEsc(alt + (f ? ' · ' + f.titulo : '')) + '">';
+ if(tira && f.cores.length) h+='<ul class="tk-cores">' + f.cores.map(function(c){
+  return '<li><i style="background:linear-gradient(90deg,' + _tkEsc(c[1]) + ' 50%,' + _tkEsc(c[2] || c[1]) + ' 50%)"></i>'
+   + _tkEsc(c[0]) + '</li>' }).join('') + '</ul>';
+ h+='<figcaption><span data-radai-frase>' + _tkEsc(fig.legenda) + '</span>';
+ if(f)
+  h+=' · ' + _tkEsc(f.titulo) + '<br><a target="_blank" rel="noopener noreferrer" href="' +
+     _tkEsc(f.url) + '">' + _tkEsc(f.autor) + '</a> · <a target="_blank" rel="noopener noreferrer" href="' +
+     _tkEsc(f.licenca_url) + '">' + _tkEsc(f.licenca) + '</a>';
+ return h + '</figcaption></figure>';
 }
 function _descrDaTask(id){
  var descr={
@@ -214,7 +272,7 @@ function _chipsHTML(nomes){
  return '<div class="tk-est">' + (nomes || []).map(function(n){
   return '<span>' + _tkEsc(n) + '</span>' }).join('') + '</div>';
 }
-function _fichaHTML(t, ilustrar){
+function _fichaHTML(t){
  var h = '<div class="tk-b"><div class="tk-cod">' + _tkEsc(t.task)
    + ((t.datasets || []).length ? (' · Dataset' + _tkEsc(t.datasets[0])) : '') + '</div>';
  if(t.por_que_travada)
@@ -228,18 +286,7 @@ function _fichaHTML(t, ilustrar){
  if(avisos.length)
   h += '<div class="tk-avisos" data-f="avisos">' + avisos.map(function(a){
    return '<div data-radai-frase>' + _tkEsc(a) + '</div>' }).join('') + '</div>';
- if(ilustrar) (t.figuras || []).forEach(function(fig){
-  var f = fig.fonte;
-  h += '<figure class="tk-figura"><img loading="lazy" src="' + _tkEsc(fig.url) +
-       '" alt="' + _tkEsc(_tkNome(fig.legenda) + (f ? ' · ' + f.titulo : '')) +
-       '"><figcaption><span data-radai-frase>' + _tkEsc(fig.legenda) + '</span>';
-  if(f){
-   h += ' · ' + _tkEsc(f.titulo) + '<br><a target="_blank" rel="noopener noreferrer" href="' +
-        _tkEsc(f.url) + '">' + _tkEsc(f.autor) + '</a> · <a target="_blank" rel="noopener noreferrer" href="' +
-        _tkEsc(f.licenca_url) + '">' + _tkEsc(f.licenca) + '</a>';
-  }
-  h += '</figcaption></figure>';
- });
+ h += _figurasHTML(t.figuras);
  var sv = _seloVel(t);
  if(sv) h += '<div class="tk-l" data-f="tempo"><span class="tk-k" data-radai-frase>tempo</span>'
           + '<span class="tk-v">' + sv.outerHTML + '</span></div>';

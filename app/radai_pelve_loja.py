@@ -9,14 +9,18 @@ import numpy as np
 from scipy import ndimage as ndi
 
 ABAIXO_DA_ANASTOMOSE_MM = 10.0
-ACIMA_DA_SINFISE_MM = 20.0
+ACIMA_DA_SINFISE_MM = 30.0
 LEITO_INTEIRO_MM = 35.0
-PAREDE_DA_BEXIGA_MM = 12.0
-SINFISE_BAIXA = 0.60
-LARGURA_ALTA_MM = 30.0
-LARGURA_BAIXA_MM = 24.0
+COLO_CM2 = 6.0
+PAREDE_DA_BEXIGA_MM = 6.0
+ATRAS_DA_BEXIGA_MM = 10.0
+ESPESSURA_MM = 16.0
+FOLGA_DO_MUSCULO_MM = 8.0
+ALTURAS_MM = -13.0, 0.0, 16.0
+LARGURAS_MM = 24.0, 33.0, 45.0
+LADO_DA_BEXIGA_MM = 0.0, 4.0, 12.0
+ANGULO_DO_RETO_MM = 2.0, 9.0, 9.0
 URETRA_MM = 11.0
-ANGULO_DO_RETO_MM = 9.0
 CLIPE_HU = 350
 CLIPE_PERTO_MM, CLIPE_ALCANCE_MM, CLIPE_MAX_MM3 = 4.0, 9.0, 900.0
 LISO_MM = 2.0
@@ -125,6 +129,10 @@ def anastomose(hu, bexiga, reto, xc, sp, z_baixo, prostata=None):
     return int(ultimo)
 
 
+def _abertura(bexiga, sp):
+    return np.asarray(bexiga, bool).sum((1, 2)) * sp[1] * sp[2] / 100
+
+
 def marcos(hu, bexiga, reto, sinf, sp, bulbo=None, prostata=None, leito_inteiro=False):
     s0, s1, xc = sinf
     za = anastomose(hu, bexiga, reto, xc, sp, s0 - int(10 / sp[0]), prostata)
@@ -135,6 +143,11 @@ def marcos(hu, bexiga, reto, sinf, sp, bulbo=None, prostata=None, leito_inteiro=
         if abs(topo - baixo) * sp[0] <= 15:
             baixo = max(baixo, topo + 1)
     alto = s1 + int(round((LEITO_INTEIRO_MM if leito_inteiro else ACIMA_DA_SINFISE_MM) / sp[0]))
+    aberta = np.flatnonzero(_abertura(bexiga, sp) >= COLO_CM2)
+    fim = int(aberta.max()) if len(aberta) else s1
+
+    if (len(hu) - 1 - fim) * sp[0] > 5:
+        alto = min(alto, max(s1, fim))
     cortado = [nome for nome, sim in (("inferior", baixo < 0 or za == 0), ("superior", alto > len(hu) - 1)) if sim]
     return dict(sinfise=(s0, s1), meio_x=xc, anastomose=za, baixo=max(0, baixo), alto=min(alto, len(hu) - 1), cortado=cortado)
 
@@ -206,7 +219,7 @@ def _aparar(a):
 
 
 def _montar(hu, bexiga, reto, quadril_e, quadril_d, sp, sinf, cavidade=None, parede=None, bulbo=None,
-            prostata=None, intestino=None, obturatoria=None, leito_inteiro=False):
+            prostata=None, intestino=None, leito_inteiro=False):
     ossos = quadril_e | quadril_d
     m = marcos(hu, bexiga, reto, sinf, sp, bulbo, prostata, leito_inteiro)
     z0, z1 = m["baixo"], m["alto"]
@@ -225,47 +238,55 @@ def _montar(hu, bexiga, reto, quadril_e, quadril_d, sp, sinf, cavidade=None, par
             yy, xx = np.where(_maior(reto[z]))
             fr[z], lr[z], cr[z] = np.percentile(yy, 2), (xx.max() - xx.min() + 1) * sp[2] / 2, xx.mean()
     fr, lr, cr = (_suave(_preencher(v), 3 / sp[0]) for v in (fr, lr, cr))
-
     x = np.arange(forma[2])
     dx = np.abs(x - xc) * sp[2]
-    virada = s0 + SINFISE_BAIXA * (s1 - s0)
+
+    abertura = _abertura(bexiga, sp)
+    virada = next((z for z in range((s0 + s1) // 2, s1) if abertura[z] >= COLO_CM2), s1)
+    longe = lambda m: ndi.distance_transform_edt(~m, sampling=sp[1:]) if m.any() else np.full(m.shape, np.inf)
     alvo, valido = np.zeros(forma, bool), np.zeros(forma, bool)
     y = np.arange(forma[1])[:, None]
+    colado = reto if intestino is None else reto | np.asarray(intestino, bool)
     for z in range(z0, z1 + 1):
-        t = float(np.clip((z - virada) / max(s1 - virada, 1), 0, 1))
-        largura = LARGURA_BAIXA_MM + t * (LARGURA_ALTA_MM - LARGURA_BAIXA_MM)
-        b = bexiga[z]
+        b, subiu = bexiga[z], (z - s1) * sp[0]
+        largura, passa, angulo = (float(np.interp(subiu, ALTURAS_MM, v)) for v in (LARGURAS_MM, LADO_DA_BEXIGA_MM, ANGULO_DO_RETO_MM))
+        costas = np.where(b.any(0), b.shape[0] - 1.0 - b[::-1].argmax(0), np.nan)
+        fundo = np.nanmedian(costas[dx <= 15]) if b[:, dx <= 15].any() else np.nan
+
+        limite = np.fmin(fr[z], fundo + (ATRAS_DA_BEXIGA_MM + max(0.0, ATRAS_DA_BEXIGA_MM - subiu)) / sp[1]) if subiu > 0 else fr[z]
         baixa = np.where(np.isfinite(pub[z]), pub[z], np.nanmin(pub[z])) + 1
 
-        lado = np.clip((np.abs(x - cr[z]) * sp[2] - .55 * lr[z]) / max(.45 * lr[z], 1), 0, 1)
-        tras = fr[z] + lado * ANGULO_DO_RETO_MM / sp[1]
+        lado = np.clip((np.abs(x - cr[z]) * sp[2] - .55 * lr[z]) / max(.45 * lr[z], 2 * angulo), 0, 1)
+        tras = limite + lado * angulo / sp[1]
         dentro = (y >= baixa) & (y <= tras) & (dx <= largura)
-        if t > 0:
+        frente = np.nanmedian(baixa[dx <= 10])
+        if z >= virada:
+            # GUARDA: a frente troca o púbis pela bexiga de um corte para o outro. São duas formas: não interpole nem alise entre elas.
+            frente = np.fmin(fundo - PAREDE_DA_BEXIGA_MM / sp[1], limite - ESPESSURA_MM / sp[1])
+            costas = np.fmax(costas, (np.nanmax(costas) if b.any() else limite) - passa / sp[1])
+            atras = colado[z] & (y > np.fmin(fundo, limite)) | (y > tras)
+            dentro &= (longe(dentro & ~b & (y >= costas)) <= PAREDE_DA_BEXIGA_MM) | (longe(atras) <= ESPESSURA_MM)
 
-            recuo = PAREDE_DA_BEXIGA_MM + (1 - t) * max(0.0, (fr[z] - np.nanmin(baixa)) * sp[1] - PAREDE_DA_BEXIGA_MM)
-            atras = dentro & ~b & (y >= (b.shape[0] - 1 - b[::-1].argmax(0) if b.any() else fr[z] - 4 / sp[1])) & (b.any(0) | (dx <= largura))
-            fundo = atras | (y >= fr[z] - 2) & (y <= fr[z]) & (dx <= largura)
-            dentro &= ndi.distance_transform_edt(~fundo, sampling=sp[1:]) <= recuo
-
-        meio = .5 * (np.nanmedian(baixa[dx <= 10]) + fr[z]) if t < .5 else fr[z] - 6 / sp[1]
-        meia = max(12.0, abs(fr[z] - meio) * sp[1] + 6)
+        meio = .5 * (frente + limite)
+        meia = max(12.0, abs(limite - meio) * sp[1] + 6)
         dentro &= (dx / (largura + 3)) ** 2 + (np.clip(np.abs(y - meio) * sp[1] - 4, 0, None) / (1.35 * meia)) ** 2 <= 1
         alvo[z] = dentro
         valido[z] = y >= baixa
-    fora = np.zeros(forma, bool)
+    fora, rente = np.zeros(forma, bool), np.zeros(forma, bool)
     if parede is not None:
         fora |= np.asarray(parede, bool) & ~bexiga
+        for z in range(max(z0, s1 + 1), z1 + 1):
+            rente[z] = (longe(parede[z]) <= min(FOLGA_DO_MUSCULO_MM, (z - s1) * sp[0])) & ~bexiga[z]
+        fora |= rente
     if intestino is not None:
         fora |= np.asarray(intestino, bool)
-    if obturatoria is not None:
-        fora |= np.asarray(obturatoria, bool)
     if cavidade is not None:
         fora |= ~(np.asarray(cavidade, bool) | bexiga)
 
     fora[z0:m["anastomose"] + 1, :, dx <= URETRA_MM] = False
     duro = ndi.binary_dilation(ossos, _esfera(1.5, sp)) | reto
-    if obturatoria is not None:
-        duro |= np.asarray(obturatoria, bool)
+    if intestino is not None:
+        duro |= np.asarray(intestino, bool)
     fora |= duro
     molde = alvo & ~duro
     alvo &= ~fora
@@ -276,16 +297,18 @@ def _montar(hu, bexiga, reto, quadril_e, quadril_d, sp, sinf, cavidade=None, par
         alvo[z] |= ndi.binary_closing(np.pad(alvo[z], g), fecha)[g:-g, g:-g] & molde[z]
     fora &= ~alvo
 
-    disco = _esfera(CANTO_MM, (1e3,) + sp[1:])[0]
-    a = ndi.gaussian_filter(alvo.astype(np.float32), [LISO_MM / s for s in sp]) > .5
-    a &= ~fora
-    a[:z0], a[z1 + 1:] = False, False
-    a = ndi.binary_opening(a, _esfera(3, sp))
+    disco, bola = _esfera(CANTO_MM, (1e3,) + sp[1:])[0], _esfera(3, sp)
+    n = len(bola)
+    a = np.zeros(forma, bool)
+    for trecho in (slice(z0, max(z0, virada)), slice(max(z0, virada), z1 + 1)):
+        if trecho.start < trecho.stop:
+            liso = (ndi.gaussian_filter(alvo[trecho].astype(np.float32), [LISO_MM / s for s in sp], mode="nearest") > .5) & ~fora[trecho]
+            a[trecho] = ndi.binary_opening(np.pad(liso, ((n, n), (0, 0), (0, 0)), mode="edge"), bola)[n:-n]
     for z in np.flatnonzero(a.any((1, 2))):
         a[z] = ndi.binary_opening(a[z], disco)
     a = _maior(a) if a.any() else a
     if a.any():
-        m["clipes"] = _juntar_clipes(a, (hu > CLIPE_HU) & valido & ~ndi.binary_dilation(ossos, _esfera(2, sp)), reto | ossos, sp)
+        m["clipes"] = _juntar_clipes(a, (hu > CLIPE_HU) & valido & ~rente & ~ndi.binary_dilation(ossos, _esfera(2, sp)), reto | ossos, sp)
     for z in np.flatnonzero(a.any((1, 2))):
         a[z] = ndi.binary_fill_holes(a[z]) & ~(reto[z] | ossos[z])
     if a.any():

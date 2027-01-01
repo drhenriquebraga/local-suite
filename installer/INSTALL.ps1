@@ -1,6 +1,7 @@
-﻿param([switch]$AbrirAoFinal)
+﻿param([switch]$AbrirAoFinal, [string]$Nome, [string]$Email, [string]$Funcao, [string]$Instituicao, [string]$Cidade, [string]$Pais, [string]$Finalidade)
 
 $ErrorActionPreference = "Stop"
+$QUEM = @{ nome = $Nome; email = $Email; funcao = $Funcao; instituicao = $Instituicao; cidade = $Cidade; pais = $Pais; finalidade = $Finalidade }
 
 $PRESERVAR = @(
     "radai_watcher.config",
@@ -15,6 +16,7 @@ $PRESERVAR = @(
     ".suite-config-pendente.json",
     ".suite-config-anterior.json",
     "local-suite-dicas-vistas.json",
+    "local-suite-novidades-vista.json",
     "suite-profile.json",
     "Plugins"
 )
@@ -614,6 +616,25 @@ if ($anterior) {
     Diga "   None. This is a new installation."
 }
 
+$REGISTRO_DE_QUEM = Join-Path $DESTINO 'registro\instalacao.json'
+# GUARDA: quem chama com RADAI_IDENTIFICACAO, ou no lugar, ja perguntou quem instala e grava o registro.
+$perguntar = -not $NO_LUGAR -and -not $env:RADAI_IDENTIFICACAO
+$semTela = $env:RADAI_DESTINO_AUTO -or -not [Environment]::UserInteractive -or [Environment]::GetCommandLineArgs() -contains '-NonInteractive'
+if ($perguntar -and -not (Test-Path -LiteralPath $REGISTRO_DE_QUEM -PathType Leaf)) {
+    Passo "Who is installing"
+    if (@(Falta-NaIdentificacao $QUEM).Count) {
+        if ($semTela) {
+            Pare ("The installer has to record who is installing. Without a screen, use:`n`n" +
+                  "  INSTALL.ps1 -Nome `"...`" -Email `"...`" -Instituicao `"...`"`n`n" +
+                  "Optional: -Funcao medico|fisico|dosimetrista|ti|pesquisa|outro`n" +
+                  "          -Cidade `"...`" -Pais `"...`" -Finalidade ensino|pesquisa|avaliacao")
+        }
+        $QUEM = Pedir-IdentificacaoSuite $null $false $QUEM
+        if (-not $QUEM) { Diga 'Installation cancelled.'; Anote 'identification cancelled'; exit 2 }
+    }
+    Diga "   It stays on this computer. At the end you check it and decide whether to send it."
+} else { $QUEM = $null }
+
 $guardados = @()
 if (Test-Path -LiteralPath $DESTINO) {
     Passo "Local data that will be kept"
@@ -691,7 +712,7 @@ function ArgumentosCopiaDoPacote([string]$origem, [string]$destino) {
       "/XD", (Join-Path $origem "Plugins"), (Join-Path $destino "Plugins"), (Join-Path $origem "registro"), (Join-Path $origem "modelos/rocards"),
       "/XF", "bundle-origem.json", "pacote.json", "LICENCAS_COMPONENTES.json", "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
                     ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
-                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json")
+                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json", "local-suite-novidades-vista.json")
 }
 $argsDaCopia = @(ArgumentosCopiaDoPacote $CARGA $DESTINO)
 if ($script:OmitirModelos.Count) {
@@ -843,6 +864,7 @@ $ORFAOS = @(
     "tools\notice_da_demo.py",
     "tools\test_demo_app.py",
     "tools\test_demos.py",
+    "tools\test_dicom_editor_bridge.py",
     "tools\compare_deliveries.py",
     "tools\extract_corsair.py",
     "tools\index_atlas.py",
@@ -989,13 +1011,28 @@ Diga "    2) In Settings, Diagnostics and Records, click Diagnose:"
 Diga "       it must show 0 missing."
 Diga "    3) On the first start, after the terms, the program asks for"
 Diga "       a favorite folder, which is optional. In ContourLab, open the"
-Diga "       Overnight Run card to choose the folders that the overnight"
-Diga "       run will read. The rings use the Eclipse / Monaco"
+Diga "       Watcher & Automatic Rounds card to choose the folders that"
+Diga "       Automatic Rounds will read. The rings use the Eclipse / Monaco"
 Diga "       pattern; for Xio / Focal, go to Settings, General."
 Diga ""
 Diga "  As estruturas entram no TPS como SUGESTAO NAO APROVADA"
 Diga "  (sufixo _ai). Revisar e aprovar continua sendo ato medico."
 Diga "============================================================"
+if ($perguntar) {
+    try {
+        $pedido = $null
+        if ($QUEM) { $pedido = @{ campos = $QUEM; tipo = 'instalacao'; termos = (Termos-DoRecibo $reciboEstacao); idioma = (IdiomaDosTermos); versao = $VERSAO } }
+        $folhaDeQuem = Folha-DoRegistroSuite $pythonPyc (Join-Path $DESTINO 'radai_registro.py') $REGISTRO_DE_QUEM (Join-Path (Pasta-DoRegistroSuite) 'registro-local-suite.html') $pedido
+        if ($folhaDeQuem) {
+            Diga "  Record of the installation, to check and send from any browser:"
+            Diga ("  " + $folhaDeQuem)
+            if (-not $semTela) { Oferecer-FolhaSuite $folhaDeQuem }
+        }
+    } catch {
+        Diga ("  The record of who installed was not saved: " + $_.Exception.Message)
+        Anote ("installation record: " + $_.Exception.Message)
+    }
+}
 Anote "OK"
 if ($AbrirAoFinal -and -not $NO_LUGAR -and -not $env:RADAI_ATALHOS_NA_RAIZ -and
     -not $env:RADAI_PREPARADOR_AUTOTESTE -and -not $env:RADAI_DESTINO_AUTO -and

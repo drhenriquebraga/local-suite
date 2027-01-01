@@ -252,7 +252,6 @@ class OsTextos(unittest.TestCase):
         linhas = {l[0]: l for l in radai_phrases.TABELA}
         ajuda = modos.PROT_POR_COD["torax"]["ajuda"]
         for frase in (ajuda, "Os nódulos pulmonares agora saem no contorno de tórax.",
-                      "Contorne nódulos pulmonares e estude o movimento na TC 4D, com sugestão de ITV.",
                       "Os vasos do pulmão saíram com o nódulo, porque são contornados em volta dele. "
                       "Para levar a árvore inteira, marque-os de novo."):
             with self.subTest(frase):

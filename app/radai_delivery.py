@@ -4,6 +4,8 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO = "entrega.txt"
+# GUARDA: só no nome mostrado. A comparação de versões aceita dígito e ponto; o instalador tem a mesma palavra.
+FASE = "beta"
 
 _LIDO = None
 
@@ -48,6 +50,12 @@ def carimbo(recarregar=False):
         break
     _LIDO = fora
     return fora
+
+
+def mostrada():
+    """A versão como a pessoa lê. Vazia quando não há carimbo."""
+    versao = carimbo()["versao"]
+    return u" ".join(filter(None, (versao, FASE))) if versao else u""
 
 
 def e_repositorio():

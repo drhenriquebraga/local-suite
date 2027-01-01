@@ -157,6 +157,7 @@ filaOvernight(true,_ovValores());
         import pydicom
         import make_test_series
         import radai_lung_4d as F
+        import radai_lung_itv as I
         from datetime import datetime
         with tempfile.TemporaryDirectory() as folder:
             make_test_series.escreve_serie(folder, 'SYNTHETIC', datetime(2026, 11, 8), 12)
@@ -164,22 +165,28 @@ filaOvernight(true,_ovValores());
             markers['lock_e_meu'] = Mock(return_value=(True, 'synthetic'))
             cfg = {'min_cortes': 5, 'marcadores': markers}
             s = L.varrer(folder, cfg)[0]
-            with L.abrir_serie(s) as (_, ref, signature):
+            with L.abrir_serie(s) as (_, ref, _):
                 a = np.zeros((12, 128, 128), bool)
                 a[4:7, 30:35, 30:35] = True
                 a[4:7, 70:75, 70:75] = True
-                masks, curves = F.associar([a, None, np.roll(a, 1, axis=2)], ref)
-            L.exportar(s, signature, masks, cfg, curves)
+                pecas = [F.recortar(m, ref) for m in (a, np.roll(a, 1, axis=2))]
+            phases = [dict(s, _lung_id=str(p), fase_respiratoria=p) for p in (0, 50, 80)]
+            result = I.Resultado(phases)
+            for phase, found in (('0', pecas[0]), ('50', []), ('80', pecas[1])):
+                result.receber(phase, {'estado': 'positivo' if found else 'vazio', 'motivo': None, 'pecas': found, 'pulmoes': None})
+            for track in ('N001', 'N002'):
+                result.montar(track, {'0', '50', '80'}, 0, phases[0])
+            reference, grid, masks, notes, _ = result.entrega()
+            L.exportar(reference, grid, masks, cfg, notes)
             path = next(Path(folder).glob('RS_RadAI_ITV4D_*.dcm'))
             ds = pydicom.dcmread(path)
             self.assertEqual(ds.ApprovalStatus, 'UNAPPROVED')
             names = {str(r.ROIName) for r in ds.StructureSetROISequence}
-            self.assertIn('ITV_N001_ai', names)
-            self.assertIn('ITV_N002_ai', names)
+            self.assertEqual({'ITV_Nodulo_1_ai', 'ITV_Nodulo_2_ai'}, names)
             refs = ds.ReferencedFrameOfReferenceSequence[0].RTReferencedStudySequence[0].RTReferencedSeriesSequence[0]
             self.assertEqual(str(refs.SeriesInstanceUID), s['uid'])
             notes = [str(getattr(o, 'ROIObservationDescription', '')) for o in ds.RTROIObservationsSequence]
-            self.assertTrue(any('Lacunas: 1' in n for n in notes), notes)
+            self.assertTrue(all('Uniao de 2 de 3 fases: 0%, 80%. Sem contorno: 50%' in n for n in notes), notes)
 
     def test_phase_and_reference_roles_are_separate_and_frame_is_verified(self):
         import pydicom
@@ -270,20 +277,15 @@ filaOvernight(true,_ovValores());
 
     def test_individual_itv_and_gaps_and_manual_association(self):
         import radai_lung_4d as F
-        ref = sitk.Image([20, 20, 20], sitk.sitkInt16)
-        ref.SetSpacing((2, 2, 2))
-        a = np.zeros((20, 20, 20), bool)
-        a[2:4, 2:4, 2:4] = True
-        a[14:16, 14:16, 14:16] = True
-        b = np.roll(a, 1, axis=2)
-        masks, tracks = F.associar([a, None, b], ref)
-        self.assertEqual({k for k in masks if k.startswith('ITV')}, {'ITV_N001', 'ITV_N002'})
+        pecas = {p: [(1, np.array([5. + d, 5, 5]), 64.), (2, np.array([29. + d, 29, 29]), 64.)] for p, d in ((0, 0), (2, 2))}
+        dono, tracks = F.identificar(pecas, 3)
+        self.assertEqual({(0, 1): 'N001', (0, 2): 'N002', (2, 1): 'N001', (2, 2): 'N002'}, dono)
         self.assertTrue(all(t['lacunas'] == [1] for t in tracks))
         self.assertTrue(all(t['fases'][1] is None for t in tracks))
         self.assertEqual(tracks[0]['fases'][2]['deslocamento_lps_mm'], [2, 0, 0])
         self.assertEqual(tracks[0]['fases'][2]['volume_mm3'], 64)
-        masks, tracks = F.associar([a, None, b], ref, associacoes={'2:1': 'N003'})
-        self.assertIn('ITV_N003', masks)
+        dono, _ = F.identificar(pecas, 3, associacoes={'0:1': 'N001', '0:2': 'N002', '2:1': 'N003', '2:2': ''})
+        self.assertEqual({(0, 1): 'N001', (0, 2): 'N002', (2, 1): 'N003', (2, 2): ''}, dono)
 
     def test_phase_classifier_excludes_derived_and_contrast(self):
         import radai_lung_4d as F

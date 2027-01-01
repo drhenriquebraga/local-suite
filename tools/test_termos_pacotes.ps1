@@ -105,6 +105,7 @@ try {
     }
     function ModoDireto { return $false }
     function PerfilParaTermos { return 'full' }
+    function IdentificarQuemInstala { return $true }
     function LimparTermosDoPacote($Dados) {}
     function Falhar($Texto) { throw $Texto }
     function MostrarTermosNaAba { param($Arquivo,$Perfil,$Omitidos,$Contextos) $script:pendente=$Contextos }

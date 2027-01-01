@@ -1,3 +1,5 @@
+import json
+import os
 import secrets
 import threading
 import time
@@ -6,9 +8,9 @@ import radai_lung as L
 
 _TRAVA = threading.RLock()
 _SELECAO = {}
-_ESTADO = {"ativo": False, "mensagem": "", "exportavel": False}
+_ESTADO = {"ativo": False, "mensagem": ""}
+GUARDAR_S = 1800
 _FIM = threading.Event()
-_ENTREGA = None
 
 
 def _estado(**valores):
@@ -17,19 +19,8 @@ def _estado(**valores):
         return dict(_ESTADO)
 
 
-def _cine_com_referencias(cine, series):
-    """Each displayed phase retains its own source, never the SBRT/ITV target."""
-    import radai_thumbnail
-    if len(cine) != len(series):
-        raise ValueError('As fases do CINE não correspondem às séries processadas.')
-    return [dict(frame, contour_reference=radai_thumbnail.bilhete(
-        serie.get('pasta') or serie.get('zip') or '', serie['uid']))
-        for frame, serie in zip(cine, series)]
-
-
 def _trabalho(tipo, selecao, cfg):
     import radai_queue_state as fila
-    global _ENTREGA
     ultimo_passo = None
     def registrar(texto):
         nonlocal ultimo_passo
@@ -37,13 +28,14 @@ def _trabalho(tipo, selecao, cfg):
             cfg["log"]("[Pulmão] " + texto)
             ultimo_passo = texto
 
-    try:
-        def avancar(texto):
-            _estado(mensagem=texto)
-            registrar(texto)
+    def avancar(molde, *valores):
+        texto = molde % valores if valores else molde
+        _estado(mensagem=texto, mensagem_molde=molde, mensagem_valores=list(valores))
+        registrar(texto)
 
+    try:
         registrar({"uma": "Contorno de nódulo aguardando na fila.", "4d": "4D CT aguardando na fila.",
-                   "exportar": "Exportação 4D aguardando na fila."}[tipo])
+                   "exportar": "Gravação do ITV aguardando na fila."}[tipo])
         if not fila.esperar_a_vez(L.DONO, parar=_FIM.is_set):
             avancar("Execução encerrada.")
             return
@@ -61,58 +53,46 @@ def _trabalho(tipo, selecao, cfg):
                                                     selecao["esforco"], assinatura)
                     mensagem = ("STUDY gravado com anatomia e nódulos." if tem else
                                 "STUDY gravado com anatomia. Nenhum nódulo gerou contorno.")
-                _estado(feitas=1, achados=int(tem), mensagem=mensagem)
-                registrar(mensagem)
+                _estado(feitas=1, achados=int(tem))
+                avancar(mensagem)
             elif tipo == "4d":
-                r = L.rodar_4d(selecao["series"], selecao["sbrt"], selecao["alvo"],
-                              cfg, _FIM, avancar, selecao.get("adicionais", ()),
-                              protocolo=selecao["protocolo"], esforco=selecao["esforco"])
-                if not r:
-                    avancar("Execução encerrada entre fases.")
-                    return
-                r['cine'] = _cine_com_referencias(r['cine'], selecao['series'])
-                with _TRAVA:
-                    aberta = selecao["ficha"] == _SELECAO.get("ficha")
-                    _ENTREGA = r if aberta else None
-                    _estado(ficha_export=selecao["ficha"] if aberta else "",
-                            referencia=selecao["referencia"], cine_disponivel=aberta,
-                            exportavel=aberta and bool(r["masks"]))
-                vazias = ", ".join(str(i) for i in r["lacunas"])
-                _estado(feitas=len(selecao["series"]),
-                        achados=len(selecao["series"]) - len(r["lacunas"]),
-                        falhas=r.get("estados_fases", []).count("falha"),
-                        mensagem=(("STUDY gravado. Fases sem contorno: " + vazias + ".") if vazias
-                                  else "STUDY e contornos das fases concluídos.") +
-                                  (" Há fases com falha; confira as lacunas." if "falha" in r.get("estados_fases", []) else ""))
-                registrar(_estado()["mensagem"])
+                feitas = []
+                def ao_terminar(s, fase):
+                    selecao["resultado"].receber(s["_lung_id"], fase)
+                    feitas.append(fase["estado"])
+                    _estado(feitas=len(feitas), achados=feitas.count("positivo"), falhas=feitas.count("falha"),
+                            revisao=selecao["resultado"].revisao)
+                inteiro = L.rodar_4d(selecao["series"], selecao["sbrt"], dict(cfg, refazer=selecao["refazer"]), _FIM, avancar, ao_terminar,
+                                     selecao["adicionais"], protocolo=selecao["protocolo"], esforco=selecao["esforco"])
+                fim = ("Busca cancelada. As fases que terminaram ficaram na lista." if not inteiro else
+                       "Busca terminada, com falha em parte das fases. O motivo está em Séries do exame." if "falha" in feitas else
+                       "Busca terminada. Nenhum nódulo gerou contorno. Isso não exclui nódulo: confira as imagens." if "positivo" not in feitas else
+                       "Busca terminada. Confira cada nódulo antes de montar o ITV.")
+                avancar(fim)
             elif tipo == "exportar":
-                avancar("Gravando RTSTRUCT 4D.")
-                L.exportar(selecao["serie"], selecao["assinatura"], selecao["masks"], cfg,
-                           curvas=selecao.get('curvas'))
-                with _TRAVA:
-                    _ENTREGA = None
-                _estado(exportavel=False, mensagem="RTSTRUCT 4D gravado na série escolhida.")
-                registrar("RTSTRUCT 4D gravado na série escolhida.")
+                avancar("Gravando o ITV na série de referência.")
+                caminho = L.exportar(*selecao["entrega"][:3], cfg, *selecao["entrega"][3:])
+                selecao["resultado"].gravada = selecao["revisao"]
+                # GUARDA: o caminho pode ter o nome do paciente. Ele vai para a tela, nunca para a mensagem, que entra no registro.
+                _estado(gravado={"ficha": selecao["ficha"], "arquivo": os.path.basename(caminho or ""), "pasta": os.path.dirname(caminho or "")})
+                avancar("ITV gravado. É rascunho para revisão médica.")
         finally:
             fila.soltar_a_vez(L.DONO)
     except Exception as e:
         L.registrar_erro(e, cfg)
         registrar("O processamento falhou.")
-        _estado(erro=_erro(e), mensagem="Não foi possível concluir.")
+        _estado(**_erro(e), mensagem="Não foi possível concluir.", mensagem_molde="", mensagem_valores=[])
     finally:
+        with _TRAVA:
+            if _SELECAO:
+                _SELECAO["ate"] = time.monotonic() + GUARDAR_S
         _estado(ativo=False, parando=False)
 
 
 def _erro(e):
-    import traceback
-    from pathlib import Path
-    import radai_batch
-    frames = traceback.extract_tb(e.__traceback__)
-    origem = Path(frames[-1].filename).name if frames else ''
-    if isinstance(e, (ValueError, RuntimeError)) and origem in (
-            'radai_lung.py', 'radai_lung_screen.py', 'radai_lung_4d.py'):
-        return radai_batch._sem_caminho_nem_uid(str(e))[:240]
-    return "Falha durante o processamento (%s)." % type(e).__name__
+    """A frase pronta e, à parte, o molde e os valores: a tela traduz o molde."""
+    dito = L.explicar(e)
+    return {"erro": str(dito), "erro_molde": dito.molde, "erro_valores": dito.valores}
 
 
 def _origem_ok(request):
@@ -124,32 +104,35 @@ def _seletor_de_series(quatro):
     import radai_ui
 
     cartao = radai_ui.cartao_de_serie(
-        "lung_cartao", "lung_escolha", "Escolher a série", chave_modulo="lung")
-    pasta = '<button id="nova_serie" class="ui-bt" type="button" data-radai-frase>Adicionar novas séries</button><input id="pasta" type="hidden">'
+        "lung_cartao", "lung_escolha", "Escolher o exame 4D" if quatro else "Escolher a série",
+        chave_modulo="autocontorno" if quatro else "lung")
     ajuda = radai_ui.ajuda(
-        "Escolha uma TC no Acervo Local ou aponte a pasta do estudo.",
-        ("No Acervo Local, a série selecionada identifica o estudo. "
-         "Se as fases estiverem em pastas diferentes, aponte a pasta que reúne as fases."
-         if quatro else "Ao apontar uma pasta, escolha a série axial de TC na lista.")
-        + " Se o acervo apontar para uma pasta protegida, selecione uma cópia em uma pasta de trabalho.",
+        "Se o exame estiver numa pasta protegida, abra uma cópia numa pasta de trabalho.",
         direita=True,
     )
+    lista = ('<p class="lung-aba"><span data-radai-frase>São os exames que a suíte já contornou neste computador.</span>'
+             + (' <span data-radai-frase>Escolha uma fase e a suíte traz as outras do mesmo exame. Exame novo se abre em Aponte uma pasta.</span>' if quatro else '')
+             + '</p>' + radai_tabela_acervo.html("lung_acervo"))
+    pasta = ('<p class="lung-aba"><span data-radai-frase>%s</span>%s</p><input id="pasta" type="hidden">' % ((
+        "Abra a pasta que reúne as fases do 4D. A média e a série completa podem estar junto."
+        if quatro else "Ao apontar uma pasta, escolha a série axial de TC na lista."),
+        " <span data-radai-frase>Um exame novo ou um que já tenha o nódulo contornado: os dois servem.</span>" if quatro else ""))
     abas = radai_ui.abas_de_serie("lung_origem", [
-        ("acervo", "Acervo Local", radai_tabela_acervo.html("lung_acervo")),
+        ("acervo", "Exames deste computador", lista),
         ("pasta", "Aponte uma pasta", pasta),
-    ], padrao="acervo")
+    ], padrao="pasta" if quatro else "acervo")
     popup = radai_ui.popup_de_serie(
         "lung_escolha",
         '<div class="lung-ajuda">%s</div>%s'
         '<p id="lung_escolha_msg" role="status" aria-live="polite"></p>' % (ajuda, abas),
-        sozinho=True,
+        titulo="Escolher o exame 4D" if quatro else radai_ui.TITULO_DO_POPUP_DE_SERIE, sozinho=True,
     )
-    return cartao, popup + radai_ui.formulario_carregar_imagens("lung_add", dias="0")
+    return cartao, popup + radai_ui.formulario_carregar_imagens("lung_add", dias="0", titulo="Lendo a pasta do exame")
 
 
 def montar(app, opcoes=None):
     from fastapi import Request
-    from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
     from starlette.concurrency import run_in_threadpool
 
     cfg = dict(opcoes or {})
@@ -158,10 +141,15 @@ def montar(app, opcoes=None):
         import radai_menu
         import radai_ui
         import radai_review
+        import radai_lung_4d_ui as ui4d
         quatro = tipo == "4d"
         titulo = "4D CT &amp; ITV" if quatro else "Contorno de Nódulo Pulmonar"
         cartao, popup = _seletor_de_series(quatro)
-        html = PAGINA.replace("@TITULO@", titulo).replace("@MODO@", tipo)
+        html = PAGINA.replace("@CSS@", ui4d.CSS if quatro else "").replace("@CORPO@", ui4d.HTML if quatro else CORPO)
+        html = html.replace("@JS@", ui4d.JS if quatro else JS).replace("@INTRO@", json.dumps(
+            "Abra um exame novo, ainda sem contorno, ou um que já tenha o nódulo contornado. A suíte reconhece as fases e põe em ordem. O ITV é rascunho para revisão médica."
+            if quatro else "Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.", ensure_ascii=False))
+        html = html.replace("@TITULO@", titulo).replace("@MODO@", tipo)
         from radai_fast_ui import page as pagina_com_esforco
         from radai_velocidade_tc import esforco_atual
         html = html.replace("@ESFORCO@", esforco_atual())
@@ -169,15 +157,19 @@ def montar(app, opcoes=None):
         html = html.replace("@CARTAO@", cartao).replace("@POPUP@", popup)
         html = html.replace("@CABECA@", radai_ui.cabeca_de_funcao(
             radai_ui.icone("pulmoes"), "4D CT & ITV" if quatro else "Contorno de Nódulo Pulmonar",
-            "Escolha as séries e confira os resultados antes de exportar.", chave_modulo="lung"))
+            "Veja o nódulo se mexer com a respiração, contorne-o em cada fase e monte o ITV." if quatro
+            else "Escolha as séries e confira os resultados antes de exportar.",
+            chave_modulo="autocontorno" if quatro else "lung"))
         return radai_menu.aplicar(
             radai_ui.com_portao(pagina_com_esforco(html, caso=True)), "lung_4d" if quatro else "lung_nodulos")
 
-    @app.get("/lung/nodulos", response_class=HTMLResponse)
+    @app.get("/lung/nodulos")
     def _tela_nodulos():
-        return tela("nodulos")
+        # GUARDA: endereço antigo, que atalhos e favoritos ainda usam.
+        return RedirectResponse("/lote?achados=" + L.TASK, status_code=303)
 
     @app.get("/lung/4d", response_class=HTMLResponse)
+    @app.get("/contourlab/4d", response_class=HTMLResponse)
     def _tela_4d():
         return tela("4d")
 
@@ -185,13 +177,34 @@ def montar(app, opcoes=None):
     def _ver():
         return _estado()
 
-    @app.get("/api/lung/cine")
-    def _cine(ficha: str):
-        with _TRAVA:
-            if _ENTREGA is None or ficha != _ESTADO.get("ficha_export"):
-                return JSONResponse({"erro": "Abra o resultado desta seleção."}, status_code=404)
-            return JSONResponse({"cine": _ENTREGA['cine'], "curvas": _ENTREGA['curvas']},
-                                headers={"Cache-Control": "no-store"})
+    @app.get("/api/lung/4d/imagem")
+    def _imagem(ficha: str, serie: str, plano: str, mm: float, lado: int = 512):
+        try:
+            aberta = _selecao(ficha)
+            cine = aberta["cines"].get((aberta["ids"].get(serie) or {}).get("_lung_grupo"))
+            if cine is None:
+                raise L.Explicado(NAO_ABERTA)
+            a, onde = cine.imagem(serie, plano, mm, lado)
+        except Exception as e:
+            L.registrar_erro(e, cfg)
+            return JSONResponse(_erro(e), status_code=404)
+        return Response(a.tobytes(), media_type="application/octet-stream", headers={
+            "Cache-Control": "no-store", "X-Forma": "%d,%d" % a.shape, "X-Posicao-Mm": "" if onde is None else "%.2f" % onde})
+
+    @app.get("/api/lung/4d/nodulos")
+    def _nodulos(ficha: str, grupo: int):
+        try:
+            return JSONResponse(_resultado(ficha, grupo).resumo(), headers={"Cache-Control": "no-store"})
+        except Exception as e:
+            return JSONResponse(_erro(e), status_code=404)
+
+    @app.get("/api/lung/4d/malhas")
+    def _malhas(ficha: str, grupo: int, fase: str = None, itv: str = None):
+        try:
+            return JSONResponse({"malhas": _resultado(ficha, grupo).malhas(fase, itv)}, headers={"Cache-Control": "no-store"})
+        except Exception as e:
+            L.registrar_erro(e, cfg)
+            return JSONResponse(_erro(e), status_code=404)
 
     @app.post("/api/lung/acao")
     async def _acao(request: Request):
@@ -208,9 +221,9 @@ def montar(app, opcoes=None):
                 if "bilhete" in d:
                     pasta, uid = radai_thumbnail.resolver(d["bilhete"])
                     if not pasta or not uid:
-                        raise ValueError("A seleção do Acervo Local não está mais disponível.")
+                        raise L.Explicado("Este exame não está mais na lista deste computador. Escolha outro ou aponte a pasta dele.")
                     dados["referencia"] = (pasta, uid)
-                series = await radai_consulta_isolada.ler(request, "lung_series", dados)
+                series = await radai_consulta_isolada.ler(request, "lung_series", dados, prazo=300)
                 if await request.is_disconnected():
                     return JSONResponse({}, status_code=499)
                 return _acao_local(d, cfg, series)
@@ -219,10 +232,19 @@ def montar(app, opcoes=None):
             return JSONResponse({}, status_code=499)
         except Exception as e:
             L.registrar_erro(e, cfg)
-            return JSONResponse({"erro": _erro(e)}, status_code=400)
+            return JSONResponse(_erro(e), status_code=400)
 
 
 def _series_da_escolha(d, cfg):
+    pasta, series = _achar_series(d, cfg)
+    if d.get("modo") == "4d" and series:
+        contornos = L.contornos_do_estudo(series, d.get("raiz") or pasta)
+        for s in series:
+            s["contornos"] = contornos.get(s["uid"], [])
+    return pasta, series
+
+
+def _achar_series(d, cfg):
     if isinstance(d.get('series'), list):
         series = L.resolver_series(d['series'], cfg)
         return (series[0]['pasta'] if series else ''), series
@@ -234,75 +256,171 @@ def _series_da_escolha(d, cfg):
     import radai_tabela_acervo
 
     if not isinstance(bilhete, str) or not bilhete or len(bilhete) > 200:
-        raise ValueError("A seleção do Acervo Local não está mais disponível.")
+        raise L.Explicado("Este exame não está mais na lista deste computador. Escolha outro ou aponte a pasta dele.")
     pasta, uid = radai_tabela_acervo.resolver(bilhete)
     if not pasta or not uid:
-        raise ValueError("A seleção do Acervo Local não está mais disponível.")
+        raise L.Explicado("Este exame não está mais na lista deste computador. Escolha outro ou aponte a pasta dele.")
     try:
         pasta = L.pasta_valida(pasta, cfg)
     except ValueError as e:
-        raise ValueError(
-            f"{e} Em Aponte uma pasta, selecione uma cópia da TC em uma pasta de trabalho."
-        ) from e
+        raise L.Explicado("A pasta deste exame não está acessível ou é protegida. "
+                          "Em Aponte uma pasta, abra uma cópia dele numa pasta de trabalho.") from e
     series = L.varrer(pasta, cfg)
     escolhida = next((s for s in series if s["uid"] == uid), None)
     if escolhida is None:
-        raise ValueError(
-            "A TC axial não foi encontrada na pasta registrada no Acervo Local. "
-            "Em Aponte uma pasta, selecione a pasta que contém a TC."
-        )
+        raise L.Explicado("A TC não está mais na pasta em que a suíte a viu. Em Aponte uma pasta, abra a pasta atual dela.")
     if d.get("modo") != "4d":
         return pasta, [escolhida]
 
     grupo = escolhida.get("pid"), escolhida.get("estudo")
     if not all(grupo):
-        raise ValueError("A série do Acervo Local não identifica um estudo 4D.")
+        raise L.Explicado("Falta nesta série o ID do paciente, o estudo ou a referência espacial. Exporte a série de novo do tomógrafo.")
     fases = [s for s in series if (s.get("pid"), s.get("estudo")) == grupo]
+    if sum(s.get("fase_respiratoria") is not None for s in fases) < 2:
+        vistas = {s["uid"] for s in fases}
+        fases += [s for s in L.fases_vizinhas(escolhida, cfg)
+                  if (s.get("pid"), s.get("estudo")) == grupo and s["uid"] not in vistas]
     if len(fases) < 2:
-        raise ValueError("Aponte a pasta que reúne as fases deste estudo 4D.")
+        raise L.Explicado("Só esta série do exame foi achada. Em Aponte uma pasta, abra a pasta que reúne as fases do 4D.")
     return pasta, fases
 
 
+def _soltar_selecao():
+    for cine in (_SELECAO.get("cines") or {}).values():
+        if cine:
+            cine.fechar()
+    _SELECAO.clear()
+
+
+def _cine_do_estudo(series):
+    """O cine junta as séries no lugar do paciente: as fases, também as que têm vão, e as que dividem a referência espacial com elas."""
+    import radai_lung_cine
+    fases = [s for s in series if s["no_cine"]]
+    if len(fases) < 2:
+        return None
+    referencias = {s["referencial"] for s in fases}
+    return radai_lung_cine.Cine([s for s in series if s["no_cine"] or s.get("papel") != "fase" and s.get("referencial") in referencias])
+
+
+NAO_ABERTA = "Esta série mudou ou não está mais aberta. Abra a pasta de novo."
+
+
+def _selecao(ficha):
+    with _TRAVA:
+        if not _SELECAO or ficha != _SELECAO["ficha"]:
+            raise L.Explicado(NAO_ABERTA)
+        _SELECAO["ate"] = time.monotonic() + GUARDAR_S
+        return _SELECAO
+
+
+def _vale_guardar():
+    """Há busca em curso, fase já procurada ou trabalho por gravar no exame aberto."""
+    return bool(_SELECAO) and (_ESTADO["ativo"] or time.monotonic() <= _SELECAO["ate"] and any(
+        r.fases for r in (_SELECAO.get("resultados") or {}).values()))
+
+
+def _resultado(ficha, grupo):
+    with _TRAVA:
+        r = _selecao(ficha)["resultados"].get(grupo)
+    if r is None:
+        raise L.Explicado(NAO_ABERTA)
+    return r
+
+
+def _contornos_prontos(resultado, series, outras, escolhas):
+    """O ponto de partida é o nódulo que a pessoa já contornou: nas fases ele entra; nas outras séries empresta o nome."""
+    def ler(s):
+        qual, contornos = escolhas.get(s["_lung_id"]), s.get("contornos") or ()
+        if qual is not None and not (type(qual) is int and 0 <= qual < len(contornos)):
+            raise ValueError("Escolha de contorno inválida.")
+        return L.nodulos_contornados(s, qual) if L.contornos_do_nodulo(s, qual) else []
+
+    for s in series:
+        pecas = ler(s)
+        if pecas:
+            resultado.receber(s["_lung_id"], {"estado": "contorno", "motivo": None, "pecas": pecas, "pulmoes": None})
+    for s in outras:
+        if s.get("regular") and L.contornos_do_nodulo(s) and s["referencial"] == series[0]["referencial"]:
+            resultado.vizinhos(ler(s))
+
+
+def _das_fases(series):
+    """As fases do estudo para a soma, também as que têm defeito. Reconstrução repetida da mesma fase não conta duas vezes."""
+    import radai_lung_4d
+    escolhidas = {}
+    for s in series:
+        if s["fase_respiratoria"] is not None:
+            k = radai_lung_4d.momento(s)
+            if k not in escolhidas or s["no_cine"] and not escolhidas[k]["no_cine"]:
+                escolhidas[k] = s
+    return [escolhidas[k] for k in sorted(escolhidas)]
+
+
 def _acao_local(d, cfg, selecao_lida=None):
-    global _ENTREGA
+    import radai_lung_4d
+    import radai_lung_itv
     acao = d.get("acao")
-    if acao == "associar":
-        import radai_lung_4d
-        with _TRAVA:
-            if (_ESTADO['ativo'] or _ENTREGA is None
-                    or d.get('ficha') != _ESTADO.get('ficha_export')):
-                raise ValueError("Abra o resultado desta seleção antes de associar lesões.")
-            associacoes = d.get('associacoes')
-            if not isinstance(associacoes, dict) or len(associacoes) > 512:
-                raise ValueError("Associações inválidas.")
-            masks, curvas = radai_lung_4d.associar(_ENTREGA['fases'], _ENTREGA['grade'],
-                                                 associacoes=associacoes,
-                                                 medidas_nativas=_ENTREGA.get('medidas_nativas'))
-            _ENTREGA.update(masks=masks, curvas=curvas)
-        return {'ok': True}
+    if acao in ("contornos", "associar", "nomear", "montar"):
+
+        r, ids = _resultado(d.get("ficha"), d.get("grupo")), _selecao(d.get("ficha"))["ids"]
+        if _estado()["ativo"]:
+            raise L.Explicado("Espere a busca terminar ou cancele.")
+        if acao == "contornos":
+            fases = [r.series[k] for k in d.get("ids") or () if k in r.series]
+            if not fases:
+                raise L.Explicado("Marque de 1 a 20 fases da respiração.")
+            _contornos_prontos(r, fases, [s for s in ids.values() if s["_lung_grupo"] == d["grupo"] and s["_lung_id"] not in r.series],
+                               d.get("arquivos") if isinstance(d.get("arquivos"), dict) else {})
+        elif acao == "associar":
+            r.associar(d.get("fase"), d.get("componente"), d.get("destino") or "", d.get("em_diante") is True, d.get("trocar") is True)
+        elif acao == "nomear":
+            r.nomear(d.get("nodulo"), d.get("nome") or "")
+        else:
+            if d.get("alvo") not in ids:
+                raise L.Explicado("Escolha a série de referência que vai receber o ITV.")
+            r.montar(d.get("nodulo"), set(d.get("fases") or ()), d.get("margem"), ids[d["alvo"]])
+        return r.resumo()
     if acao == "fechar":
         with _TRAVA:
             if d.get("ficha") and d["ficha"] == _SELECAO.get("ficha"):
-                _SELECAO.clear()
-                _ENTREGA = None
-                _estado(exportavel=False, cine_disponivel=False, ficha_export="")
+                if _vale_guardar():
+
+                    for cine in _SELECAO["cines"].values():
+                        if cine:
+                            cine.fechar()
+                else:
+                    _soltar_selecao()
+        return {"ok": True}
+    if acao == "retomar":
+        with _TRAVA:
+            if not _vale_guardar() or _SELECAO["modo"] != d.get("modo"):
+                return {}
+            _SELECAO["ate"] = time.monotonic() + GUARDAR_S
+            return dict(_SELECAO["abertura"], ativo=_ESTADO["ativo"], pendente=any(r.pendente() for r in _SELECAO["resultados"].values()))
+    if acao == "abrir_pasta":
+        gravado = _estado().get("gravado") or {}
+        if gravado.get("ficha") != d.get("ficha") or not os.path.isdir(gravado["pasta"]):
+            raise L.Explicado("A pasta não está disponível.")
+        import subprocess
+        subprocess.Popen(["explorer.exe", gravado["pasta"]])
         return {"ok": True}
     if acao == "parar":
         if _estado()["ativo"]:
             _FIM.set()
-            _estado(parando=True, mensagem="Encerrando depois da série em curso.")
+            _estado(parando=True, mensagem="Cancelando…", mensagem_molde="", mensagem_valores=[])
         return _estado()
     if acao == "carregar":
         pasta, series = selecao_lida if selecao_lida is not None else _series_da_escolha(d, cfg)
         if not series:
-            raise ValueError("Nenhuma série axial de TC encontrada.")
+            if any(isinstance(x, dict) and x.get("arquivo_unico") for x in d.get("series") or ()):
+                import radai_multiquadro
+                raise ValueError(radai_multiquadro.FRASE_ABRIR)
+            raise L.Explicado("Nenhuma TC axial com cortes suficientes nesta pasta. Abra a pasta que tem as imagens do exame.")
         ids, grupos = {}, {}
         with _TRAVA:
             if _ESTADO["ativo"]:
                 raise ValueError("Aguarde a execução em andamento.")
-            _ENTREGA = None
-            _estado(exportavel=False, ficha_export="", referencia="", cine_disponivel=False)
-            _SELECAO.clear()
+            _soltar_selecao()
             ficha = secrets.token_urlsafe(18)
             for s in series:
                 id_ = secrets.token_urlsafe(9)
@@ -310,19 +428,44 @@ def _acao_local(d, cfg, selecao_lida=None):
                 grupo = grupos.setdefault((s.get("pid"), s.get("estudo")), len(grupos) + 1)
                 s["_lung_id"] = id_
                 s["_lung_grupo"] = grupo
-            _SELECAO.update(ficha=ficha, pasta=pasta, ids=ids, ate=time.monotonic() + 1800)
-        return {"ficha": ficha, "series": [
+            estudos, cines, resultados = [], {}, {}
+            for grupo in dict.fromkeys(s["_lung_grupo"] for s in series):
+                dele, avisos, cine = [s for s in series if s["_lung_grupo"] == grupo], [], None
+                if d.get("modo") == "4d":
+                    dele, avisos = radai_lung_4d.organizar(dele, L.MAX_FASES)
+                    ids.update((s["_lung_id"], s) for s in dele)
+                    cine = _cine_do_estudo(dele)
+                    if cine:
+                        resultados[grupo] = radai_lung_itv.Resultado(_das_fases(dele))
+                        ao_lado = L._ao_lado_do_zip(dele[0]["pasta"])
+                        if ao_lado:
+                            avisos.append(["O exame veio de um .zip. O ITV será gravado na pasta %s, criada ao lado dele. Para guardar também o "
+                                           "contorno de cada fase, marque essa opção ao gravar.", [ao_lado.name]])
+                cines[grupo] = cine
+                estudos.append({"grupo": grupo, "avisos": avisos, "cine": cine and dict(cine.descrever(), series=list(cine.series)), "series": dele,
+                                "paciente": dele[0].get("pid") or "", "data": dele[0].get("data_do_estudo") or ""})
+            _SELECAO.update(ficha=ficha, pasta=pasta, ids=ids, cines=cines, resultados=resultados, modo=d.get("modo"),
+                            ate=time.monotonic() + GUARDAR_S)
+        abertura = {"ficha": ficha, "estudos": [{k: e[k] for k in ("grupo", "avisos", "cine", "paciente", "data")} for e in estudos], "series": [
             {"id": s["_lung_id"], "grupo": s["_lung_grupo"], "numero": s.get("numero"),
-             "cortes": s["cortes"], "descricao": s.get("desc"), "fase": s.get("fase_respiratoria")} for s in series]}
+             "cortes": s["cortes"], "descricao": s.get("desc"), "fase": s.get("fase_respiratoria"),
+             "papel": s.get("papel"), "marcada": s.get("marcada", False), "nota": s.get("nota"), "problema": s.get("problema"),
+             "regular": s.get("regular", False), "passo_mm": s.get("passo_mm"),
+             "rotulo": None if s.get("fase_respiratoria") is None else radai_lung_4d.rotulo_da_fase(s), "no_cine": s.get("no_cine", False),
+             "contornos": [{k: c.get(k) for k in ("nomes", "nodulos", "rotulo", "quando", "da_suite")} for c in s.get("contornos") or ()]}
+            for e in estudos for s in e["series"]]}
+        with _TRAVA:
+            if _SELECAO.get("ficha") == ficha:
+                _SELECAO["abertura"] = abertura
+        return abertura
     if acao not in ("uma", "4d", "exportar") or d.get("confirmado") is not True:
         raise ValueError("Confirme o pedido na tela para prosseguir.")
     with _TRAVA:
         if _ESTADO["ativo"]:
             raise ValueError("Aguarde a execução em andamento.")
         if acao == "exportar":
-            if _ENTREGA is None or not d.get("ficha") or d["ficha"] != _ESTADO.get("ficha_export"):
-                raise ValueError("Abra a seleção que gerou este resultado antes de exportar.")
-            selecao = _ENTREGA
+            r = _resultado(d.get("ficha"), d.get("grupo"))
+            selecao = {"entrega": r.entrega(d.get("com_as_fases") is True), "resultado": r, "revisao": r.revisao, "ficha": d["ficha"]}
         else:
             if not _SELECAO or d.get("ficha") != _SELECAO["ficha"] or time.monotonic() > _SELECAO["ate"]:
                 raise ValueError("Carregue as séries novamente.")
@@ -333,26 +476,19 @@ def _acao_local(d, cfg, selecao_lida=None):
                 raise ValueError("Seleção de séries inválida.")
             protocolo, esforco = L.opcoes_study(d.get("protocolo"), d.get("esforco"), acao == "4d")
             series = [catalogo[k] for k in ids]
+            selecao = {"series": series, "protocolo": protocolo, "esforco": esforco}
             if acao == "uma":
                 if len(series) != 1:
                     raise ValueError("Selecione exatamente uma série.")
-                selecao = {"series": series}
             else:
-                sbrt, alvo = d.get("sbrt"), d.get("alvo")
-                if (not 2 <= len(series) <= L.MAX_FASES or sbrt not in catalogo or alvo not in catalogo
-                        or len({s["_lung_grupo"] for s in series}) != 1):
-                    raise ValueError("Selecione as fases de um estudo, a fase SBRT e a referência.")
-                selecao = {"series": sorted(series, key=lambda s: s.get("fase_respiratoria") or 0),
-                           "adicionais": [catalogo[sbrt], catalogo[alvo]], "sbrt": catalogo[sbrt]["uid"],
-                           "alvo": catalogo[alvo]["uid"], "ficha": d["ficha"],
-                           "referencia": catalogo[alvo].get("desc") or
-                           ("Série " + str(catalogo[alvo].get("numero") or ""))}
-            selecao.update(protocolo=protocolo, esforco=esforco)
-        if acao != "exportar":
-            _ENTREGA = None
+                sbrt = catalogo.get(d.get("sbrt"))
+                if not 1 <= len(series) <= L.MAX_FASES or len({s["_lung_grupo"] for s in series}) != 1:
+                    raise L.Explicado("Marque de 1 a 20 fases da respiração.")
+                selecao.update(series=sorted(series, key=radai_lung_4d.momento), sbrt=sbrt and sbrt["uid"],
+                               refazer=d.get("refazer") is True, adicionais=[sbrt] if sbrt else [], resultado=_resultado(d["ficha"], series[0]["_lung_grupo"]))
         _FIM.clear()
-        _estado(ativo=True, parando=False, modo=acao, feitas=0, achados=0, falhas=0,
-                exportavel=acao == "exportar", erro="", mensagem="Aguardando a fila local.")
+        _estado(ativo=True, parando=False, modo=acao, gravado=None, feitas=0, total=len(selecao.get("series", ())), achados=0, falhas=0,
+                erro="", erro_molde="", erro_valores=[], mensagem="Aguardando a fila local.", mensagem_molde="", mensagem_valores=[])
         threading.Thread(target=_trabalho, args=(acao, selecao, cfg),
                          daemon=True, name="radai-lung").start()
         return _estado()
@@ -370,6 +506,10 @@ a{color:var(--accent,#82b9ff)} h1{font-size:clamp(26px,5vw,44px);line-height:1.1
 legend,label,strong{font-weight:600} p{margin:8px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .lung-ajuda{display:flex;justify-content:flex-end}
+.lung-aba{margin:0 0 12px;max-width:72ch;color:var(--text-dim,#a9b8cc)}
+.lung-nota{display:block;font-size:13px;line-height:1.45;color:var(--text-dim,#a9b8cc)}
+.lung-nota.aviso,#avisos p{color:var(--aviso,#efbb56)}
+#avisos p{margin:0 0 6px}
 input[type=text]{flex:1;min-width:200px}
 input,select,button{font:inherit;padding:8px 12px;color:inherit;background:var(--panel,#101c2d);border:1px solid var(--line,#46566d);border-radius:8px}
 button{cursor:pointer;font-weight:600}
@@ -378,107 +518,45 @@ button:disabled{opacity:.45;cursor:default}
 table{width:100%;border-collapse:collapse} td,th{text-align:left;padding:7px 5px;border-bottom:1px solid var(--line,#344256)}
 .note{border-left:3px solid var(--accent,#82b9ff);padding-left:12px}
 #erro{color:var(--warn,#efbb56)} [hidden]{display:none!important}
-</style></head><body><main class="lung-page">
+@CSS@</style></head><body><main class="lung-page">
 @CABECA@
 <p id="intro"></p>
 @CARTAO@
-<section id="selecao" hidden>
-<div class="row" id="grupoRow" hidden><label for="grupo" data-radai-frase>Estudo</label><select id="grupo"></select></div>
-<table><thead><tr><th data-radai-frase>Incluir</th><th data-radai-frase>Série</th><th data-radai-frase>Cortes</th><th id="sbrtTitle" data-radai-frase>Série para o STUDY</th></tr></thead><tbody id="series"></tbody></table>
-<div class="row" id="alvoRow" hidden><label for="alvo" data-radai-frase>Série de referência para exportação</label><select id="alvo"></select></div>
-</section>
-<section aria-label="Execução">
-<div class="row"><label for="protocolo" data-radai-frase>Protocolo</label>
-<select id="protocolo"><option value="nodulos" data-radai-frase>Somente nódulos</option>
-<option value="torax_mama" data-radai-frase>Tórax / Mama</option><option value="sbrt_pulmao" data-radai-frase>SBRT de tórax</option></select></div>
-<div id="esforco" hidden></div>
-<p class="note" data-radai-frase>@AVISO@</p>
-<p data-radai-frase>Os resultados exigem revisão médica. A ausência de contorno não exclui nódulos.</p>
-<div class="row"><button id="rodar" class="ui-bt pri" type="button" disabled></button>
-<button id="parar" type="button" data-radai-frase>Encerrar depois da série</button>
-<button id="exportar" class="ui-bt pri" type="button" data-radai-frase hidden>Exportar GTVs e ITV sugerido</button></div>
-<p id="referencia" hidden></p><p id="status" role="status" aria-live="polite"></p><p id="erro" role="alert"></p>
-</section>
-<section id="cine" hidden>
-<h2 data-radai-frase>CINE · pulmões e nódulos</h2>
-<div class="row"><button id="cinePlay" type="button" data-radai-frase>Reproduzir / pausar</button>
-<label><span data-radai-frase>Fase</span> <input id="cineFase" type="range" min="0" value="0"></label>
-<span id="cineNumero"></span><label><span data-radai-frase>Rotação 3D</span> <input id="cineAngulo" type="range" min="0" max="360" value="20"></label></div>
-<div class="row"><img id="cineAxial" alt="Axial" width="200"><img id="cineCoronal" alt="Coronal" width="200"><img id="cineSagital" alt="Sagital" width="200"><canvas id="cine3d" width="260" height="260" aria-label="Pulmões e nódulos 3D"></canvas></div>
-<label for="cineLesao" data-radai-frase>Lesão</label><select id="cineLesao"></select>
-<p data-radai-frase>Deslocamento LR/AP/SI e vetor desde a fase 0, em mm. Volume por fase, em mm³. Lacunas permanecem sem medida.</p>
-<canvas id="cineCurva" width="700" height="230" style="max-width:100%"></canvas>
-<canvas id="cineVolume" width="700" height="170" style="max-width:100%"></canvas>
-<p id="cineLacunas"></p>
-<p data-radai-frase>Associações geométricas sugeridas: confira cada lesão. Use a mesma identidade nas fases correspondentes; uma lacuna não impede exportar o ITV.</p>
-<div id="cineAssociacoes"></div><button id="cineSalvar" type="button" data-radai-frase>Aplicar associações</button>
-</section></main>@POPUP@
+<p id="erro" role="alert"></p>
+@CORPO@
+</main>@POPUP@
 <script>
 'use strict';
-const get=id=>document.getElementById(id), modo='@MODO@', quatro=modo==='4d';
+const get=id=>document.getElementById(id), modo='@MODO@', quatro=modo==='4d', tela={};
 let esforco='@ESFORCO@';
-let dados=[], ficha='', ativo=false, carregando=false, msgLocal='';
-texto(get('intro'),quatro
- ? 'Selecione as fases e a série para o STUDY. Cada outra fase positiva recebe os seus próprios contornos.'
- : 'Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.');
-texto(get('rodar'),quatro?'Processar fases selecionadas':'Processar a série selecionada');
-if(quatro){get('protocolo').querySelector('[value=nodulos]').remove();get('protocolo').value='sbrt_pulmao';}
-function ajustarEsforco(){
- const cont=get('esforco');cont.hidden=get('protocolo').value==='nodulos';
- if(!cont.hidden && !cont.firstChild && window.radaiMiniEsforco) cont.innerHTML=window.radaiMiniEsforco(0,esforco);
-}
-get('protocolo').addEventListener('change',ajustarEsforco);
-document.addEventListener('DOMContentLoaded',ajustarEsforco);
+let dados=[], estudos=[], ficha='', ativo=false, viu=!quatro, carregando=false, msgLocal='', guardado=null;
+texto(get('intro'),@INTRO@);
 window.addEventListener('radai-esforco-caso',ev=>{esforco=ev.detail.valor;});
-get('sbrtTitle').hidden=!quatro;
 function texto(e,key,values){
  e.setAttribute('data-radai-frase','');
  const value=window.uiMolde?uiMolde(key,values||[]):key;
  if(window.uiTexto)uiTexto(e,value);else e.textContent=value;
- if(window.radaiRetraduzir)window.radaiRetraduzir();
+ // GUARDA: traduzir percorre a página inteira; numa tela que pinta dezenas de textos de uma vez, uma passada só basta.
+ if(!texto.marcado){texto.marcado=true;queueMicrotask(()=>{texto.marcado=false;if(window.radaiRetraduzir)window.radaiRetraduzir();});}
 }
 function molde(key,values){return window.uiMolde?uiMolde(key,values):key;}
-function erro(m){msgLocal=m||'';texto(get('erro'),msgLocal);}
+function dito(m,valores){return molde(m,(valores||[]).map(v=>molde(v,[])));}
+function erro(e){
+ msgLocal=e?(e.molde?dito(e.molde,e.valores):e.message||String(e)):'';texto(get('erro'),msgLocal);
+}
 async function pedir(d,signal){
  const r=await fetch('/api/lung/acao',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
- const j=await r.json(); if(!r.ok || j.erro) throw Error(j.erro||'O programa não aceitou o pedido.');return j;
+ const j=await r.json(); if(!r.ok || j.erro) throw Object.assign(Error(j.erro||'O programa não aceitou o pedido.'),{molde:j.erro_molde,valores:j.erro_valores});return j;
 }
 function el(tag,t){const e=document.createElement(tag);if(t!=null)e.textContent=t;return e;}
-function campos(){const t=get('series');return {ids:[...t.querySelectorAll('[name=incluir]:checked')].map(x=>x.value),
- sbrt:t.querySelector('[name=sbrt]:checked')?.value,alvo:get('alvo').value,protocolo:get('protocolo').value,esforco};}
-function habilitar(){
- const s=campos();
- get('protocolo').disabled=ativo||carregando;get('esforco').inert=ativo||carregando;
- get('rodar').disabled=ativo||carregando||!ficha||(quatro?(s.ids.length<2||!s.sbrt||!s.alvo):s.ids.length!==1);
- get('lung_cartao').disabled=ativo||carregando;
-}
-function render(){
- const t=get('series'), alvo=get('alvo');t.replaceChildren();alvo.replaceChildren();
- const lista=quatro?dados.filter(s=>String(s.grupo)===get('grupo').value):dados;
- lista.forEach((s,i)=>{
-  const linha=el('tr'), incluir=el('input');incluir.type=quatro?'checkbox':'radio';incluir.name='incluir';
-  incluir.checked=quatro?(s.fase!==null):i===0;incluir.disabled=quatro&&s.fase===null;incluir.value=s.id;
-  const nome=s.descricao||molde('Série %s',[s.numero||i+1]);incluir.setAttribute('aria-label',molde('Incluir %s',[nome]));
-  const c=el('td');c.append(incluir);linha.append(c,el('td',nome),el('td',s.cortes));
-  if(quatro){
-   const sb=el('input');sb.type='radio';sb.name='sbrt';sb.value=s.id;
-   sb.setAttribute('aria-label',molde('Série para o STUDY')+' · '+nome);
-   sb.onchange=habilitar;
-   const cs=el('td');cs.append(sb);linha.append(cs);
-   const op=el('option',nome);op.value=s.id;alvo.append(op);
-  }
-  incluir.onchange=habilitar;t.append(linha);
- });
- get('alvoRow').hidden=!quatro;habilitar();
-}
-get('alvo').onchange=habilitar;get('grupo').onchange=render;
+function habilitar(){get('lung_cartao').disabled=ativo||carregando;tela.habilitar();}
+get('grupo').onchange=()=>tela.render();
 function mensagemEscolha(texto){
  const msg=get('lung_escolha_msg');
  if(window.uiTexto) window.uiTexto(msg,texto); else msg.textContent=texto;
 }
 function limparSelecao(){
- ficha='';dados=[];get('series').replaceChildren();get('selecao').hidden=true;
- get('exportar').hidden=true;get('referencia').hidden=true;
+ ficha='';dados=[];estudos=[];viu=!quatro;guardado=null;get('series').replaceChildren();get('selecao').hidden=true;tela.limpar();
  if(window.uiCartaoRotulo) window.uiCartaoRotulo('lung_cartao','nenhuma série aberta',true);
  habilitar();
 }
@@ -492,39 +570,52 @@ window.addEventListener('pagehide',()=>{
   else fetch('/api/lung/acao',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body}).catch(()=>{});
  }
 });
+function abrir(r){
+ dados=r.series;estudos=r.estudos||[];ficha=r.ficha;guardado=null;
+ get('grupo').replaceChildren(...[...new Set(dados.map(s=>s.grupo))].map(g=>{
+  const e=estudos.find(x=>x.grupo===g)||{},d=/^\d{8}$/.test(e.data||'')&&new Date(+e.data.slice(0,4),e.data.slice(4,6)-1,+e.data.slice(6));
+  const op=el('option',[molde('Estudo %s',[g]),e.paciente,d&&d.toLocaleDateString(document.documentElement.lang||'pt-BR')].filter(Boolean).join(' · '));op.value=g;return op;}));
+ get('selecao').hidden=false;tela.render();
+ if(window.uiCartaoRotulo){
+  const descricao=!quatro&&dados.length===1&&dados[0].descricao;
+  const resumo=quatro&&estudos.some(e=>e.cine)?'Fases do estudo carregadas':(dados.length===1?'Série carregada':'Séries da pasta carregadas');
+  window.uiCartaoRotulo('lung_cartao',descricao||resumo,!descricao);
+ }
+}
+/* Quem recarrega a página ou volta a ela encontra a busca em curso, ou a oferta de continuar o exame que ficou aberto. */
+async function retomar(){
+ if(!quatro||ficha)return;
+ try{const r=await pedir({acao:'retomar',modo});if(!r.ficha||ficha||carregando)return;
+  if(r.ativo){abrir(r);viu=true;atualizar();}else{guardado=r;get('retomar').hidden=false;}}catch(e){erro(e);}
+}
 async function carregar(origem){
  if(ativo||carregando) return;
+ if(tela.podeTrocar&&!await tela.podeTrocar()){mensagemEscolha('');return;}
  const ctl=leituraSerie=new AbortController();
  carregando=true;limparSelecao();erro('');
- if(origem.bilhete) get('pasta').value='';
  mensagemEscolha('Procurando séries de TC…');
  try{
   const r=await pedir({acao:'carregar',modo,...origem},ctl.signal);
   if(ctl.signal.aborted)return;
-  dados=r.series;ficha=r.ficha;
-  const grupos=[...new Set(dados.map(s=>s.grupo))];get('grupo').replaceChildren();
-  grupos.forEach(g=>{const op=el('option');texto(op,'Estudo %s',[g]);op.value=g;get('grupo').append(op);});
-  get('grupoRow').hidden=!quatro||grupos.length<2;get('selecao').hidden=false;render();
-  if(window.uiCartaoRotulo){
-   const descricao=!quatro&&dados.length===1&&dados[0].descricao;
-   const resumo=quatro?'Fases do estudo carregadas':(dados.length===1?'Série carregada':'Séries da pasta carregadas');
-   window.uiCartaoRotulo('lung_cartao',descricao||resumo,!descricao);
-  }
+  abrir(r);
   mensagemEscolha('');
   if(window.uiPopupSerie) window.uiPopupSerie('lung_escolha').fechar();
  }catch(e){
-  if(!ctl.signal.aborted){mensagemEscolha(e.message);erro(e.message);}
+  if(!ctl.signal.aborted){erro(e);mensagemEscolha(msgLocal);}
  }finally{
   leituraSerie=null;carregando=false;habilitar();
  }
 }
 let seletorComum;
+window.varrer=()=>{
+ seletorComum.pasta(get('pasta').value);get('pasta').value='';
+ window.uiPopupSerie('lung_escolha').fechar();seletorComum.abrir(get('lung_cartao'));seletorComum.varrer();
+};
 document.addEventListener('DOMContentLoaded',()=>{
  window.uiPopupSerie('lung_escolha',{aoFechar:cancelarLeituraSerie});
  seletorComum=window.uiCarregarImagens('lung_add',{uso:'lote',chave:'lung_add',aoFechar:cancelarLeituraSerie,
-  aoFim:(linhas,d,contexto)=>{if(d.final&&!d.parado){get('pasta').value=contexto.pasta;
-   carregar({series:linhas}).then(()=>seletorComum.fechar());}},aoErro:m=>erro(m)});
- get('nova_serie').onclick=()=>{window.uiPopupSerie('lung_escolha').fechar();seletorComum.abrir(get('lung_cartao'));};
+  aoFim:(linhas,d,contexto)=>{if(d.final&&!d.parado){
+   carregar({series:linhas,raiz:contexto.pasta}).then(()=>seletorComum.fechar());}},aoErro:m=>erro(m)});
 });
 document.addEventListener('DOMContentLoaded',()=>{
  if(window.uiTabelaAcervo){
@@ -536,83 +627,74 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
  }
 });
-async function executar(d, frase){
+async function executar(d, frase, valores, fala, sim, itens){
  erro('');
- if(!await new Promise(r=>window.uiConfirmar({titulo:quatro?'4D CT & ITV':'Contorno de Nódulo Pulmonar',
-  corpo:window.radaiFrase?window.radaiFrase(frase):frase,aoSim:()=>r(true),aoNao:()=>r(false)})))return;
- try{await pedir({...d,confirmado:true});await atualizar();}catch(e){erro(e.message);}
+ if(!await new Promise(r=>window.uiConfirmar({fala,sim,valores,itens,titulo:quatro?'4D CT & ITV':'Contorno de Nódulo Pulmonar',
+  corpo:molde(frase,valores||[]),aoSim:()=>r(true),aoNao:()=>r(false)})))return;
+ try{viu=true;await pedir({...d,confirmado:true});await atualizar();}catch(e){erro(e);}
 }
-get('rodar').onclick=()=>executar({acao:quatro?'4d':'uma',ficha,...campos()},
- quatro?'Processar as fases e gravar o STUDY na série marcada?':(get('protocolo').value==='nodulos'?'Rodar somente a tarefa de nódulos nesta série?':'Processar a série com o protocolo selecionado?'));
-get('parar').onclick=async()=>{try{await pedir({acao:'parar'});await atualizar();}catch(e){erro(e.message);}};
-get('exportar').onclick=()=>executar({acao:'exportar',ficha},'Gravar as sugestões de GTV e a união ITV na série selecionada? Revise todas as fases antes de usar o resultado.');
+get('parar').onclick=async()=>{try{await pedir({acao:'parar'});await atualizar();}catch(e){erro(e);}};
 let estadoCtl=null,tempoEstado=null;
 async function atualizar(){
  if(document.hidden||estadoCtl)return;
  const ctl=estadoCtl=new AbortController();
  clearTimeout(tempoEstado);
- try{const d=await (await fetch('/api/lung/estado',{cache:'no-store',signal:ctl.signal})).json();if(ctl.signal.aborted)return;ativo=!!d.ativo;
-  texto(get('status'),d.mensagem||'');
-  if(!msgLocal)texto(get('erro'),d.erro||'');
+ try{const d=await (await fetch('/api/lung/estado',{cache:'no-store',signal:ctl.signal})).json();if(ctl.signal.aborted)return;const antes=ativo;ativo=!!d.ativo;
+  // No 4D o resultado vive com o exame aberto: o fim de uma busca anterior não fala do exame que acabou de abrir.
+  viu=viu||ativo;if(!viu)Object.assign(d,{mensagem:'',mensagem_molde:'',erro:'',gravado:null});
+  texto(get(quatro&&d.modo==='exportar'?'statusGravar':'status'),d.mensagem_molde?dito(d.mensagem_molde,d.mensagem_valores):d.mensagem||'');
+  if(!msgLocal)texto(get('erro'),d.erro?dito(d.erro_molde||d.erro,d.erro_valores):'');
   get('parar').hidden=!ativo;get('parar').disabled=!!d.parando;
-  const mostrar=quatro&&d.exportavel&&ficha===d.ficha_export;
-  get('referencia').hidden=!mostrar;
-  texto(get('referencia'),mostrar?molde('Referência da exportação: %s',[d.referencia]):'');
-  get('exportar').hidden=!mostrar;get('exportar').disabled=ativo;habilitar();
-  if(quatro&&d.cine_disponivel&&d.ficha_export===ficha&&cineToken!==ficha){cineToken=ficha;carregarCine().catch(e=>erro(e.message));}
+  habilitar();tela.estado(d);if(antes&&!ativo)tela.fim();
  }catch(_){}finally{
   if(estadoCtl===ctl)estadoCtl=null;
   if(!ctl.signal.aborted&&!document.hidden&&ativo)tempoEstado=setTimeout(atualizar,1500);
  }
 }
-function pausarLung(){clearTimeout(tempoEstado);if(estadoCtl)estadoCtl.abort();estadoCtl=null;clearInterval(tempoCine);cineRodando=false;}
+function pausarLung(){clearTimeout(tempoEstado);if(estadoCtl)estadoCtl.abort();estadoCtl=null;}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pausarLung();else atualizar();});
 window.addEventListener('pagehide',pausarLung);
-window.addEventListener('pageshow',e=>{if(e.persisted){limparSelecao();atualizar();}});
-let tempoCine=null;
-let cineDados=null,cineRodando=false,cineToken='';
-function pintarGrafico(canvas,rows,campos,cores){
- const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);
- const valores=rows.flatMap(r=>r?campos.map(f=>f(r)).filter(v=>v!==null):[]);
- let min=Math.min(0,...valores),max=Math.max(1,...valores); if(max===min)max=min+1;
- c.fillStyle='#ccd6e2';c.font='12px system-ui';c.fillText(max.toFixed(1),0,18);c.fillText(min.toFixed(1),0,h-12);
- campos.forEach((campo,j)=>{c.strokeStyle=cores[j];c.beginPath();let aberto=false;
- rows.forEach((r,i)=>{const value=r?campo(r):null;if(value===null){aberto=false;return;}
- const x=45+i*(w-65)/Math.max(1,rows.length-1),y=15+(max-value)*(h-45)/(max-min);
- if(!aberto)c.moveTo(x,y);else c.lineTo(x,y);aberto=true;});c.stroke();});
- rows.forEach((r,i)=>c.fillText(String(i),43+i*(w-65)/Math.max(1,rows.length-1),h-3));
-}
-function pintarCine(){
- if(!cineDados)return;const phase=Number(get('cineFase').value),f=cineDados.cine[phase];if(!f)return;
- get('cine').dataset.contourReference=f.contour_reference||'';
- ['axial','coronal','sagital'].forEach(p=>get('cine'+p[0].toUpperCase()+p.slice(1)).src=f.mpr[p]);
- get('cineNumero').textContent=String(phase);
- const canvas=get('cine3d'),c=canvas.getContext('2d'),angle=Number(get('cineAngulo').value)*Math.PI/180;
- c.clearRect(0,0,260,260);const all=Object.values(f.pontos_lps).flat();
- if(all.length){const bounds=[0,1,2].map(a=>[Math.min(...all.map(p=>p[a])),Math.max(...all.map(p=>p[a]))]);
- const mid=bounds.map(b=>(b[0]+b[1])/2),scale=220/Math.max(...bounds.map(b=>b[1]-b[0]),1);
- Object.entries(f.pontos_lps).forEach(([name,pts])=>{c.fillStyle=name==='nodulos'?'#ffb414':'#46b4ff';c.globalAlpha=name==='nodulos'?1:.38;
- pts.forEach(p=>{let x=p[0]-mid[0],y=p[1]-mid[1],z=p[2]-mid[2];c.fillRect(130+(x*Math.cos(angle)-y*Math.sin(angle))*scale,130-z*scale,name==='nodulos'?3:1.5,name==='nodulos'?3:1.5);});});c.globalAlpha=1;}
- const lesion=cineDados.curvas.find(x=>x.id===get('cineLesao').value);if(!lesion)return;
- const delta=(r,i)=>r.deslocamento_lps_mm?r.deslocamento_lps_mm[i]:null;
- pintarGrafico(get('cineCurva'),lesion.fases,[r=>delta(r,0),r=>delta(r,1),r=>delta(r,2),r=>r.vetor_mm],['#ef7777','#7ee787','#79b8ff','#ffcf66']);
- pintarGrafico(get('cineVolume'),lesion.fases,[r=>r.volume_mm3],['#ffcf66']);
- get('cineLacunas').replaceChildren();const legenda=el('span'),lacunas=el('span');texto(legenda,'LR (vermelho) · AP (verde) · SI (azul) · vetor (amarelo).');texto(lacunas,'Fases contribuintes: %s · Lacunas: %s',[lesion.contribuintes.join(', '),lesion.lacunas.join(', ')]);get('cineLacunas').append(legenda,el('br'),lacunas);
-}
-async function carregarCine(){
- const r=await fetch('/api/lung/cine?ficha='+encodeURIComponent(ficha),{cache:'no-store'});if(!r.ok)return;
- cineDados=await r.json();get('cine').hidden=false;get('cineFase').max=cineDados.cine.length-1;
- get('cineLesao').replaceChildren();get('cineAssociacoes').replaceChildren();
- cineDados.curvas.forEach(l=>{const op=el('option',l.id);get('cineLesao').append(op);
- l.fases.forEach(r=>{if(!r)return;const lab=el('label'),caption=el('span'),input=el('input');texto(caption,'F%s / componente %s',[r.fase,r.componente]);lab.append(caption);
- input.value=l.id;input.size=5;input.maxLength=4;input.dataset.associacao=r.fase+':'+r.componente;lab.append(input);get('cineAssociacoes').append(lab);});});pintarCine();
-}
-get('cinePlay').onclick=()=>{
- clearInterval(tempoCine);cineRodando=!cineRodando;
- if(cineRodando&&cineDados)tempoCine=setInterval(()=>{get('cineFase').value=(Number(get('cineFase').value)+1)%cineDados.cine.length;pintarCine();},400);
-};
-get('cineFase').oninput=pintarCine;get('cineAngulo').oninput=pintarCine;get('cineLesao').onchange=pintarCine;
-get('cineSalvar').onclick=async()=>{try{const associacoes={};document.querySelectorAll('[data-associacao]').forEach(e=>associacoes[e.dataset.associacao]=e.value);
- await pedir({acao:'associar',ficha,associacoes});await carregarCine();}catch(e){erro(e.message);}};
-atualizar();
+window.addEventListener('pageshow',e=>{if(e.persisted){limparSelecao();atualizar();retomar();}});
+@JS@
+atualizar();retomar();
 </script></body></html>"""
+
+
+
+CORPO = """<section id="selecao" hidden>
+<select id="grupo" hidden></select>
+<table><thead><tr><th data-radai-frase>Incluir</th><th data-radai-frase>Série</th><th data-radai-frase>Cortes</th></tr></thead><tbody id="series"></tbody></table>
+</section>
+<section aria-label="Execução">
+<div class="row"><label for="protocolo" data-radai-frase>Protocolo</label>
+<select id="protocolo"><option value="nodulos" data-radai-frase>Somente nódulos</option>
+<option value="torax_mama" data-radai-frase>Tórax / Mama</option><option value="sbrt_pulmao" data-radai-frase>SBRT de tórax</option></select></div>
+<div id="esforco" hidden></div>
+<p class="note" data-radai-frase>@AVISO@</p>
+<p data-radai-frase>Os resultados exigem revisão médica. A ausência de contorno não exclui nódulos.</p>
+<div class="row"><button id="rodar" class="ui-bt pri" type="button" data-radai-frase disabled>Processar a série selecionada</button>
+<button id="parar" type="button" data-radai-frase>Encerrar depois da série</button></div>
+<p id="status" role="status" aria-live="polite"></p>
+</section>"""
+
+JS = """function ajustarEsforco(){
+ const cont=get('esforco');cont.hidden=get('protocolo').value==='nodulos';
+ if(!cont.hidden && !cont.firstChild && window.radaiMiniEsforco) cont.innerHTML=window.radaiMiniEsforco(0,esforco);
+}
+get('protocolo').addEventListener('change',ajustarEsforco);
+document.addEventListener('DOMContentLoaded',ajustarEsforco);
+const campos=()=>({ids:[...get('series').querySelectorAll('[name=incluir]:checked')].map(x=>x.value),protocolo:get('protocolo').value,esforco});
+tela.habilitar=()=>{
+ get('protocolo').disabled=ativo||carregando;get('esforco').inert=ativo||carregando;
+ get('rodar').disabled=ativo||carregando||!ficha||campos().ids.length!==1;
+};
+tela.limpar=tela.estado=tela.fim=()=>{};
+tela.render=()=>{
+ get('series').replaceChildren(...dados.map((s,i)=>{
+  const linha=el('tr'),c=el('td'),incluir=el('input'),nome=s.descricao||molde('Série %s',[s.numero||i+1]);
+  incluir.type='radio';incluir.name='incluir';incluir.checked=i===0;incluir.value=s.id;incluir.onchange=habilitar;
+  incluir.setAttribute('aria-label',molde('Incluir %s',[nome]));c.append(incluir);linha.append(c,el('td',nome),el('td',s.cortes));return linha;
+ }));habilitar();
+};
+get('rodar').onclick=()=>executar({acao:'uma',ficha,...campos()},
+ get('protocolo').value==='nodulos'?'Rodar somente a tarefa de nódulos nesta série?':'Processar a série com o protocolo selecionado?');"""

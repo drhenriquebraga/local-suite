@@ -20,6 +20,19 @@ import radai_atualizar as a
 import requisitos
 
 
+def sem_modelos(fonte, idents):
+    """O registro de modelos sem as entradas pedidas, com o resto do arquivo igual."""
+    import ast
+    linhas = fonte.splitlines(keepends=True)
+    tabela = next(no.value for no in ast.parse(fonte).body
+                  if isinstance(no, ast.Assign) and getattr(no.targets[0], "id", None) == "MODELOS")
+    fora = set()
+    for chave, valor in zip(tabela.keys, tabela.values):
+        if chave.value in idents:
+            fora.update(range(chave.lineno - 1, valor.end_lineno))
+    return b"".join(x for i, x in enumerate(linhas) if i not in fora)
+
+
 class Patch(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -36,6 +49,15 @@ class Patch(unittest.TestCase):
                      "packager/prepare.ps1", "packager/UPDATE.ps1", "app/radai_watcher.py", "NOTICE"):
             (self.raiz / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, self.raiz / path)
+
+        self.real = dict(p.APROVADOS)
+        guarda = patch.dict(p.APROVADOS, clear=True)
+        guarda.start()
+        self.addCleanup(guarda.stop)
+        registro = self.raiz / "app/radai_models.py"
+        self.registro_real = registro.read_bytes()
+        registro.write_bytes(sem_modelos(self.registro_real, {k.split("/")[1] for k in self.real}))
+        requisitos.gravar(self.raiz, self.raiz, "9.6.1")
         self.ini = "PROJETO=LOCAL_SUITE\nPRODUTO=RADIOTERAPIA_AI_LOCAL_SUITE\nBUNDLE_MINIMO=9.0\nVERSAO="
         (self.estacao / "entrega.txt").write_text(self.ini + "9.0")
         (self.estacao / "MANIFESTO.txt").write_text("Versao: 9.0\n")
@@ -43,7 +65,7 @@ class Patch(unittest.TestCase):
         (self.estacao / "python/python.exe").touch()
         (self.raiz / "entrega.txt").write_text(self.ini + "9.6.1")
         (self.raiz.parent / "START_HERE_TO_INSTALL_LOCAL_SUITE.cmd").write_bytes(b"exit")
-        self.base = dict(requisitos.ler(ROOT), versao="9.0")
+        self.base = dict(requisitos.ler(self.raiz), versao="9.0")
         (self.estacao / "_requisitos.json").write_text(json.dumps(self.base))
         self.setup = self.tmp / "RADIOTERAPIA_AI_LOCAL_SUITE_SETUP_v9.6.1.zip"
 
@@ -230,6 +252,55 @@ class Patch(unittest.TestCase):
             p.materializar(self.raiz, self.estacao, self.itens, cache=self.tmp)
         self.assertFalse(primeiro.exists())
         self.assertEqual(segundo.read_bytes(), b"outra montagem")
+
+    def test_o_que_esta_aprovado_soma_sobre_a_base_9_0(self):
+        """A rede de músculos do ombro chega à estação já instalada, sem trocar nada do que está lá."""
+        self.assertTrue(self.real)
+        (self.raiz / "app/radai_models.py").write_bytes(self.registro_real)
+        requisitos.gravar(self.raiz, self.raiz, "9.6.1")
+        with patch.dict(p.APROVADOS, self.real):
+            atual, base = p.plano(self.raiz)
+            self.assertEqual(base["impressao"], p.IMPRESSAO)
+            self.assertNotEqual(atual["impressao"], p.IMPRESSAO)
+            ok, motivo = requisitos.comparar_estacao(self.raiz, self.estacao)
+            self.assertFalse(ok)
+            self.assertEqual(motivo[0], "PATCH_BYTES=%d" % sum(v[0] for v in self.real.values()))
+            self.assertEqual(set(p.faltantes(self.estacao)), set(self.real))
+            for nome, (n, sha, _lic, fonte, _credito) in self.real.items():
+                publica, espelho = p.enderecos(self.raiz, nome, sha)
+                self.assertTrue(publica.startswith(fonte + "/files/"), publica)
+                self.assertTrue(espelho.startswith(p.ESPELHO + "/v9.6.1/patch/"), espelho)
+
+    def test_fonte_publica_primeiro_e_espelho_quando_ela_falha(self):
+        self.recursos()
+        nome, dados = next(iter(self.dados.items()))
+        n, sha, _lic, fonte, _credito = self.itens[nome]
+        publica = fonte + "/files/peso.onnx"
+        registro = self.raiz / "app/radai_models.py"
+        registro.write_text(registro.read_text(encoding="utf8").replace(
+            "MODELOS = {'exemplo': {", "MODELOS = {'exemplo': {'url_por_arquivo': {'peso.onnx': %r}, " % publica, 1),
+            encoding="utf8")
+        espelho = "%s/v9.6.1/patch/%s.bin" % (p.ESPELHO, sha)
+        for respostas, pedidos in (({publica: dados}, [publica]),
+                                   ({espelho: dados}, [publica, espelho]),
+                                   ({publica: b"x" * n, espelho: dados}, [publica, espelho])):
+            vistos = []
+            def servir(url, timeout):
+                vistos.append(url)
+                if url not in respostas:
+                    raise OSError("fora do ar")
+                return io.BytesIO(respostas[url])
+            alvo = self.tmp / ("saida%d" % len(respostas)) / str(len(pedidos))
+            with patch.object(p.urllib.request, "build_opener") as cliente:
+                cliente.return_value.open.side_effect = servir
+                p.materializar(self.raiz, alvo, {nome: self.itens[nome]}, rede=True)
+            self.assertEqual(vistos, pedidos)
+            self.assertEqual((alvo / nome).read_bytes(), dados)
+        with patch.object(p.urllib.request, "build_opener") as cliente:
+            cliente.return_value.open.side_effect = OSError("sem internet")
+            with self.assertRaises(OSError):
+                p.materializar(self.raiz, self.tmp / "nada", {nome: self.itens[nome]}, rede=True)
+        self.assertFalse((self.tmp / "nada" / nome).exists())
 
 
 if __name__ == "__main__":

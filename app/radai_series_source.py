@@ -9,6 +9,7 @@ import zipfile
 
 _LOCK = threading.RLock()
 _EXTRACTED = {}
+PREFIX = 'radai_series_'
 MAX_FILES = 200000
 MAX_BYTES = 40 * 1024**3
 
@@ -47,6 +48,17 @@ def close():
 atexit.register(close)
 
 
+def zip_de(folder):
+    """The ZIP this folder was extracted from, or None."""
+    alvo = os.path.normcase(os.path.realpath(folder))
+    with _LOCK:
+        for (origem, _, _), (pronta, _) in _EXTRACTED.items():
+            base = os.path.normcase(os.path.realpath(pronta))
+            if alvo == base or alvo.startswith(base + os.sep):
+                return origem
+    return None
+
+
 def resolve_folder(value, cancelled=None):
     text = str(value or '').strip().strip('"')
     if not text:
@@ -64,7 +76,7 @@ def resolve_folder(value, cancelled=None):
         with _LOCK:
             if key in _EXTRACTED:
                 return _EXTRACTED[key][0], ''
-        owner = tempfile.mkdtemp(prefix='radai_series_')
+        owner = tempfile.mkdtemp(prefix=PREFIX)
         target = Path(owner)
         with zipfile.ZipFile(path) as archive:
             entries = archive.infolist()

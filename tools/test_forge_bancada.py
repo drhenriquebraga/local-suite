@@ -929,6 +929,25 @@ class Servico(unittest.TestCase):
         self.assertEqual(olhadas, tcs[:5])
         self.assertEqual([e["id"] for e in f.estados_dos_casos(f.projeto(pid), [])], [])
 
+    def test_a_lista_so_refaz_o_caso_que_mudou(self):
+        conferidos, conta, tc = [], self.f.estado_caso, self.d / "acervo_tc"
+
+        def volta():
+            conferidos.clear()
+            proj = self.f.projeto(self.pid)
+            return [e["estado"] for e in self.f.estados_dos_casos(proj, proj["casos"])], sorted(conferidos)
+        with patch.object(self.f, "estado_caso", lambda proj, c: conferidos.append(c["original"]) or conta(proj, c)):
+            self.assertEqual(volta(), (["rascunho_ia", "rascunho_ia", "vazio"], ["t1", "t2", "t3"]))
+            self.assertEqual(volta(), (["rascunho_ia", "rascunho_ia", "vazio"], []))
+            (self.pasta / "casos" / self.casos["t2"] / "automatico/CTV.nii.gz").unlink()
+            self.assertEqual(volta(), (["rascunho_ia", "vazio", "vazio"], ["t2"]))
+            nib.save(nib.Nifti1Image(np.zeros(FORMA, np.int16), np.eye(4)), str(tc / "t1/ct.nii.gz"))
+            self.assertEqual(volta()[1], ["t1"])
+            guardada = (tc / "t3/ct.nii.gz").rename(tc / "t3/fora.nii.gz")
+            self.assertEqual([volta()[1], volta()[1]], [["t3"], []])
+            guardada.rename(tc / "t3/ct.nii.gz")
+            self.assertEqual([volta()[1], volta()[1]], [["t3"], []])
+
     def test_dois_pedidos_abrem_um_processo(self):
         abertos = []
 
@@ -1101,6 +1120,39 @@ class FichasDosProjetos(unittest.TestCase):
                 self.assertTrue(e["ajuda"] and 0.5 <= e["pincel_mm"] <= 60, e["id"])
 
 
+class Discos(unittest.TestCase):
+    """O disco achado por código barra as cadeias e o alvo. Só na oficina: a pasta de treino não vai no app."""
+
+    def setUp(self):
+        pasta = RAIZ / "forge/treino/ctv"
+        if not pasta.is_dir():
+            self.skipTest("a pasta de treino só existe na oficina")
+        sys.path.insert(0, str(pasta))
+        self.addCleanup(sys.path.remove, str(pasta))
+
+    def test_entre_as_vertebras_e_so_partes_moles(self):
+        import drenagens
+        mm, z, y, x = (1.5,) * 3, *np.ogrid[:70, :60, :60]
+        corpo = (np.abs(y - 36) <= 10) & (np.abs(x - 30) <= 14)
+        org = dict(sacrum=corpo & (z < 25), spine=corpo & (z >= 33) & (z < 58))
+        org.update({n: np.zeros((70, 60, 60), bool) for n in drenagens.VASOS.values()})
+        certo = np.broadcast_to(corpo & (z >= 25) & (z < 33), (70, 60, 60))
+        ct = np.where(certo | org["sacrum"] | org["spine"], 80, -100).astype(np.int16)
+        d = drenagens.discos(ct, org, mm)
+        self.assertGreater((d & certo).sum(), .75 * certo.sum())
+        self.assertFalse((d & (org["sacrum"] | org["spine"])).any())
+        self.assertFalse(d[:, :24].any(), "a gordura da frente não é disco")
+        self.assertFalse(d[60:].any(), "acima da última vértebra não há disco")
+
+        org["iliac_artery_left"] = np.broadcast_to((np.abs(y - 28) <= 2) & (np.abs(x - 30) <= 3), (70, 60, 60)) & ~org["sacrum"] & ~org["spine"]
+        self.assertFalse((drenagens.discos(ct, org, mm) & org["iliac_artery_left"]).any())
+
+    def test_sem_coluna_no_campo(self):
+        import drenagens
+        nada = {n: np.zeros((20, 20, 20), bool) for n in ("sacrum", "spine", *drenagens.VASOS.values())}
+        self.assertFalse(drenagens.discos(np.zeros((20, 20, 20), np.int16), nada, (1.5,) * 3).any())
+
+
 class Preparo(unittest.TestCase):
     """O que monta os projetos de CTV: refaz só o que mudou e nunca toca no que é do médico. Só na oficina."""
 
@@ -1149,9 +1201,10 @@ class Preparo(unittest.TestCase):
         return texto.getvalue()
 
     def pelve(self, sid, m):
-        for n in ("uniao_reto", "mesorreto", "anatomia", "cadeias", "drenagens"):
+        for n in ("ctv_reto", "uniao_reto", "mesorreto", "anatomia", "cadeias", "drenagens"):
             self.nii(m, self.preparo / f"pelve/{sid}/{n}.nii.gz")
-        gravar_json(self.preparo / f"pelve/{sid}/ficha.json", dict(redes=[dict(nome="Rede", uso="reto", licenca="CC BY 4.0")]))
+        for n in ("ficha", "ficha_ctv_reto"):
+            gravar_json(self.preparo / f"pelve/{sid}/{n}.json", dict(redes=[dict(nome="Rede", uso="reto", licenca="CC BY 4.0")]))
         gravar_json(self.preparo / f"pelve/{sid}/ficha_drenagens.json", dict(marcos=dict(promontorio=30)))
 
     def test_so_o_que_mudou_e_nunca_o_do_medico(self):
@@ -1194,6 +1247,53 @@ class Preparo(unittest.TestCase):
         self.rodar()
         np.testing.assert_array_equal(np.asarray(nib.load(str(rascunho)).dataobj), uniao)
 
+    def test_rascunho_de_receita_antiga_nao_fica_na_tela(self):
+        uniao = self.caixa((20, 40), (12, 24), (12, 40))
+        pid = "ctv_reto_masculino"
+        partidas = lambda: {c["original"]: sorted(c.get("partidas") or {}) for c in ler_json(self.dados / f"projetos/{pid}/projeto.json")["casos"]}
+        self.pelve("s1", uniao * 2)
+        self.pelve("s2", uniao * 2)
+        self.rodar()
+        self.assertEqual(partidas(), dict(s1=["ctv_reto", "mesorreto"], s2=["ctv_reto", "mesorreto"]))
+        forge = Forge(dict(dados=self.dados, revisor="T"))
+        casos = {c["original"]: c["id"] for c in forge.projeto(pid)["casos"]}
+
+        ab = forge.abrir_caso(pid, casos["s2"], "mesorreto")
+        m = np.zeros(ab["meta"]["forma"], np.uint8)
+        m[5:9, 5:9, 5:9] = 1
+        forge.salvar(pid, casos["s2"], m.tobytes(order="F") + b"{}", "rascunho", da_tela(ab, "mesorreto"), "mesorreto", ab["meta"]["caixa"])
+        for s in ("s1", "s2"):
+            self.pelve(s, uniao)
+        self.rodar()
+        self.assertEqual(partidas(), dict(s1=["ctv_reto"], s2=["ctv_reto", "mesorreto"]))
+        for s, fica in (("s1", False), ("s2", True)):
+            auto = self.dados / f"projetos/{pid}/casos" / casos[s] / "automatico"
+            self.assertEqual([(auto / n).is_file() for n in ("Mesorreto.nii.gz", "ficha_mesorreto.json")], [fica] * 2)
+
+    def test_estrutura_que_saiu_da_tabela_nao_repete_valor(self):
+        from forge_exportar import Regioes
+        pid = "ctv_reto_masculino"
+        arq = self.dados / f"projetos/{pid}/projeto.json"
+        self.pelve("s1", self.caixa((20, 40), (12, 24), (12, 40)))
+        self.rodar()
+        info = ler_json(arq)
+        antiga, dele = (dict(id=i, nome=n, valor=v, origem="desenho", cor="#ff8800") for i, n, v in (("ctv_antigo", "CTV antigo", 1), ("do_medico", "Do médico", 9)))
+        gravar_json(arq, dict(info, estruturas=info["estruturas"] + [antiga, dele]))
+        self.rodar()
+        estruturas = ler_json(arq)["estruturas"]
+        self.assertEqual([e["id"] for e in estruturas], ["ctv_reto", "mesorreto", "do_medico"])
+        Regioes(estruturas)
+
+        gravar_json(arq, dict(info, estruturas=info["estruturas"] + [antiga]))
+        forge = Forge(dict(dados=self.dados, revisor="T"))
+        caso = next(c["id"] for c in forge.projeto(pid)["casos"] if c["original"] == "s1")
+        ab = forge.abrir_caso(pid, caso, "ctv_antigo")
+        m = np.zeros(ab["meta"]["forma"], np.uint8)
+        m[5:9, 5:9, 5:9] = 1
+        forge.salvar(pid, caso, m.tobytes(order="F") + b"{}", "revisado", da_tela(ab, "ctv_antigo"), "ctv_antigo", ab["meta"]["caixa"])
+        self.rodar()
+        self.assertIn("ctv_antigo", [e["id"] for e in ler_json(arq)["estruturas"]])
+
     def test_gabarito_pela_metade_nao_vira_mapa(self):
         (self.acervo / "s1/segmentations/rib_left_3.nii.gz").unlink()
         texto = self.rodar()
@@ -1208,7 +1308,7 @@ class Preparo(unittest.TestCase):
         (self.preparo / "pelve/s1" / next(iter(alvo["rascunho"]["arquivos"]))).write_bytes(b"pela metade")
         texto = self.rodar()
         self.assertRegex(texto, "ctv_reto_masculino, s1, ctv_reto: sem rascunho")
-        self.assertRegex(texto, "ctv_reto_masculino: 2 TCs, 2 com rascunho")
+        self.assertRegex(texto, "ctv_reto_masculino: 2 TCs, 1 com rascunho")
 
     def test_o_plano_diz_o_lado_do_musculo(self):
         """Vendo meio corpo, a rede chama o peitoral direito de esquerdo."""
@@ -1230,7 +1330,7 @@ class Preparo(unittest.TestCase):
             z0 = int(round(img.affine[2, 3] / 2))
             dentro = peito[x0:x0 + img.shape[0], :, z0:z0 + img.shape[2]]
             return np.where(dentro, rede["pectoralis_major_left"], 0).astype(np.uint8)
-        a = argparse.Namespace(acervo=self.acervo, saida=self.preparo / "torax", refazer=False, so="musculos", threads=1, placa=None)
+        a = argparse.Namespace(acervo=self.acervo, saida=self.preparo / "torax", refazer=False, so="musculos", threads=1, placa=None, passo=.5)
         with patch.object(torax, "rodar", rodar):
             torax.um("s1", a)
         r = np.asarray(nib.load(str(self.preparo / "torax/s1/anatomia.nii.gz")).dataobj)
@@ -1245,6 +1345,22 @@ class Preparo(unittest.TestCase):
         for nome, onde in orgaos.items():
             m[self.caixa(*onde) > 0] = tabela.VALOR[nome]
         return m, tabela.VALOR
+
+    def test_o_aviso_do_codigo_vai_para_a_ficha_do_caso(self):
+        self.pelve("s1", self.caixa((20, 40), (12, 24), (12, 40)))
+        ficha = self.preparo / "pelve/s1/ficha_ctv_reto.json"
+        from forge_servidor import resumo_do_item
+        notas = lambda: [resumo_do_item({"sexo": "m"}, c).get("nota") for c in ler_json(self.dados / "projetos/ctv_reto_masculino/projeto.json")["casos"] if c["original"] == "s1"]
+        self.rodar()
+        self.assertEqual(notas(), [None])
+        gravar_json(ficha, dict(ler_json(ficha), ml=dict(ctv=55.8, mesorreto=0.0), avisos=["O reto entrava no osso."]))
+        self.rodar()
+        self.assertEqual(notas(), ["O mesorreto não se formou nesta TC: o rascunho tem só as cadeias. O reto entrava no osso."])
+        gravar_json(ficha, dict(ler_json(ficha), ml=dict(ctv=500, mesorreto=200.0), avisos=[]))
+        self.rodar()
+        self.assertEqual(notas(), [None], "o aviso antigo ficou no caso")
+        self.assertEqual(resumo_do_item({"nota": "do acervo"}, {"nota": "do rascunho"})["nota"], "do acervo do rascunho")
+        self.assertEqual(resumo_do_item({}, {}), {})
 
     def test_o_vaso_fica_com_o_voxel_que_era_do_psoas(self):
         import montar
@@ -1269,7 +1385,7 @@ class Preparo(unittest.TestCase):
         self.nii(nova * 2, base / "protocolo.nii.gz")
         gravar_json(base / "ficha_protocolo.json", dict(rotulos={"1": "rectum", "2": "prostate"}, fontes=dict(rectum="R", prostate="P")))
         antes = mapa.copy()
-        montar.do_protocolo(mapa, fontes, base)
+        montar.do_protocolo(mapa, fontes, base, [2., 2., 2.])
         np.testing.assert_array_equal(mapa == v["prostate"], (nova > 0) & (antes != v["hip_left"]))
         np.testing.assert_array_equal(mapa == v["hip_left"], antes == v["hip_left"])
         self.assertEqual(fontes, dict(prostate="P"))

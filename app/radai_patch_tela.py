@@ -316,7 +316,7 @@ SCRIPT = r"""<script>(() => {
      if (!lista.length) return avisar(t('Tudo instalado.'));
      if (lista.some(id => !itens[id]?.estado)) throw {detail:'Não foi possível conferir os pesos.'};
      const espera = Boolean(geral.fila?.pending);
-     if (espera && !await new Promise(r => window.uiConfirmar({titulo:t(TITULO),
+     if (espera && !await new Promise(r => window.uiConfirmar({fala:'patch.fila_esperando', sim:'continuar', titulo:t(TITULO),
        corpo:t('Há itens aguardando na fila. Confirme antes de instalar.'), aoSim:() => r(true), aoNao:() => r(false)}))) return;
      const aceites = await confirmar(lista);
      if (!aceites) return;

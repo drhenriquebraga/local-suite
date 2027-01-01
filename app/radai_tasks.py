@@ -586,7 +586,7 @@ def ficha(task, entregues=None, recorte_no_corpo=None):
         else None)
     if entregues is not None:
         por(u"no conjunto entregue", u"%d" % int(entregues))
-    por(u"peso do modelo", u"%d MB" % d["mb"] if d.get("mb") else None)
+    por(u"peso do modelo", u"%d MB" % mb_no_pacote(d) if d.get("mb") else None)
 
     z = Z_DO_MODELO.get(task)
     por(u"espaçamento do modelo",
@@ -644,12 +644,28 @@ DATASET_RECORTE_MR = 852
 DATASETS_RESOLUCAO_CT = {3: 836, 6: 837}
 DATASET_BODY_ULTRA = 299
 CUSTO_RESOLUCAO_CT_MB = {836: 242.248414, 837: 132.026264, 299: 233.211222}
+PLANO_MENOR = "nnUNetResEncUNetLPlans_8"
+
+
+MB_NO_PACOTE = {
+    113: 123, 115: 118, 117: 118, 260: 119, 297: 94, 298: 94, 299: 120, 300: 64, 305: 120,
+    315: 120, 343: 120, 351: 119, 527: 120, 570: 118, 576: 118, 589: 118, 591: 118, 756: 120,
+    775: 119, 776: 119, 777: 119, 778: 119, 779: 119, 831: 121, 832: 121, 833: 121, 834: 121,
+    835: 121, 836: 92, 837: 92, 850: 122, 851: 121, 852: 70, 913: 391, 952: 65}
+
+
+def mb_no_pacote(d):
+    """O que a tarefa ocupa no pacote e na estação; `mb` é o que a internet entrega."""
+    datasets = d.get("datasets") or ()
+    if not datasets or not all(n in MB_NO_PACOTE for n in datasets):
+        return d.get("mb")
+    return sum(MB_NO_PACOTE[n] for n in datasets)
 
 
 def exigir_peso_resolucao_ct(mm, pasta=None, model_size="big"):
     dataset = DATASETS_RESOLUCAO_CT[mm]
     plano = {"big": "nnUNetPlans", "default": "nnUNetPlans",
-             "small": "nnUNetResEncUNetLPlans_8"}[model_size]
+             "small": PLANO_MENOR}[model_size]
     pasta_modelo = "Dataset%d_TotalSegmentator_total_%dmm_1559subj" % (dataset, mm)
     return _exigir_checkpoint_ct(pasta, pasta_modelo, dataset, mm, "nnUNetTrainer_4000epochs_NoMirroring", plano)
 

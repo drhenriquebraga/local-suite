@@ -55,7 +55,7 @@ def validate_identifier(value, field='identifier'):
     return value
 
 
-WORKER_STAGES = frozenset(('preparing', 'running', 'restoring'))
+WORKER_STAGES = frozenset(('preparing', 'running', 'restoring', 'refining'))
 
 
 def validate_worker_progress(value):

@@ -98,10 +98,16 @@ class _VistaDeRotulos(object):
 
 
 def rotulos_da_task_marcada(task, rotulos=None):
+    from radai_neuro_rodar import CHAVES as DO_NEURO
+    if task in DO_NEURO:
+
+        return frozenset()
     import engine
     import radai_tasks
     import radai_names
-    from radai_fontes_v9 import FONTES, PAROTIDAS, QUIASMA, rotulos_avulsos
+    from radai_fontes_v9 import CORACAO_COMPLETO, DO_CORACAO_COMPLETO, FONTES, PAROTIDAS, QUIASMA, rotulos_avulsos
+    if task == CORACAO_COMPLETO:
+        return DO_CORACAO_COMPLETO
     if task in FONTES:
         return rotulos_avulsos(task, rotulos)
     if task == QUIASMA:
@@ -158,12 +164,15 @@ _PELVE = frozenset("""
     femur_oar_left femur_oar_right bone_pelvic iliac_crest_left iliac_crest_right
     cauda_equina vertebrae_lumbar
 """.split())
+_PELVE_RM = frozenset("""
+    small_intestine colon urinary_bladder prostate sacrum bone_pelvic femur_oar_left femur_oar_right
+""".split())
 _COLUNA = frozenset("""
     vertebrae_cervical vertebrae_thoracic vertebrae_lumbar spinal_cord cauda_equina
 """.split())
 _COLUNA_TC = _COLUNA | frozenset("""
     sacrum trachea esophagus lung_left lung_right lungs heart great_arteries great_veins
-    liver stomach duodenum small_intestine colon kidney_left kidney_right
+    liver stomach pancreas duodenum small_intestine colon kidney_left kidney_right
 """.split())
 _MUSCULOS_ABDOMINAIS = frozenset(
     nome + "_" + lado for lado in ("left", "right") for nome in (
@@ -178,7 +187,9 @@ DESTINOS_DOS_PROTOCOLOS = {
     "cabeca_pescoco_simples": (_CRANIO - {"skull", "auditory_canal_left", "auditory_canal_right"}) | _PESCOCO,
     "cabeca_pescoco": (_CRANIO - {"skull", "auditory_canal_left", "auditory_canal_right"}) | _PESCOCO | _PESCOCO_AVANCADO,
     "torax": _TORAX - {"breast_left", "breast_right", "esophagus_cervical"},
-    "mama": (_TORAX - {"esophagus_cervical"}) | {"liver", "spleen", "stomach", "prv_da", "heart_ventricle_left", "heart_ventricle_right"},
+    "mama": (_TORAX - {"esophagus_cervical"}) | {"liver", "spleen", "stomach", "prv_da", "heart_ventricle_left"},
+    "mama_direita": (_TORAX - {"esophagus_cervical"}) | {"liver", "stomach", "prv_da"},
+    "mama_esquerda": (_TORAX - {"esophagus_cervical"}) | {"spleen", "stomach", "prv_da", "heart_ventricle_left"},
     "torax_mama": _TORAX,
     "sbrt_pulmao": _TORAX | _PAREDE_SBRT | {"liver"},
     "sbrt_figado": (_TORAX - {"breast_left", "breast_right", "trachea"}) | _PAREDE_SBRT | _ABDOME,
@@ -188,8 +199,16 @@ DESTINOS_DOS_PROTOCOLOS = {
     "coluna": _COLUNA_TC,
     "coluna_rm": _COLUNA,
     "abdome_rm": _ABDOME - {"vertebrae_lumbar", "cauda_equina"},
+    "pelve_rm": _PELVE_RM,
+    "corpo_rm": _PELVE_RM | frozenset("""
+        spinal_cord esophagus lung_left lung_right lungs heart liver spleen stomach pancreas gallbladder
+        kidney_left kidney_right duodenum great_arteries great_veins
+    """.split()),
     "anatomia_toracica": _TORAX,
 }
+
+VASOS_DAS_DRENAGENS = frozenset(("great_arteries", "great_veins"))
+FEMORAIS_SEGUIDAS = "Na virilha, a artéria femoral foi seguida pela imagem, abaixo do que a rede marcou: conferir."
 
 VASOS_DO_NODULO = frozenset(("lung_arteries", "lung_veins"))
 
@@ -216,10 +235,18 @@ _TAREFAS_DOS_DESTINOS = {
 }
 
 
+def tem_drenagem(pelve=None, mama=()):
+    """Se o pedido da série leva drenagem: a da mama, ou um perfil da pelve que não seja só o alvo."""
+    return bool(mama) or bool((pelve or {}).get("perfil")) and pelve.get("drenagens", True)
+
+
 def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
-                      marcadas=(), desligadas=(), full=False, proprio=False, regioes=()):
+                      marcadas=(), desligadas=(), full=False, proprio=False, regioes=(), so_achados=False):
     """None indica seleção livre, FULL ou AUTO multirregional."""
     import radai_modes as md
+    if so_achados:
+        return set().union(*(niveis_no_study(modo, modalidade, niveis_pedidos=True) if task == "hnlnl"
+                             else rotulos_da_task_marcada(task) for task in marcadas))
     anatomia = set(regioes or ())
     if (modo == md.MODO_AUTO and modalidade == "CT" and "cabeca_pescoco" in anatomia
             and anatomia <= {"cabeca_pescoco","cranio"}):
@@ -233,9 +260,6 @@ def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
         return None
     if "sbrt" in ids:
         ids.update(("sbrt_pulmao", "sbrt_figado"))
-    if "snc_rm" in ids:
-        import radai_snc_rm
-        return set(radai_snc_rm.NOMES_TPS)
     desligadas = set(desligadas)
     destinos = set()
     for cod in ids:
@@ -251,7 +275,8 @@ def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
                 destinos.update(rotulos if rotulos is not None else rotulos_da_task_marcada(task))
     for task in set(marcadas) - desligadas:
         if task == "moose_ribs":
-            destinos.update(("ribs_left", "ribs_right"))
+            from radai_study_modelos import COSTELAS
+            destinos.update(COSTELAS)
         elif task == "jhu_rectum":
             destinos.add("rectum")
         elif task == "prv_da":
@@ -268,6 +293,9 @@ def escopo_de_fabrica(modo, modalidade, protocolos=(), protocolos_3d=(), *,
     import radai_vertebras
     if radai_vertebras.PROTOCOLOS & ids:
         destinos = radai_vertebras.no_escopo(destinos)
+        if "cranio_ct" in set(marcadas) - desligadas:
+
+            destinos.add("brain")
     if "quiasma_hipofise" in desligadas:
         from radai_quiasma import SO_DAQUI
         destinos.difference_update(SO_DAQUI)
@@ -421,6 +449,7 @@ class Saida(object):
         self.modalidade = (str(modalidade).strip().upper()
                            if modalidade else None)
         self.gravados = []
+        self.lados, self._da_coclea = [], {}
         self.comparadores_gravados = {}
         self.tamanhos_publicados = {}
         self._cabecalhos_rt = {}
@@ -528,12 +557,18 @@ class Saida(object):
 
     def _gravar_arquivo(self, rt_local, alvo):
         import radai_sets
+        corrigir = getattr(self, "corrigir", None)
+        if corrigir:
+            rt_local = corrigir(rt_local, alvo, getattr(self, "a_publicar", None))
         esperado = os.path.getsize(rt_local)
         inicio = time.perf_counter()
         if self._copiar:
             if self.conferir_promocao:
                 self.conferir_promocao()
-            self._copiar(rt_local, alvo)
+            # GUARDA: no processo do acabamento quem grava é o dono da entrega, que pode ter trocado estruturas; vale o tamanho dele.
+            gravado = self._copiar(rt_local, alvo)
+            if type(gravado) is int:
+                esperado = gravado
         else:
             import shutil
             parcial = radai_sets.nome_parcial(alvo)
@@ -646,18 +681,30 @@ class Saida(object):
                    snc=None, comparadores=None, snc_modelo="anatomy_synthseg", regioes=None,
                    arcos_costais_moose=True, reto_jhu=True, dispositivo_modelos="auto", python_modelos=None,
                    prv_da=True, fast_nivel=2, base_tc_mm="1.5", esforco=None,
-                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), pelve_auto=None, vertebras_alvo=(),
-                   nao_saem=()):
+                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), vertebras_alvo=(), vertebras_so_marcadas=False,
+                   so_achados=False, nao_saem=(), conferir_reto=None,
+                   estudo=False, snc_nomes=None, mama_drenagens=(), neuro=None, com_vasos=False):
         opcoes = dict(locals())
-        del opcoes["cruas"], opcoes["self"]
+        del opcoes["cruas"], opcoes["self"], opcoes["mama_drenagens"]
+        if neuro and not any(len(m) for m in (cruas or {}).values() if m is not None):
+            return self._entregar_neuro(neuro, modo, oar_fora, full=bool(anatomia_geral_full))
+        if mama_drenagens and self.modalidade == "CT" and snc is None:
+            opcoes["extras"] = self._drenagens_da_mama(cruas, mama_drenagens, extras)
         tem_protocolo = (opcoes.get("protocolos") or opcoes.get("protocolos_3d")
                          or opcoes.get("protocolo"))
         # GUARDA: o STUDY sai sempre; o FULL ligado é um arquivo a mais, também sem protocolo.
         if not opcoes.get("anatomia_geral_full") or (snc is not None and not tem_protocolo):
-            return self._um_conjunto(cruas, **opcoes)
+            try:
+                return self._um_conjunto(cruas, **opcoes)
+            except SemContornoSelecionado:
+                if not neuro:
+                    raise
+                return self._entregar_neuro(neuro, modo, oar_fora)
         try:
             study = self._um_conjunto(cruas, **dict(opcoes, anatomia_geral_full=False))
         except SemContornoSelecionado as erro:
+            if neuro:
+                self._entregar_neuro(neuro, modo, oar_fora)
             self.log("STUDY sem contorno selecionado. Gravando os destinos do FULL.")
             completo = self._um_conjunto(cruas, **opcoes)
             completo["study_vazio"] = str(erro)
@@ -675,6 +722,29 @@ class Saida(object):
             study["parcial"] = completo["parcial"]
         return study
 
+    def _drenagens_da_mama(self, cruas, lados, extras):
+        """Os níveis dos lados pedidos, uma vez por série, no mesmo caminho dos alvos da pelve. O que falha não impede a entrega do resto."""
+        import radai_axila
+        lados = radai_axila.normalizar(lados)
+        self.informar_tarefa(radai_axila.ORIGEM, "running")
+        inicio, prontas = time.time(), {}
+        ficha = {"lados": list(lados), "faltou": {}, "avisos": {}, "tempos": [], "sem_ombro": False}
+        try:
+            if self.serie_lida() is None:
+                raise RuntimeError("TC indisponível na grade original")
+            prontas, ficha = radai_axila.processar(self._img_lida, cruas, lados, log=self.log)
+        except self.engine.Cancelado:
+            raise
+        except Exception as erro:
+            self._tracinho()
+            ficha["faltou"] = dict.fromkeys(radai_axila.chaves(lados), motivo_do_erro(erro)[:120])
+        for chave, motivo in ficha["faltou"].items():
+            self.log("Drenagens da mama: %s_ai não saiu. %s" % (chave, motivo))
+        self.log("Drenagens da mama: %d estrutura(s), %.0f s. Rascunho para revisão médica." % (len(prontas), time.time() - inicio))
+        self.informar_tarefa(radai_axila.ORIGEM, "failed" if not prontas else "completed")
+        self.drenagens_mama = ficha
+        return radai_axila.juntar(extras, prontas, ficha)
+
     def _um_conjunto(self, cruas, volume_hu=None, cads=None, cervicais=None,
                    torax=None, modo="auto", oar_fora=None, extras=None,
                    protocolo=None, protocolos=(), niveis_pedidos=False,
@@ -682,13 +752,14 @@ class Saida(object):
                    snc=None, comparadores=None, snc_modelo="anatomy_synthseg", regioes=None,
                    arcos_costais_moose=True, reto_jhu=True, dispositivo_modelos="auto", python_modelos=None,
                    prv_da=True, fast_nivel=2, base_tc_mm="1.5", esforco=None,
-                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), study_pronto=None, pelve_auto=None, vertebras_alvo=(),
-                   nao_saem=()):
+                   protocolos_3d=(), tasks_explicitas=None, tasks_desligadas=(), study_pronto=None, vertebras_alvo=(), vertebras_so_marcadas=False,
+                   so_achados=False, nao_saem=(), conferir_reto=None,
+                   estudo=False, snc_nomes=None, neuro=None, com_vasos=False):
         import radai_sets
         import radai_modes as md
         modo = normalizar_modo(modo)
         personalizado = modo == MODO_PERSO
-        full = personalizado and bool(anatomia_geral_full)
+        full = (personalizado or estudo) and bool(anatomia_geral_full)
         from radai_fast_config import nivel
         fast_nivel = nivel({"FAST_NIVEL": fast_nivel})
         esforco_tc = self.modalidade == "CT" and esforco is not None
@@ -714,20 +785,21 @@ class Saida(object):
             # GUARDA: o nódulo pulmonar desligado de propósito não volta pelo FULL.
             oar_fora = ["lung_nodules"] if "lung_nodules" in {*oar_fora, *(tasks_desligadas or ())} else []
         if snc is not None:
-            return self._entregar_snc(snc, oar_fora, full, rapido, modo, snc_modelo, fast_nivel)
+            return self._entregar_snc(snc, oar_fora, full, rapido, modo, snc_modelo, fast_nivel, snc_nomes)
         escopo = escopo_de_fabrica(modo, self.modalidade, protocolos, protocolos_3d,
             marcadas=marcadas if tasks_explicitas is None else tasks_explicitas,
-            desligadas=tasks_desligadas, full=full, proprio=bool(protocolo), regioes=regioes)
+            desligadas=tasks_desligadas, full=full, proprio=bool(protocolo), regioes=regioes, so_achados=so_achados)
+        if so_achados:
+            escopo |= set((extras or {}).get("pelve_c19", ()))
+        elif com_vasos and escopo is not None:
+            escopo |= VASOS_DAS_DRENAGENS
         import radai_vertebras
         vertebras_alvo = radai_vertebras.normalizar(vertebras_alvo)
         # GUARDA: nao_saem é regra do perfil, não escolha da pessoa: vale também no FULL, que ignora oar_fora.
-        fora_do_protocolo = exclusoes_do_contexto_study(modo, self.modalidade, protocolos, regioes, full) | set(nao_saem)
-        if modo != MODO_AUTO or self.modalidade != "CT" or "pelve" not in (regioes or ()):
-            pelve_auto = None
-        auto_prostata = pelve_auto == "prostata"
-        if pelve_auto in ("ginecologica", "pelve"):
-            fora_do_protocolo.add("prostate")
-        if (modo == MODO_AUTO and not auto_prostata) or "cads_556_prostate" in (tasks_desligadas or ()):
+        # GUARDA: o corte por região do AUTO é do STUDY; no FULL ele tiraria músculos e ossos da cabeça.
+        fora_do_protocolo = exclusoes_do_contexto_study(
+            MODO_PERSO if full else modo, self.modalidade, protocolos, regioes, full) | set(nao_saem)
+        if "cads_556_prostate" in (tasks_desligadas or ()):
             fora_do_protocolo.add("seminal_vesicles")
         _unioes_proprias = []
         figado_sbrt = (modo == MODO_PERSO and self.modalidade == "CT"
@@ -736,15 +808,13 @@ class Saida(object):
                                      cervicais or {}, niveis_pedidos=niveis_pedidos)
         if "hnlnl" in (tasks_desligadas or ()):
             adicionais = frozenset()
-        if auto_prostata:
-            adicionais |= {"seminal_vesicles"}
-        from radai_study_modelos import PRV_DA, GRUPOS_COSTAIS
+        from radai_study_modelos import PRV_DA, COSTELAS
         if self.modalidade == "CT" and escopo is not None and "mama" in (protocolos or ()):
             from radai_fontes_v9 import ELEITAS
             adicionais |= ELEITAS["moose_lv"].intersection(escopo)
         if self.modalidade == "CT" and "moose_ribs" in marcadas:
-            adicionais |= GRUPOS_COSTAIS
-            fora_do_protocolo.difference_update(GRUPOS_COSTAIS)
+            adicionais |= COSTELAS
+            fora_do_protocolo.difference_update(COSTELAS)
         if self.modalidade == "CT" and "jhu_rectum" in marcadas:
             adicionais |= {"rectum"}
         for task in marcadas - {"moose_ribs", "jhu_rectum", PRV_DA}:
@@ -784,6 +854,12 @@ class Saida(object):
         else:
             permitidos, _tiradas = permitidos_do_oar(oar_fora, log=self.log,
                 engine=self.engine, adicionais=adicionais)
+
+        pedidos_pelve = (extras or {}).get("pelve_c19", ()) if personalizado or estudo else ()
+        fora_do_protocolo |= fora_sem_protocolo(
+            protocolos, protocolos_3d, marcadas if tasks_explicitas is None else tasks_explicitas,
+            pedidos_do_protocolo.union(pedidos_pelve, *(u.get("de", ()) for u in _unioes_proprias)),
+            modo=modo, modalidade=self.modalidade, full=full)
         extras_study = {"lung_nodules"} if not protocolo and "lung_nodules" in cruas else set()
         no_nodulo = getattr(cruas.get("lung_vessels"), "no_nodulo", None)
         vasos_no_nodulo = VASOS_DO_NODULO.intersection(cruas["lung_vessels"]) if no_nodulo and not protocolo else set()
@@ -796,6 +872,14 @@ class Saida(object):
             (set(permitidos) | extras_study) - set(_tiradas) - set(oar_fora or ()) - fora_do_protocolo, _unioes_proprias, self.modalidade)
         if escopo is not None:
             permitidos = permitidos.intersection(escopo | set(for_comparacao) | vasos_no_nodulo)
+        vertebras_so_marcadas = vertebras_so_marcadas and bool(vertebras_alvo) and not full
+        if vertebras_so_marcadas:
+            permitidos = radai_vertebras.so_as_marcadas(permitidos, vertebras_alvo) - set(oar_fora)
+
+            for codigo in radai_vertebras.corpos(vertebras_alvo):
+                corpo = radai_vertebras.chave(codigo + radai_vertebras.CORPO)
+                if corpo in permitidos:
+                    permitidos = permitidos - {corpo} | {radai_vertebras.chave(codigo)}
         _unioes_proprias = [u for u in _unioes_proprias
                             if "uniao:" + u["nome"] not in oar_fora]
         da_habilitada = (self.modalidade == "CT" and bool(prv_da)
@@ -806,8 +890,20 @@ class Saida(object):
             _unioes_proprias = [u for u in _unioes_proprias if PRV_DA not in u.get("de", ())]
         if protocolo:
             import radai_pelve
-            ausentes = radai_pelve.CHAVES_PESSOAIS.keys() - set((extras or {}).get("pelve_c19", ()))
+            import radai_axila
+            ausentes = ((radai_pelve.CHAVES_PESSOAIS.keys() | set(radai_axila.chaves()))
+                        - set((extras or {}).get("pelve_c19", ())) - set((extras or {}).get("drenagens_mama", ())))
             _unioes_proprias = [u for u in _unioes_proprias if not ausentes.intersection(u.get("de", ()))]
+        sem_as_pecas = []
+        com_o_neuro = [u for u in _unioes_proprias if any(str(k).startswith("neuro:") for k in u.get("de", ()))]
+        com_o_neuro = (neuro or {}).get("unioes") or com_o_neuro
+        if com_o_neuro:
+            # GUARDA: no FULL elas vêm copiadas do STUDY. Refeitas aqui, sairiam sem as peças do NEURO RT.
+            ja_tratadas = {u["nome"] for u in com_o_neuro}
+            _unioes_proprias = [u for u in _unioes_proprias if u["nome"] not in ja_tratadas]
+            if not full:
+                prontas, sem_as_pecas = self._unioes_do_neuro(dict(neuro or {}, unioes=com_o_neuro))
+                _unioes_proprias += prontas
         if not full and not permitidos and not _unioes_proprias:
             raise SemContornoSelecionado("Nenhuma estrutura selecionada para a entrega.")
         _nomes_proprios = radai_sets.nomes_proprios_em_vigor()
@@ -823,7 +919,7 @@ class Saida(object):
             destino_proprio = set()
             if protocolo:
                 from radai_fontes_v9 import SUFIXOS
-                destino_proprio = set(permitidos) | {k for u in _unioes_proprias for k in u.get("de", ())}
+                destino_proprio = set(permitidos) | _pecas_da_base(_unioes_proprias)
                 fontes_preset.update(t for t in radai_sets.TASKS_INDIVIDUAIS
                                       if t in cruas and destino_proprio.intersection(
                                           rotulos_da_task_marcada(t, cruas[t])))
@@ -880,12 +976,18 @@ class Saida(object):
                     self.log("%s: %s" % (chave, nota))
             masks, origem = _juntar_orgaos_dos_motores(masks, origem, extras,
                                                        self.log)
-            _levar_nervos_ao_quiasma(masks, origem, extras, self.log)
+            grade = self.grade()
+            avisos_da_coclea = self._da_coclea = {}
+            _levar_nervos_ao_quiasma(masks, origem, extras)
+            _soldar_via_optica(masks, grade.spacing, self.log)
+            if self.modalidade == "CT" and ("cochlea_left" in masks or "cochlea_right" in masks) and self.serie_lida():
+                _coclea_em_dois_cortes(masks, *self.serie_lida(), log=self.log)
+                avisos_da_coclea = self._da_coclea = _coclea_no_osso(masks, *self.serie_lida(), log=self.log)
             if not da_habilitada and PRV_DA in masks:
                 masks.pop(PRV_DA)
                 origem.pop(PRV_DA, None)
-            grade = self.grade()
-            membros = {k for u in _unioes_proprias for k in u.get("de", ())}
+            corpos_vertebrais = {} if full else radai_vertebras.recortar_corpos(masks, vertebras_alvo, grade.spacing)
+            membros = _pecas_da_base(_unioes_proprias)
             da_explicita = da_habilitada and (PRV_DA in marcadas or PRV_DA in membros
                                               or PRV_DA in pedidos_do_protocolo)
 
@@ -906,14 +1008,14 @@ class Saida(object):
                         permitidos.discard("esophagus_cervical")
                     _unioes_proprias = [u for u in _unioes_proprias
                         if engine.PREFIXO_DA_UNIAO + u["nome"] not in study_pronto[1]]
-                    membros = {k for u in _unioes_proprias for k in u.get("de", ())}
+                    membros = _pecas_da_base(_unioes_proprias)
             alvos_parotidas = None if full else set(permitidos) | membros
             vetos_parotidas = (engine.vetos_das_parotidas(vocab, origem, grade, alvos_parotidas)
                                if "cubero_hn" in cruas else {})
             from radai_v9_motores import VentriculoPendente
             ve = cruas.get("moose_lv")
-            from radai_fontes_v9 import ELEITAS
-            cardiacas = ELEITAS["moose_lv"]
+            from radai_fontes_v9 import CORACAO_COMPLETO, ELEITAS, SO_DA_REDE_CARDIACA
+            cardiacas = SO_DA_REDE_CARDIACA if CORACAO_COMPLETO in marcadas else ELEITAS["moose_lv"]
             ve_pedido = isinstance(ve,VentriculoPendente) and (
                 full or bool(cardiacas.intersection(permitidos | membros)))
             extra_pre = {"para": set(permitidos) | membros | suporte_da}
@@ -925,12 +1027,12 @@ class Saida(object):
                 dispositivo_modelos, python_modelos, usar_arcos=arcos_costais_moose,
                 usar_reto=reto_jhu and "jhu_rectum" not in (tasks_desligadas or ()),
                 full=full, base_ts=cruas_da_base(cruas),
-                marcadas=marcadas)
+                marcadas=marcadas, conferir_reto=conferir_reto)
             vesiculas_jhu = enriquecimento.get("vesiculas_jhu")
             descricao_prostata = None
-            protocolo_prostata = personalizado and self.modalidade == "CT" and (
+            protocolo_prostata = (personalizado or estudo) and self.modalidade == "CT" and (
                 "prostata" in (protocolos or ()) or (protocolo and "prostate" in destino_proprio))
-            if ((auto_prostata or protocolo_prostata)
+            if (protocolo_prostata
                     and "cads_556_prostate" not in (tasks_desligadas or ())
                     and ("prostate" in permitidos or "prostate" in membros or vesiculas_jhu is not None)):
                 descricao_prostata = _unir_prostata_do_protocolo(engine, cruas, masks, origem, self.log, vocab)
@@ -963,9 +1065,24 @@ class Saida(object):
                 extra_pre["protegidas"] = engine.protegidas_da_origem(origem)
             if esforco_tc and _aceita(engine.preparar_full, "esforco"):
                 extra_pre["esforco"] = esforco
+            niveis_aqui = extra_pre["para"].intersection(cervicais or ())
+            so_dos_niveis = (_pedir_o_que_os_niveis_leem(engine, masks, extra_pre)
+                             if niveis_aqui else frozenset())
             masks, meta_pre = engine.preparar_full(
                 masks, grade=grade, log=self._log, volume_hu=volume_hu,
                 modalidade=self.modalidade, **extra_pre)
+            # GUARDA: a soma é refeita das peças depois de alisar; a artéria seguida entra na ilíaca, e só quando a ilíaca não sai sozinha.
+            seguidos = {k: m for k, m in ((extras or {}).get("vasos_seguidos") or {}).items()
+                        if k in masks and k not in permitidos and k not in membros}
+            if seguidos and "great_arteries" in masks:
+                for chave, femoral in seguidos.items():
+                    masks[chave] = engine._uniao_compacta((engine.MascaraCompacta.de(masks[chave]), femoral), femoral.shape)
+                notas = meta_pre.setdefault("observacoes", {})
+                notas["great_arteries"] = " ".join(filter(None, (notas.get("great_arteries"), FEMORAIS_SEGUIDAS)))
+            if niveis_aqui:
+                cervicais = _niveis_com_os_vizinhos(cervicais, masks, cruas, grade, self._log)
+            for chave in so_dos_niveis.intersection(masks):
+                del masks[chave]
             if ve_pedido:
 
 
@@ -979,6 +1096,8 @@ class Saida(object):
                 meta_pre["tempos"] = enriquecimento["tempos"] + list(meta_pre.get("tempos") or ())
             origem = dict(origem or {})
             observacoes = dict(meta_pre.get("observacoes") or {})
+            for k, texto in (*(enriquecimento.get("observacoes") or {}).items(), *((k, " ".join(t)) for k, t in avisos_da_coclea.items())):
+                observacoes[k] = " ".join(filter(None, (observacoes.get(k), texto)))
             if descricao_prostata:
                 observacoes["prostate"] = " ".join(filter(None, (observacoes.get("prostate"), descricao_prostata)))
             for k in origem:
@@ -1017,6 +1136,9 @@ class Saida(object):
                     if "spleen" in permitidos and "spleen" in masks:
                         fora_regiao["spleen"] = "RM de pelve sem campo abdominal identificado"
                         self.log("Spleen omitido do STUDY: RM pélvica sem campo abdominal identificado.")
+            if com_vasos:
+
+                fora_regiao = {k: motivo for k, motivo in fora_regiao.items() if k not in VASOS_DAS_DRENAGENS}
             if fora_regiao and not full:
                 permitidos = frozenset(set(permitidos) - set(fora_regiao))
 
@@ -1044,6 +1166,12 @@ class Saida(object):
                     try:
                         observacoes.update(
                             _hn.observacoes_dos_niveis(cervicais) or {})
+                        import radai_vasos
+                        _com_vaso = dict((_n, (cervicais[_n], _vs)) for _i, _vs in _hn.VASOS_POR_NIVEL.items()
+                                         for _n in (_hn.nome_do_nivel(_i, True), _hn.nome_do_nivel(_i, False)) if _n in cervicais)
+                        _com_vaso.update((_u, (cervicais[_u], _hn.VASOS_DO_PESCOCO)) for _u in _da_uniao if _u in cervicais)
+                        for _n, _t in radai_vasos.nos_niveis(_com_vaso, meta_pre.get("faixas_dos_vasos") or {}, grade).items():
+                            observacoes[_n] = u" ".join(filter(None, (observacoes.get(_n), _t)))
                     except Exception as e:
                         self.log(u"nao consegui montar a descricao dos niveis "
                                  u"(%s) — eles entram no FULL sem ela"
@@ -1054,6 +1182,8 @@ class Saida(object):
                         _hn, "CLAVICULA_DO_IVB", {}) if _k in cervicais)
                     for _k in set(_ivb).intersection(construcoes):
                         construcoes[_k]["acabamento"] = _hn.acabamento_do_ivb
+                    for _k in set(_hn.NOMES_DO_IB).intersection(construcoes):
+                        construcoes[_k]["acabamento"] = _hn.acabamento_do_ib(cervicais)
                     for _u in _da_uniao:
                         if _u in construcoes:
                             construcoes[_u]["acabamento"] = (
@@ -1107,7 +1237,7 @@ class Saida(object):
                 observacoes.update(notas_fontes)
                 sufixo_por_roi.update(sufixos_fontes)
             if not full:
-                pelve_c19 = set((extras or {}).get("pelve_c19", ())) - set(oar_fora or ())
+                pelve_c19 = set((extras or {}).get("pelve_c19", ())) - set(oar_fora or ()) - fora_do_protocolo
                 if pelve_c19:
                     if protocolo:
                         da_tela = pelve_c19.intersection((extras or {}).get("pelve_da_tela", ()))
@@ -1116,9 +1246,28 @@ class Saida(object):
                     else:
                         permitidos = set(permitidos) | pelve_c19
                     sufixo_por_roi.update({k: "_ai" for k in pelve_c19})
+
+                da_mama = set((extras or {}).get("drenagens_mama", ())) - set(oar_fora or ())
+                permitidos = set(permitidos) | (set() if protocolo else da_mama)
+                sufixo_por_roi.update(dict.fromkeys(da_mama, "_ai"))
             _juntar_alvos_dos_motores(masks, origem, construcoes,
                                       observacoes, extras, set(permitidos) | membros,
                                       self.log)
+            sem_corpo = {}
+            for codigo in radai_vertebras.corpos(() if full else vertebras_alvo):
+                inteira, corpo = radai_vertebras.chave(codigo), radai_vertebras.chave(codigo + radai_vertebras.CORPO)
+                if inteira not in permitidos:
+                    continue
+                if codigo not in corpos_vertebrais:
+                    if inteira in masks:
+                        sem_corpo[inteira] = u"Vértebra marcada como alvo no pedido. O corpo não foi separado nesta série: ela saiu inteira."
+                    vertebras_alvo = [codigo if c == codigo + radai_vertebras.CORPO else c for c in vertebras_alvo]
+                    continue
+                permitidos = set(permitidos) - {inteira}
+                if corpo not in (oar_fora or ()):
+                    permitidos.add(corpo)
+                    masks[corpo], origem[corpo] = corpos_vertebrais[codigo], "vertebrae_body"
+                    construcoes[corpo] = {"suavizar_mm": 1.5, "recortar_por": (), "contem": (), "descricao": u""}
             for chave, nota in reservas_usadas.items():
                 observacoes[chave] = " ".join(filter(None, (observacoes.get(chave), nota)))
             usar_vesiculas_jhu = vesiculas_jhu is not None and "seminal_vesicles" in (set(permitidos) | membros)
@@ -1134,9 +1283,9 @@ class Saida(object):
                 construcoes = {k: v for k, v in construcoes.items() if k in masks}
             reg = radai_sets.POR_COD["full"]
             extra = {"vetos_parotidas": vetos_parotidas} if vetos_parotidas else {}
-            if escopo is not None and radai_vertebras.PROTOCOLOS.intersection(protocolos or ()):
+            if vertebras_so_marcadas or (escopo is not None and radai_vertebras.PROTOCOLOS.intersection(protocolos or ())):
                 extra["cores_por_roi"] = radai_vertebras.cores(vertebras_alvo)
-                observacoes.update(radai_vertebras.observacoes(vertebras_alvo))
+                observacoes.update({**radai_vertebras.observacoes(vertebras_alvo), **sem_corpo})
             if no_nodulo:
                 from radai_lung_vasos import observacao
                 observacoes.update({k: observacao(k) for k in VASOS_DO_NODULO | {"lung_airways", "lung_airways_wall"}})
@@ -1179,15 +1328,14 @@ class Saida(object):
                 meta["modelos_study"] = enriquecimento["detalhes"]
             self.rotulos_para_cache = vocab.lidos | getattr(extra_pre.get("cru"), "lidos", set())
             base_ts = cruas_da_base(cruas)
-            from radai_juncao import TRONCO, MEDULA, OSSOS
-            if (self.modalidade == "CT" and {TRONCO, MEDULA} <= set(permitidos)
-                    and origem.get(TRONCO) in ("cubero_hn", "cranio_ct") and base_ts is not None
+            from radai_juncao import MEDULA, OSSOS
+            if (MEDULA in set(permitidos) | membros and MEDULA in masks and base_ts is not None
                     and _aceita(engine.build_rtstruct, "ossos_juncao")):
-                if all(k in base_ts for k in OSSOS):
-                    extra["ossos_juncao"] = [engine.MascaraCompacta.de(base_ts[k]) for k in OSSOS]
-                    self.rotulos_para_cache.update((id(base_ts), k) for k in OSSOS)
-                else:
-                    self.log("Junção tronco-medula conservada: C1, C2 ou crânio ausente no modelo nativo.")
+                de_onde = ossos_da_medula(self.modalidade, cruas)
+
+                vazia = engine.MascaraCompacta(masks[MEDULA].shape, None, None)
+                extra["ossos_juncao"] = [engine.MascaraCompacta.de(de_onde[k]) if k in de_onde else vazia for k in OSSOS]
+                self.rotulos_para_cache.update((id(de_onde), k) for k in OSSOS if k in de_onde)
             if base_ts is not None and "moose_ribs" in enriquecimento["detalhes"]:
                 self.rotulos_para_cache.update((id(base_ts), k) for k in base_ts
                     if k in radai_study_modelos.COSTELAS or k.startswith("vertebrae_T"))
@@ -1272,7 +1420,11 @@ class Saida(object):
                     raise SemContornoSelecionado("Nenhuma estrutura selecionada gerou contorno válido.")
                 cod = "full" if full else "oar"
                 destino = self._alvo(radai_sets.POR_COD[cod]["infixo"])
+                if neuro:
+                    gravadas = self._somar_neuro(rt, gravadas, neuro)
+                self._origem_das_estruturas = origem
                 gravadas = self._publicar_entrega(rt, destino, gravadas)
+                self.nomes_da_entrega = {"chaves": dict(gravadas), "origem": {k: str(origem[k]) for k in gravadas if origem.get(k)}}
                 if not full:
                     self.rois_do_study = frozenset(gravadas)
                     self._nomes_do_study = dict(gravadas)
@@ -1296,14 +1448,17 @@ class Saida(object):
             retiradas = {k for k, n in meta.get("descartadas", ())}
             esperadas = ((set(nomes_full) | (adicionais & set(vocab)) | retiradas |
                           pedidos_do_protocolo) & set(permitidos)) - chaves_de_comparacao
+            if vertebras_so_marcadas:
+                esperadas.update(set(radai_vertebras.chaves(vertebras_alvo)) & set(permitidos))
             if not full and escopo is not None:
                 esperadas.update((vocab.destinos_com_reserva | set(radai_vertebras.chaves(vertebras_alvo)))
-                                 & set(permitidos) & set(escopo))
+                                 & set(permitidos) & (set(escopo) | {radai_vertebras.chave(c + radai_vertebras.CORPO) for c in corpos_vertebrais}))
             faltantes = sorted(esperadas - set(gravadas) - set(self.ausentes_no_rt))
-            if protocolo:
+            if protocolo or sem_as_pecas:
                 faltantes += [str(u["nome"]) for u in _unioes_proprias
                               if (engine.PREFIXO_DA_VAZIA if u.get("vazia") else engine.PREFIXO_DA_UNIAO)
                               + u["nome"] not in gravadas]
+                faltantes = [f for f in faltantes if f not in {n for n, _falta in sem_as_pecas}] + _com_a_falta(sem_as_pecas)
             parcial = None
             if faltantes:
                 motivos = dict(meta_pre.get("saiu_pela_regra") or {})
@@ -1330,7 +1485,7 @@ class Saida(object):
                     else:
                         fontes_recuperadas.add(preferida)
             self.log("%s: %d ROI(s), %.1f s" % (rotulo, len(gravadas), segundos))
-            return {"oar": None if full else destino, "full": destino if full else None,
+            return {"oar": None if full else destino, "drenagens_mama": getattr(self, "drenagens_mama", None), "full": destino if full else None,
                     "estruturas": sorted(gravadas.values()),
                     "estruturas_full": sorted(gravadas.values()) if full else [],
                     "fora": list(fora), "segundos": segundos, "tempos": tempos,
@@ -1424,6 +1579,141 @@ class Saida(object):
         completo.save_as(str(rt))
         return dict(complementos, **compartilhadas)
 
+    def _unioes_do_neuro(self, neuro):
+        """(uniões com as peças do NEURO RT já na grade da série, [(união, peças que não saíram)])."""
+        from radai_neuro_rodar import ler_mascaras
+        lidas = {}
+        try:
+            for k, m in ler_mascaras(neuro.get("mascaras")).items():
+                lidas[k] = self.engine.MascaraCompacta.de(m)
+        except (OSError, ValueError, KeyError) as erro:
+            self.log("Aviso: as estruturas do NEURO RT não chegaram às uniões (%s)." % motivo_do_erro(erro)[:120])
+        lida = self.serie_lida()
+        if lidas and lida is not None and next(iter(lidas.values())).shape != lida[1].shape:
+            self.log("Aviso: as estruturas do NEURO RT vieram fora da grade desta série e não entram nas uniões.")
+            lidas = {}
+        unioes, faltas = [], []
+        for u in neuro["unioes"]:
+            pecas = [k for k in u.get("de") or () if str(k).startswith("neuro:")]
+            faltam = [self.engine.nome_clinico(k) for k in pecas if k not in lidas]
+            if faltam:
+                faltas.append((str(u["nome"]), faltam))
+                self.log("Revisão anatômica: %s: falta %s." % (u["nome"], ", ".join(faltam)))
+            unioes.append(dict(u, prontas={k: lidas[k] for k in pecas if k in lidas}))
+        return unioes, faltas
+
+    def _gravar_unioes_do_neuro(self, unioes, nomes_no_arquivo):
+        """RTSTRUCT só com as uniões, margens, subtrações e vazias de uma série em que a base não rodou."""
+        engine = self.engine
+        import pydicom
+        masks, construcoes, densidade = {}, {}, {}
+        com_conta = [u for u in unioes if not u.get("vazia")]
+        novas, _num, textos, _unioes, _n = engine._nomes_do_entregue(
+            [], [], masks, {}, None, com_conta, construcoes, densidade, self._log, grade=self.grade())
+        novas = [e for e in novas if e[1] not in nomes_no_arquivo]
+        rt, gravadas = None, {}
+        if novas:
+            rt, _feitas = engine.build_rtstruct(
+                self.stage, {e[0]: masks[e[0]] for e in novas}, tasks=self.tasks, versao_worker=self.versao + " RadAI_STUDY",
+                cru=True, descontar=False, contornos_subpixel=True, nomes_por_roi={e[0]: e[1] for e in novas},
+                cores_por_roi={e[0]: e[2] for e in novas}, modalidade="MR", origem={e[0]: e[3] for e in novas},
+                perfil_contornos="padrao", construcoes=construcoes, cabecalhos_rt=self._cabecalhos_rt, log=self._log)
+            ds = pydicom.dcmread(str(rt))
+            for roi in ds.StructureSetROISequence:
+                roi.ROIDescription = str(textos.get(str(roi.ROIName)) or "")[:1024]
+            ds.save_as(str(rt))
+            gravadas = {e[0]: e[1] for e in novas}
+        vazias = engine._vazias_do_entregue([u for u in unioes if u.get("vazia")],
+                                            [*nomes_no_arquivo, *gravadas.values()], self._log)
+        return rt, gravadas, vazias
+
+    def _acrescentar_vazias(self, rt, vazias):
+        import pydicom
+        from pydicom.dataset import Dataset
+        ds = pydicom.dcmread(str(rt))
+        numero = max((int(r.ROINumber) for r in ds.StructureSetROISequence), default=0)
+        for nome, cor, texto in vazias:
+            numero += 1
+            roi, rc, obs = Dataset(), Dataset(), Dataset()
+            roi.ROINumber, roi.ROIName, roi.ROIDescription = numero, nome, texto
+            roi.ReferencedFrameOfReferenceUID = ds.StructureSetROISequence[0].ReferencedFrameOfReferenceUID
+            roi.ROIGenerationAlgorithm = "MANUAL"
+            rc.ReferencedROINumber, rc.ROIDisplayColor = numero, list(cor)
+            obs.ObservationNumber = obs.ReferencedROINumber = numero
+            obs.RTROIInterpretedType, obs.ROIInterpreter = "", ""
+            ds.StructureSetROISequence.append(roi)
+            ds.ROIContourSequence.append(rc)
+            ds.RTROIObservationsSequence.append(obs)
+        ds.save_as(str(rt))
+        return {self.engine.PREFIXO_DA_VAZIA + nome: nome for nome, _cor, _texto in vazias}
+
+    def _somar_neuro(self, rt, gravadas, neuro):
+        """Leva ao arquivo as estruturas do NEURO RT. O nome que já está nele fica como está."""
+        import pydicom
+        for origem in neuro["rts"]:
+            tem = {str(r.ROIName) for r in pydicom.dcmread(str(origem), specific_tags=["StructureSetROISequence"]).StructureSetROISequence}
+            usados = {str(r.ROIName) for r in pydicom.dcmread(str(rt), specific_tags=["StructureSetROISequence"]).StructureSetROISequence}
+            novas = {k: nome for k, nome in neuro["nomes"].items() if nome in tem and nome not in usados}
+            if novas:
+                gravadas = self._completar_com_study(rt, gravadas, origem, novas)
+        return gravadas
+
+    def _entregar_neuro(self, neuro, modo, oar_fora=None, full=False):
+        """Só o NEURO RT desenhou: o RTSTRUCT dele, sem o que não foi pedido, vira o arquivo da série."""
+        import shutil
+        import tempfile
+        import pydicom
+        import radai_sets
+        t0 = time.time()
+        if not neuro["rts"] or not (neuro["nomes"] or neuro.get("unioes")):
+            raise SemContornoSelecionado("Nenhuma estrutura selecionada gerou contorno válido.")
+        pasta = tempfile.mkdtemp(prefix=self.engine.PREFIXO_TEMP_DO_OAR)
+        rt, pedidos = os.path.join(pasta, "RS.dcm"), set(neuro["nomes"].values())
+        unioes, sem_as_pecas = self._unioes_do_neuro(neuro) if neuro.get("unioes") else ([], [])
+        das_unioes = None
+        try:
+            self.informar_tarefa("__pos", "completed")
+            self.informar_tarefa("__gravar", "running")
+            das_unioes, feitas, vazias = (self._gravar_unioes_do_neuro(unioes, pedidos) if unioes else (None, {}, []))
+            # GUARDA: quando só as uniões foram pedidas, o arquivo nasce delas. O RTSTRUCT do NEURO RT sem nenhuma ROI não serve de base.
+            ds = pydicom.dcmread(str(neuro["rts"][0] if pedidos else das_unioes or neuro["rts"][0]))
+            for nome in [str(r.ROIName) for r in ds.StructureSetROISequence]:
+                if nome not in pedidos and nome not in feitas.values():
+                    self.engine._tirar_roi_do_dataset(ds, nome)
+            tem = {str(r.ROIName) for r in ds.StructureSetROISequence}
+            ds.save_as(rt)
+            gravadas = self._somar_neuro(rt, {k: n for k, n in neuro["nomes"].items() if n in tem}, neuro)
+            if feitas:
+                gravadas = (self._completar_com_study(rt, gravadas, das_unioes, feitas)
+                            if not tem.intersection(feitas.values()) else {**gravadas, **feitas})
+            if vazias:
+                gravadas = {**gravadas, **self._acrescentar_vazias(rt, vazias)}
+            pedidos |= {str(u["nome"]) for u in unioes}
+            destinos = {}
+            for cod in ("oar", "full") if full else ("oar",):
+                ds = pydicom.dcmread(rt)
+                ds.StructureSetLabel = radai_sets.rotulo_dicom(cod)[:16]
+                if cod == "full":
+                    ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = pydicom.uid.generate_uid()
+                ds.save_as(rt)
+                destino = self._alvo(radai_sets.POR_COD[cod]["infixo"])
+                gravadas = self._publicar_entrega(rt, destino, gravadas)
+                destinos[cod] = destino
+                self.gravados.append(cod)
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
+            if das_unioes:
+                _apagar_temp_do_rs(das_unioes, self.engine)
+        self.nomes_da_entrega = {"chaves": dict(gravadas), "origem": dict.fromkeys(gravadas, "NEURO RT")}
+        self.rois_do_study, self._nomes_do_study, self.meta_do_full = frozenset(gravadas), dict(gravadas), {}
+        nomes = sorted(gravadas.values())
+        self.log("STUDY: %d ROI(s) do NEURO RT, %.1f s" % (len(nomes), time.time() - t0))
+        return {"entregue": destinos["oar"], "oar": destinos["oar"], "full": destinos.get("full"), "estruturas": nomes,
+                "estruturas_full": nomes if full else [], "segundos": time.time() - t0, "modo": modo, "etapas": [], "tempos": [],
+                "fora": [], "oar_fora": list(oar_fora or ()), "oar_fora_por_regiao": {}, "oar_fora_por_substituicao": {},
+                "study_vazio": None, "parcial": None,
+                "rois_sem_contorno": sorted(pedidos - set(nomes) - {n for n, _falta in sem_as_pecas}) + _com_a_falta(sem_as_pecas)}
+
     def _publicar_entrega(self, rt, destino, propostas):
 
         import pydicom
@@ -1460,12 +1750,33 @@ class Saida(object):
             for nome in vazias:
                 self.engine._tirar_roi_do_dataset(completo, nome)
             completo.save_as(str(rt))
-        self._gravar_arquivo(rt, destino)
+        origens = getattr(self, "_origem_das_estruturas", None) or {}
+        self.a_publicar = {"chaves": {str(k): str(n) for k, n in gravadas.items()},
+                           "origem": {str(k): str(origens[k]) for k in gravadas if origens.get(k)}}
+        try:
+            self._gravar_arquivo(rt, destino)
+        finally:
+            self.a_publicar = None
+        self._conferir_lado(ds, gravadas)
         return gravadas
 
-    def _entregar_snc(self, snc, oar_fora, full, rapido, modo, snc_modelo, fast_nivel=2):
+    def _conferir_lado(self, ds, gravadas):
+        da_coclea = [{"tipo": "coclea", "nomes": [gravadas[k]], "textos": t} for k, t in self._da_coclea.items() if k in gravadas]
+        self.lados.extend(a for a in da_coclea if a not in self.lados)
+        try:
+            import radai_lado
+            novos = [a for a in radai_lado.conferir(ds, gravadas) if a not in self.lados]
+        except Exception as erro:
+            self.log("Aviso: o lado das estruturas não foi conferido (%s)." % type(erro).__name__)
+            return
+        if novos:
+            self.lados.extend(novos)
+            self.log("Aviso: " + radai_lado.linha(novos))
+
+    def _entregar_snc(self, snc, oar_fora, full, rapido, modo, snc_modelo, fast_nivel=2, nomes=None):
         import radai_sets
         from radai_snc_rm import NOMES_TPS
+        NOMES_TPS = nomes or NOMES_TPS
         import numpy as np
         t0 = time.perf_counter()
         cod = "full" if full else "oar"
@@ -1491,6 +1802,7 @@ class Saida(object):
                 **({"fast_nivel": fast_nivel} if fast_nivel != 2 else {}))
             destino = self._alvo(reg["infixo"])
             gravadas = self._publicar_entrega(rt, destino, gravadas)
+            self.nomes_da_entrega = {"chaves": dict(gravadas), "origem": dict.fromkeys(gravadas, snc_modelo)}
             self.gravados.append(cod)
         finally:
             if rt:
@@ -1640,8 +1952,8 @@ def _juntar_orgaos_dos_motores(masks, origem, extras, log=None):
     return masks, origem
 
 
-def _levar_nervos_ao_quiasma(masks, origem, extras, log=None):
-    """Completa o nervo óptico eleito até o quiasma, sem entrar nele, nos tratos nem na hipófise, e confere cada nervo."""
+def _levar_nervos_ao_quiasma(masks, origem, extras):
+    """Completa o nervo óptico eleito até o quiasma, sem entrar nele, nos tratos nem na hipófise."""
     from radai_fontes_v9 import NERVOS_OPTICOS, QUIASMA
     from radai_quiasma import SO_DAQUI
     extras = extras or {}
@@ -1650,8 +1962,8 @@ def _levar_nervos_ao_quiasma(masks, origem, extras, log=None):
         return
     import numpy as np
     from engine import MascaraCompacta
-    from radai_via_optica import inteira, lascas
-    quiasma, partidos = np.array(masks["optic_chiasm"], bool), []
+    from radai_via_optica import lascas
+    quiasma = np.array(masks["optic_chiasm"], bool)
     vizinhos = np.zeros_like(quiasma)
     for k in SO_DAQUI:
         if k in masks and origem.get(k) == QUIASMA:
@@ -1665,16 +1977,107 @@ def _levar_nervos_ao_quiasma(masks, origem, extras, log=None):
                 nervo |= np.asarray(elos[fonte][chave])
             nervo, soltos = lascas(nervo & ~quiasma & ~vizinhos, quiasma)
             quiasma |= soltos
-            nervo = lascas(nervo, vizinhos)[0]
-            masks[chave] = MascaraCompacta.de(nervo)
-            if nervo.any() and not inteira((nervo, quiasma)):
-                partidos.append(u"esquerdo" if chave.endswith("_left") else u"direito")
+            masks[chave] = MascaraCompacta.de(lascas(nervo, vizinhos)[0])
     masks["optic_chiasm"] = MascaraCompacta.de(quiasma)
+
+
+def _soldar_via_optica(masks, espaco, log=None):
+    """Nervos, quiasma e tratos numa peça que o contorno ainda mostra, e a conferência de cada nervo. `espaco` em mm, (z, y, x)."""
+    import numpy as np
+    from engine import MascaraCompacta
+    from radai_fontes_v9 import NERVOS_OPTICOS
+    from radai_via_optica import HASTE, TRATOS, soldar
+    via = {k: MascaraCompacta.de(masks[k]) for k in (*NERVOS_OPTICOS, "optic_chiasm", *TRATOS) if k in masks}
+    limites = {k: m.limites_ativos() for k, m in via.items() if m.any()}
+    if "optic_chiasm" not in limites or not limites.keys() & set(NERVOS_OPTICOS):
+        return
+    cx = tuple(slice(max(0, min(a for a, _ in e) - 4), min(n, max(b for _, b in e) + 5))
+               for n, e in zip(via["optic_chiasm"].shape, zip(*limites.values())))
+    antes = {k: via[k].recorte(cx) for k in limites}
+    fora = np.zeros(antes["optic_chiasm"].shape, bool)
+    for k in ("pituitary", HASTE, "brain_brainstem"):
+        if k in masks:
+            fora |= MascaraCompacta.de(masks[k]).recorte(cx)
+    depois, soltas = soldar(antes, np.array(espaco, float), fora)
+    for k, parte in depois.items():
+        if (parte != antes[k]).any():
+            masks[k] = MascaraCompacta(via[k].shape, cx, parte)
     if log:
-        via = [masks[k] for k in (*NERVOS_OPTICOS, "optic_chiasm", "optic_tract_left", "optic_tract_right") if k in masks]
-        log(u"via óptica: ainda há falha entre o nervo %s e o quiasma; confira o trajeto" % u" e o ".join(partidos) if partidos else
-            u"via óptica: nervos, quiasma e tratos numa peça só" if inteira(via) else
-            u"via óptica: ainda há falha entre o quiasma e os tratos; confira o trajeto")
+        lados = [u"esquerdo" if k.endswith("_left") else u"direito" for k in NERVOS_OPTICOS if k in soltas]
+        log(u"via óptica: ainda há falha entre o nervo %s e o quiasma; confira o trajeto" % u" e o ".join(lados) if lados else
+            u"via óptica: ainda há falha entre o quiasma e os tratos; confira o trajeto" if soltas else
+            u"via óptica: nervos, quiasma e tratos numa peça só")
+
+
+def _coclea_em_dois_cortes(masks, grade, hu, log=None):
+    """A cóclea tem perto de 5 mm de altura: com corte de até 3 mm, a que veio num corte só ganha o vizinho.
+
+    Entra do lado em que o osso temporal repete o desenho, com metade da área, que é o que falta em média do volume.
+    """
+    if grade.spacing[0] > 3.05:
+        return
+    import numpy as np
+    from scipy import ndimage as ndi
+    from engine import MascaraCompacta
+    for k, lado in (("cochlea_left", u"esquerda"), ("cochlea_right", u"direita")):
+        m = MascaraCompacta.de(masks[k]) if k in masks else None
+        if m is None or not m.any() or m.caixa[0].stop - m.caixa[0].start != 1:
+            continue
+        z, cx = m.caixa[0].start, tuple(slice(max(0, c.start - 8), min(n, c.stop + 8)) for c, n in zip(m.caixa[1:], m.shape[1:]))
+        pe = m.recorte((slice(z, z + 1), *cx))[0]
+        volta = ndi.distance_transform_edt(~pe, grade.spacing[1:]) <= 3
+        iguais = {v: np.nan_to_num(np.corrcoef(hu[z][cx][volta], hu[v][cx][volta])[0, 1], nan=-1) for v in (z - 1, z + 1) if 0 <= v < m.shape[0]}
+        novo, onde = max(iguais, key=iguais.get), np.argwhere(pe)
+        perto = np.argsort(np.linalg.norm((onde - onde.mean(0)) * grade.spacing[1:], axis=1), kind="stable")[:max(4, round(len(onde) / 2))]
+        dois = np.zeros((2, *pe.shape), bool)
+        dois[int(novo < z)] = pe
+        dois[(int(novo > z), *onde[perto].T)] = True
+        masks[k] = MascaraCompacta(m.shape, (slice(min(z, novo), max(z, novo) + 1), *cx), dois)
+        if log:
+            log(u"cóclea %s: veio num corte só; o vizinho entrou pelo desenho do osso temporal" % lado)
+
+
+COCLEA_ML = (0.03, 0.5)
+OSSO_PETROSO_HU, AR_DO_OUVIDO_HU = 300, -200
+FECHO_DO_PETROSO_MM = 3.0
+
+
+def _coclea_no_osso(masks, grade, hu, log=None):
+    """A cóclea fica dentro do osso petroso, numa peça só. Devolve {chave: avisos} da que não cabe nele ou tem volume fora do esperado."""
+    import numpy as np
+    from scipy import ndimage as ndi
+    from engine import MascaraCompacta
+    esp, avisos = np.asarray(grade.spacing, float), {}
+    folga = np.ceil((2 * FECHO_DO_PETROSO_MM + 1) / esp).astype(int) + 1
+    for k, lado in (("cochlea_left", u"esquerda"), ("cochlea_right", u"direita")):
+        m = MascaraCompacta.de(masks[k]) if k in masks else None
+        if m is None or not m.any():
+            continue
+        cx = tuple(slice(max(0, c.start - f), min(n, c.stop + f)) for c, f, n in zip(m.caixa, folga, m.shape))
+        pe, h = np.asarray(m.recorte(cx), bool), np.asarray(hu[cx])
+        osso = h > OSSO_PETROSO_HU
+        # GUARDA: a cóclea é um canal com líquido dentro do osso denso. O fechamento a inclui; a caixa do tímpano, com ar, não.
+        perto = ndi.distance_transform_edt(~osso, sampling=esp) <= FECHO_DO_PETROSO_MM if osso.any() else osso
+        cheio = perto if perto.all() else ndi.distance_transform_edt(perto, sampling=esp) > FECHO_DO_PETROSO_MM
+        fica = pe & (osso | cheio & (h > AR_DO_OUVIDO_HU))
+        lab, n = ndi.label(fica, np.ones((3, 3, 3)))
+        if n > 1:
+            fica = lab == np.bincount(lab[lab > 0]).argmax()
+        textos, sai = [], int(pe.sum() - fica.sum())
+        if fica.sum() < .5 * pe.sum():
+            textos.append(u"A cóclea da rede cai fora do osso petroso nesta TC: refazer à mão.")
+        elif sai:
+            masks[k], pe = MascaraCompacta(m.shape, cx, fica), fica
+            if log:
+                log(u"cóclea %s: %d voxels fora do osso petroso saíram" % (lado, sai))
+        ml = float(pe.sum() * np.prod(esp)) / 1000
+        if not COCLEA_ML[0] <= ml <= COCLEA_ML[1]:
+            textos.append(u"Cóclea com %s mL, fora do esperado (0,03 a 0,5 mL): conferir a forma." % ("%.2f" % ml).replace(".", ","))
+        if textos:
+            avisos[k] = textos
+            if log:
+                log(u"cóclea %s: %s" % (lado, " ".join(textos)))
+    return avisos
 
 
 def _juntar_alvos_dos_motores(masks, origem, construcoes, observacoes,
@@ -1687,12 +2090,13 @@ def _juntar_alvos_dos_motores(masks, origem, construcoes, observacoes,
     if not alvos:
         return
     alvos = {k: m for k, m in alvos.items() if k in permitidos}
+    from radai_axila import pode_sobrepor
     de = dict((extras or {}).get("origem") or {})
     for k, m in alvos.items():
         masks[k] = m
         origem[k] = de.get(k, u"motor")
         construcoes[k] = {
-            "suavizar_mm": 0.0, "recortar_por": (), "contem": (),
+            "suavizar_mm": 0.0, "recortar_por": (), "contem": pode_sobrepor(k),
             "descricao": u""}
         if obs.get(k):
             observacoes[k] = obs[k]
@@ -1736,6 +2140,25 @@ def exclusoes_do_contexto_study(modo, modalidade, protocolos, regioes, full=Fals
         # GUARDA: sem pescoco detectado no AUTO nem protocolo de pescoco, o esofago sai inteiro num so Esophagus_ai.
         fora.add("esophagus_cervical")
     return fora
+
+
+def fora_sem_protocolo(protocolos=(), protocolos_3d=(), marcadas=(), pedidas=(), *,
+                       modo=MODO_AUTO, modalidade="CT", full=False):
+    """O que não sai porque ninguém pediu: próstata, vesículas, loja e útero ficam fora do AUTO e do FULL.
+
+    marcadas são as tarefas ligadas à mão. pedidas são as chaves que outro pedido já nomeia, como o protocolo próprio.
+    A máscara continua disponível para quem depende dela, como a Bag_Bowel_OAR.
+    """
+    import radai_sets
+    if modalidade == "MR" and modo == MODO_PERSO and not full:
+        # GUARDA: a RM não tem protocolo de pelve; sem esta saída a próstata dela não teria caminho nenhum.
+        return frozenset()
+    saem = set(pedidas)
+    for cod in (*(protocolos or ()), *(protocolos_3d or ())):
+        saem.update(DESTINOS_DOS_PROTOCOLOS.get(cod, ()))
+    if "cads_556_prostate" in (marcadas or ()):
+        saem.update(("prostate", "seminal_vesicles"))
+    return radai_sets.SO_POR_PROTOCOLO - saem
 
 
 def permitidos_do_oar(oar_fora=None, log=None, engine=None, adicionais=()):
@@ -1805,7 +2228,8 @@ def permitidos_do_protocolo(protocolo, oar_fora=None, log=None):
         for nome in (k, _clinico(k)):
             chaves_por_nome.setdefault(str(nome).casefold(), []).append(k)
     tiradas = list(dict.fromkeys(k for p in pedidos for k in chaves_por_nome.get(p.casefold(), ())))
-    chaves = [k for k in sel["chaves"] if k not in tiradas]
+    # GUARDA: o NEURO RT entrega no próprio RTSTRUCT. Pedido como contorno desta base, ele sairia como estrutura que faltou.
+    chaves = [k for k in sel["chaves"] if k not in tiradas and not k.startswith("neuro:")]
     nome = u"%s" % (p.get("nome") or p.get("id") or u"?")
     if log:
         try:
@@ -1887,6 +2311,16 @@ def _apagar_temp_do_rs(rt, engine=None):
         pass
 
 
+def _pecas_da_base(unioes):
+    """O que as uniões do protocolo pedem à base desta suíte. As peças do NEURO RT chegam prontas em `prontas`."""
+    return {k for u in unioes for k in u.get("de", ()) if not str(k).startswith("neuro:")}
+
+
+def _com_a_falta(faltas):
+    """A união ou margem com o nome da peça que não saiu ao lado, que é como ela aparece no cartão da fila."""
+    return ["%s (falta %s)" % (nome, ", ".join(falta)) for nome, falta in faltas]
+
+
 def motivo_do_erro(e):
     nome = type(e).__name__
     texto = str(e).strip()
@@ -1917,6 +2351,13 @@ def _aceita(fn, nome):
         return True
     return nome in params
 
+
+
+def ossos_da_medula(modalidade, cruas):
+    """De onde saem C1, C2 e o crânio que guiam o alto da medula: da base na TC, da tarefa das vértebras na RM."""
+    if str(modalidade).upper() == "MR":
+        return (cruas or {}).get("vertebrae_mr") or {}
+    return cruas_da_base(cruas) or {}
 
 
 def cruas_da_base(cruas):
@@ -1983,16 +2424,16 @@ class _VasosDoPescoco(object):
         return self[k] if k in self else padrao
 
 
-def _vasos_do_pescoco(hn, cruas, base):
+def _vasos_do_pescoco(hn, cruas, base, nomes=None, tratadas=None):
     fora = {}
-    fontes = [base]
+    fontes = [base] if tratadas is None else [tratadas, base]
     try:
         fontes += [m for _k, m in sorted((cruas or {}).items(),
                                         key=lambda kv: str(kv[0]))
                    if m is not base]
     except Exception:
         pass
-    for nome in getattr(hn, "VASOS_DO_PESCOCO", ()):
+    for nome in nomes or getattr(hn, "VASOS_DO_PESCOCO", ()):
         if nome == "mandible" and nome in (cruas.get("cads_558") or {}):
             fora[nome] = cruas["cads_558"]
             continue
@@ -2004,6 +2445,31 @@ def _vasos_do_pescoco(hn, cruas, base):
             except Exception:
                 continue
     return _VasosDoPescoco(fora)
+
+
+def _pedir_o_que_os_niveis_leem(engine, masks, extra_pre):
+    """Acrescenta ao preparo o vaso e a glândula que os níveis leem; devolve o que entrou só por causa deles."""
+    import radai_hnlnl
+    opcoes = {"reto_pelvico_jhu": True} if extra_pre.get("reto_pelvico_jhu") else {}
+    sem = engine.plano_de_rotulos(extra_pre["para"], set(masks), **opcoes)
+    extra_pre["para"] = extra_pre["para"] | set(radai_hnlnl.LIDOS_PELOS_NIVEIS)
+    return frozenset(engine.plano_de_rotulos(extra_pre["para"], set(masks), **opcoes) - sem)
+
+
+def _niveis_com_os_vizinhos(cervicais, masks, cruas, grade, log):
+    # GUARDA: vem depois do preparo, que completa o vaso. Antes dele o nível copiaria a falha da rede.
+    if grade is None:
+        return cervicais
+    import radai_hnlnl as hn
+    try:
+        vizinhos = _vasos_do_pescoco(hn, cruas, cruas_da_base(cruas), tratadas=masks,
+                                     nomes=hn.LIDOS_PELOS_NIVEIS + hn.PAREDES_DOS_NIVEIS)
+        return hn.com_os_vizinhos(cervicais, vizinhos, grade, log=log)
+    except MemoryError:
+        raise
+    except Exception as e:
+        log(u"niveis cervicais: sem o vaso e as glandulas ja tratados (%s); saem como a rede deixou" % str(e)[:120])
+        return cervicais
 
 
 def _parotidas_do_ts():

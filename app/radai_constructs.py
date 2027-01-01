@@ -266,6 +266,16 @@ CUPULA_MM = 10.0
 SECAO_DA_CROSSA = (405.0, 30.0)
 LASCA_ARTERIAL_MM = 4.5
 LASCA_ANTERIOR_MM = 9.0
+ALCANCE_NA_VEIA_ESQUERDA_MM = 5.0
+PONTA_DO_TOPO_MM = 6.0
+VAO_DO_TOPO_MM = 5.0
+SIGMA_DO_TOPO_MM = 2.0
+FAIXA_DO_TOPO_MM = 45.0
+RAMPA_DO_TOPO_MM = 12.0
+PONTA_DA_MAMA_MM = 6.0
+ATE_A_PELE_NA_MAMA_MM = 15.0
+VAO_DA_MAMA_MM = 8.0
+SIGMA_DA_MAMA_MM = 3.5
 
 
 def _secao_dominante(corte, spacing):
@@ -485,6 +495,144 @@ def completar_coracao(m, arterias, proibido, grade, pericardio=None,
                     u"(+%.2f cm3) e o pericardio do topo (+%.2f cm3)"
                % (info["borda_arterial_cm3"], info["topo_cheio_cm3"]))
     return novo, info
+
+
+def alisar_a_mama(m, corpo, proibido, grade, log=None):
+    """A mama de um lado sem cauda fina, sem ilha solta e sem entalhe na frente.
+
+    Com prótese, a rede às vezes larga a pele no meio da mama e estica uma cauda para a axila. O que está entre a mama e a pele, à
+    frente dela, é mama; o que não cabe uma esfera de 12 mm e se afasta do corpo dela não é.
+    """
+    from scipy import ndimage
+    from radai_skin import _de_canonico, _espacamento_canonico, _para_canonico
+    m = _bool(m)
+    if not m.any():
+        return m, {}
+    sp = _espacamento_canonico(grade)
+    inteira = _para_canonico(m, grade)
+    caixa = tuple(slice(max(0, int(q[0]) - f), int(q[-1]) + f + 1) for q, f in
+                  ((np.flatnonzero(inteira.any(axis=tuple(k for k in range(3) if k != e))), int(np.ceil(20.0 / sp[e]))) for e in range(3)))
+    h = inteira[caixa]
+    livre = np.ones_like(h) if proibido is None else ~_para_canonico(_bool(proibido), grade)[caixa]
+    longe = lambda a: ndimage.distance_transform_edt(a, sampling=sp).astype(np.float32)
+    tudo = np.ones((3, 3, 3), bool)
+
+    def maior(a):
+        rot, n = ndimage.label(a, tudo)
+        return a if n < 2 else rot == 1 + int(np.argmax(np.bincount(rot.ravel())[1:]))
+
+    peca = maior(h)
+    nucleo = longe(peca) > PONTA_DA_MAMA_MM
+    if nucleo.any():
+        aberta = longe(~maior(nucleo)) <= PONTA_DA_MAMA_MM
+        curta = maior(peca & (longe(~aberta) <= PONTA_DA_MAMA_MM))
+        # GUARDA: na mama fina a esfera não cabe em quase nada, e a mama não pode sumir.
+        if curta.sum() >= 0.85 * peca.sum():
+            peca = curta
+    nova = peca & livre
+    if corpo is not None:
+        # GUARDA: a pele se conta da frente da imagem e no corpo inteiro. Na caixa da mama, ou já sem o que é proibido, uma parede de dentro
+        # passaria por pele e a mama avançaria até ela.
+        inteiro = _para_canonico(_bool(corpo), grade)[caixa[0], :caixa[1].stop, caixa[2]]
+        dentro = inteiro[:, caixa[1]] & livre
+        limite = int(round(ATE_A_PELE_NA_MAMA_MM / sp[1]))
+        ate_a_pele = np.zeros(inteiro.shape, np.int16)
+        ate_a_pele[:, 0] = np.where(inteiro[:, 0], limite + 1, 0)
+        for y in range(1, inteiro.shape[1]):
+            ate_a_pele[:, y] = np.where(inteiro[:, y], ate_a_pele[:, y - 1] + 1, 0)
+        ate_a_pele = ate_a_pele[:, caixa[1]]
+        for y in range(h.shape[1] - 2, -1, -1):
+            nova[:, y] |= nova[:, y + 1] & dentro[:, y] & (ate_a_pele[:, y] <= limite)
+        livre = dentro
+    nova |= (longe(longe(~nova) <= VAO_DA_MAMA_MM) > VAO_DA_MAMA_MM) & livre
+
+    passo = [SIGMA_DA_MAMA_MM / v for v in sp]
+    borrar = lambda a: ndimage.gaussian_filter(a.astype(np.float32), passo, mode="nearest")
+    nova = maior((borrar(nova) >= 0.5 * np.maximum(borrar(livre), 1e-3)) & livre)
+    saida = np.zeros_like(inteira)
+    saida[caixa] = nova
+    entrou, saiu = _cm3(_de_canonico(saida & ~inteira, grade), grade), _cm3(_de_canonico(inteira & ~saida, grade), grade)
+    total = _cm3(m, grade)
+    if saiu > 0.25 * total or entrou > 0.25 * total:
+        _falar(log, u"mama: o acabamento nao foi usado; a mudanca passaria do que e acabamento (+%.1f cm3, -%.1f cm3 de %.1f)" % (entrou, saiu, total))
+        return m, {"alisada": "recusada"}
+    return _de_canonico(saida, grade), {"entrou_cm3": round(entrou, 1), "saiu_cm3": round(saiu, 1)}
+
+
+def alisar_o_topo(m, veias, proibido, grade, log=None):
+    """Os cortes de cima do Heart_ai sem bico, com o começo da veia posterior esquerda.
+
+    A veia pulmonar esquerda corre deitada na borda de trás do coração, e o limite do pericárdio passava pelo meio dela. O que está a até
+    5 mm da borda entra. Depois saem as pontas e os vãos mais finos que um disco, corte a corte, e a passagem entre os cortes é alisada.
+    Abaixo da faixa nada muda, e o primeiro corte continua onde estava.
+    """
+    from scipy import ndimage
+    from radai_skin import _de_canonico, _espacamento_canonico, _para_canonico
+    m = _bool(m)
+    if not m.any():
+        return m, {}
+    sp = _espacamento_canonico(grade)
+    plano = sp[1:]
+    inteiro = _para_canonico(m, grade)
+    topo = int(np.flatnonzero(inteiro.any(axis=(1, 2)))[-1])
+    if topo == len(inteiro) - 1:
+
+        return m, {}
+    baixo = max(0, topo - int(round((FAIXA_DO_TOPO_MM + RAMPA_DO_TOPO_MM) / sp[0])))
+    alto = inteiro[baixo:topo + 1]
+    folga = [int(np.ceil(15.0 / v)) for v in plano]
+    caixa = (slice(baixo, topo + 1),) + tuple(
+        slice(max(0, int(q[0]) - f), int(q[-1]) + f + 1) for q, f in
+        ((np.flatnonzero(alto.any(axis=e)), f) for e, f in (((0, 2), folga[0]), ((0, 1), folga[1]))))
+    h = inteiro[caixa]
+    livre = np.ones_like(h) if proibido is None else ~_para_canonico(_bool(proibido), grade)[caixa]
+    esquerda = np.zeros_like(h)
+    if _tem(veias):
+        esquerda = _para_canonico(_bool(veias), grade)[caixa].copy()
+
+
+        em_cima = h[-max(1, int(round(20.0 / sp[0]))):].sum(axis=(0, 1))
+        esquerda[:, :, :int(round(np.average(np.arange(len(em_cima)), weights=em_cima)))] = False
+    oito = np.ones((3, 3), bool)
+    longe = lambda a: ndimage.distance_transform_edt(a, sampling=plano)
+
+    def sem_ponta(corte):
+        nucleo = longe(corte) > PONTA_DO_TOPO_MM
+        redondo = (longe(~nucleo) <= PONTA_DO_TOPO_MM) & corte if nucleo.any() else np.zeros_like(corte)
+        # GUARDA: na cúpula pequena o disco não cabe, e o corte não pode sumir.
+        return redondo if redondo.sum() >= 0.6 * corte.sum() else corte
+
+    novo = np.zeros_like(h)
+    for z in np.flatnonzero(h.any(axis=(1, 2))):
+        # GUARDA: a ponta sai antes de o vão fechar; na ordem contrária o vão ao lado dela a engrossa, e ela fica.
+        corte = sem_ponta(h[z])
+        veia = esquerda[z] & ~corte & livre[z]
+        if veia.any():
+            veia &= longe(~corte) <= ALCANCE_NA_VEIA_ESQUERDA_MM
+            rot, _n = ndimage.label(veia | corte, oito)
+            corte = np.isin(rot, np.unique(rot[corte])) & (rot > 0)
+        novo[z] = sem_ponta((corte | (longe(longe(~corte) <= VAO_DO_TOPO_MM) > VAO_DO_TOPO_MM)) & livre[z])
+    novo = (ndimage.gaussian_filter(novo.astype(np.float32), [SIGMA_DO_TOPO_MM / v for v in sp], mode="nearest") >= 0.5) & livre
+    vazios = h.any(axis=(1, 2)) & ~novo.any(axis=(1, 2))
+    novo[vazios] = h[vazios]
+    peso = np.clip((np.arange(len(h)) - (len(h) - 1 - (FAIXA_DO_TOPO_MM + RAMPA_DO_TOPO_MM) / sp[0])) * sp[0] / RAMPA_DO_TOPO_MM, 0.0, 1.0)
+    fim = int((peso < 1).sum())
+    if fim:
+
+        ate = min(len(h), fim + 2)
+        borda = lambda a: (ndimage.distance_transform_edt(a, sampling=sp) - ndimage.distance_transform_edt(~a, sampling=sp))[:fim]
+        p = peso[:fim, None, None]
+        novo[:fim] = ((p * borda(novo[:ate]) + (1 - p) * borda(h[:ate])) > 0) & (livre[:fim] | h[:fim])
+    if (h & ~novo).sum() > 0.05 * h.sum() or (novo & ~h).sum() > 0.10 * h.sum():
+        _falar(log, u"Heart_ai: o topo nao foi alisado; a mudanca passaria do que e acabamento")
+        return m, {"topo_alisado": "recusado"}
+    saida = inteiro.copy()
+    saida[caixa] = novo
+    entrou, saiu = _cm3(_de_canonico(saida & ~inteiro, grade), grade), _cm3(_de_canonico(inteiro & ~saida, grade), grade)
+    if entrou or saiu:
+        _falar(log, u"Heart_ai: topo alisado, com o comeco da veia pulmonar "
+                    u"esquerda (+%.2f cm3, -%.2f cm3)" % (entrou, saiu))
+    return _de_canonico(saida, grade), {"topo_entrou_cm3": round(entrou, 2), "topo_saiu_cm3": round(saiu, 2)}
 
 
 def coracao_antes_da_suavizacao(m, masks, grade, cru=None, pericardio=None,
@@ -920,6 +1068,8 @@ def olhos(masks, grade, log=None, cru=None):
 CHAVE_BAG_BOWEL_OAR = "bag_bowel_oar"
 SUAVIZACAO_BAG_OAR_MM = 20.0
 FOLGA_DOS_VIZINHOS_DA_BAG_MM = 5.0
+FOLGA_DOS_VASOS_DA_BAG_MM = 7.0  # GUARDA: a mesma que a drenagem pélvica tem em volta do vaso; menor, a bolsa entra nela.
+CANTO_DA_BAG_MM = 5.0
 RECUO_ATRAS_DO_PSOAS_MM = 20.0
 EXTENSAO_DA_LOJA_RENAL_MM = {"ant": 5.0, "post": 30.0, "lat": 15.0,
                            "sup": 10.0, "inf": 10.0}
@@ -953,17 +1103,18 @@ INTEIROS_DEPOIS_DA_SUAVIZACAO = ("delgado", "duodeno", "estomago", "pancreas")
 DESCRICAO_DA_BAG_OAR = (
     u"Bag_Bowel_OAR: cavidade abdominal menos figado, "
     u"vesicula, bexiga, prostata, baco, rins, adrenais, orgaos do torax, "
-    u"vasos, musculos (psoas +%g mm atras), ossos, pele; menos %g mm "
-    u"de grandes veias e grandes arterias, iliopsoas e baco; menos loja perirrenal, "
+    u"vasos, musculos (psoas +%g mm atras), ossos, pele, %g mm "
+    u"de grandes veias e grandes arterias, %g mm de iliopsoas e baco, loja perirrenal, "
     u"retroperitonio atras dos grandes vasos e mesorreto (reto +%g mm ao sacro). "
-    u"Abaixo da borda inferior sacroiliaca (ou cabeca femoral), exclui alem de "
-    u"%g mm da parede anterior. Veia porta ignorada. Suavizada %g mm; depois "
-    u"estomago, duodeno, pancreas e delgado inteiros, colon sem reto. Envelope principal e alcas elegiveis isoladas, "
-    u"furos cheios no fim, sem cartilagem costal. "
+    u"Abaixo da sacroiliaca (ou cabeca femoral), exclui alem de "
+    u"%g mm da parede anterior. Veia porta ignorada. Suavizada %g mm, cantos %g mm; depois "
+    u"estomago, duodeno, pancreas e delgado inteiros, colon sem reto, furos cheios no fim. "
+    u"Sem ilha vazia nem cartilagem costal. "
     u"Orton 2022 doi:10.1016/j.adro.2022.101031 (exclui estomago e pancreas)."
-    % (RECUO_ATRAS_DO_PSOAS_MM, FOLGA_DOS_VIZINHOS_DA_BAG_MM,
+    % (RECUO_ATRAS_DO_PSOAS_MM, FOLGA_DOS_VASOS_DA_BAG_MM,
+       FOLGA_DOS_VIZINHOS_DA_BAG_MM,
        ALCANCE_MESORRETAL_MM, FAIXA_ANTERIOR_CAUDAL_MM,
-       SUAVIZACAO_BAG_OAR_MM))
+       SUAVIZACAO_BAG_OAR_MM, CANTO_DA_BAG_MM))
 
 
 def _sem_a_porta(nomes):
@@ -980,14 +1131,18 @@ def vasos_da_bag_oar():
                                 if c not in com_porta))
 
 
-def vizinhos_com_margem_da_bag():
+def vasos_com_margem_da_bag():
     E = _motor()
     partes = []
     for comp in ("great_veins", "great_arteries"):
         for p in E.COMPOSTOS.get(comp) or ():
             if p not in partes:
                 partes.append(p)
-    return _sem_a_porta(tuple(partes)) + ILIOPSOAS + BACO
+    return _sem_a_porta(tuple(partes))
+
+
+def vizinhos_com_margem_da_bag():
+    return vasos_com_margem_da_bag() + ILIOPSOAS + BACO
 
 
 def exclusoes_duras_da_bag_oar(masks, cru=None, construidas=None):
@@ -1005,11 +1160,29 @@ def exclusoes_duras_da_bag_oar(masks, cru=None, construidas=None):
 
 
 def margem_dos_vizinhos_da_bag(masks, grade, cru=None):
-    viz = uniao_por_nome(masks, vizinhos_com_margem_da_bag(), cru=cru)
-    if not _tem(viz):
-        return None
-    return radai_geom.expandir(_bool(viz), FOLGA_DOS_VIZINHOS_DA_BAG_MM,
-                               grade)
+    fora = None
+    for nomes, mm in ((vasos_com_margem_da_bag(), FOLGA_DOS_VASOS_DA_BAG_MM),
+                      (ILIOPSOAS + BACO, FOLGA_DOS_VIZINHOS_DA_BAG_MM)):
+        viz = uniao_por_nome(masks, nomes, cru=cru)
+        if _tem(viz):
+            m = radai_geom.expandir(_bool(viz), mm, grade)
+            fora = m if fora is None else (fora | m)
+    return fora
+
+
+def arredondar_cortes(m, mm, grade):
+    """Em cada corte axial, só o que um disco deste raio alcança por dentro. Tira pontas e nunca acrescenta."""
+    from scipy.ndimage import distance_transform_edt as edt
+    eixo, _sinal = grade.eixo_sinal("inf")
+    v = np.moveaxis(_bool(m), eixo, 0)
+    passo = [s for i, s in enumerate(grade.spacing) if i != eixo]
+    fora = np.zeros_like(v)
+    for z in np.flatnonzero(v.any(axis=(1, 2))):
+        c = np.pad(v[z], 1)
+        miolo = edt(c, sampling=passo) > mm
+        if miolo.any():
+            fora[z] = (c & (edt(~miolo, sampling=passo) <= mm))[1:-1, 1:-1]
+    return np.ascontiguousarray(np.moveaxis(fora, 0, eixo))
 
 
 def _hull_por_corte(pontos_bool):
@@ -1364,7 +1537,8 @@ def acabamento_da_bag_oar(bag, masks, grade, log=None):
     cav = _exata(masks, "abdominal_cavity")
     cav = _bool(cav) if _tem(cav) else None
     inteiros, colon, retido, nota_colon = _alcas_que_voltam(masks, cav, grade)
-    novo = _devolver_alcas(bag & ~fora, inteiros, colon, cav, h)
+    novo = arredondar_cortes(bag & ~fora, CANTO_DA_BAG_MM, grade)
+    novo = _devolver_alcas(novo, inteiros, colon, cav, h)
     novo = _devolver_alcas(radai_geom.maior_componente(novo, conectividade=1),
                           inteiros, colon, cav, h)
     if not novo.any():

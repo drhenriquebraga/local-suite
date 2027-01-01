@@ -9,6 +9,7 @@ CORES = {
     "nidus": ("--mod-nidus", "--mod-nidus-fraco"),
     "elastic": ("--mod-elastic", "--mod-elastic-fraco"),
     "lung": ("--mod-recon", "--mod-recon-fraco"),
+    "estudo": ("--mod-recon", "--mod-recon-fraco"),
     "bolus": ("--mod-bolus", "--mod-bolus-fraco"),
     "forge": ("--mod-auto", "--mod-auto-fraco"),
 }
@@ -60,8 +61,12 @@ MODULOS = {
     },
     "lung": {
         "icone": u"pulmoes", "titulo": u"Pulmão", "destaque": u"",
-        "frase": (u"Contorne nódulos pulmonares e estude o movimento "
-                  u"na TC 4D, com sugestão de ITV."),
+        "frase": (u"O 4D CT & ITV fica no ContourLab, e o contorno de nódulos, em Rodar agora."),
+        "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
+    },
+    "estudo": {
+        "icone": u"corpo", "titulo": u"Estudo ", "destaque": u"Anatômico",
+        "frase": (u"Contorna toda a anatomia que a imagem mostra e abre o resultado em 3D, para estudar."),
         "linha": u"Toda saída de IA é rascunho sujeito a revisão médica.",
     },
     "elastic": {
@@ -115,18 +120,25 @@ FERRAMENTAS = {
          u"Realiza segmentação de imagens de Tomografia e Ressonância. "
          u"Personalize o seu estudo de acordo com topografias, tasks "
          u"(plugins) e diferentes modelos.", u""),
-        ("vigia", u"lua", u"Overnight Run · Vigia", "/vigia",
-         u"Configure o turno e monitore uma pasta para processar os casos que chegarem.", u""),
         ("editor_contornos", u"contornos", u"Click AI Studio", "/contourlab/editor",
          u"Visualize cortes e estruturas em 3D, segmente com cliques e edite os contornos.", u""),
+        ("vigia", u"lua", u"Vigia & Ronda Automática", "/vigia",
+         u"Segmenta antes os exames que chegam na pasta favorita e, na Ronda Automática, entrega o AUTO.", u""),
+        ("lung_4d", u"camadas", u"4D CT & ITV", "/contourlab/4d",
+         u"Veja o nódulo se mexer com a respiração, contorne-o em cada fase e monte o ITV.", u""),
     ],
     "lung": [
-        ("lung_nodulos", u"olho", u"Contorno de Nódulo Pulmonar", "/lung/nodulos",
-         u"Selecione uma TC. Inclua um protocolo de tórax para gravar os nódulos e a anatomia no mesmo STUDY.", u"",
-         (u"ACHADO", u"RTSTRUCT")),
-        ("lung_4d", u"camadas", u"4D CT & ITV", "/lung/4d",
-         u"Segmente as fases selecionadas e exporte sugestões de contorno e de ITV na série escolhida.", u"",
+        ("lung_4d", u"camadas", u"4D CT & ITV", "/contourlab/4d",
+         u"Veja o nódulo se mexer com a respiração, contorne-o em cada fase e monte o ITV.", u"",
          (u"TC 4D", u"SBRT", u"RTSTRUCT")),
+    ],
+    "estudo": [
+        ("estudo_rodar", u"rodar", u"Rodar segmentação anatômica", "/estudo/rodar",
+         u"Aponte uma TC ou RM. A estação reconhece as regiões e contorna toda a anatomia delas, sem protocolo para escolher.", u"",
+         (u"TC", u"RM")),
+        ("estudo_caso", u"cubo", u"Estudo de caso", "/estudo/caso",
+         u"Abra um caso pronto em 3D e nos três planos: vascular, cardíaco e neuroanatomia, só para ver.", u"",
+         (u"3D", u"MPR", u"VÍDEO")),
     ],
     "recon3d": [
         ("recon_anatomia", u"cubo", u"Anatomia e vasos", "/recon3d/anatomia",
@@ -135,15 +147,15 @@ FERRAMENTAS = {
     ],
     "neuro": [
         ("neuro_anatomia", u"neuro_anatomia", u"AutoContorno Neuro", "/neuro/anatomia",
-         u"Selecione séries de TC ou RM e os protocolos de segmentação.", u""),
-        ("nidus", u"nidus_vasos", u"Nidus RT", "/neuro/nidus", u"Projeção vascular por construção geométrica, sem exportar a interseção.", u""),
+         u"Protocolos de segmentação para estudo de neuroanatomia em TC e RM.", u""),
+        ("nidus", u"nidus_vasos", u"Nidus RT", "/neuro/nidus", u"Projeção vascular por construção geométrica. Exporta só um RTSTRUCT de sugestão, não aprovado.", u""),
     ],
     "nidus": [
         ("nidus_projecao", u"cruzamento", u"Projeção Vascular", "/nidus/projecao",
          u"Projeta a angiotomografia, ou a RM com gadolínio, na incidência "
          u"escolhida; o médico circula, e a área vira um tubo. Dois tubos se "
          u"cruzam.", u"",
-         (u"MIP", u"incidência livre", u"TC e RM", u"sem exportação")),
+         (u"MIP", u"incidência livre", u"TC e RM", u"RTSTRUCT não aprovado")),
     ],
     "elastic": [
         ("elastic_fusao", u"malha", u"Fus\u00e3o el\u00e1stica",
@@ -177,6 +189,12 @@ AJUDA = {
             u"<b>TotalSegmentator</b> — Apache-2.0.",),
         u"O que sai daqui": (
             u"Processamento local. Os contornos são sugestões para revisão.",),
+    },
+    "estudo": {
+        u"O que não faz": (
+            u"Não aprova contorno e não muda o RTSTRUCT da série. O estudo serve para ver e estudar a anatomia; o que ele exporta é rascunho.",),
+        u"Componentes de terceiros": (
+            u"<b>TotalSegmentator</b> — Apache-2.0.",),
     },
     "forge": {
         u"O que não faz": (
@@ -231,6 +249,7 @@ AJUDA = {
             u"entrega. A TC de tórax inclui a busca de nódulos pulmonares no AUTO, no Vigia e nos "
             u"protocolos Tórax, SBRT de tórax e Anatomia Torácica. Para não rodar, tire o nódulo no "
             u"PERSONALIZADO. Contornos permanecem UNAPPROVED.",
+            u"O AUTO e o FULL não levam próstata, vesículas seminais, loja prostática nem útero: eles saem pelo protocolo Próstata ou Pelve Ginecológica.",
             u"Não manda imagem para a nuvem: a segmentação roda nesta "
             u"estação."),
         u"Componentes de terceiros": (
@@ -262,9 +281,10 @@ AJUDA = {
         u"O que não faz": (
             u"Não detecta e não segmenta: projeta o que o médico circulou. "
             u"Nada aqui é aprendido.",
-            u"<b>Não exporta</b> e <b>não calcula volume</b> — a interseção é "
-            u"uma construção de visualização, e um número em cm³ ao lado dela "
-            u"seria um volume de alvo com passos a mais.",
+            u"<b>Não aprova</b> e <b>não calcula volume</b>: o que se exporta "
+            u"é um RTSTRUCT de sugestão, não aprovado. A interseção é "
+            u"geométrica, e um número em cm³ ao lado dela pareceria um volume "
+            u"de alvo.",
             u"Não substitui angiografia digital: na angioTC, e na RM com "
             u"gadolínio, a veia de drenagem realça como a artéria nutridora. "
             u"E na RM o sinal não é HU: a janela é relativa à própria série."),
@@ -419,6 +439,7 @@ body[data-tela="autocontorno"] .wrap:has(.md-pg){max-width:none;margin:0;width:1
  grid-template-columns:repeat(2,minmax(0,1fr))}
 .md-n1 .md-grade{grid-template-columns:minmax(0,420px)}
 .md-n3 .md-grade{grid-template-columns:repeat(3,minmax(0,1fr))}
+.md-n3 .md-grade:has(>:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
 .md-fer{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
  box-sizing:border-box;min-height:227px;padding:26px 25px 22px;border-radius:15px;
  border:1px solid rgba(181,185,192,.26);color:inherit;text-decoration:none;
@@ -734,7 +755,7 @@ def disponivel(chave):
     if chave == "recon_torax":
         import importlib.util
         return importlib.util.find_spec("radai_recon3d_screen") is not None
-    return chave in ("inicio", "lung", "lung_nodulos", "lung_4d", "config", "diagnostico", "creditos", "termos",
+    return chave in ("inicio", "lung", "lung_4d", "config", "diagnostico", "creditos", "termos",
                      "politica", "bibliografia")
 
 

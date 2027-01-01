@@ -38,7 +38,7 @@ def _perfil_pelve_dicom(pasta, uid):
 
 
 def rotear_pelve_auto(escolha, regioes, pasta, uid, log=None):
-    """Decisão local da série. Preserva as demais regiões e protocolos manuais."""
+    """O sexo do cabeçalho, só para as redes das drenagens pélvicas. Não decide o que sai no STUDY."""
     if (escolha.get("modo") != "auto" or escolha.get("modalidade") != "CT"
             or "pelve" not in (regioes or ()) or escolha.get("protocolo_proprio")):
         return escolha
@@ -47,12 +47,8 @@ def rotear_pelve_auto(escolha, regioes, pasta, uid, log=None):
     except (OSError, ValueError, EOFError, TypeError, KeyError, ImportError, RuntimeError):
         perfil, motivo = "pelve", "não foi possível conferir todos os cabeçalhos"
     if log:
-        texto = {
-            "prostata": "Pelve com próstata. Conferir glândula e vesículas.",
-            "ginecologica": "Pelve ginecológica. Conferir anatomia e delinear o útero no Click AI Studio.",
-            "pelve": "Pelve geral. Revisar o protocolo e os órgãos específicos antes de usar.",
-        }[perfil]
-        log("AUTO · %s (%s) Rascunho para revisão médica." % (texto, motivo))
+        texto = {"prostata": "masculino", "ginecologica": "feminino", "pelve": "a definir pela anatomia"}[perfil]
+        log("AUTO · Drenagens pélvicas. Perfil %s (%s). Rascunho para revisão médica." % (texto, motivo))
     return dict(escolha, pelve_auto=perfil)
 
 
@@ -219,10 +215,10 @@ def conferir_regra_a(tasks, achados=None):
         raise AchadoPorOmissao(u"%s" % e)
     if intrusas:
         raise AchadoPorOmissao(
-            u"a lista por topografia do vigia trouxe %d task(s) de ACHADO sem "
+            u"a lista por topografia do Vigia trouxe %d task(s) de ACHADO sem "
             u"ninguem ter pedido: %s. De fabrica nada detecta (REGRA A); "
             u"deteccao roda por ato declarado -- o TASKS do config, ou a caixa "
-            u"no «Rodar agora». A serie NAO roda com esta lista, e o vigia "
+            u"no «Rodar agora». A serie NAO roda com esta lista, e o Vigia "
             u"pausa: e erro de configuracao, e nao da serie."
             % (len(intrusas), u", ".join(intrusas)))
 
@@ -391,7 +387,7 @@ def entregas_a_substituir(arquivos):
     fora = []
     for nome in (arquivos or ()):
         n = str(nome)
-        if n.startswith(("RS_RadAI_STUDY_LUNG_", "RS_RadAI_NOD_LUNG_", "RS_RadAI_ITV4D_")):
+        if n.startswith(("RS_RadAI_STUDY_LUNG_", "RS_RadAI_NOD_LUNG_", "RS_RadAI_ITV4D_", "RS_RadAI_ESTUDO_")):
             continue
         if n.startswith(PREFIXO_NOSSO) and n.lower().endswith((".dcm", ".txt")):
             fora.append(n)

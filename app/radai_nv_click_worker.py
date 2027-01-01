@@ -45,11 +45,12 @@ def serve(bundle, folder):
     available, device_idx=max(free,default=(0,0))
     device_name="cuda:%d"%device_idx if available>=3*1024**3 else "cpu"
     parser["device"]="$torch.device(%r)"%device_name
-    # Keep evaluator and network alive; reset the dataset for each prompt.
+
     evaluator = parser.get_parsed_content("evaluator")
     evaluator.amp = evaluator.device.type == "cuda"
     parser.get_parsed_content("checkpointloader")(evaluator)
     transform = parser.get_parsed_content("preprocessing")
+    print(json.dumps({"ready": True, "device": evaluator.device.type}), file=wire, flush=True)
     for line in sys.stdin:
         try:
             request = json.loads(line)

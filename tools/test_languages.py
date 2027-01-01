@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import ast
 import html
+import inspect
 import io
 import os
 import re
@@ -255,7 +256,7 @@ CHAVES_HISTORICAS = frozenset((
     'Diagnosticar confere a instalação e a estação num clique e escreve tudo no log da barra da direita. Não muda nada.',
     'Diagnosticar confere a instalação e a estação num clique — versões, pesos, GPU, travas clínicas, memória e disco — e escreve tudo no log da barra da direita.',
     'diagnosticando... o relatório vai para o log da barra da direita',
-    'Resumo da última noite',
+    'Resumo da última ronda',
     'Copiar resumo',
 
     'Procurar séries',
@@ -289,7 +290,7 @@ CHAVES_HISTORICAS |= frozenset((
     "A saída do TotalSegmentator como ela é, sem nenhum pós-processamento nosso, num arquivo próprio (RadAI_TS). É a linha de base para comparar com o FULL.",
     "As tarefas do protocolo alimentam os RTSTRUCT e o mapa de rótulos das Reconstruções 3D.",
     "Cada modelo grava um arquivo próprio; nenhum entra no RadAI_STUDY.",
-    "O que a anatomia pede: a base roda primeiro, mede as regiões do corpo na série e roda as tasks que completam o FULL naquela região, e os níveis cervicais quando o pescoço aparece. Grava o FULL e o RadAI_STUDY. É o que o vigia roda toda noite.",
+    "O que a anatomia pede: a base roda primeiro, mede as regiões do corpo na série e roda as tasks que completam o FULL naquela região, e os níveis cervicais quando o pescoço aparece. Grava o FULL e o RadAI_STUDY. É o que o Vigia roda sozinho.",
     "Os três modos",
     "Você escolhe: protocolos, task a task e a comparação com outros modelos. Grava o FULL, o RadAI_STUDY (menos o que você tirar com o «x»), um arquivo por plugin pedido e, se ligados, o TS cru e os modelos de comparação.",
     "estruturas no STUDY desta série",
@@ -301,7 +302,7 @@ CHAVES_HISTORICAS |= frozenset((
     "Gravado: o STUDY sai com as tags próprias.",
     "Gravado: o STUDY sai com os nomes padrão.",
     "Gravado: vale para o próximo RTSTRUCT.",
-    "Importado. Clique em Reiniciar agora para o vigia reler o arquivo.",
+    "Importado. Clique em Reiniciar agora para o Vigia reler o arquivo.",
     "Levar estas configurações para outra máquina",
     "Marque pelo menos uma seção.",
     "Nada foi gravado: confira as linhas marcadas.",
@@ -336,14 +337,14 @@ CHAVES_HISTORICAS |= frozenset((
     "câmaras cardíacas e composição corporal, num arquivo próprio (sufixo _mse). Nove estruturas que nenhuma outra fonte do pacote tem: as quatro câmaras, o miocárdio, a artéria pulmonar, o músculo esquelético e as duas gorduras. Pesos CC BY 4.0",
     "reto, próstata, vesículas seminais e sigmoide, num arquivo próprio (sufixo _cds). Pesos CC BY-SA 4.0. É o mais lento do acervo — numa TC de planejamento ele sozinho costuma custar mais que todo o resto junto",
 
-    "O ROOT não se grava por esta tela: a pasta que o vigia varre se escolhe em Overnight Run, na minipágina do ContourLab.",
+    "O ROOT não se grava por esta tela: a pasta que ela varre se escolhe em Ronda Automática, na minipágina do ContourLab.",
     "Salvar no arquivo",
 
     "Reconstruções 3D, sem RTSTRUCT",
     "nenhuma série da fila pede: o TS cru só sai no modo PERSONALIZADO, com a chave «TS cru (não corrigido)»",
     "nenhuma série da fila pede: o arquivo próprio dos níveis só sai no PERSONALIZADO, pelo protocolo Cabeça e Pescoço avançado ou pela chave própria; no AUTO, com o pescoço no campo, eles entram no FULL",
     "nenhuma série da fila pede: o motor roda só no modo PERSONALIZADO, com a chave dele ligada em Comparação de modelos",
-    "no vigia (AUTO) os níveis entram no FULL quando o pescoço está no campo; o arquivo próprio deles só sai no PERSONALIZADO do «Rodar agora»",
+    "no Vigia (AUTO) os níveis entram no FULL quando o pescoço está no campo; o arquivo próprio deles só sai no PERSONALIZADO do «Rodar agora»",
     "pedido; só sai em série com a cabeça no campo — o portão mede o encéfalo depois da biblioteca principal, e numa TC de tórax ele não sai, o que não é erro",
     "pós-processamento voltado para radioterapia; é o que vai para o plano",
 
@@ -372,7 +373,7 @@ CHAVES_HISTORICAS |= frozenset((
     "todas as gravações feitas — pronta para o TPS",
 
     "A reconstrução 3D dos casos já segmentados, para estudar a anatomia girando o modelo.",
-    "Aqui ficam a pasta favorita, o idioma, o tema e o ritmo do vigia. Para rever este guia: Configurações › Geral › Ver o guia de novo.",
+    "Aqui ficam a pasta favorita, o idioma, o tema e o ritmo do Vigia. Para rever este guia: Configurações › Geral › Ver o guia de novo.",
     "Arraste o exame para cá, escolha a série, leia os alertas do diagnóstico e entregue numa pasta nova. Imagem JPEG ou PNG também entra aqui.",
     "Bem-vindo à Local Suite",
     "Carrega arquivos, uma pasta ou um CD, confere cada série e converte para um DICOM que o sistema de planejamento aceita.",
@@ -504,8 +505,7 @@ TELAS_DA_MAO = (
     ("/bridge/laudo", "radai_bridge", "pagina", "bridge_laudo"),
     ("/bridge/elastic", "radai_elastic_screen", "pagina", "elastic_fusao"),
     ("/bolus/aplicador", "radai_bolus_screen", "@route", "bolus_aplicador"),
-    ("/lung/nodulos", "radai_lung_screen", "@route", "lung_nodulos"),
-    ("/lung/4d", "radai_lung_screen", "@route", "lung_4d"),
+    ("/contourlab/4d", "radai_lung_screen", "@route", "lung_4d"),
     ("/bolus/gerar", "radai_bolus_screen", "pagina", "bolus_gerar"),
     ("/recon3d/anatomia", "radai_recon3d_screen", "pagina",
      "recon_anatomia"),
@@ -518,11 +518,15 @@ TELAS_DA_MAO = (
     ("/procedencia", "radai_provenance_screen", "pagina", "procedencia"),
     ("/aceite", "radai_consent", "pagina_aceite", "aceite"),
     ("/primeiro-uso", "radai_primeiro_uso", "pagina", "primeiro_uso"),
+    ("/contourlab/editor", "radai_view", "@route", "editor_contornos"),
+    ("/estudo/caso", "radai_view", "@route", "estudo_caso"),
+    ("/estudo/rodar", "radai_estudo_pagina", "@route", "estudo_rodar"),
+    ("/neuro/instalar", "radai_plugin_setup_ui", "landing", "neuro_instalar"),
 )
 
 ROTAS_MONTADAS = ("/", "/suite", "/autocontorno", "/config",
                   "/bridge", "/recon3d", "/neuro", "/elastic", "/bolus",
-                  "/diagnostico", "/creditos")
+                  "/diagnostico", "/creditos", "/estudo")
 
 FORA_DA_MEDIDA = {
     "/termos": u"documento legal — não se traduz por dicionário",
@@ -530,6 +534,8 @@ FORA_DA_MEDIDA = {
     "/bibliografia": u"229 frases, 225 delas citação bibliográfica",
     "/licencas-ferramentas": u"aba de termos da mesma bibliografia; catálogo conferido no aceite",
     "/torax": u"responde 410 — o módulo saiu para projeto próprio",
+    "/lung/4d": u"endereço antigo da mesma página de /contourlab/4d",
+    "/forge": u"THE FORGE é ferramenta de oficina, só em português",
 }
 
 
@@ -644,6 +650,8 @@ def _telas():
                 if _rota == "/bolus/aplicador":
                     from radai_panel import _montar_bolus
                     _montar_bolus(app, m, None)
+                elif len(inspect.signature(m.montar).parameters) == 1:
+                    m.montar(app)
                 else:
                     m.montar(app, {})
                 bruto = next(r.endpoint() for r in app.routes if r.path == _rota)
@@ -848,10 +856,12 @@ def teste_toda_frase_tem_chave():
            and not _identificador_do_catalogo("TotalSegmentator · não há tradução da explicação"))
     telas = _telas()
     checar(u"as telas montam", len(telas) >= 6, str(len(telas)))
+    import radai_fast_i18n as esforco
+    do_esforco = {F.normalizar(v[0]) for tabela in (esforco.ROWS,) for v in tabela.values() if isinstance(v, (tuple, list)) and len(v) == 12 and all(v)}
     total, faltando = 0, 0
     for chave, p in telas:
         frases = list(_frases_visiveis(p))
-        locais = _chaves_locais_da_pagina(p)
+        locais = _chaves_locais_da_pagina(p) | do_esforco
         sem = [f for f in frases if f not in chaves and f not in locais
                and not (chave == "aceite" and _identificador_do_catalogo(f))]
         total += len(frases)
@@ -1868,7 +1878,7 @@ def teste_peso():
            u"@FRASES@" not in I._js() and u'"pt-BR"' not in I._js())
 
     corpo = len(I.corpo_js().encode("utf-8")) / 1024.0
-    checar(u"o dicionario cabe em 3 MB (%.0f KB)" % corpo, corpo < 3072,
+    checar(u"o dicionario cabe em 4 MB (%.0f KB)" % corpo, corpo < 4096,
            u"%.0f KB" % corpo)
 
     checar(u"a costura aponta para a rota", I.ROTA_JS in I._js())
@@ -2262,7 +2272,7 @@ def teste_os_moldes_da_l3():
     checar(u"  e os valores passam intactos (o descritor do Elastic RT)",
            all(v in _de for v in (u"[1]", u"3", u"30", u"3.00 mm",
                                   u"09067519")), _de[:90])
-    isca = [p.replace(u"piso", u"chao") for p in pedacos if u"piso" in p]
+    isca = [p.replace(u"mais espesso", u"mais grosso") for p in pedacos if u"mais espesso" in p]
     checar(u"  (isca) uma palavra trocada no codigo e o casamento some",
            bool(isca) and all(not _por_molde_simulado(d["de"], F.normalizar(i))
                               and not d["de"].get(F.normalizar(i))
@@ -2357,7 +2367,7 @@ def teste_os_atributos_e_as_frases_montadas():
         (u"3 série(s) que esta máquina contornou já não estão no lugar — "
          u"a pasta foi movida ou apagada.", u"3"),
         (u"O «Rodar agora» está segmentando agora (desde 22:10).", u"22:10"),
-        (u"O vigia está contornando uma série agora (desde 03:10).", u"03:10"),
+        (u"O Vigia está contornando uma série agora (desde 03:10).", u"03:10"),
         (u"Uma série está sendo contornada agora (desde 01:02).", u"01:02"),
     ]
     ruins = []

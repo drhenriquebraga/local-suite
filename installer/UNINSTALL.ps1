@@ -138,7 +138,7 @@ $PRESERVAVEL = @("radai_watcher.config", "_dados.txt", "_bundle.txt",
                  "calibracao", "registro", "radai_status.json",
                  "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
                     ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
-                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json")
+                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json", "local-suite-novidades-vista.json")
 $achados = @()
 foreach ($n in $PRESERVAVEL) {
     if (Test-Path -LiteralPath (Join-Path $AQUI $n)) { $achados += $n }
@@ -149,7 +149,7 @@ foreach ($f in (Get-ChildItem -LiteralPath $AQUI -Filter "*.log" -File -ErrorAct
 
 Diga ""
 Diga "  WILL BE DELETED"
-Diga ("    a pasta inteira: " + $AQUI)
+Diga ("    the whole folder: " + $AQUI)
 Diga "    the desktop shortcut and the Start menu one"
 Diga "    this program entry in _instalados.json"
 Diga ""

@@ -358,9 +358,9 @@ def teste_pagina_tem_o_essencial():
                          (u"Compilador", "/compilador")):
         checar(u"  e o cartao `%s` nao esta mais aqui (foi para /config)" % _fora,
                (u'class="md-fer" href="%s"' % _rota) not in p, _rota)
-    checar(u"a mini-pagina oferece Overnight Run · Vigia em /vigia",
+    checar(u"a mini-pagina oferece Vigia & Ronda Automática em /vigia",
            u'class="md-fer" href="/vigia"' in p
-           and u"overnight run · vigia" in plano(p))
+           and u"vigia & ronda automática" in plano(p).replace(u"&amp;", u"&"))
     import radai_todo as _todo
     _bar = _todo.barra()
     checar(u"  e a pergunta «o que esta maquina faz?» continua respondida",
@@ -725,7 +725,7 @@ def teste_config_tem_as_acoes_no_topo():
            and "pedir('/api/config/estacao/salvar',body)" in radai_config_painel.JS
            and "Gravado: vale para a próxima série." in radai_config_painel.JS)
     checar("a faixa indica alterações pendentes no vigia e como aplicá-las",
-           "mudancas que o vigia em execucao ainda nao usa" in p
+           "mudancas que o Vigia em execucao ainda nao usa" in p
            and "Clique em <b>Reiniciar agora</b>" in p)
     checar("e a recarga bem-sucedida pinta a faixa de verde",
            ".faixa.ok{" in p and "'ok'" in p)
@@ -986,6 +986,9 @@ def teste_tela_de_config_no_ar():
 
         checar("a tela de configuracoes responde em /config",
                bool(tela) and "Configura" in tela)
+        checar("  e o Sobre diz quem montou a instalacao e o aceite registrado nela",
+               "baixados por Teste diretamente" in tela
+               and re.search(r"Termos de uso aceitos</a> <b>[\d.]+</b>.{0,80}<b dir=\"ltr\">\d{4}-\d\d-\d\d</b>", tela))
         checar("/api/config responde", api is not None)
         if api is None:
             return
@@ -1103,7 +1106,7 @@ def teste_reiniciar_aplica_sem_fechar_o_programa():
 
     try:
         no_ar = esperar(lambda p: p.get("vigia") is not None, 60)
-        checar("o vigia subiu", no_ar)
+        checar("o Vigia subiu", no_ar)
         if not no_ar:
             return
         checar("subiu inerte, sem ROOT", (painel().get("vigia") or {}).get("root") == "")
@@ -1238,7 +1241,7 @@ def teste_o_vigia_grava_o_root_pela_pagina():
                 break
             except Exception:
                 time.sleep(0.5)
-        checar("o vigia subiu", subiu)
+        checar("o Vigia subiu", subiu)
         checar("  e quem responde na porta e o vigia deste teste",
                proc.poll() is None, u"o processo saiu com %s" % proc.poll())
         if not subiu or proc.poll() is not None:
@@ -1495,8 +1498,8 @@ def teste_a_config_tem_cartoes_de_funcao():
     checar(u"os cartoes seguem a ordem das secoes",
            [a for a, _b in alvos] == [x for x in secoes if x in dict(alvos)],
            u"%s | %s" % ([a for a, _b in alvos], secoes))
-    checar(u"a ultima secao e o Desinstalar", secoes and secoes[-1] == "secDesinst",
-           str(secoes))
+    checar(u"as ultimas secoes sao o Desinstalar e o Sobre",
+           secoes[-2:] == ["secDesinst", "ps_sobre"], str(secoes))
     for fora, rot in (("ps_calib", u"Calibracao e relatorios"),
                       ("ps_procedencia", u"Procedencia das estruturas"),
                       ("ps_fechar", u"Encerrar o programa"),
@@ -1508,8 +1511,8 @@ def teste_a_config_tem_cartoes_de_funcao():
            u"O que o vigia varre" not in pag.split(u"var GRUPOS=")[-1][:900]
            and u"Bibliotecas do TotalSegmentator" not in pag.split(u"var GRUPOS=")[-1][:900])
     nums = _re.findall(r'<span class="ps-num"[^>]*>(\d+)</span>', corpo)
-    checar(u"os numeros do HTML ja nascem 1..11, sem repetir; o Sobre nao tem numero",
-           nums == [str(i) for i in range(1, 12)], str(nums))
+    checar(u"os numeros do HTML ja nascem 1..12, sem repetir",
+           nums == [str(i) for i in range(1, 13)], str(nums))
     cnums = _re.findall(r'<span class="n">(\d+)</span>', corpo)
     checar(u"  e os dos cartoes tambem", cnums == nums, str(cnums))
     checar(u"o seletor de idioma tem as duas ancoras no mesmo elemento",
@@ -1739,16 +1742,21 @@ def teste_nenhuma_pagina_busca_recurso_na_internet():
 _PRIMEIRO_USO_VELHO = (u"No Vigia", u"Configurações, preencha a pasta",
                        u"Configuracoes, informe a pasta", u"mostra o tutorial",
                        u"Radioterapia.AI - Auto Contorno", u"Rodar agora",
-                       u"Incluir Overnight Run")
-_CARTAO_OVERNIGHT = u"Overnight Run · Vigia"
+                       u"Incluir Ronda Automatica", u"Incluir Ronda Automática")
+_CARTAO_OVERNIGHT = u"Vigia & Ronda Automatica"
 
 
 def _em_ingles(t):
     """O roteiro do INSTALL.ps1 sai em inglês; a conferência usa os nomes em português."""
-    for en, pt in ((u"open the Overnight Run card", u"abra o cartao " + _CARTAO_OVERNIGHT),
+    for en, pt in ((u"open the Watcher & Automatic Rounds card", u"abra o cartao " + _CARTAO_OVERNIGHT),
                    (u"a favorite folder", u"a pasta favorita"), (u"shortcut", u"atalho")):
         t = t.replace(en, pt)
     return t
+
+
+def _sem_acento(t):
+    import unicodedata
+    return u"".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c))
 
 
 def _primeiro_uso_divergente(t, ferramentas, atalho):
@@ -1759,7 +1767,7 @@ def _primeiro_uso_divergente(t, ferramentas, atalho):
             fora.append(u"cita «%s»" % v)
     if u"ContourLab" not in tt or _CARTAO_OVERNIGHT not in tt:
         fora.append(u"nao aponta o cartao «%s» no ContourLab" % _CARTAO_OVERNIGHT)
-    if not any(f[0] == "vigia" and f[2:4] == (_CARTAO_OVERNIGHT, "/vigia")
+    if not any(f[0] == "vigia" and (_sem_acento(f[2]), f[3]) == (_CARTAO_OVERNIGHT, "/vigia")
                for f in ferramentas):
         fora.append(u"o ContourLab nao tem o cartao «%s» em /vigia" % _CARTAO_OVERNIGHT)
     if u"atalho" in tt and atalho and atalho not in tt:
@@ -1802,9 +1810,9 @@ def teste_o_primeiro_uso_aponta_o_que_existe():
            len(textos) >= 2 and all(t for _n,t in textos), [n for n,t in textos])
     for nome, t in textos:
         div = _primeiro_uso_divergente(t, ferramentas, atalho)
-        checar("%s aponta o card Overnight Run · Vigia no ContourLab" % nome,
+        checar("%s aponta o card Vigia & Ronda Automática no ContourLab" % nome,
                not div, "; ".join(div))
-    velho = textos[0][1].replace(_CARTAO_OVERNIGHT, u"Rodar agora, Incluir Overnight Run")
+    velho = textos[0][1].replace(_CARTAO_OVERNIGHT, u"Rodar agora, Incluir Ronda Automatica")
     checar("  isca: a instrucao antiga do Rodar agora reprova",
            bool(_primeiro_uso_divergente(velho, ferramentas, atalho)))
     renomeado = [f[:2] + (u"X",) + f[3:] if f[0] == "vigia" else f
@@ -2326,7 +2334,7 @@ def teste_a_ajuda_do_config_diz_a_v82():
 def _hnlnl_diz_a_v82(t):
     if not t:
         return False
-    return (u"série do vigia" in t
+    return (u"série do Vigia" in t
             and u"Estudo Cabeça e Pescoço" in t
             and u"não esta chave" in t
             and u"Padrão do «Rodar agora»" not in t
@@ -2675,6 +2683,21 @@ _MEDIR_CARTOES = u"""async () => {
 }"""
 
 
+_VOLTAS = (("visibilitychange", "ps_sobre", u"Nome Corrigido"), ("focus", "ps_sobre", u"Outra Pessoa"),
+           ("focus", "secDesinst", u"Terceiro Nome"))
+_MEDIR_VOLTA = u"""async ([evento, secao]) => {
+  cfgMostrar(secao);
+  const frase = () => document.querySelector('#ps_sobre .cfg-build p').textContent;
+  const antes = frase(), aberta = document.getElementById(secao);
+  const link = aberta.querySelector('.cfg-build a') || aberta.querySelector('.ps-cab');
+  link.focus();
+  (evento === 'focus' ? window : document).dispatchEvent(new Event(evento));
+  for (let i = 0; i < 80 && frase() === antes; i++) await new Promise(r => setTimeout(r, 100));
+  await new Promise(r => setTimeout(r, 300));
+  return {antes: antes, depois: frase(), foco: document.activeElement === link};
+}"""
+
+
 def _servir(app, porta):
     import threading
     import uvicorn
@@ -2745,6 +2768,9 @@ def medir_config_no_navegador(pagina_config=None):
                         except Exception:
                             pass
                         fora["cartoes_1280"] = pg.evaluate(_MEDIR_CARTOES)
+                        for ev, sec, nome in _VOLTAS:
+                            radai_config.escrever(arq, {"CLINICA_REBUILD": nome})
+                            fora["volta_%s_%s" % (ev, sec)] = pg.evaluate(_MEDIR_VOLTA, [ev, sec])
                     ctx.close()
             finally:
                 nav.close()
@@ -2821,11 +2847,20 @@ def teste_config_no_navegador():
                str(c))
     _nums = cc.get("nums") or []
     checar(u"[1280 px] as secoes sao numeradas 1..N, sem repetir",
-           _nums == [str(i) for i in range(1, len(_nums) + 1)] and len(_nums) == 11,
+           _nums == [str(i) for i in range(1, len(_nums) + 1)] and len(_nums) == 12,
            str(_nums))
     checar(u"[1280 px] o «Usar este valor» da recomendacao troca o DEVICE "
            u"para auto (ele procurava `[name=DEVICE]`, e o campo tem `id`)",
            cc.get("recomendacao") == "auto", str(cc.get("recomendacao")))
+    velho = u"Teste"
+    for ev, sec, nome in _VOLTAS:
+        vt = m.get("volta_%s_%s" % (ev, sec)) or {}
+        checar(u"[1280 px] o nome trocado fora aparece no Sobre na volta (%s, "
+               u"%s aberta), e o foco fica onde estava" % (ev, sec),
+               velho in (vt.get("antes") or u"")
+               and vt["depois"] == vt["antes"].replace(velho, nome)
+               and vt.get("foco") is True, str(vt))
+        velho = nome
     _dg = cc.get("diag") or {}
     checar(u"[1280 px] a secao do Diagnosticar tem o botao dele e nao tem "
            u"mais o Otimizar, e o iframe do log do ambiente nao voltou",
@@ -3155,7 +3190,7 @@ def teste_o_cartao_de_atualizar_da_o_link_permanente():
         t6 = _config(gh)
     finally:
         RV.para_a_tela = real
-    checar(u"com versao nova, o cartao tem o «Atualizar agora», que chama a "
+    checar(u"com versao nova, o cartao tem o «Atualizar o código e remontar», que chama a "
            u"atualizacao com um clique", u'id="btAtuAgora"' in t5
            and u"window.radaiAtualizarAgora()" in t5 and not _sobra(t5),
            str(_sobra(t5)))
@@ -3165,7 +3200,7 @@ def teste_o_cartao_de_atualizar_da_o_link_permanente():
     checar(u"antes de consultar a versao, o botao fica oculto e o SETUP offline continua disponivel",
            'id="btAtuAgora" hidden' in t6 and 'id="btSetupOffline"' in t6)
     checar(u"a ajuda distingue a consulta e o download apos o clique",
-           "clique em Atualizar agora para baixar e conferir o instalador" in t5)
+           "clique em Atualizar o código e remontar para baixar e conferir o código e remontar a Suite nesta estação" in t5)
 
 
 def teste_o_primeiro_uso_grava_tps_e_pasta():
@@ -3354,7 +3389,7 @@ FRASES_DO_JS_DA_CASCA = (
     u"Nada foi gravado: confira as linhas marcadas.",
     u"Gravado: vale para a próxima série.",
     u"Nada foi gravado: confira os campos marcados.",
-    u"Importado. Clique em Reiniciar agora para o vigia reler o arquivo.",
+    u"Importado. Clique em Reiniciar agora para o Vigia reler o arquivo.",
     u"O arquivo foi para a pasta de downloads do navegador.",
 )
 
@@ -3670,8 +3705,8 @@ def teste_o_primeiro_uso_no_navegador():
     corpo = _re.sub(u"(?s)<script.*?</script>", u"", PU.PAGINA)
     checar(u"a tela diz onde se ajusta o anel (Xio / Focal em Configuracoes > Geral)",
            u"Usa Xio / Focal? Ajuste em Configurações, na seção Geral." in corpo)
-    checar(u"  e diz que a favorita nao muda a pasta que o vigia varre",
-           u"Ela não muda a pasta que o vigia varre." in corpo)
+    checar(u"  e diz que o Vigia procura os exames na favorita",
+           u"Os seletores de pasta abrem nela, e é nela que o Vigia procura os exames." in corpo)
 
 
 def _canto_no_navegador(largura=1280):

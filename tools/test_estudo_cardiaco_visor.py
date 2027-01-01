@@ -166,6 +166,7 @@ class Visor(unittest.TestCase):
         self.assertNotEqual(self.pontos(estudo.ESTRUTURAS[0][3]), antes, "girar muda os contornos")
 
         self.recon.click()
+        self.p.locator('.rce-scene-refresh').click()
         self.p.wait_for_function("!RadaiContourEditor.current().study3d && RadaiContourEditor.current().sceneComplete", timeout=30000)
         self.assertEqual((self.estilo(), self.legenda.is_visible()), ("Volumes", False))
         self.assertEqual(self.botao.get_attribute("aria-expanded"), "false")

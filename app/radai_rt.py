@@ -9,13 +9,24 @@ import radai_geom
 
 VERSAO_RT = "1.0"
 PROCEDENCIA_SUBPIXEL = "NeuroRT / contornos subpixel 1"
+PROCEDENCIA_SUBPIXEL_LESAO = "NeuroRT, borda fina / contornos subpixel 1"
 PROCEDENCIA_SUBPIXEL_PRV = "PRV_DA / contornos subpixel 1"
 PROCEDENCIA_SUBPIXEL_VASOS = "LungVessels / contornos subpixel 1"
+PROCEDENCIA_SUBPIXEL_PELVE = "Pelve C19 / contornos subpixel 1"
+SUBPIXEL = " / contornos subpixel 1"
+
+PROCEDENCIA_POR_ORIGEM = {"pelve_c19": PROCEDENCIA_SUBPIXEL_PELVE, "drenagens_mama": "Drenagens da mama" + SUBPIXEL}
+
+
+def procedencia_subpixel(fonte):
+    """A fonte da estrutura seguida da marca de contorno abaixo do pixel, nas 64 letras que o campo leva."""
+    fonte, cabe = str(fonte).replace("Local Suite / ", ""), 64 - len(SUBPIXEL)
+    return (fonte if len(fonte) <= cabe else fonte.split(" (")[0][:cabe]) + SUBPIXEL
 
 
 def usa_plano_da_imagem(roi):
     # GUARDA: RTSTRUCT gerado por versão anterior traz outra origem antes da barra; o sufixo decide.
-    return str(getattr(roi, "ROIGenerationDescription", "")).endswith(" / contornos subpixel 1")
+    return str(getattr(roi, "ROIGenerationDescription", "")).endswith(SUBPIXEL)
 
 _ENGINE = None
 

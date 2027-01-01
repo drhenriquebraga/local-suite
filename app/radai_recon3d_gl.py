@@ -399,3 +399,212 @@ function r3gLinha(V, pts, mvp, px, cor, traco){
  r3gLiso(V, false);
 }
 """
+
+# GUARDA: separada de JS porque as outras telas embutem JS inteiro e têm de continuar iguais. Só WebGL 2.
+JS_LUZ = r"""
+const R3L_VS=`#version 300 es
+in vec3 aPos; in vec3 aNrm; uniform mat4 uMVP; uniform mat3 uNrm; out vec3 vN;
+#ifdef SOMBRA
+uniform mat4 uLuz; out vec3 vS;
+#endif
+void main(){
+#ifdef SOMBRA
+ vS=(uLuz*vec4(aPos+aNrm,1.)).xyz*.5+.5;
+#endif
+ vN=uNrm*aNrm; gl_Position=uMVP*vec4(aPos,1.); }`;
+const R3L_FS=`#version 300 es
+precision highp float; precision highp sampler2DShadow;
+uniform vec3 uCor; uniform float uAlfa; uniform bool uBorda;
+in vec3 vN; out vec4 oCor;
+#ifdef OCLUSAO
+uniform sampler2D uAO;
+#endif
+#ifdef SOMBRA
+uniform sampler2DShadow uMapa; uniform float uSuave; in vec3 vS;
+#endif
+void main(){
+ vec3 n=normalize(vN); if(n.z<0.) n=-n;
+ float ao=1., som=1.;
+#ifdef OCLUSAO
+ { vec2 t=gl_FragCoord.xy*.5-.5; ivec2 i=ivec2(floor(t)), lim=textureSize(uAO,0)-1; vec2 f=fract(t); float s=0., w=0.;
+   for(int k=0;k<4;k++){ ivec2 d=ivec2(k&1,k>>1); vec4 v=texelFetch(uAO,clamp(i+d,ivec2(0),lim),0);
+    vec2 g=mix(1.-f,f,vec2(d)); float p=(g.x*g.y+.02)/(1e-4+abs(dot(v.gba,vec3(1.,1./255.,1./65025.))-gl_FragCoord.z));
+    s+=v.r*p; w+=p; }
+   ao=pow(s/w,.75); }
+#endif
+#ifdef SOMBRA
+ { float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853, s=0.;
+   for(int k=0;k<8;k++){ float r=sqrt((float(k)+.5)/8.)*uSuave, t=a+float(k)*2.3999632;
+     s+=texture(uMapa,vec3(vS.xy+r*vec2(cos(t),sin(t)),vS.z)); }
+   som=mix(1.,s/8.,.42); }
+#endif
+ vec3 L=normalize(vec3(-.35,.5,1.));
+ float d=max(dot(n,L),0.), s=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),40.);
+ float lado=max(dot(n,normalize(vec3(.8,.05,.6))),0.), tras=max(dot(n,normalize(vec3(.25,.75,-.45))),0.);
+ vec3 c=uCor*((.26+n.y*.05+lado*.06+tras*.10)*ao+.74*d*mix(1.,som,.8)*mix(1.,ao,.8))+.36*mix(vec3(1.),uCor,.45)*s*som*ao;
+ oCor=vec4(min(c,vec3(1.)), uBorda ? clamp(uAlfa*mix(.55,3.2,pow(1.-n.z,2.2)),0.,.85) : uAlfa);
+}`;
+const R3L_VS_Z=`#version 300 es
+in vec3 aPos; uniform mat4 uMVP; void main(){ gl_Position=uMVP*vec4(aPos,1.); }`;
+const R3L_FS_Z=`#version 300 es
+precision mediump float; void main(){}`;
+const R3L_VS_ORLA=`#version 300 es
+in vec3 aPos; in vec3 aNrm; uniform mat4 uMVP; uniform mat3 uNrm; uniform vec2 uPasso;
+void main(){ vec2 n=(uNrm*aNrm).xy; gl_Position=uMVP*vec4(aPos,1.); gl_Position.xy+=n/max(length(n),1e-4)*uPasso; }`;
+const R3L_FS_ORLA=`#version 300 es
+precision mediump float; out vec4 o; void main(){ o=vec4(1.,.886,.588,1.); }`;
+const R3L_VS_TELA=`#version 300 es
+void main(){ gl_Position=vec4(vec2((gl_VertexID&1)*4-1,(gl_VertexID>>1)*4-1),0.,1.); }`;
+const R3L_FS_FUNDO=`#version 300 es
+precision highp float; uniform vec2 uTela; out vec4 o;
+void main(){ vec2 p=gl_FragCoord.xy/uTela-vec2(.5,.54); p.x*=uTela.x/uTela.y;
+ float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+ o=vec4(mix(vec3(.062,.098,.158),vec3(.012,.02,.036),smoothstep(.05,.95,length(p)))+r/255.,1.); }`;
+const R3L_FS_AO=`#version 300 es
+precision highp float; uniform highp sampler2D uZ; uniform vec3 uMM; out vec4 o;
+vec3 P(ivec2 q){ return vec3(vec2(q)*uMM.xy,-texelFetch(uZ,q,0).r*uMM.z); }
+void main(){ const float RAIO=64.; ivec2 q=ivec2(gl_FragCoord.xy), T=textureSize(uZ,0)-1; float z0=texelFetch(uZ,q,0).r;
+ if(z0>=1.){ o=vec4(1.); return; }
+ vec3 p=P(q), l=p-P(max(q-ivec2(1,0),ivec2(0))), r=P(min(q+ivec2(1,0),T))-p,
+      d=p-P(max(q-ivec2(0,1),ivec2(0))), u=P(min(q+ivec2(0,1),T))-p;
+ vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r, abs(d.z)<abs(u.z)?d:u));
+ float a0=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853, s=0., pr=min(RAIO/uMM.x,96.);
+ for(int k=0;k<14;k++){ float t=(float(k)+.5)/14., a=a0+float(k)*5.0832;
+  ivec2 e=clamp(q+ivec2(pr*t*vec2(cos(a),sin(a))),ivec2(0),T); if(texelFetch(uZ,e,0).r>=1.) continue;
+  vec3 v=P(e)-p; float vv=dot(v,v);
+  s+=max(1.-vv/(RAIO*RAIO),0.)*max(dot(v,n)-.03*RAIO*t-.3,0.)/(sqrt(vv)+.02); }
+ vec3 e=fract(z0*vec3(1.,255.,65025.));
+ o=vec4(clamp(1.-s*3.6/14.,0.,1.),e-vec3(e.yz/255.,0.)); }`;
+const R3L_FS_BORRA=`#version 300 es
+precision highp float; uniform highp sampler2D uT; uniform ivec2 uD; uniform float uEsc; out vec4 o;
+void main(){ ivec2 q=ivec2(gl_FragCoord.xy), T=textureSize(uT,0)-1; vec4 c=texelFetch(uT,q,0); const vec3 K=vec3(1.,1./255.,1./65025.);
+ float z=dot(c.gba,K), s=c.r, w=1.;
+ for(int k=-3;k<=3;k++){ if(k==0) continue; vec4 v=texelFetch(uT,clamp(q+uD*k,ivec2(0),T),0);
+  float g=exp(-float(k*k)*.12)*max(0.,1.-abs(dot(v.gba,K)-z)*uEsc); s+=v.r*g; w+=g; }
+ o=vec4(s/w,c.gba); }`;
+
+function r3lSoftware(gl){
+ const info=gl.getExtension('WEBGL_debug_renderer_info');
+ return /swiftshader|llvmpipe|basic render|software/i.test(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'');
+}
+function r3lLuz(V){
+ const gl=V.gl,LADO=1024,vazio=gl.createVertexArray(),programas=[];
+ function programa(vs,fs){
+  const p=gl.createProgram(),v=r3gCompilar(gl,gl.VERTEX_SHADER,vs),f=r3gCompilar(gl,gl.FRAGMENT_SHADER,fs);
+  if(!v||!f)throw Error('LUZ');
+  gl.attachShader(p,v);gl.attachShader(p,f);gl.bindAttribLocation(p,0,'aPos');gl.bindAttribLocation(p,1,'aNrm');gl.linkProgram(p);
+  gl.deleteShader(v);gl.deleteShader(f);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error('LUZ');
+  const L={};programas.push(p);
+  for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)-1;i>=0;i--){const n=gl.getActiveUniform(p,i).name;L[n]=gl.getUniformLocation(p,n);}
+  return {p,L};
+ }
+ const pronto=[],doTipo=i=>{
+  const com=t=>t.replace('\n','\n'+(i&1?'#define OCLUSAO\n':'')+(i&2?'#define SOMBRA\n':''));
+  return pronto[i]||(pronto[i]=programa(com(R3L_VS),com(R3L_FS)));
+ };
+ let z,fundo,ao,borra,orla,telas=null,mapa=null;
+ function textura(w,h,interno,formato,tipo,filtro){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,interno,w,h,0,formato,tipo,null);
+  for(const [q,x] of [['MIN_FILTER',filtro],['MAG_FILTER',filtro],['WRAP_S',gl.CLAMP_TO_EDGE],['WRAP_T',gl.CLAMP_TO_EDGE]])
+   gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+q],x);
+  return t;
+ }
+ function alvo(w,h,deCor,filtro){
+  const t=deCor?textura(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,filtro):textura(w,h,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,filtro);
+  const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,deCor?gl.COLOR_ATTACHMENT0:gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,t,0);
+  gl.drawBuffers([deCor?gl.COLOR_ATTACHMENT0:gl.NONE]);
+  return {t,f};
+ }
+ function soltarAlvos(lista){lista.forEach(a=>{gl.deleteTexture(a.t);gl.deleteFramebuffer(a.f);});}
+ function usar(P,texturas){
+  gl.useProgram(P.p);
+  texturas.forEach(([nome,t,i])=>{if(!P.L[nome])return;gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(P.L[nome],i);});
+  gl.activeTexture(gl.TEXTURE0);
+ }
+ function malha(o){gl.bindVertexArray(o.vao);gl.drawElements(gl.TRIANGLES,o.n,o.tipo,0);}
+ function tela(P){gl.bindVertexArray(vazio);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
+ function profundidade(lista,matriz){
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(z.p);for(const i of lista){gl.uniformMatrix4fv(z.L.uMVP,false,matriz(i));malha(i.object);}
+ }
+ function oclusao(c){
+  const w=Math.max(1,c.w>>1),h=Math.max(1,c.h>>1);
+  if(!telas||telas.w!==w||telas.h!==h){
+   if(telas)soltarAlvos(telas.lista);
+   telas={w,h,lista:[alvo(w,h,false,gl.NEAREST),alvo(w,h,true,gl.NEAREST),alvo(w,h,true,gl.NEAREST)]};
+  }
+  const [fundura,a,b]=telas.lista,mm=2/c.k,porZ=2*c.size/.7;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fundura.f);gl.viewport(0,0,w,h);profundidade(c.solidas,i=>i.mvp);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,a.f);usar(ao,[['uZ',fundura.t,0]]);gl.uniform3f(ao.L.uMM,mm*c.w/w,mm*c.h/h,porZ);tela();
+  for(const [de,para,x,y] of [[a,b,1,0],[b,a,0,1]]){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,para.f);usar(borra,[['uT',de.t,0]]);
+   gl.uniform2i(borra.L.uD,x,y);gl.uniform1f(borra.L.uEsc,porZ/8);tela();
+  }
+  return a.t;
+ }
+ function sombra(c){
+  if(!mapa){
+   mapa=alvo(LADO,LADO,false,gl.LINEAR);gl.bindTexture(gl.TEXTURE_2D,mapa.t);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+  }
+  const {r,u,d}=c.eixos,soma=r.map((v,j)=>-.5*v+.62*u[j]+.8*d[j]),n=Math.hypot(...soma),f=soma.map(v=>v/n);
+  const base=Math.abs(f[2])>.9?[0,1,0]:[0,0,1],vet=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const x=vet(base,f),lx=Math.hypot(...x),dir=x.map(v=>v/lx),alto=vet(f,dir),k=2/c.size;
+  for(const i of c.solidas)i.luz=r3gOrto([...dir,...alto,...f],c.centro.map((v,j)=>v-i.offset[j]),k,k,0,0,k);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,mapa.f);gl.viewport(0,0,LADO,LADO);
+  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,2);profundidade(c.solidas,i=>i.luz);gl.disable(gl.POLYGON_OFFSET_FILL);
+ }
+ function pintar(c,tipo,texturas,borda){
+  const P=doTipo(tipo),L=P.L;usar(P,texturas);
+  gl.uniformMatrix3fv(L.uNrm,false,c.normal);gl.uniform1i(L.uBorda,borda?1:0);
+  if(L.uSuave)gl.uniform1f(L.uSuave,5/c.size);
+  return i=>{
+   gl.uniformMatrix4fv(L.uMVP,false,i.mvp);if(L.uLuz)gl.uniformMatrix4fv(L.uLuz,false,i.luz);
+   gl.uniform3f(L.uCor,i.object.cor[0]/255,i.object.cor[1]/255,i.object.cor[2]/255);gl.uniform1f(L.uAlfa,i.alpha);
+   malha(i.object);
+  };
+ }
+ try{
+  z=programa(R3L_VS_Z,R3L_FS_Z);fundo=programa(R3L_VS_TELA,R3L_FS_FUNDO);ao=programa(R3L_VS_TELA,R3L_FS_AO);
+  borra=programa(R3L_VS_TELA,R3L_FS_BORRA);orla=programa(R3L_VS_ORLA,R3L_FS_ORLA);doTipo(0);doTipo(1);
+ }catch(_){return null;}
+ return {
+  temSombra(){try{return !!(doTipo(2)&&doTipo(3));}catch(_){return false;}},
+  preparar(o){
+   o.vao=gl.createVertexArray();gl.bindVertexArray(o.vao);
+   [o.vbo,o.nbo].forEach((b,i)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,0);});
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,o.ibo);gl.bindVertexArray(null);
+  },
+  // GUARDA: sai com o VAO padrão ligado e a profundidade das sólidas na tela, que a linha usa depois.
+  desenhar(c){
+   const usaAO=c.oclusao&&c.solidas.length>0,usaSombra=c.sombra&&c.solidas.length>0,texturas=[];
+   if(usaSombra){sombra(c);texturas.push(['uMapa',mapa.t,2]);}
+   if(usaAO)texturas.push(['uAO',oclusao(c),1]);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,c.w,c.h);
+   usar(fundo,[]);gl.uniform2f(fundo.L.uTela,c.w,c.h);tela();
+   if(c.escolhida){
+    // GUARDA: vai sem profundidade e antes da própria estrutura, que a cobre; depois dela, pintaria por cima.
+    usar(orla,[]);gl.uniformMatrix4fv(orla.L.uMVP,false,c.escolhida.mvp);gl.uniformMatrix3fv(orla.L.uNrm,false,c.normal);
+    gl.uniform2f(orla.L.uPasso,2*c.orla/c.w,2*c.orla/c.h);malha(c.escolhida.object);
+   }
+   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.CULL_FACE);
+   if(c.solidas.length)c.solidas.forEach(pintar(c,(usaAO?1:0)+(usaSombra?2:0),texturas,false));
+   if(c.transparentes.length){
+    const umaVez=pintar(c,0,[],c.borda);
+    // GUARDA: meio milímetro para trás; o miocárdio encosta na cavidade sólida, e a disputa das duas faces vira mancha.
+    gl.depthRange(.7/c.size,1);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);
+    for(const i of c.transparentes){gl.cullFace(gl.FRONT);umaVez(i);gl.cullFace(gl.BACK);umaVez(i);}
+    gl.depthRange(0,1);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+   }
+   gl.bindVertexArray(null);
+  },
+  soltar(){
+   if(telas)soltarAlvos(telas.lista);if(mapa)soltarAlvos([mapa]);
+   gl.deleteVertexArray(vazio);programas.forEach(p=>gl.deleteProgram(p));
+  }
+ };
+}
+"""

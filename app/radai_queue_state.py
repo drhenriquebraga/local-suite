@@ -10,6 +10,7 @@ import threading
 import time
 from datetime import datetime
 
+import radai_falhas
 import radai_queue as Q
 
 _TRAVA = threading.RLock()
@@ -19,6 +20,7 @@ _ESCOPO_DEDICADO = None
 
 TETO_DO_VIGIA_NA_TELA = 12
 _VIGIA_NA_FILA = {"total": 0}
+_WATCHER_NA_FILA = {"total": 0}
 
 VARIAVEL_DA_PASTA = "RADAI_FILA_DIR"
 NOME_DO_ARQUIVO = "fila.json"
@@ -35,8 +37,11 @@ _GANCHOS = {}
 FRASE_FECHOU_NO_MEIO = (u"o programa fechou no meio desta série; o que ela "
                         u"fez foi descartado, e ela pode voltar à fila")
 FRASE_NAO_ENCONTRADA = u"série não encontrada"
-FRASE_ESPERA_O_VIGIA = (u"espera a série do vigia terminar; a que está "
+FRASE_ESPERA_O_VIGIA = (u"espera a série do Vigia terminar; a que está "
                         u"rodando não é interrompida")
+FRASE_ESPERA_O_WATCHER = u"A tarefa em curso do Vigia termina, e a sua série começa em seguida."
+FRASE_DETECTANDO_A_ESCALA = u"detectando a escala no DicomBridge"
+FRASE_ESPERA_A_ESCALA = u"esperando a detecção da escala terminar"
 
 INTERVALO_DO_COMPLEMENTO_S = 3600.0
 
@@ -168,6 +173,9 @@ def para_tela(lista):
             d["andamento"] = dict(d["andamento"], segundos=max(0, int(_agora() - d["comecou"])))
         d["acoes"] = _acoes(c, lista, i)
         d["posicao"] = i + 1
+        if c.get("estado") in (Q.PRONTO, Q.PARCIAL) and e_estudo(c) and c.get("pasta") and c.get("uid"):
+            import radai_thumbnail
+            d["caso"] = radai_thumbnail.bilhete(c["pasta"], c["uid"])
         for k in ("pasta", "carga", "copiar_rs_para", "neuro_modelos",
                   "neuro_key", "neuro_fingerprint", "neuro_cancel"):
             d.pop(k, None)
@@ -177,6 +185,9 @@ def para_tela(lista):
         for k in ("mensagem", "motivo", "nao_contornavel"):
             if d.get(k):
                 d[k] = sem_caminho(d[k])
+        if d.get("tipo") == Q.SERIE and d.get("estado") in (Q.FALHOU, Q.PARCIAL):
+            d["tela"] = d.get("nao_contornavel") or radai_falhas.frase_da_tela(
+                d.get("mensagem"), d["estado"] == Q.PARCIAL)
         d["pendentes_por_memoria"] = [
             {"task": u"%s" % (p.get("task") or u""),
              "pedia_gib": p.get("pedia_gib"), "livre_gib": p.get("livre_gib")}
@@ -188,7 +199,7 @@ def para_tela(lista):
 
 # GUARDA: lista de PERMITIDOS; a carga leva a pasta do paciente e não sai inteira.
 CAMPOS_DO_DETALHE = ("pid", "modo", "modalidade", "cortes", "espessura", "descricao",
-                     "protocolos", "tasks")
+                     "protocolos", "tasks", "estudo_anatomico", "pelve_do_estudo")
 # GUARDA: a carga e a serie da varredura (`radai_batch._juntar`), com as chaves dela.
 FONTE_DO_DETALHE = {"espessura": "espessura_mm", "descricao": "desc"}
 
@@ -206,8 +217,9 @@ def detalhe_publico(carga):
         elif k == "protocolos":
             v = [(p.get("cod") or p.get("nome") or u"") if isinstance(p, dict)
                  else p for p in (v or ())]
-            import radai_pelve
+            import radai_axila, radai_pelve
             v = radai_pelve.protocolos_pedidos([str(p) for p in v if p], carga.get("pelve_c19"))
+            v = radai_axila.protocolos_pedidos(v, carga.get("mama_drenagens"))
         elif isinstance(v, (list, tuple)):
             v = [str(x) for x in v]
         elif isinstance(v, (int, float)):
@@ -219,13 +231,31 @@ def detalhe_publico(carga):
         if v in ([], u""):
             continue
         fora[k] = v
+    if fora.get("modalidade") == "MR" and fora.get("modo") in ("perso", "personalizado"):
+        import radai_batch
+        import radai_neuro_rodar
+        try:
+            do_neuro = radai_batch.neuro_da_escolha(radai_batch.escolha_da_serie(carga))
+        except (KeyError, TypeError, ValueError):
+            do_neuro = ()
+        if do_neuro:
+            conta = radai_neuro_rodar.tempo(do_neuro, _placa_da_estacao())
+            fora["neuro_min"] = radai_neuro_rodar.minutos(conta["segundos"])
+            if not conta["medido"]:
+                fora["neuro_estimado"] = True
     return fora
+
+
+def _placa_da_estacao():
+    import radai_batch
+    return radai_batch._CFG.get("device") or "auto"
 
 
 def resumo():
     with _TRAVA:
         r = Q.resumo(_CARDS)
         r["vigia_na_fila"] = int(_VIGIA_NA_FILA.get("total") or 0)
+        r["watcher_na_fila"] = int(_WATCHER_NA_FILA.get("total") or 0)
         return r
 
 
@@ -236,17 +266,29 @@ def limpar():
     _gravar()
 
 
-def _chave_da_serie(s):
+def e_estudo(s):
+    """A marca do Estudo Anatômico, na carga da série ou no cartão que a leva."""
     s = s or {}
-    return (str(s.get("uid") or u""), str(s.get("pasta") or u""))
+    carga = s.get("carga")
+    return s.get("estudo_anatomico") is True or (isinstance(carga, dict) and carga.get("estudo_anatomico") is True)
+
+
+def _chave_da_serie(s):
+    # GUARDA: a mesma série cabe na fila como RTSTRUCT e como estudo; sem a marca na chave, um pedido apaga o outro.
+    s = s or {}
+    chave = (str(s.get("uid") or u""), str(s.get("pasta") or u""))
+    return chave + ("estudo",) if e_estudo(s) else chave
 
 
 _ESCOLHA = ("modo", "tasks_extra", "motores_extra", "topo",
             "estudos", "modo_v81",
-            "protocolos", "tasks", "comparacao", "oar_fora", "vertebras_alvo", "pelve_c19", "legado_v82",
+            "protocolos", "tasks", "comparacao", "oar_fora", "vertebras_alvo", "vertebras_so_marcadas", "so_achados", "pelve_c19", "mama_drenagens", "legado_v82",
             "substituir", "protocolos_3d", "so_pos", "so_pos_falharam",
             "protocolo_proprio", "achado_declarado", "acabamento", "fast_nivel", "fast_tc_mm", "esforco", "so_pos_base_mm", "so_pos_body_ultra",
-            "anatomia_geral_full", "tasks_marcadas", "personalizado_derivado", "origem_personalizada")
+            "anatomia_geral_full", "tasks_marcadas", "personalizado_derivado", "origem_personalizada",
+            "estudo_anatomico", "pelve_do_estudo", "do_zero", "sem_corrigidas",
+            # GUARDA: traz pasta de paciente. Fica fora de ESCOLHA_PERSISTIDA e vai só ao índice do acervo.
+            "neuro_series", "neuro_papeis")
 
 
 def _projecao_da_escolha(carga):
@@ -442,7 +484,7 @@ def _item_do_contrato(item, origem_padrao):
     if origem == Q.NEURO:
         return None, u"use o contrato de estudo do NEURO RT"
     if origem == Q.VIGIA:
-        return None, (u"o vigia põe as séries dele pela varredura, e não "
+        return None, (u"o Vigia põe as séries dele pela varredura, e não "
                       u"por esta rota")
     if origem not in Q.MANUAIS:
         return None, u"origem desconhecida: %s" % origem[:40]
@@ -744,7 +786,7 @@ def _temporarios_do_pedido(tmp):
     return fora
 
 
-def overnight(ligado=True, rotulo=u"Turno da noite", temporarios=None):
+def overnight(ligado=True, rotulo=u"Ronda Automática", temporarios=None):
     restaurar_quando_solicitada()
     with _TRAVA:
         atuais = [c for c in _CARDS if c.get("tipo") != Q.OVERNIGHT]
@@ -801,6 +843,9 @@ def tirar(cid):
     if (c and Q.executor(c) == Q.NEURO
             and c.get("estado") not in Q.TERMINAIS):
         return cancel_neuro(cid)
+    if c and Q.e_do_watcher(c) and c.get("estado") in Q.NA_ESPERA:
+        import radai_rodadas
+        radai_rodadas.dispensar(c.get("uid"))
     with _TRAVA:
         k = _pelo_id(cid)
         if k < 0 or not Q.pode_tirar(_CARDS[k]):
@@ -907,14 +952,14 @@ def frase_do_limpar(tirados, soltas):
 _PREFERENCIA = (Q.RODANDO, Q.ESPERANDO, Q.PULADO)
 
 
-def _indice_da_serie(uid, pasta=u"", estados=_PREFERENCIA, executor=Q.LOTE):
+def _indice_da_serie(uid, pasta=u"", estados=_PREFERENCIA, executor=Q.LOTE, estudo=False):
     if not uid:
         return -1
     vis = _visiveis()
     for estado in estados:
         for c in vis:
             if (c.get("tipo") == Q.SERIE and Q.executor(c) == executor
-                    and c.get("estado") == estado
+                    and c.get("estado") == estado and e_estudo(c) == bool(estudo)
                     and Q.mesma_serie(c, uid, pasta)):
                 for k, bruto in enumerate(_CARDS):
                     if bruto is c:
@@ -922,11 +967,25 @@ def _indice_da_serie(uid, pasta=u"", estados=_PREFERENCIA, executor=Q.LOTE):
     return -1
 
 
-def assumir(uid, pasta=u"", permitidos=None):
+def estudo_na_fila(uid, pasta):
+    """Estado e frase do cartão que leva a série como estudo, ou None. O que corre ou espera vale mais que o já encerrado."""
+    with _TRAVA:
+        k = _indice_da_serie(uid, pasta, (Q.RODANDO, Q.ESPERANDO), estudo=True)
+        if k < 0:
+            encerrados = [j for j, c in enumerate(_CARDS) if c.get("tipo") == Q.SERIE and e_estudo(c) and Q.mesma_serie(c, uid, pasta)]
+            k = max(encerrados, key=lambda j: float(_CARDS[j].get("fim") or 0), default=-1)
+        if k < 0:
+            return None
+        c = _CARDS[k]
+        tela = radai_falhas.frase_da_tela(c.get("mensagem"), False) if c.get("estado") == Q.FALHOU else u""
+        return dict(estado=c.get("estado"), tela=tela)
+
+
+def assumir(uid, pasta=u"", permitidos=None, estudo=False):
     if not uid:
         return None
     with _TRAVA:
-        k = _indice_da_serie(uid, pasta, (Q.ESPERANDO, Q.PULADO))
+        k = _indice_da_serie(uid, pasta, (Q.ESPERANDO, Q.PULADO), estudo=estudo)
         if k < 0 or not _autorizado_para_executar(_CARDS[k], permitidos):
             return False
         _fechar_rodando_do_lote(u"terminou sem desfecho registrado")
@@ -1001,7 +1060,7 @@ def _parcial_antiga_so_anatomica(card):
 
 def _aplicar_desfecho(c, estado, ja_concluida=False, faltou=None,
                       sem_estrutura=None, nao_contornavel=u"", mensagem=u"",
-                      pendentes=None, parcial=u""):
+                      pendentes=None, parcial=u"", lados=None, corrigidas=None):
     pendentes = _pendentes_limpos(pendentes)
     era_complemento = bool(c.get("complemento"))
     if estado in ("feito", Q.PRONTO) and (faltou or pendentes or parcial):
@@ -1013,7 +1072,7 @@ def _aplicar_desfecho(c, estado, ja_concluida=False, faltou=None,
     c2 = Q.terminar(c, estado)
     c2.pop("andamento", None)
     for k in ("ja_concluida", "faltou", "sem_estrutura", "nao_contornavel",
-              "complemento"):
+              "complemento", "lados", "corrigidas", "entregue_em", "relato"):
         c2.pop(k, None)
     if ja_concluida:
         c2["ja_concluida"] = True
@@ -1023,9 +1082,15 @@ def _aplicar_desfecho(c, estado, ja_concluida=False, faltou=None,
         c2["faltou"] = [u"%s" % x for x in faltou][:40]
     if sem_estrutura:
         c2["sem_estrutura"] = [u"%s" % x for x in sem_estrutura][:20]
+    if lados:
+        c2["lados"] = [dict(x) for x in lados]
+    if corrigidas:
+        c2["corrigidas"] = {str(k): [u"%s" % n for n in v][:60] for k, v in corrigidas.items() if v}
     if c.get("comecou") and estado in Q.TERMINAIS:
         c2["segundos"] = int(max(0.0, _agora() - float(c["comecou"])))
     if estado in (Q.PRONTO, Q.PARCIAL):
+        if not ja_concluida:
+            c2["entregue_em"] = int(_agora())
         c2["pendentes_por_memoria"] = pendentes
         if pendentes:
             c2["tentativa_complemento"] = _agora()
@@ -1049,34 +1114,47 @@ def _aplicar_desfecho(c, estado, ja_concluida=False, faltou=None,
     return c2
 
 
-def _relatar_desfecho(card, source, details=None):
+def _anotar_relato(card, details=None):
+
     if card and (card.get("estado") in (Q.PARCIAL, Q.FALHOU) or (details and card.get("estado") == Q.PRONTO)):
         try:
             import radai_failure_report
-            radai_failure_report.report_result(card, source, details)
+            relato = radai_failure_report.report_result(card, details)
         except Exception:
-            pass
+            relato = None
+        if relato:
+            card["relato"] = relato
+
+
+def _esquecer_lados_antigos(novo):
+    # GUARDA: a série refeita substitui o RTSTRUCT; o aviso do cartão anterior falava do arquivo que saiu.
+    if novo.get("entregue_em"):
+        for c in _CARDS:
+            if c is not novo and c.get("uid") == novo.get("uid") and e_estudo(c) == e_estudo(novo):
+                c.pop("lados", None)
+                c.pop("corrigidas", None)
 
 
 def marcar(uid, estado, pasta=u"", ja_concluida=False, faltou=None,
            sem_estrutura=None, nao_contornavel=u"", mensagem=u"",
-           pendentes=None, parcial=u"", diagnostico=None):
+           pendentes=None, parcial=u"", diagnostico=None, lados=None, corrigidas=None, estudo=False):
     with _TRAVA:
-        k = _indice_da_serie(uid, pasta)
+        k = _indice_da_serie(uid, pasta, estudo=estudo)
         if k >= 0:
             _CARDS[k] = _aplicar_desfecho(
                 _CARDS[k], estado, ja_concluida=ja_concluida, faltou=faltou,
                 sem_estrutura=sem_estrutura, nao_contornavel=nao_contornavel,
-                mensagem=mensagem, pendentes=pendentes, parcial=parcial)
+                mensagem=mensagem, pendentes=pendentes, parcial=parcial, lados=lados, corrigidas=corrigidas)
+            _esquecer_lados_antigos(_CARDS[k])
         terminal = _CARDS[k] if k >= 0 else None
+    _anotar_relato(terminal, diagnostico)
     _gravar()
-    _relatar_desfecho(terminal, "batch", diagnostico)
     return cards()
 
 
-def remover(uid, pasta=u""):
+def remover(uid, pasta=u"", estudo=False):
     with _TRAVA:
-        k = _indice_da_serie(uid, pasta)
+        k = _indice_da_serie(uid, pasta, estudo=estudo)
         if k >= 0:
             del _CARDS[k]
     _gravar()
@@ -1098,18 +1176,17 @@ def proxima_esperando(excluir=(), permitidos=None):
     return None
 
 
-def ainda_esperando(uid, pasta=u""):
+def ainda_esperando(uid, pasta=u"", estudo=False):
     with _TRAVA:
-        k = _indice_da_serie(uid, pasta, (Q.ESPERANDO, Q.PULADO))
+        k = _indice_da_serie(uid, pasta, (Q.ESPERANDO, Q.PULADO), estudo=estudo)
         return k >= 0 and _autorizado_para_executar(_CARDS[k])
 
 
-def skipped(uid, dono=u"", motivo=u""):
+def skipped(uid, dono=u"", motivo=u"", estudo=False):
     with _TRAVA:
-        novo = Q.marcar_pulado(_CARDS, uid, dono=dono or u"outra estação",
-                               motivo=motivo)
-        del _CARDS[:]
-        _CARDS.extend(novo)
+        for k, c in enumerate(_CARDS):
+            if e_estudo(c) == bool(estudo):
+                _CARDS[k] = Q.marcar_pulado([c], uid, dono=dono or u"outra estação", motivo=motivo)[0]
     _gravar()
     return cards()
 
@@ -1181,6 +1258,76 @@ def vigia_na_fila(itens, total=None):
         _mudou()
     return len(quero)
 
+
+
+def _do_watcher(uid):
+    return next((k for k, c in enumerate(_CARDS) if Q.e_do_watcher(c) and c.get("uid") == uid), -1)
+
+
+def watcher_na_fila(itens, total=None):
+    """Os cartões do Watcher em espera, na ordem do trabalho. Cada item: uid, rotulo, pasta, rodada, passos, identificacao.
+
+    A série que já tem cartão, aberto ou fechado, conserva o id: passo novo reabre o cartão dela.
+    """
+    itens = [dict(i) for i in (itens or ()) if i and i.get("uid")]
+    with _TRAVA:
+        antes = _WATCHER_NA_FILA["total"], list(_CARDS)
+        _WATCHER_NA_FILA["total"] = int(len(itens) if total is None else total)
+        velhos = {c.get("uid"): c for c in _CARDS if Q.e_do_watcher(c)}
+        quero = [i for i in itens if (velhos.get(i["uid"]) or {}).get("estado") != Q.RODANDO][:TETO_DO_VIGIA_NA_TELA]
+        uids = {i["uid"] for i in quero}
+        resto = [c for c in _CARDS if not (Q.e_do_watcher(c) and (c.get("uid") in uids or c.get("estado") == Q.ESPERANDO))]
+        novos = []
+        for i in quero:
+            c = velhos.get(i["uid"])
+            if c is None:
+                c = Q.novo_card(Q.SERIE, uid=i["uid"], origem=Q.WATCHER, extra={"criado": _agora()})
+            elif c.get("estado") != Q.ESPERANDO:
+                c = Q.terminar(c, Q.ESPERANDO)
+            c = dict(c, rotulo=i.get("rotulo") or c.get("rotulo") or u"", pasta=i.get("pasta") or c.get("pasta") or u"",
+                     rodada=int(i.get("rodada") or 0), passos=[dict(p) for p in i.get("passos") or ()],
+                     mensagem=sem_caminho(i.get("mensagem") or u"")[:200])
+            c.pop("andamento", None)
+            if i.get("identificacao"):
+                c["carga"] = dict(c.get("carga") or {}, **i["identificacao"])
+            novos.append(c)
+        _CARDS[:] = Q.ordenar(resto + novos)
+        mudou = antes != (_WATCHER_NA_FILA["total"], _CARDS)
+    if mudou:
+        _mudou()
+    return len(quero)
+
+
+def watcher_passo(uid, cod, estado, mensagem=u""):
+    """O passo em curso no cartão da série. `estado`: o do cartão (rodando, esperando, pronto, falhou)."""
+    with _TRAVA:
+        k = _do_watcher(uid)
+        if k < 0:
+            return False
+        c = dict(_CARDS[k])
+        if estado == Q.RODANDO:
+            c.update(comecou=_agora(), passo=cod or u"")
+        else:
+            c.pop("andamento", None)
+            c.pop("passo", None)
+        c = Q.terminar(c, estado)
+        c["mensagem"] = sem_caminho(mensagem)[:200]
+        _CARDS[k] = c
+        fechados = sorted((x for x in _CARDS if Q.e_do_watcher(x) and x.get("estado") in Q.TERMINAIS),
+                          key=lambda x: x.get("fim") or 0)[:-TETO_DO_VIGIA_NA_TELA]
+        _CARDS[:] = Q.ordenar([x for x in _CARDS if not any(x is f for f in fechados)])
+    _mudou()
+    return True
+
+
+def watcher_andamento(uid, andamento):
+    with _TRAVA:
+        k = _do_watcher(uid)
+        if k < 0 or _CARDS[k].get("estado") != Q.RODANDO or _CARDS[k].get("andamento") == andamento:
+            return False
+        _CARDS[k] = dict(_CARDS[k], andamento=dict(andamento))
+    _mudou()
+    return True
 
 
 def espera_da_serie(uid, origem):
@@ -1261,7 +1408,7 @@ VIGIA_VOLTA = "volta"
 
 
 def vigia_terminou(uid, estado, mensagem=u"", faltou=None, pendentes=None,
-                   ja_concluida=False, parcial=u"", sem_estrutura=None, diagnostico=None):
+                   ja_concluida=False, parcial=u"", sem_estrutura=None, diagnostico=None, lados=None, corrigidas=None):
     with _TRAVA:
         k = -1
         for i, c in enumerate(_CARDS):
@@ -1277,10 +1424,11 @@ def vigia_terminou(uid, estado, mensagem=u"", faltou=None, pendentes=None,
             _CARDS[k] = _aplicar_desfecho(
                 _CARDS[k], estado, faltou=faltou, mensagem=mensagem,
                 pendentes=pendentes, ja_concluida=ja_concluida,
-                parcial=parcial, sem_estrutura=sem_estrutura)
+                parcial=parcial, sem_estrutura=sem_estrutura, lados=lados, corrigidas=corrigidas)
+            _esquecer_lados_antigos(_CARDS[k])
         terminal = None if estado == VIGIA_VOLTA else _CARDS[k]
+    _anotar_relato(terminal, diagnostico)
     _gravar()
-    _relatar_desfecho(terminal, "watcher", diagnostico)
     return True
 
 
@@ -1308,7 +1456,8 @@ def fechando_ao_fim():
 
 
 _VEZ_COND = threading.Condition(threading.Lock())
-_VEZ = {"dono": None, "lote_quer": False, "desde": 0.0}
+_VEZ = {"dono": None, "lote_quer": False, "desde": 0.0, "turno_ate": 0.0, "esperando": []}
+PEDIDO_DO_TURNO_S = 10.0
 
 
 def quem_tem_a_vez():
@@ -1337,9 +1486,36 @@ def querer_a_vez(quem=Q.LOTE):
     with _VEZ_COND:
         if quem == Q.LOTE:
             _VEZ["lote_quer"] = True
+        elif quem == Q.VIGIA:
+            # GUARDA: vence sozinho. O turno renova enquanto quer; parado ou encerrado, ele não pode barrar o Watcher.
+            _VEZ["turno_ate"] = _agora() + PEDIDO_DO_TURNO_S
+
+
+def _alguem_quer():
+    if (_VEZ["lote_quer"] or _VEZ.get("esperando") or _VEZ.get("turno_ate", 0) > _agora()
+            or _FECHAR_AO_FIM["pedido"] or _NEURO_PAUSA or _ESCOPO_DEDICADO is not None):
+        return True
+    primeiro = _primeiro_manual()
+    return bool(primeiro and Q.executor(primeiro) == Q.NEURO)
+
+
+def querem_a_vez():
+    """True quando alguém espera o Watcher soltar a vez. Cartão que a pessoa ainda não iniciou não conta."""
+    with _VEZ_COND:
+        return _alguem_quer()
 
 
 def esperar_a_vez(quem=Q.LOTE, parar=None, passo_s=0.5, ao_esperar=None):
+    with _VEZ_COND:
+        _VEZ.setdefault("esperando", []).append(quem)
+    try:
+        return _esperar_a_vez(quem, parar, passo_s, ao_esperar)
+    finally:
+        with _VEZ_COND:
+            _VEZ["esperando"].remove(quem)
+
+
+def _esperar_a_vez(quem, parar, passo_s, ao_esperar):
     avisou = False
     with _VEZ_COND:
         if quem == Q.LOTE:
@@ -1386,6 +1562,8 @@ def soltar_a_vez(quem):
             _VEZ["desde"] = 0.0
         if quem == Q.LOTE:
             _VEZ["lote_quer"] = False
+        elif quem == Q.VIGIA:
+            _VEZ["turno_ate"] = 0.0
         _VEZ_COND.notify_all()
     if mudou:
         _mudou(ocupacao=True)
@@ -1405,7 +1583,7 @@ def apagar_aviso_de_espera():
     with _TRAVA:
         for k, c in enumerate(_CARDS):
             if (Q.e_do_lote(c) and c.get("estado") == Q.ESPERANDO
-                    and c.get("mensagem") == FRASE_ESPERA_O_VIGIA):
+                    and c.get("mensagem") in (FRASE_ESPERA_O_VIGIA, FRASE_ESPERA_O_WATCHER, FRASE_ESPERA_A_ESCALA)):
                 c2 = dict(c)
                 c2["mensagem"] = u""
                 _CARDS[k] = c2
@@ -1491,7 +1669,9 @@ def _sincroniza(caminho):
         return False
 
 
-def copiar_entrega(uid, pasta=u""):
+def copiar_entrega(uid, pasta=u"", estudo=False):
+    if estudo:
+        return {"copiados": 0, "erros": []}
     with _TRAVA:
         k = _indice_da_serie(uid, pasta, Q.TERMINAIS + (Q.RODANDO,))
         if k < 0:
@@ -1580,19 +1760,20 @@ def estado_da_gravacao():
 
 # GUARDA: so o que nao identifica o paciente vai para o arquivo da fila; o resto mora no indice do acervo.
 ESCOLHA_PERSISTIDA = ("modo", "tasks", "protocolos", "protocolos_3d",
-                      "comparacao", "oar_fora", "vertebras_alvo", "pelve_c19", "substituir", "so_pos",
+                      "comparacao", "oar_fora", "vertebras_alvo", "vertebras_so_marcadas", "so_achados", "pelve_c19", "mama_drenagens", "substituir", "so_pos",
                       "modalidade", "tasks_extra", "motores_extra", "topo",
                       "estudos", "complemento_de_memoria",
                       "protocolo_proprio", "achado_declarado", "acabamento", "fast_nivel", "fast_tc_mm", "esforco", "so_pos_base_mm", "so_pos_body_ultra",
-                      "anatomia_geral_full", "tasks_marcadas", "personalizado_derivado")
+                      "anatomia_geral_full", "tasks_marcadas", "personalizado_derivado",
+                      "estudo_anatomico", "pelve_do_estudo", "do_zero", "sem_corrigidas")
 CAMPOS_DO_ARQUIVO = ("id", "tipo", "origem", "executor", "estado", "uid",
                      "fim", "criado", "dono", "pendentes_por_memoria",
                      "tentativa_complemento", "ja_concluida",
-                     "complemento", "trava_solta", "iniciar_pedido",
+                     "complemento", "trava_solta", "iniciar_pedido", "entregue_em", "terminou_em", "relato",
                      "neuro_key", "neuro_fingerprint", "neuro_cancel", "neuro_manual",
                      "neuro_progress", "neuro_modelos", "neuro_desfecho")
 CAMPOS_DO_INDICE = ("pasta", "rotulo", "copiar_rs_para", "mensagem", "motivo",
-                    "faltou", "sem_estrutura", "nao_contornavel")
+                    "faltou", "sem_estrutura", "nao_contornavel", "lados", "corrigidas")
 
 
 def _ao_arquivo(c):
@@ -1622,7 +1803,7 @@ def _ao_indice(c):
 
 def _persistiveis():
     return [c for c in _CARDS
-            if not (Q.e_do_vigia(c) and c.get("estado") == Q.ESPERANDO)]
+            if not Q.e_do_watcher(c) and not (Q.e_do_vigia(c) and c.get("estado") == Q.ESPERANDO)]
 
 
 def _escrever_json(caminho, dado):
@@ -1771,7 +1952,9 @@ def carregar(log=None, conferir_origens=True, leitura_estrita=False):
         if not isinstance(e, dict) or not e.get("id"):
             continue
         estado = e.get("estado")
-        if estado not in Q.ESTADOS or estado == Q.PRONTO:
+        ind = indice.get(e["id"]) or {}
+        # GUARDA: a entregue com lado a conferir volta à fila; as outras entregues ficam fora dela ao abrir.
+        if estado not in Q.ESTADOS or (estado == Q.PRONTO and not ind.get("lados")):
             continue
         # GUARDA: card do rastreio pulmonar gravado por versão anterior; nenhum executor desta versão o tira da fila.
         if e.get("tipo") == "lung_screening":
@@ -1784,7 +1967,6 @@ def carregar(log=None, conferir_origens=True, leitura_estrita=False):
         c = dict(e)
         if not conferir_origens and Q.e_turno(c):
             c["iniciar_pedido"] = False
-        ind = indice.get(e["id"]) or {}
         for k in CAMPOS_DO_INDICE:
             if ind.get(k):
                 c[k] = ind[k]
@@ -1878,6 +2060,7 @@ def carregar(log=None, conferir_origens=True, leitura_estrita=False):
 def ao_fechar():
     _liberar_pixels_da_selecao()
     with _TRAVA:
+        _CARDS[:] = [c for c in _CARDS if not Q.e_do_watcher(c)]
         for k, c in enumerate(_CARDS):
             if c.get("tipo") == Q.SERIE and c.get("estado") == Q.RODANDO:
                 if Q.executor(c) == Q.NEURO:
@@ -1886,7 +2069,7 @@ def ao_fechar():
                 c2["mensagem"] = FRASE_FECHOU_NO_MEIO
                 _CARDS[k] = c2
         fica = [c for c in _CARDS
-                if not (c.get("estado") == Q.PRONTO and c.get("tipo") == Q.SERIE)
+                if not (c.get("estado") == Q.PRONTO and c.get("tipo") == Q.SERIE and not c.get("lados"))
                 and not (Q.e_turno(c) and c.get("estado") == Q.RODANDO)]
         del _CARDS[:]
         _CARDS.extend(fica)
@@ -1898,7 +2081,8 @@ def montar(app):
 
     def _pacote():
         lote = _estado_do_lote()
-        return {"cards": com_andamento(para_tela(cards()), lote),
+        import radai_rodadas
+        return {"watcher": radai_rodadas.resumo_da_fila(), "cards": com_andamento(para_tela(cards()), lote),
                 "resumo": resumo(), "lote": botoes_do_lote(lote),
                 "vez": quem_tem_a_vez(), "gravacao": estado_da_gravacao(),
                 "maquina": _maquina()}
@@ -2053,6 +2237,8 @@ def com_andamento(lista, lote):
                               "segundos": lote.get("segundos"),
                               "feitas": lote.get("feitas", 0),
                               "total": lote.get("total", 0)}
+            if lote.get("estudo") and (d.get("detalhe") or {}).get("estudo_anatomico"):
+                d["andamento"]["estudo"] = dict(lote["estudo"])
         fora.append(d)
     return fora
 
@@ -2083,7 +2269,7 @@ _MODELOS_NEURO = {
     "cranio_buti": (u"Buti / nnU-Net", u"Segmentação de oito estruturas anatômicas em TC."),
     "nidus_consensus": (u"Consenso Nidus", u"Combinação das incidências marcadas manualmente."),
 }
-_MODELO_NEURO_PENDENTE = ("queued", "preparing", "running", "restoring")
+_MODELO_NEURO_PENDENTE = ("queued", "preparing", "running", "restoring", "refining")
 _NEURO_ETAPAS = _MODELO_NEURO_PENDENTE + ("exporting", "visualizing")
 _MODELO_NEURO_TERMINAL = ("completed", "empty", "partial", "failed", "cancelled", "interrupted", "not_run")
 _MODELO_NEURO_ESTADOS = _MODELO_NEURO_PENDENTE + _MODELO_NEURO_TERMINAL
@@ -2094,13 +2280,14 @@ _FASES_NEURO = {
 }
 _ESTADOS_MODELO_LOG = {
     "preparing": "preparando modelo", "running": "segmentando", "restoring": "restaurando a geometria",
+    "refining": "ajustando a borda das metástases e os vasos em volta",
     "completed": "segmentação concluída", "empty": "sem contornos produzidos",
     "partial": "resultado parcial", "failed": "modelo falhou", "cancelled": "modelo cancelado",
     "interrupted": "modelo interrompido", "not_run": "modelo não executado",
 }
 _DESFECHOS_NEURO = {
     "completed": "Resultado pronto para revisão.", "empty": "Processamento encerrado sem contornos.",
-    "partial": "Resultado parcial disponível para revisão.", "failed": "O processamento falhou.",
+    "partial": "Resultado parcial disponível para revisão.", "failed": radai_falhas.PAROU_POR_ERRO,
     "interrupted": "O processamento foi interrompido.", "cancelled": "Processamento cancelado.",
 }
 
@@ -2172,14 +2359,20 @@ def _primeiro_manual():
 
 
 def _pode_conceder(quem):
-    if quem not in (Q.LOTE, Q.VIGIA, "lung"):
+    if quem not in (Q.LOTE, Q.VIGIA, Q.WATCHER, "lung", "bridge-escala"):
         return False
-    if _FECHAR_AO_FIM["pedido"] or _NEURO_PAUSA:
+    if quem == Q.WATCHER:
+        return _VEZ["dono"] == quem or (_VEZ["dono"] is None and not _alguem_quer())
+    # GUARDA: a detecção é pedida por quem está na tela; a pausa da fila não a prende.
+    if _FECHAR_AO_FIM["pedido"] or (_NEURO_PAUSA and quem != "bridge-escala"):
         return False
     if _VEZ["dono"] not in (None, quem):
         return False
     if _VEZ["dono"] == quem:
         return True
+    # GUARDA: a detecção tem a pessoa esperando; cartão parado na fila não a segura.
+    if quem == "bridge-escala":
+        return not _VEZ["lote_quer"]
     primeiro = _primeiro_manual()
     if quem in (Q.VIGIA, "lung") and (primeiro or _VEZ["lote_quer"]):
         return False
@@ -2197,6 +2390,7 @@ def bind_neuro_cancel(cid, callback):
 
 
 NEURO_QUEUE_MANUAL_START_API = 1
+NEURO_QUEUE_REFINING_API = 1
 
 
 def autorizar_neuro(permitidos=None):
@@ -2221,7 +2415,8 @@ def neuro_esperando(permitidos=None):
         cards = [c for c in _CARDS if Q.executor(c) == Q.NEURO
                  and c.get("estado") == Q.ESPERANDO and _autorizado_para_executar(c, permitidos)]
         return [{"modelos": [_MODELOS_NEURO[mid][0]
-                             for mid in _modelos_neuro_validos(c.get("neuro_modelos"))]}
+                             for mid in _modelos_neuro_validos(c.get("neuro_modelos"))],
+                 "ids": list(_modelos_neuro_validos(c.get("neuro_modelos")))}
                 for c in cards]
 
 
@@ -2333,17 +2528,18 @@ def finish_neuro(cid, outcome):
             state = Q.CANCELADO if c.get("neuro_cancel") else states[status]
             c = _encerrar_modelos_neuro(c, "cancelled" if state == Q.CANCELADO else status)
             desfecho = "cancelled" if state == Q.CANCELADO else status
-            _CARDS[k] = Q.terminar(dict(c, neuro_desfecho=desfecho, mensagem=_DESFECHOS_NEURO[desfecho]), state)
+            _CARDS[k] = Q.terminar(dict(c, neuro_desfecho=desfecho, mensagem=_DESFECHOS_NEURO[desfecho],
+                                          entregue_em=int(_agora())), state)
             terminal = _CARDS[k]
             _NEURO_CANCEL.pop(cid, None)
         if _VEZ["dono"] == Q.NEURO and _VEZ.get("ticket") == cid:
             _VEZ.update(dono=None, ticket=None, desde=0.0)
         _VEZ_COND.notify_all()
+    if desfecho in ("failed", "partial"):
+        _anotar_relato(terminal, {"tasks_falharam": [{"task": "neuro"}]})
     _mudou(ocupacao=True)
     _log_plugin("[NEURO RT] " + _DESFECHOS_NEURO[desfecho])
     _gravar(notificar=False)
-    if desfecho in ("failed", "partial"):
-        _relatar_desfecho(terminal, "engine", {"tasks_falharam": [{"task": "neuro"}]})
     return True
 
 

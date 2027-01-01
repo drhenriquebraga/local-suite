@@ -667,6 +667,28 @@ def teste_a_arvore_suja_se_declara_no_build():
         shutil.rmtree(casa, onerror=_tirar_so_leitura)
 
 
+def teste_fase():
+    secao(u"a fase aparece no nome e nunca no numero")
+    import re
+    import radai_delivery as E
+    import radai_panel
+    versao = E.carimbo(recarregar=True)["versao"]
+    checar(u"o numero segue so com digito e ponto", bool(re.match(r"^[0-9.]+$", versao)), versao)
+    checar(u"a tela recebe o numero com a fase", radai_panel._carimbo_entrega()["mostrada"] == versao + " " + E.FASE)
+    checar(u"sem fase, sobra o numero", _com_fase(E, "") == versao)
+    instalador = re.search(r"(?m)^\$script:FASE = '([^']*)'", ler("packager/prepare.ps1"))
+    checar(u"o instalador diz a mesma fase", bool(instalador) and instalador.group(1) == E.FASE)
+    checar(u"a comparacao de versoes nao conhece a fase", E.FASE not in ler("entrega.txt") + ler("VERSION.txt"))
+
+
+def _com_fase(E, fase):
+    de, E.FASE = E.FASE, fase
+    try:
+        return E.mostrada()
+    finally:
+        E.FASE = de
+
+
 def main():
     print(u"=" * 68)
     print(u"test_delivery | o carimbo do build e o rodape que o mostra")
@@ -675,6 +697,7 @@ def main():
     teste_nao_inventa()
     teste_tres_formas()
     teste_rodape()
+    teste_fase()
     teste_empacotadores()
     teste_uma_raiz_so()
     teste_raiz_de_entrega_por_marca()

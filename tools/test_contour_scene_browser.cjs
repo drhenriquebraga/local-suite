@@ -169,6 +169,31 @@ async function video(page,format){
  console.log('OK · declaração, registro, '+format+' real, resolução estável, cancelamento e descarte');
 }
 
+// A câmera vai de uma vista à outra girando: sai devagar, acelera, freia, e as barras acompanham.
+async function turning(page){
+ const run=fn=>page.evaluate(fn);
+ await run(()=>{v.update(scene);v.view('ant',true);});
+ assert.deepEqual(await run(()=>[...document.querySelectorAll('.rce-cam-angle input')].map(s=>+s.value)),[0,0]);
+ const path=await run(()=>new Promise(done=>{
+  const bar=$('.rce-cam-angle input'),seen=[],start=performance.now();
+  $('[data-view=esq]').click();
+  (function look(){const t=performance.now()-start;seen.push([t,+bar.value]);t<2600?requestAnimationFrame(look):done(seen);})();
+ }));
+ const at=ms=>path.reduce((a,b)=>Math.abs(b[0]-ms)<Math.abs(a[0]-ms)?b:a)[1],turned=path.map(p=>Math.abs(p[1]));
+ assert.equal(turned.at(-1),90);
+ assert.ok(turned.every((x,i)=>!i||x>=turned[i-1]-1),'o giro não volta atrás');
+ assert.ok(Math.abs(at(300))<8&&Math.abs(at(1000))>25&&Math.abs(at(1000))<65&&Math.abs(at(1700))>82,JSON.stringify([at(300),at(1000),at(1700)]));
+ assert.ok(new Set(turned).size>12,'poucos quadros: '+new Set(turned).size);
+ // Pegar a cena no meio do giro interrompe o giro ali.
+ await run(()=>{$('[data-view=dir]').click();});await page.waitForTimeout(900);
+ const box=await page.locator('canvas').boundingBox();
+ await page.mouse.move(box.x+80,box.y+75);await page.mouse.down();await page.mouse.up();
+ const held=await run(()=>+$('.rce-cam-angle input').value);await page.waitForTimeout(700);
+ assert.equal(await run(()=>+$('.rce-cam-angle input').value),held);
+ assert.ok(Math.abs(held)<89,String(held));
+ console.log('OK · giro com aceleração e freio, barras acompanham, arrastar interrompe');
+}
+
 (async()=>{
  const browser=await chromium.launch(flags);
  try{
@@ -185,5 +210,7 @@ async function video(page,format){
    }
    await video(page,format);assert.deepEqual(errors,[]);await page.close();
   }
+  const page=await browser.newPage({reducedMotion:'no-preference'});page.setDefaultTimeout(8000);
+  await mount(page);await turning(page);await page.close();
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

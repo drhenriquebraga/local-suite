@@ -98,17 +98,15 @@ class TestLung(unittest.TestCase):
         a[3,4,9] = True
         with self.assertRaises(ValueError):
             L.transportar(a,fonte,alvo)
-    def test_itv_uniao_e_contornos_por_fase(self):
-        a=np.zeros((4,4,4),bool); b=a.copy()
-        a[1,1,1]=1; b[1,1,2]=1
-        masks=L.unir_fases([a,b,None])
-        self.assertEqual(set(masks),{"GTV_F01_N01","GTV_F02_N01","ITV"})
-        self.assertTrue(np.array_equal(a|b,masks["ITV"]))
     def test_motor_so_chama_nodulos_e_exclui_classe_auxiliar(self):
         ref=sitk.Image([10,10,10],sitk.sitkInt16)
         a=np.zeros((10,10,10),bool)
         a[2,2,2]=1
-        with patch("engine._job_new",return_value="fantoma"), patch("engine._job_del"), patch("engine._resolve_device",return_value="cpu"), patch("engine.run_ts_task",return_value={"lung":np.ones_like(a),"lung_nodules":a}) as run:
+
+        def motor(*_, cruas, **__):
+            cruas["lung_nodules"]={"lung":np.ones_like(a),"lung_nodules":a}
+            return {"lung":np.ones_like(a)}
+        with patch("engine._job_new",return_value="fantoma"), patch("engine._job_del"), patch("engine._resolve_device",return_value="cpu"), patch("engine.run_ts_task",side_effect=motor) as run:
             mask=L.inferir(ref,{"device":"cpu","timeout_task_s":37})
         self.assertTrue(np.array_equal(a,mask))
         self.assertEqual(run.call_count,1)
@@ -151,14 +149,6 @@ class TestLung(unittest.TestCase):
             nod=pydicom.dcmread(str(nodule_file),stop_before_pixels=True)
             self.assertEqual(nod.ApprovalStatus,"UNAPPROVED")
             self.assertEqual(len(nod.StructureSetROISequence),1)
-            L.exportar(alvo,h[alvo["uid"]],L.unir_fases([mask,alinhado]),cfg)
-            out=next((raiz/"a").glob("RS_RadAI_ITV4D_*.dcm"))
-            d=pydicom.dcmread(str(out),stop_before_pixels=True)
-            self.assertEqual(d.ApprovalStatus,"UNAPPROVED")
-            self.assertEqual(len(d.StructureSetROISequence),3)
-            serie=d.ReferencedFrameOfReferenceSequence[0].RTReferencedStudySequence[0].RTReferencedSeriesSequence[0]
-            self.assertEqual(serie.SeriesInstanceUID,alvo["uid"])
-            self.assertTrue(all("_ai" in str(x.ROIName) for x in d.StructureSetROISequence))
 
 
 if __name__ == '__main__':

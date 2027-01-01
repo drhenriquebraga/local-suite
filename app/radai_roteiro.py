@@ -14,18 +14,19 @@ ROTA_API = "/api/roteiro"
 MARCA = "radai-roteiro-js"
 DATA = Path(__file__).resolve().parent / "data"
 ARQUIVO_DICAS = "local-suite-dicas-vistas.json"
+ARQUIVO_FALAS = "local-suite-falas-vistas.json"
 
 
 DESTINOS = {
     "fast": "/config#ps_fast", "liver": "/lote", "jpeg": "/bridge/laudo",
     "destination": "/lote", "custom": "/lote", "neck": "/lote", "motion": "/lote",
     "bolus": "/bolus/gerar", "cns": "/lote", "nidus": "/neuro/nidus",
-    "compare": "/ver", "video": "/recon3d/anatomia", "names": "/config#ps_estruturas",
+    "compare": "/contourlab/editor?comparar=1", "video": "/contourlab/editor", "names": "/config#ps_estruturas",
     "protocols": "/config#ps_estruturas", "overnight": "/vigia", "stations": "/vigia",
     "queue": "/vigia", "transfer": "/config", "offline": "", "references": "/bibliografia",
     "plugins": "", "glioma": "/neuro/glioma", "metastasis": "/neuro/metastasis",
-    "anatomy": "/neuro/anatomia", "nodules": "/lung/nodulos", "brachy": "/bolus/aplicador",
-    "disc": "/bridge/laudo", "mold": "/bolus/gerar", "meningioma": "/neuro/meningioma",
+    "anatomy": "/neuro/anatomia", "nodules": "/lote", "brachy": "/bolus/aplicador",
+    "disc": "/bridge/laudo", "mold": "/bolus/gerar", "meningioma": "/neuro/meningioma", "breast_nodes": "/lote",
 }
 
 PASSOS = (
@@ -34,8 +35,8 @@ PASSOS = (
     {"rota": "/lote", "alvo": "", "titulo": "run", "texto": "runbody"},
     {"rota": "/config", "fragmento": "ps_fast", "alvo": 'a[href="#ps_fast"]',
      "titulo": "fast", "dica": "fast", "imagem": "/api/fast/preview/thorax/2"},
-    {"rota": "/ver", "alvo": "", "titulo": "compare", "dica": "compare"},
-    {"rota": "/recon3d/anatomia", "alvo": "", "nome": "3D", "dica": "video"},
+    {"rota": "/contourlab/editor?comparar=1", "alvo": "", "titulo": "compare", "dica": "compare"},
+    {"rota": "/contourlab/editor", "alvo": "", "nome": "3D", "dica": "video"},
     {"rota": "/vigia", "alvo": "", "titulo": "night", "dica": "overnight"},
 )
 
@@ -43,6 +44,50 @@ PASSOS = (
 @lru_cache(maxsize=1)
 def _catalogo():
     return json.loads((DATA / "dicas-suite.json").read_text(encoding="utf8"))
+
+
+@lru_cache(maxsize=1)
+def _falas():
+    return json.loads((DATA / "falas-suite.json").read_text(encoding="utf8"))
+
+
+@lru_cache(maxsize=1)
+def _guias():
+    """As frases do guia por tela, em português, e a tradução de cada uma por língua."""
+    import radai_languages
+    telas = json.loads((DATA / "guias-telas.json").read_text(encoding="utf8"))
+    try:
+        listas = json.loads((DATA / "guias-telas-linguas.json").read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        listas = {}
+    base = listas.get("pt") or []
+    # GUARDA: lista de outro tamanho está fora de ordem, e cada frase sairia no lugar da outra. Essa língua fica em português.
+    return telas, {radai_languages.canonico(c) or c: {p: t for p, t in zip(base, lista) if t}
+                   for c, lista in listas.items() if c != "pt" and len(lista) == len(base)}
+
+
+def guias_na_lingua(lingua):
+    """O guia de cada tela na língua pedida e a língua em que ele saiu. Frase sem tradução sai em português."""
+    telas, linguas = _guias()
+    textos = linguas.get(lingua) or {}
+    return {tela: [textos.get(f, f) for f in frases] for tela, frases in telas.items()}, lingua if textos else "pt-BR"
+
+
+def falas_na_lingua(lingua):
+    """As falas com o texto em uma língua só. A que não tem tradução sai em inglês."""
+    dados = _falas()
+    saida = {}
+    for ident, regra in dados["falas"].items():
+        for cod in (lingua, "en", "pt-BR"):
+            texto = dados["textos"].get(cod, {}).get(ident)
+            if texto:
+                break
+        else:
+            continue
+        saida[ident] = dict(regra, idioma=cod, texto=texto["texto"], detalhe=texto.get("detalhe", ""))
+        if "respostas" in regra:
+            saida[ident]["respostas"] = [dict(r, texto=t) for r, t in zip(regra["respostas"], texto["respostas"])]
+    return saida
 
 
 def visto(valor):
@@ -61,6 +106,7 @@ class Sessao:
     def __init__(self, caminho=None):
         self.cfg = Path(caminho or config.caminho_padrao())
         self.historico = self.cfg.with_name(ARQUIVO_DICAS)
+        self.falas = self.cfg.with_name(ARQUIVO_FALAS)
         self.trava = RLock()
         self.id = uuid4().hex
         self.dono = None
@@ -79,14 +125,21 @@ class Sessao:
         valor = config.ler_arquivo(self.cfg)[1].get("DICAS_AO_INICIAR", "1")
         return valor.split("#")[0].strip() != "0"
 
-    def lidos(self):
+    @staticmethod
+    def _lista(arquivo, validos):
         try:
-            ids = json.loads(self.historico.read_text(encoding="utf8"))
+            ids = json.loads(arquivo.read_text(encoding="utf8"))
             if isinstance(ids, list):
-                return [i for i in ids if isinstance(i, str) and i in DESTINOS]
+                return [i for i in ids if isinstance(i, str) and i in validos]
         except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
             pass
         return []
+
+    def lidos(self):
+        return self._lista(self.historico, DESTINOS)
+
+    def falas_vistas(self):
+        return self._lista(self.falas, [i for i, f in _falas()["falas"].items() if f.get("vez") == "unica"])
 
     def dica(self):
         if not self.habilitadas():
@@ -113,6 +166,13 @@ class Sessao:
                 return {"mostrar": ident}
             if acao == "estado":
                 return {"visto": visto(ler_marca(self.cfg)), "mostrar": self.habilitadas()}
+            if acao == "fala_vista":
+                if not isinstance(ident, str) or _falas()["falas"].get(ident, {}).get("vez") != "unica":
+                    raise ValueError("fala")
+                vistas = self.falas_vistas()
+                if ident not in vistas:
+                    config._gravar_bytes(self.falas, json.dumps(vistas + [ident]).encode("utf8"))
+                return {"ok": True}
             if not isinstance(aba, str) or not (8 <= len(aba) <= 80) or not aba.isascii():
                 raise ValueError("aba")
             if acao == "inicio" and self.convite and ident == self.convite:
@@ -160,6 +220,19 @@ def montar(app, caminho=None):
         return JSONResponse(dict(dados, passos=PASSOS, sessao=sessao.id, idioma=lingua),
                             headers=sem_cache)
 
+    @app.get("/api/roteiro/falas")
+    def falas(idioma: str = ""):
+        try:
+            textos = falas_na_lingua(radai_languages.canonico(idioma) or radai_languages.padrao_efetivo())
+        except (OSError, ValueError, KeyError):
+            return JSONResponse({"ok": False}, status_code=503)
+        try:
+            vistas = sessao.falas_vistas()
+        except OSError:
+            vistas = []
+        return JSONResponse({"falas": textos, "vistas": vistas, "dicas": sessao.habilitadas(), "sessao": sessao.id},
+                            headers=sem_cache)
+
     @app.get("/api/roteiro/avatar/{nome}")
     def avatar(nome: str):
         if nome not in ("avatar", "boas-vindas", "dicas", "atualizar"):
@@ -168,9 +241,9 @@ def montar(app, caminho=None):
                             headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/roteiro/telas")
-    def guias_das_telas():
-        return FileResponse(DATA / "guias-telas.json", media_type="application/json",
-                            headers={"Cache-Control": "no-cache"})
+    def guias_das_telas(idioma: str = ""):
+        telas, lingua = guias_na_lingua(radai_languages.canonico(idioma) or radai_languages.padrao_efetivo())
+        return JSONResponse(telas, headers={"Cache-Control": "no-cache", "Content-Language": lingua})
 
     @app.get("/api/roteiro/interface.js")
     def script():

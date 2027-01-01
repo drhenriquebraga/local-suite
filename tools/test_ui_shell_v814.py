@@ -27,20 +27,21 @@ class CatalogTests(unittest.TestCase):
         self.assertIn('/bridge/elastic', M.pagina("bridge"))
         self.assertNotIn('Elastic RT', M.pagina("bridge"))
         self.assertNotIn('est pesada', M.pagina("recon3d"))
-        for route in ('/lung/nodulos', '/lung/4d', '/recon3d/toracica'):
-            self.assertIn(route, M.pagina("lung"))
+        for modulo in ('lung', 'autocontorno'):
+            self.assertIn('/contourlab/4d', M.pagina(modulo))
+        self.assertNotIn('/lung/nodulos', M.pagina("lung"))
         with patch('radai_install_profile.perfil', return_value='lung-rt'):
             nav = MENU.html("lung")
             self.assertNotIn('href="/autocontorno"', nav)
             self.assertIn('data-pagina="autocontorno"', nav)
             self.assertIn('aria-disabled="true"', nav)
-            self.assertIn('href="/lung/nodulos"', nav)
+            self.assertIn('href="/contourlab/4d"', nav)
         with patch('radai_install_profile.perfil', return_value='full'):
             self.assertIn('href="/autocontorno"', MENU.html("lung"))
 
     def test_explicit_rows_have_twelve_languages(self):
         table = {F.normalizar(row[0]): row for row in F.TABELA}
-        for key in ('Ver segmentações', 'Overnight Run · Vigia', 'AutoContorno Neuro',
+        for key in ('Ver segmentações', 'Vigia & Ronda Automática', 'AutoContorno Neuro',
                     'Segmentar novo caso',
                     'A seleção expirou. Escolha a pasta novamente.',
                     'Escolher uma pasta substitui a lista. Adicionar outra pasta preserva as séries já listadas.',
@@ -48,7 +49,10 @@ class CatalogTests(unittest.TestCase):
             row = table[key]
             self.assertEqual(len(row), 12)
             self.assertTrue(all(isinstance(value, str) and value.strip() for value in row))
-        self.assertEqual(table['Overnight Run · Vigia'][1], 'Overnight Run · Watcher')
+        self.assertEqual(table['Vigia & Ronda Automática'][1:], (
+            'Watcher & Automatic Rounds', 'Vigía & Ronda automática', 'Wächter & Automatischer Rundgang',
+            'Veilleur & Ronde automatique', 'Guardiano & Ronda automatica', 'Strażnik & Automatyczny obchód',
+            '見張り番 & 自動巡回', '守望者 & 自动巡查', 'الحارس & الجولة التلقائية', '파수꾼 & 자동 순회', 'প্রহরী & স্বয়ংক্রিয় টহল'))
 
     def test_picker_composes_and_escapes(self):
         rendered = U.formulario_carregar_imagens('pick', pasta='"<script>',

@@ -732,7 +732,11 @@ _JS_PROTOCOLOS_NOVOS = u"""async () => {
   const detalhe = cards()[0].querySelector('.prot-item-corpo').textContent;
   cards()[1].querySelector('[data-acao="apagar"]').click();
   await espera(150);
-  const armou = cards().length === 2 && /Confirmar/.test(cards()[1].querySelector('[data-acao="apagar"]').textContent);
+  const fala = document.querySelector('dialog.rt-fala[open]');
+  const perguntou = !!fala && cards().length === 2;
+  if (fala) fala.dispatchEvent(new Event('cancel', {cancelable: true}));
+  await espera(400);
+  const armou = perguntou && cards().length === 2 && !document.querySelector('dialog.rt-fala[open]');
   const verificarNoSeis = !!document.querySelector('#ps_atualizar #verDetalhesAmbiente');
   const verificarNoRodape = !!document.querySelector('.rodape button, .rodape #verDetalhesAmbiente');
   return {vazioAntes, focoNoNome, opcoes, motivoNaLinha, limpou, anelMarcado, temDeAte, focoNaVazia, verde,
@@ -845,7 +849,7 @@ def teste_os_protocolos_novos_no_navegador():
            and m.get("salvoMsg") == u"Protocolo salvo.", repr([m.get("botoes"), m.get("salvoMsg")]))
     resumo = m.get("resumo") or u""
     checar(u"  e conta as expansões e as vazias no cabeçalho",
-           u"2 expansão(ões) ou anel(éis)" in resumo and u"1 estrutura(s) vazia(s)" in resumo, resumo)
+           u"2 expansão(ões), anel(éis) ou subtração(ões)" in resumo and u"1 estrutura(s) vazia(s)" in resumo, resumo)
     checar(u"Duplicar grava a cópia com nome livre, sem abrir nenhum card",
            m.get("cartoes") == [u"SBRT pulmao", u"SBRT pulmao (2)"] and m.get("fechouAoDuplicar") is True
            and m.get("lista_msg") == u"Protocolo duplicado.",
@@ -853,8 +857,8 @@ def teste_os_protocolos_novos_no_navegador():
     checar(u"o card aberto mostra a expansão e a vazia",
            m.get("abriu") is True and u"Heart_5" in (m.get("detalhe") or u"")
            and u"PTV_boost" in (m.get("detalhe") or u""), m.get("detalhe"))
-    checar(u"Apagar pede a confirmação antes de apagar", m.get("armou") is True)
-    checar(u"o Verificar saiu do rodapé e mora no item 6, Atualizar o programa",
+    checar(u"Apagar pergunta antes, e desistir mantém o protocolo", m.get("armou") is True)
+    checar(u"o Verificar saiu do rodapé e mora no item 6, Atualizar o código e remontar",
            m.get("verificarNoSeis") is False and m.get("verificarNoRodape") is False)
 
 

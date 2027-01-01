@@ -102,13 +102,13 @@ def tabela_da_modalidade(modalidade):
 MOTORES = (
     {"cod": "cads", "rotulo": u"CADS",
      "lento": True, "modalidade": "CT",
-     "ajuda": u"As estruturas de comparação entram no mesmo RTSTRUCT com identificação do modelo."},
+     "ajuda": u"As estruturas de cada modelo de comparação saem num RTSTRUCT próprio, com o nome do modelo."},
     {"cod": "nv", "rotulo": u"NV-Segment-CT",
      "lento": True, "modalidade": "CT",
-     "ajuda": u"As estruturas de comparação entram no mesmo RTSTRUCT com identificação do modelo."},
+     "ajuda": u"As estruturas de cada modelo de comparação saem num RTSTRUCT próprio, com o nome do modelo."},
     {"cod": "mse", "rotulo": u"MOOSE",
      "lento": False, "modalidade": "CT",
-     "ajuda": u"As estruturas de comparação entram no mesmo RTSTRUCT com identificação do modelo."},
+     "ajuda": u"As estruturas de cada modelo de comparação saem num RTSTRUCT próprio, com o nome do modelo."},
     {"cod": "hnlnl", "rotulo": u"Níveis cervicais",
      "lento": False, "regiao": CABECA_PESCOCO, "modalidade": "CT",
      "caixa": "Níveis cervicais individuais de Ia a VIIb, com os nomes de Grégoire.",
@@ -286,6 +286,39 @@ def tasks_da_topografia(regioes, modalidade="CT", permitidas=None, achados=(),
     return fora
 
 
+DENTES_NO_ESTUDO = False
+_TASKS_DA_CABECA = ("oculomotor_muscles", "craniofacial_structures", "head_muscles")
+TASKS_DO_ESTUDO_ANATOMICO = {
+    CRANIO: _TASKS_DA_CABECA,
+    CABECA_PESCOCO: ("headneck_muscles",) + _TASKS_DA_CABECA,
+    TORAX: ("lung_vessels", "vertebrae_body", "abdominal_muscles"),
+    ABDOME: ("liver_segments", "vertebrae_body", "abdominal_muscles"),
+    PELVE: ("abdominal_muscles",),
+    MEMBROS: (),
+}
+
+
+def _coluna_na_rm(cruas):
+    base = (cruas or {}).get("total_mr") or {}
+    return any(getattr(base.get(k), "any", lambda: False)() for k in ("vertebrae", "sacrum", "intervertebral_discs"))
+
+
+def tasks_do_estudo_anatomico(regioes, modalidade="CT", permitidas=None, achados=(), catalogo=None, cruas=None):
+    """O que o Estudo Anatômico roda além do AUTO. Na RM o fígado entra por `complementos_hepaticos_mr`."""
+    mod, regioes, fora = _modalidade(modalidade), set(regioes or ()), []
+    if mod == "MR":
+        fora = ["vertebrae_mr"] if _coluna_na_rm(cruas) else []
+    else:
+        for r in TOPOGRAFIAS:
+            if r in regioes:
+                fora.extend(t for t in TASKS_DO_ESTUDO_ANATOMICO[r] if t not in fora)
+        if DENTES_NO_ESTUDO and regioes & {CRANIO, CABECA_PESCOCO}:
+            fora.append("teeth")
+    fora = tuple(_filtrar(fora, mod, permitidas, catalogo))
+    conferir_regra_a(ESTUDO, fora, achados)
+    return fora
+
+
 def tasks_do_modo(modo, modalidade="CT", regioes=(), escolhidas=(),
                   permitidas=None, achados=(), catalogo=None):
     if str(modo or "").strip().lower() != PADRAO:
@@ -293,7 +326,7 @@ def tasks_do_modo(modo, modalidade="CT", regioes=(), escolhidas=(),
             u"os modos Personalizado e Completo da v8.1 sairam em 24/09/2026 "
             u"(v8.2): o «Rodar agora» roda o modo da serie -- AUTO ou "
             u"PERSONALIZADO (MODOS_DA_SERIE, tasks_do_personalizado) -- e o "
-            u"vigia, a tabela por topografia (tasks_da_topografia). Pedido: %r"
+            u"Vigia, a tabela por topografia (tasks_da_topografia). Pedido: %r"
             % (modo,))
     return tasks_da_topografia(regioes, modalidade, permitidas=permitidas,
                                achados=achados, catalogo=catalogo)
@@ -318,7 +351,7 @@ def conferir_regra_a(origem, tasks, achados):
             u"regra 6 (13/09/2026) permite deteccao POR ATO DECLARADO, que e "
             u"a chave da task ligada no PERSONALIZADO do «Rodar agora» ou a "
             u"escolha de um protocolo que a declara em `achados`. O "
-            u"vigia nao le task do config. Nao e pela tabela por topografia "
+            u"Vigia nao le task do config. Nao e pela tabela por topografia "
             u"(TASKS_POR_TOPOGRAFIA), nem pela pre-marcacao de um estudo, nem "
             u"pelo que um protocolo arrasta."
             % (o or u"(origem vazia)", len(intrusas), ", ".join(intrusas)))
@@ -379,9 +412,16 @@ PROTOCOLOS = (
      "tasks": ("trunk_cavities", "pleural_pericard_effusion", "lung_nodules"),
      "motores": (), "achados": ("lung_nodules",)},
     {"cod": "mama", "rotulo": u"Mama", "modalidade": "CT",
-     "ajuda": "Ambas as mamas, tórax, estômago, fígado, baço, ventrículos e coronária descendente anterior.",
+     "ajuda": "Ambas as mamas, tórax, estômago, fígado, baço, ventrículo esquerdo e coronária descendente anterior.",
      "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "moose_lv"),
-     "motores": ()},
+     "motores": (), "expande": "mama"},
+    # GUARDA: código com chave é uma escolha dentro dela. Não vira linha própria em lista nenhuma.
+    {"cod": "mama_direita", "rotulo": u"Mama Direita", "modalidade": "CT", "chave": "mama",
+     "ajuda": u"Ambas as mamas, tórax, estômago, fígado e coronária descendente anterior. Baço e ventrículos não saem.",
+     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion"), "motores": ()},
+    {"cod": "mama_esquerda", "rotulo": u"Mama Esquerda", "modalidade": "CT", "chave": "mama",
+     "ajuda": u"Ambas as mamas, tórax, estômago, baço, ventrículo esquerdo e coronária descendente anterior. O fígado não sai.",
+     "tasks": ("trunk_cavities", "breasts", "pleural_pericard_effusion", "moose_lv"), "motores": ()},
 
     {"cod": "torax_mama", "rotulo": u"Tórax / Mama", "modalidade": "CT", "legado": True,
      "ajuda": 'Segmenta mamas, cavidades torácicas, grandes vasos e nódulos pulmonares.',
@@ -417,16 +457,41 @@ PROTOCOLOS = (
      "motores": ()},
     {"cod": "prostata", "rotulo": "Próstata", "modalidade": "CT",
      "ajuda": AJUDA_PROSTATA_CADS,
-     "tasks": ("trunk_cavities", "cads_556_prostate"), "motores": ()},
+     "tasks": ("trunk_cavities", "cads_556_prostate"), "motores": (), "expande": "prostata"},
     {"cod": "coluna", "rotulo": u"Coluna", "modalidade": "CT",
      "ajuda": (u"Cada vértebra do campo sai numa ROI própria. Marque as vértebras-alvo, como as metástases: elas saem em tons "
                u"de vermelho, as demais em cor de osso. Saem também os corpos vertebrais, os discos, a medula, a cauda equina "
                u"e os órgãos vizinhos da coluna."),
      "tasks": ("trunk_cavities", "vertebrae_body"),
      "motores": (), "expande": "vertebras"},
-    {"cod": "snc_rm", "rotulo": u"Sistema Nervoso Central RM",
-     "modalidade": "MR", "ajuda": u"Segmentação anatômica em T1 pelo NEURO RT.",
-     "tasks": (), "motores": (), "especialista": "neuro_rt"},
+    # GUARDA: em `neuro` ficam as tarefas do NEURO RT. Elas não são redes desta base e nunca entram em `tasks`.
+    {"cod": "snc_rm", "rotulo": "Órgãos de risco do crânio", "modalidade": "MR",
+     "ajuda": "Tronco encefálico, hipocampos, cerebelo, ventrículos, tálamos, amígdalas e globos pálidos, em T1 com ou sem contraste.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_oars",)},
+    {"cod": "neuro_completa_rm", "rotulo": "Neuroanatomia completa", "modalidade": "MR",
+     "ajuda": "102 regiões do encéfalo pelo atlas anatômico, em T1: giros, lobos, núcleos, cerebelo e quiasma óptico.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_atlas",)},
+    {"cod": "neuro_nucleos_rm", "rotulo": "Córtex, núcleos e ventrículos", "modalidade": "MR",
+     "ajuda": "32 estruturas do encéfalo em T1: córtex, substância branca, núcleos da base, ventrículos e cerebelo.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_anatomia",)},
+    {"cod": "hipocampos_rm", "rotulo": "Hipocampos", "modalidade": "MR",
+     "ajuda": "Só os dois hipocampos, em T1 com ou sem contraste.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_hipocampos",)},
+    {"cod": "quiasma_rm", "rotulo": "Quiasma óptico", "modalidade": "MR",
+     "ajuda": "Só o quiasma óptico, em T1, pelo atlas anatômico. A hipófise não sai em RM.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_quiasma",)},
+    {"cod": "metastases_rm", "rotulo": "Metástases cerebrais", "modalidade": "MR",
+     "ajuda": "Metástases em T1 com contraste, os vasos em volta delas e os órgãos de risco do encéfalo.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_oars", "neuro_metastases", "neuro_vasos")},
+    {"cod": "glioma_rm", "rotulo": "Glioma antes da cirurgia", "modalidade": "MR",
+     "ajuda": "Glioblastoma em T1 com contraste e os órgãos de risco do encéfalo. O glioma de baixo grau, em FLAIR, e o glioma com quatro sequências ficam em Achados de volumes de interesse.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_oars", "neuro_gbm")},
+    {"cod": "glioma_pos_rm", "rotulo": "Glioma depois da cirurgia", "modalidade": "MR",
+     "ajuda": "O tumor que restou depois da cirurgia, em T1 com contraste, e os órgãos de risco do encéfalo.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_oars", "neuro_gbm_pos")},
+    {"cod": "meningioma_rm", "rotulo": "Meningioma", "modalidade": "MR",
+     "ajuda": "Meningioma em T1 com contraste e os órgãos de risco do encéfalo.",
+     "tasks": (), "motores": (), "especialista": "neuro_rt", "neuro": ("neuro_oars", "neuro_meningioma")},
     {"cod": "coluna_rm", "rotulo": u"Coluna", "modalidade": "MR",
      "ajuda": (u"Cada vértebra do campo sai numa ROI própria. Marque as vértebras-alvo: elas saem em tons de vermelho, "
                u"as demais em cor de osso. Saem também a medula e a cauda equina."),
@@ -436,6 +501,13 @@ PROTOCOLOS = (
      "ajuda": 'Segmenta os oito segmentos hepáticos.',
      "tasks": ("liver_segments_mr",),
      "motores": ()},
+    # GUARDA: estes dois saem inteiros da base, que já roda em toda série. Por isso não arrastam tarefa nenhuma.
+    {"cod": "pelve_rm", "rotulo": "Próstata e pelve", "modalidade": "MR",
+     "ajuda": "Próstata, bexiga, cólon, intestino delgado, sacro, ossos da pelve e cabeças femorais, em RM.",
+     "tasks": (), "motores": (), "so_base": True},
+    {"cod": "corpo_rm", "rotulo": "Corpo inteiro", "modalidade": "MR",
+     "ajuda": "Os órgãos do tórax, do abdome e da pelve que aparecem na RM, com a medula.",
+     "tasks": (), "motores": (), "so_base": True},
 )
 
 PROT_POR_COD = dict((p["cod"], p) for p in PROTOCOLOS)
@@ -523,7 +595,7 @@ def conferir_protocolos(catalogo=None, achados=()):
         if p["cod"] in vistos:
             ruins.append(u"`%s` aparece duas vezes" % p["cod"])
         vistos.add(p["cod"])
-        if not ts and not ms and not p.get("especialista"):
+        if not ts and not ms and not p.get("especialista") and not p.get("so_base"):
             ruins.append(u"`%s` nao arrasta task nem motor" % p["cod"])
             continue
         fantasmas = [t for t in ts if t not in por_nome]
@@ -558,11 +630,12 @@ def tasks_do_preset(p):
     return tasks
 
 
-def protocolos_de(modalidade="CT"):
+def protocolos_de(modalidade="CT", com_opcoes=False):
+    """Um por chave da tela. com_opcoes traz também os códigos escolhidos dentro de uma chave."""
     mod = _modalidade(modalidade)
     fora = []
     for p in PROTOCOLOS:
-        if p.get("legado") or not _cabe_na_modalidade(p, mod):
+        if p.get("legado") or (p.get("chave") and not com_opcoes) or not _cabe_na_modalidade(p, mod):
             continue
         ajuda = p.get("ajuda") or u""
         if p["cod"] == "prostata":
@@ -571,9 +644,10 @@ def protocolos_de(modalidade="CT"):
                 ajuda = AVISO_CADS_TC_INTEIRA
         fora.append({
             "cod": p["cod"], "rotulo": p["rotulo"],
-            "ajuda": ajuda, "expande": p.get("expande") or "",
+            "ajuda": ajuda, "expande": p.get("expande") or "", "chave": p.get("chave") or "",
             "modalidade": _modalidade(p.get("modalidade")),
             "tasks": list(tasks_do_preset(p)), "achados": list(p.get("achados") or ()),
+            "neuro": list(p.get("neuro") or ()),
             "motores": [m for m in (p.get("motores") or ())
                         if m in MOT_POR_COD
                         and _cabe_na_modalidade(MOT_POR_COD[m], mod)],
@@ -690,6 +764,8 @@ PROTOCOLOS_3D = (
     {"cod": "anatomia_toracica", "rotulo": u"Anatomia Torácica",
      "modalidade": "CT",
      "ajuda": 'Segmenta as tarefas de anatomia torácica no mesmo RTSTRUCT.',
+     # GUARDA: a tela pode deixar de oferecer; o pedido que chega com ele continua valendo.
+     "legado": True,
      "tasks": ("trunk_cavities", "breasts", "abdominal_muscles",
                "vertebrae_body", "lung_vessels",
                "pleural_pericard_effusion", "lung_nodules"),

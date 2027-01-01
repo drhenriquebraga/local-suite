@@ -19,7 +19,14 @@ ESPELHO = "https://drhenriquebraga.com.br/_distribuicao/radioterapia-ai/local-su
 
 
 
-APROVADOS = {}
+APROVADOS = {
+    "modelos/musculos_ombro/contrast_agnostic_wholebody_model.pth": (
+        104884148, "45dfa2843d2e0b1fd842152d6a79bfd4bcb90899c076ceb6346c59da9a79a16c",
+        "MIT", "https://zenodo.org/records/21929873", "McKay MJ, Weber KA 2nd, Wesselink EO, et al."),
+    "modelos/musculos_ombro/contrast_agnostic_wholebody_model.json": (
+        10555, "82c74f854ab74d8770e6e2b9a240bd23ccc646a7b71b13e6cfd8f9919d2acb26",
+        "MIT", "https://zenodo.org/records/21929873", "McKay MJ, Weber KA 2nd, Wesselink EO, et al."),
+}
 MINIMOS = {"programa/entrega.txt", "programa/_requisitos.json", "programa/build/requisitos.py",
            "programa/packager/UPDATE.ps1", "programa/packager/prepare.ps1",
            "programa/build/patch_bundle.py", "programa/app/radai_watcher.py",
@@ -111,6 +118,35 @@ def catalogo(raiz):
     return modelos
 
 
+def registro_dos_modelos(raiz):
+    src = (Path(raiz) / "app/radai_models.py").read_text(encoding="utf-8-sig")
+    return next(ast.literal_eval(a.value) for a in ast.parse(src).body
+                if isinstance(a, ast.Assign) and getattr(a.targets[0], "id", None) == "MODELOS")
+
+
+def enderecos(raiz, nome, sha):
+    """A fonte publica aprovada primeiro, e o espelho quando ela nao responde ou entrega outro arquivo."""
+    versao = selo(raiz)["VERSAO"]
+    partes(versao)
+    _, ident, arquivo = nome.split("/", 2)
+    publica = registro_dos_modelos(raiz).get(ident, {}).get("url_por_arquivo", {}).get(arquivo, "")
+    if publica.startswith(APROVADOS[nome][3] + "/"):
+        yield publica
+    yield "%s/v%s/patch/%s.bin" % (ESPELHO, versao, sha)
+
+
+def trazer(raiz, nome, arquivo, n, sha):
+    ultimo = None
+    for url in enderecos(raiz, nome, sha):
+        try:
+            with urllib.request.build_opener(SemRedirecionamento).open(url, timeout=60) as entrada:
+                return copiar(entrada, arquivo, n, sha)
+        except (OSError, ValueError) as erro:
+            arquivo.unlink(missing_ok=True)
+            ultimo = erro
+    raise ultimo
+
+
 def plano(raiz):
     import requisitos
     ids = catalogo(raiz)
@@ -122,9 +158,7 @@ def plano(raiz):
                          "version has no patch for them.")
     if ids:
 
-        src = (Path(raiz) / "app/radai_models.py").read_text(encoding="utf-8-sig")
-        registro = next(ast.literal_eval(a.value) for a in ast.parse(src).body
-                        if isinstance(a, ast.Assign) and getattr(a.targets[0], "id", None) == "MODELOS")
+        registro = registro_dos_modelos(raiz)
         for ident in ids:
             item = registro[ident]
             prefixo = "modelos/" + ident + "/"
@@ -242,16 +276,12 @@ def materializar(raiz, destino, itens, *, cache=None, rede=False, objetos=False)
             arquivo = Path(temp) / str(len(preparados))
             local = caminho(cache, nome if objetos else sha + ".bin") if cache else None
             if local and local.is_file():
-                entrada = local.open("rb")
+                with local.open("rb") as entrada:
+                    copiar(entrada, arquivo, n, sha)
             elif rede:
-                versao = selo(raiz)["VERSAO"]
-                partes(versao)
-                url = "%s/v%s/patch/%s.bin" % (ESPELHO, versao, sha)
-                entrada = urllib.request.build_opener(SemRedirecionamento).open(url, timeout=60)
+                trazer(raiz, nome, arquivo, n, sha)
             else:
                 raise ValueError("A component of the patch folder is missing. " + nome)
-            with entrada:
-                copiar(entrada, arquivo, n, sha)
             preparados[alvo] = arquivo
             digests[alvo] = sha
         try:

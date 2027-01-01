@@ -16,19 +16,23 @@ import uuid
 
 from .contracts import _series, validate_identifier, validate_model_result
 from .model_registry import load_catalog
-from .study_protocols import result_classes
+from .lesion_refine import BORDER_REASONS, PACKAGE_KIND, VESSEL_REASONS
+from .study_protocols import METASTASIS, VESSELS, result_classes
 from .integrity import sha256_file
 from .study_types import (ContractMessage, ContractRecord, EXECUTION_STATUSES,
                           EXPORT_STATUSES, ExportReceipt, StudyManifest)
 
-ACTIVE = frozenset(('queued', 'preparing', 'running', 'restoring', 'exporting', 'visualizing'))
+ACTIVE = frozenset(('queued', 'preparing', 'running', 'restoring', 'refining', 'exporting', 'visualizing'))
 MEDIA = {'.nii.gz': 'application/gzip', '.nii': 'application/octet-stream',
          '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
          '.stl': 'model/stl', '.glb': 'model/gltf-binary', '.json': 'application/json',
-         '.dcm': 'application/dicom', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.js': 'text/javascript'}
-ARTIFACT_KINDS = frozenset(('mask', 'view', 'slice', 'mesh', 'rtstruct', 'derived_ct'))
+         '.dcm': 'application/dicom', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.js': 'text/javascript',
+         '.bin': 'application/octet-stream', '.npz': 'application/octet-stream'}
+COMPANION_KINDS = frozenset(('lesion', PACKAGE_KIND))
+ARTIFACT_KINDS = frozenset(('mask', 'view', 'slice', 'mesh', 'rtstruct', 'derived_ct')) | COMPANION_KINDS
+COMPANIONS = 'companions.json'
 LOGICAL_NAME = re.compile(r'(?:view\.json|renderer\.js|(?:axial|coronal|sagittal)_'
-                          r'[0-9]{3,5}\.svg|roi_[0-9]{3,5}\.stl)')
+                          r'[0-9]{3,5}\.svg|roi_[0-9]{3,5}\.stl|lesoes\.json|lesao_[0-9]{3,5}\.bin)')
 
 
 def _id(value):
@@ -171,7 +175,7 @@ def public_view(manifest, catalog=None):
                   'media_type': a['media_type'],
                   **({'logical_name': a['logical_name']} if 'logical_name' in a else {})}
                  for a in manifest.artifacts
-                 if all(k in a for k in ('artifact_id', 'kind', 'media_type'))]
+                 if a['kind'] != PACKAGE_KIND and all(k in a for k in ('artifact_id', 'kind', 'media_type'))]
     def safe_warnings(result):
 
         known = {c['class_id'] for c in result_classes(catalog[result.model_id])} if catalog else {
@@ -188,6 +192,15 @@ def public_view(manifest, catalog=None):
                 warnings.append({'code': warning.code, 'model_id': result.model_id,
                     'class_id': details['class_id'], 'working_voxels': details['working_voxels'],
                     'reference_voxels': 0, 'interpolation': 'nearest_neighbor'})
+            if result.model_id == METASTASIS and isinstance(details, dict):
+                allowed = {'fine_border_unavailable': BORDER_REASONS, 'vessels_unavailable': VESSEL_REASONS,
+                           'vessels_partial': VESSEL_REASONS}.get(warning.code, ())
+                if details.get('reason') in allowed:
+                    warnings.append({'code': warning.code, 'model_id': result.model_id, 'reason': details['reason']})
+                numbers = details.get('numbers')
+                if (warning.code == 'lesion_border_kept' and isinstance(numbers, list) and numbers
+                        and all(type(n) is int and n > 0 for n in numbers)):
+                    warnings.append({'code': warning.code, 'model_id': result.model_id, 'numbers': list(numbers)})
         return warnings
     models = [{'model_id': r.model_id, 'status': r.status,
                'classes': [m.class_id for m in r.masks],
@@ -197,6 +210,37 @@ def public_view(manifest, catalog=None):
     return StudyView(manifest.study_id, manifest.request_id, manifest.revision,
                      manifest.reference.ticket, manifest.status, manifest.export_status,
                      list(manifest.requested_model_ids), models, artifacts)
+
+
+def _split_companions(data):
+    """Separa o que a versão do plugin sem os vasos não conhece, para ela continuar lendo o resultado."""
+    # GUARDA: manifest.json fica na forma antiga. Classe, tipo ou nome novo dentro dele faz o estudo sumir da lista de quem
+    # volta para uma versão anterior do plugin.
+    main, extra = copy.deepcopy(data), {'schema': 'neuro-rt/companions/1', 'masks': [], 'artifacts': []}
+    moved = set()
+    for result in main['results']:
+        if result['model_id'] != METASTASIS:
+            continue
+        for mask in list(result['masks']):
+            if mask['class_id'] == VESSELS:
+                result['masks'].remove(mask)
+                extra['masks'].append(mask)
+                moved.add(mask['path'])
+    for record in list(main['artifacts']):
+        if record['kind'] in COMPANION_KINDS or record['path'] in moved:
+            main['artifacts'].remove(record)
+            extra['artifacts'].append(record)
+    return main, extra if extra['masks'] or extra['artifacts'] else None
+
+
+def _join_companions(data, extra):
+    if (not isinstance(extra, dict) or set(extra) != {'schema', 'masks', 'artifacts'}
+            or extra['schema'] != 'neuro-rt/companions/1'):
+        raise ValueError('Complemento do resultado fora do contrato.')
+    for mask in extra['masks']:
+        next(r for r in data['results'] if r['model_id'] == mask['model_id'])['masks'].append(mask)
+    data['artifacts'] = [*data['artifacts'], *extra['artifacts']]
+    return data
 
 
 def _suffix(path):
@@ -228,7 +272,14 @@ class ResultStore:
         return path
 
     def _read(self, path):
-        manifest = validate_manifest(json.loads(path.read_text(encoding='utf-8')), self.catalog)
+        data = json.loads(path.read_text(encoding='utf-8'))
+        extra = path.with_name(COMPANIONS)
+        if extra.is_file():
+            try:
+                data = _join_companions(data, json.loads(extra.read_text(encoding='utf-8')))
+            except (StopIteration, KeyError, TypeError) as error:
+                raise ValueError('Complemento do resultado inconsistente.') from error
+        manifest = validate_manifest(data, self.catalog)
         if manifest.study_id != path.parents[2].name or manifest.revision != int(path.parent.name):
             raise ValueError('Identidade da revisão inconsistente.')
         for result in manifest.results:
@@ -288,16 +339,19 @@ class ResultStore:
             raise ValueError('Artefato fora da lista permitida.')
         extensions = {'mask': ('.nii', '.nii.gz'), 'view': ('.png', '.jpg', '.jpeg', '.json', '.js'),
                       'slice': ('.svg',),
-                      'mesh': ('.stl', '.glb'), 'rtstruct': ('.dcm',), 'derived_ct': ('.zip',)}
+                      'mesh': ('.stl', '.glb'), 'rtstruct': ('.dcm',), 'derived_ct': ('.zip',),
+                      'lesion': ('.json', '.bin'), PACKAGE_KIND: ('.npz',)}
         if kind is not None:
             if kind not in extensions or _suffix(target) not in extensions[kind]:
                 raise ValueError('Conteúdo incompatível com o tipo de artefato.')
             if target.is_relative_to(job):
                 top = target.relative_to(job).parts[0]
-                if kind in ('view', 'slice', 'mesh') and top != 'views':
+                if kind in ('view', 'slice', 'mesh', 'lesion') and top != 'views':
                     raise ValueError('Visualização fora da pasta de artefatos públicos.')
                 if kind == 'rtstruct' and top not in ('export', 'exports', 'RS_NeuroRT.dcm'):
                     raise ValueError('RTSTRUCT fora da pasta de exportação.')
+                if kind == PACKAGE_KIND and top not in ('masks', 'models'):
+                    raise ValueError('Pacote das lesões fora da pasta de resultados.')
                 if kind == 'derived_ct' and top != 'exports':
                     raise ValueError('Série TC derivada fora da pasta de exportação.')
         return target
@@ -342,6 +396,12 @@ class ResultStore:
                         if _suffix(Path(mask['path'])) not in ('.nii', '.nii.gz'):
                             raise ValueError('Artefato de máscara precisa ser NIfTI.')
                         mask['path'] = record['path']
+                        package = mask['provenance'].get('lesion_package')
+                        if package is not None:
+                            try:
+                                mask['provenance']['lesion_package'] = stage(package, PACKAGE_KIND)['path']
+                            except FileNotFoundError:
+                                del mask['provenance']['lesion_package']
                 for artifact in data['artifacts']:
                     if artifact.get('kind') not in ARTIFACT_KINDS:
                         raise ValueError('Tipo de artefato não autorizado.')
@@ -349,6 +409,9 @@ class ResultStore:
                 data.update(revision=revision, artifacts=artifacts)
                 if data.get('export_receipt') is not None:
                     data['export_receipt']['revision'] = revision
+                data, extra = _split_companions(data)
+                if extra is not None:
+                    atomic_json(pending / COMPANIONS, extra)
                 atomic_json(pending / 'manifest.json', data)
                 os.rename(pending, destination)
 
@@ -375,6 +438,24 @@ class ResultStore:
             for manifest in manifests:
                 if reference_ticket is None or manifest.reference.ticket == reference_ticket:
                     yield manifest
+
+    def iter_with_metastases(self, series_uid):
+        """Revisão mais nova de cada estudo da série em que a busca de metástases terminou, com a data dela."""
+        # GUARDA: a validação confere centenas de caminhos por estudo. Quem não é da série é descartado antes dela, senão
+        # abrir uma ressonância custa o acervo inteiro.
+        for directory in sorted(self.root.iterdir()):
+            try:
+                revision = json.loads((directory / 'latest.json').read_text(encoding='utf-8'))['revision']
+                stored = directory / 'revisions' / str(int(revision)) / 'manifest.json'
+                text = stored.read_text(encoding='utf-8')
+                if series_uid not in text or METASTASIS not in text:
+                    continue
+                manifest = self.load_manifest(directory.name)
+                if manifest.reference.series_uid == series_uid and any(
+                        r.model_id == METASTASIS and r.status in ('completed', 'empty') for r in manifest.results):
+                    yield stored.stat().st_mtime, manifest
+            except (ValueError, OSError, KeyError, TypeError):
+                continue
 
     def list_results(self, reference_ticket=None, *, all_revisions=False):
         return [self.public_view(m).to_dict()

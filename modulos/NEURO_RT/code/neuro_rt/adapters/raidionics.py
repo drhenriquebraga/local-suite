@@ -5,6 +5,7 @@ from pathlib import Path
 from .base import ModelRunContext, PreparedInputs
 from ..contracts import read_result_v1, validate_model_result
 from ..geometry_pipeline import prepare_model_inputs, restore_masks
+from ..lesion_refine import refine
 from ..study_types import ModelResult
 
 
@@ -52,7 +53,8 @@ class RaidionicsAdapter:
             resolved.append(replace(mask, path=str(path), space='working'))
         result = replace(result, masks=resolved)
         masks = restore_masks(result, raw.prepared, context.reference)
-        result = replace(result, masks=masks, geometry=raw.prepared.working_geometry,
+        masks, warnings = refine(masks, raw.prepared, raw.job_dir, context)
+        result = replace(result, masks=masks, warnings=[*result.warnings, *warnings], geometry=raw.prepared.working_geometry,
                          transformations=raw.prepared.transform_chain + [{
                              'operation': 'raidionics_published_preprocessing_and_reconstruction',
                              'backend': 'raidionicsseg', 'output_space': 'working',

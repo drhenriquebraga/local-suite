@@ -15,7 +15,9 @@ import uuid
 from .export import (MASK_HEAP_BUDGET, verify_rtstruct, source_planes,
                      mask_matches_contours, temporary_writer_result)
 from .result_store import atomic_json, validate_manifest
+from .lesion_refine import MODEL, ready_contours
 from .roi_registry import collect_reference_masks
+from .study_protocols import delivered_classes, restored_request
 from .study_types import ExportReceipt
 
 
@@ -156,11 +158,12 @@ def export_study(job_dir, host_app, *, catalog=None):
         requested = {}
         planned = False
         if request_path.is_file():
-            request = json.loads(request_path.read_text(encoding='utf-8'))
+            request = restored_request(json.loads(request_path.read_text(encoding='utf-8')))
             item = next((row for row in request['studies'] if row['study_id'] == manifest.study_id), {})
             planned = bool(item.get('plan'))
-            requested = item['plan']['rois'] if planned else item.get('export_classes', {})
+            requested = delivered_classes(item)
         remaining_ram = MASK_HEAP_BUDGET
+        drawn, contours = ready_contours(job, manifest), {}
         for identity, artifact in collect_reference_masks(manifest, catalog=catalog):
             if (planned or artifact.model_id in requested) and artifact.class_id not in requested.get(artifact.model_id, ()):
                 continue
@@ -179,6 +182,8 @@ def export_study(job_dir, host_app, *, catalog=None):
             masks[identity.writer_key] = bits
             expected[identity.roi_name] = bits
             descriptions[identity.writer_key] = identity.description
+            if artifact.model_id == MODEL and artifact.class_id in drawn:
+                contours[identity.writer_key] = drawn[artifact.class_id]
             identities[identity.roi_name] = identity
         if not masks:
             persist('empty', None)
@@ -214,6 +219,11 @@ def export_study(job_dir, host_app, *, catalog=None):
         names = ({'nomes_por_roi': {v.writer_key: v.roi_name for v in identities.values()}}
                  if any(m.provenance.get('protocol_id') for result in manifest.results for m in result.masks)
                  else {})
+        if contours:
+            import inspect
+            if 'aneis_prontos' in inspect.signature(engine.build_rtstruct).parameters:
+                names.update(aneis_prontos=contours,
+                             log=lambda line: print(line, flush=True) if 'contorno pronto' in line else None)
         built = engine.build_rtstruct(str(source_dir), masks, cru=True,
                     descontar=False, suavizar_mm=0., modalidade=manifest.reference.modality,
                     rotulo='RadAI_NEURO', origem={key: 'neuro-rt' for key in masks},

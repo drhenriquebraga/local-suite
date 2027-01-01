@@ -56,34 +56,6 @@ def home():
 def fixture():
     return {'profile': str(PROFILE), 'data': str(DATA), 'synthetic': True}
 
-@app.post('/fixture/cine')
-def seed_cine():
-    import numpy as np
-    import radai_lung as L
-    import radai_lung_4d as F
-    series = L.varrer(str(DATA), cfg)
-    phases = sorted([s for s in series if s['fase_respiratoria'] is not None],
-                    key=lambda s: s['fase_respiratoria'])
-    rows, cine, reference = [], [], None
-    for i, s in enumerate(phases):
-        with L.abrir_serie(s) as (_, ref, _):
-            reference = ref
-            shape = tuple(reversed(ref.GetSize()))
-            lung = np.zeros(shape, bool)
-            lung[2:10, 25:100, 25:100] = True
-            mask = np.zeros(shape, bool)
-            mask[4:7, 58:65, 58+i*3:65+i*3] = True
-            mask[4:7, 30:35, 30:35] = True
-            rows.append(mask)
-            cine.append(F.previa(ref, mask, lung))
-    masks, curves = F.associar(rows, reference)
-    radai_lung_screen._ENTREGA = {'masks': masks, 'cine': cine, 'curvas': curves,
-                                 'fases': rows, 'grade': reference}
-    ficha = radai_lung_screen._SELECAO.get('ficha')
-    radai_lung_screen._estado(ficha_export=ficha, exportavel=True, cine_disponivel=True,
-                              referencia='SYNTHETIC — sem inferência', mensagem='SYNTHETIC CINE')
-    return {'synthetic': True, 'ficha': ficha}
-
 @app.get('/api/status')
 def status():
     return {'active': False, 'paused': True, 'overnight': False}

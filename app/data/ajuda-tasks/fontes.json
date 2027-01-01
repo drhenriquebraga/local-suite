@@ -1,4 +1,1098 @@
 {
+  "tira-corpo-inteiro": {
+    "tasks": [
+      "total_v3",
+      "full"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0864",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [],
+    "sha256": "454dfa82d843040287b279935a90d959b65b339d2f300004feee1b034674351a"
+  },
+  "tira-study": {
+    "tasks": [
+      "study",
+      "pp"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Bladder", "#ffff00"],
+      ["Bowel_Large", "#c89664"],
+      ["Bowel_Small", "#dea789"],
+      ["CaudaEquina", "#ff9739"],
+      ["Duodenum", "#e1be91"],
+      ["Esophagus", "#d3ab8f"],
+      ["Gallbladder", "#8cbe5a"],
+      ["Glnd_Thyroid", "#3ea272"],
+      ["GreatArteries", "#ff6464"],
+      ["GreatVeins", "#4488ff"],
+      ["Heart", "#be2828"],
+      ["Kidney_Cyst_R", "#42ac61"],
+      ["Kidney", "#46af5f", "#5ac86e"],
+      ["Liver", "#a0522d"],
+      ["PRV_DA", "#ff00ff"],
+      ["Pancreas", "#d2e843"],
+      ["ProstaticArea", "#e682af"],
+      ["Rectum", "#b47850"],
+      ["SpinalCord", "#f4d631"],
+      ["Spleen", "#9070cc"],
+      ["Stomach", "#ffee55"],
+      ["Trachea", "#b6e4ff"],
+      ["Lung", "#74bcef", "#86cafb"],
+      ["Bag_Bowel_OAR", "#748b98"],
+      ["Bone_Pelvic", "#fbe2a0"],
+      ["Vertebrae_C", "#dac498"],
+      ["Vertebrae_L", "#dbc497"],
+      ["Vertebrae_T", "#ffe3c1"],
+      ["Femur_OAR", "#e3e1b5", "#e5d7a9"]
+    ],
+    "sha256": "be2b5dfa0e0fe56a59c3da6ec83b72d79d12bc5bce932d600b0da9c18108b6a8"
+  },
+  "tira-olhos-glandulas": {
+    "tasks": [
+      "head_glands_cavities"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0152",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Eye", "#00dff7", "#03f2ff"],
+      ["Lens", "#8bffff", "#70e0f3"],
+      ["OpticNrv", "#ffaf54", "#fb9c31"],
+      ["EAC", "#768ea5", "#7c97a7"],
+      ["Parotid", "#17fdbd", "#09e89d"],
+      ["Glnd_Subman", "#66dac4", "#6ce9d0"]
+    ],
+    "sha256": "d3f9aae081bf619f0fae36f92063681832e0da78c0a268c55cfc5469943ab80a"
+  },
+  "tira-orgaos-pescoco": {
+    "tasks": [
+      "cubero_hn"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Parotid", "#17fdbd", "#09e89d"],
+      ["Glnd_Subman", "#66dac4", "#6ce9d0"],
+      ["Bone_Mandible", "#ffffc1"],
+      ["Cavity_Oral", "#90a1b6"],
+      ["Musc_Constr_I", "#c36e58"],
+      ["Musc_Constr_M", "#ac604f"],
+      ["Musc_Constr_S", "#a45143"],
+      ["Larynx", "#9cc7d9"],
+      ["Glnd_Thyroid", "#3ea272"],
+      ["Esophagus", "#d3ab8f"],
+      ["SpinalCord", "#f4d631"],
+      ["Brainstem", "#b593ff"],
+      ["Eye", "#00dff7", "#03f2ff"],
+      ["OpticNrv", "#ffaf54", "#fb9c31"],
+      ["Ear_Internal", "#b6d7e9", "#c2dcf2"],
+      ["TMJ", "#f8d691", "#fff2aa"]
+    ],
+    "sha256": "2898cae38197308374a81b3fad07ab12fee3e83c00628357a56eff9b619bb5b5"
+  },
+  "tira-cocleas": {
+    "tasks": [
+      "cads_558"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0152",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Cochlea", "#ff0000"]
+    ],
+    "sha256": "6aa708bef56eed083b3a0a29dd66a758ddaca0b97a21ead95932691a10a76cbc"
+  },
+  "tira-musculos-pescoco": {
+    "tasks": [
+      "headneck_muscles"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Sclmast", "#c26150", "#bd5f52"],
+      ["Scalene_A", "#a6bcce", "#bccfdf"],
+      ["Scalene_M", "#a9bbd6", "#758c95"],
+      ["Scalene_P", "#b5bdd6", "#7a849b"],
+      ["Platysma", "#c5daf0", "#8897ab"],
+      ["Musc_Constr_I", "#c36e58"],
+      ["Musc_Constr_M", "#ac604f"],
+      ["Musc_Constr_S", "#a45143"]
+    ],
+    "sha256": "c17a9075b0e51e59ced8276112d34084e98c52d771c54a179944f11c3e169533"
+  },
+  "tira-laringe-jugulares": {
+    "tasks": [
+      "headneck_bones_vessels"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0923",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Cartlg_Thyroid", "#5fc396"],
+      ["Cartlg_Cricoid", "#ffd166"],
+      ["V_Jugular", "#6aa5ff", "#3f7fe8"]
+    ],
+    "sha256": "9983ed84bc6443b6eeb6030f3c8c4f0c841578dfe66de3de7a9d3940cc9b7666"
+  },
+  "tira-niveis": {
+    "tasks": [
+      "hnlnl"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Lvl_Ia", "#4db6eb"],
+      ["Lvl_Ib", "#b88a30", "#ffca61"],
+      ["Lvl_II", "#a130b8", "#e561ff"],
+      ["Lvl_III", "#3074b8", "#61b0ff"],
+      ["Lvl_IVa", "#b85d30", "#ff9661"],
+      ["Lvl_IVb", "#30adb8", "#61f2ff"],
+      ["Lvl_V", "#b83068", "#ff61a3"],
+      ["Lvl_VIa", "#4deb68"],
+      ["Lvl_VIb", "#754deb"],
+      ["Lvl_VIIa", "#a9eb4d"],
+      ["Lvl_VIIb", "#303bb8", "#616eff"]
+    ],
+    "sha256": "33e7e400d790c09ab594b427821fbd70f9f697aec9a95e9402c050049384bccc"
+  },
+  "tira-cabeca-pescoco": {
+    "tasks": [
+      "cabeca_pescoco_simples"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Lvl_Ia", "#4db6eb"],
+      ["Lvl_Ib", "#b88a30", "#ffca61"],
+      ["Lvl_II", "#a130b8", "#e561ff"],
+      ["Lvl_III", "#3074b8", "#61b0ff"],
+      ["Lvl_IVa", "#b85d30", "#ff9661"],
+      ["Lvl_IVb", "#30adb8", "#61f2ff"],
+      ["Lvl_V", "#b83068", "#ff61a3"],
+      ["Lvl_VIa", "#4deb68"],
+      ["Lvl_VIb", "#754deb"],
+      ["Lvl_VIIa", "#a9eb4d"],
+      ["Lvl_VIIb", "#303bb8", "#616eff"],
+      ["Parotid", "#17fdbd", "#09e89d"],
+      ["Glnd_Subman", "#66dac4", "#6ce9d0"],
+      ["Bone_Mandible", "#ffffc1"],
+      ["Cavity_Oral", "#90a1b6"],
+      ["Larynx", "#9cc7d9"],
+      ["Glnd_Thyroid", "#3ea272"],
+      ["Esophagus", "#d3ab8f"],
+      ["Trachea", "#b6e4ff"],
+      ["SpinalCord", "#f4d631"],
+      ["Brainstem", "#b593ff"]
+    ],
+    "sha256": "5015acd4c18774057f19b7a3fe3e254fb5c1fb5781b95673e4923bad20d81e8a"
+  },
+  "tira-cabeca-pescoco-avancado": {
+    "tasks": [
+      "cabeca_pescoco"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Ear_Internal", "#ff8fd1"],
+      ["Sclmast", "#ff8a65"],
+      ["Platysma", "#ffd54f"],
+      ["Scalene_A", "#4fc3f7"],
+      ["Scalene_M", "#6f8cff"],
+      ["Scalene_P", "#ba9bff"],
+      ["Lvl_Ib", "#b88a30", "#ffca61"],
+      ["Lvl_II", "#a130b8", "#e561ff"],
+      ["Lvl_III", "#3074b8", "#61b0ff"],
+      ["Lvl_IVa_R", "#b85d30"],
+      ["Lvl_IVb_R", "#30adb8"],
+      ["Lvl_V", "#b83068", "#ff61a3"],
+      ["Lvl_VIa", "#4deb68"],
+      ["Lvl_VIb", "#754deb"],
+      ["Lvl_VIIa", "#a9eb4d"],
+      ["Lvl_VIIb", "#303bb8", "#616eff"],
+      ["Parotid", "#17fdbd", "#09e89d"],
+      ["Glnd_Subman", "#66dac4", "#6ce9d0"],
+      ["Larynx", "#9cc7d9"],
+      ["Glnd_Thyroid", "#3ea272"],
+      ["SpinalCord", "#f4d631"],
+      ["Brainstem", "#b593ff"]
+    ],
+    "sha256": "3194eaeb75422fc1f5a72c02fa9036e551c110bebb4f0bd687a7f988f1508d6e"
+  },
+  "tira-cranio": {
+    "tasks": [
+      "cranio"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0152",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Brainstem", "#b593ff"],
+      ["Eye", "#00dff7", "#03f2ff"],
+      ["Lens", "#8bffff", "#70e0f3"],
+      ["OpticNrv", "#ffaf54", "#fb9c31"],
+      ["OpticChiasm", "#f3861c"],
+      ["OpticTract", "#f49635", "#ffa43f"],
+      ["Pituitary", "#dc75a2"],
+      ["PituitStalk", "#dd78a7"],
+      ["EAC", "#768ea5", "#7c97a7"],
+      ["Brain", "#b088ff"]
+    ],
+    "sha256": "ff3520f98b37946fcaa8aecbcad194c887059424ff8556ff4ecbb8d2d8ba7f0a"
+  },
+  "tira-encefalo": {
+    "tasks": [
+      "cranio_ct"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Brainstem", "#b593ff"],
+      ["OpticChiasm", "#f3861c"]
+    ],
+    "sha256": "cb097d09be5b0d19bf614f98141287118cfa10721dd4bd70a05c441f920cc3ad"
+  },
+  "tira-quiasma": {
+    "tasks": [
+      "quiasma_hipofise"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s1112",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["OpticChiasm", "#f3861c"],
+      ["OpticTract", "#f49635", "#ffa43f"],
+      ["Pituitary", "#dc75a2"],
+      ["PituitStalk", "#dd78a7"]
+    ],
+    "sha256": "7cfc8e6c118071f1b0632fbdb075fbbd54f4a2a36ebf918d174e666aef6b4e6c"
+  },
+  "tira-cavidades": {
+    "tasks": [
+      "trunk_cavities"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Pericardium", "#ff6b6b"],
+      ["Mediastinum", "#b794f6"],
+      ["Cavity_Thorac", "#63c7ff"],
+      ["Cavity_Abdomi", "#f5b041"]
+    ],
+    "sha256": "2400753a85932954628ffb4c03200bf0a3abf1430cfb976f149b2ddd0732d3fc"
+  },
+  "tira-nodulos": {
+    "tasks": [
+      "lung_nodules",
+      "achados"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0796",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["lung_nodules", "#ffb020"],
+      ["Lung", "#87d0ff", "#86bdf0"]
+    ],
+    "sha256": "9840b6ee44c8d7d7a83578e7b93fbcbfece089105d60ca911b2cb4ab891dbd92"
+  },
+  "tira-mamas": {
+    "tasks": [
+      "breasts"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0589",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Breast", "#df74a7", "#c3557d"]
+    ],
+    "sha256": "4ca4111c99663ae63b47f28d3445b320981949bfb0538372ca1c5a505a2f2e6e"
+  },
+  "tira-protocolo-mama": {
+    "tasks": [
+      "mama"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Breast", "#e47fb6", "#cf658f"],
+      ["PRV_DA", "#ff00ff"],
+      ["Esophagus", "#d3ab8f"],
+      ["Trachea", "#b6e4ff"],
+      ["SpinalCord", "#f4d631"],
+      ["Stomach", "#ffee55"],
+      ["Heart", "#be2828"],
+      ["Lung", "#74bcef", "#86cafb"],
+      ["Liver", "#a0522d"],
+      ["Spleen", "#9070cc"],
+      ["Ventricle_L", "#cd96ff"]
+    ],
+    "sha256": "3e8b3020bcf0d0be44b5739f3dd2783279ac5d8d0d9e42bec6c14a7b6f9efb84"
+  },
+  "tira-mama-direita": {
+    "tasks": [
+      "mama_direita"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Breast", "#e47fb6", "#cf658f"],
+      ["PRV_DA", "#ff00ff"],
+      ["Esophagus", "#d3ab8f"],
+      ["Trachea", "#b6e4ff"],
+      ["SpinalCord", "#f4d631"],
+      ["Stomach", "#ffee55"],
+      ["Heart", "#be2828"],
+      ["Lung", "#74bcef", "#86cafb"],
+      ["Liver", "#a0522d"]
+    ],
+    "sha256": "e2bb0d708b7dc2f89bb07743516e6a920ffcd9eb8d68affdf363c171ba55a469"
+  },
+  "tira-mama-esquerda": {
+    "tasks": [
+      "mama_esquerda"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Breast", "#e47fb6", "#cf658f"],
+      ["PRV_DA", "#ff00ff"],
+      ["Esophagus", "#d3ab8f"],
+      ["Trachea", "#b6e4ff"],
+      ["SpinalCord", "#f4d631"],
+      ["Stomach", "#ffee55"],
+      ["Heart", "#be2828"],
+      ["Lung", "#74bcef", "#86cafb"],
+      ["Spleen", "#9070cc"],
+      ["Ventricle_L", "#cd96ff"]
+    ],
+    "sha256": "b2452398d75eb86cd968599cff7d0e0ac71a1ea0c549fa696b8e65e3aed4c684"
+  },
+  "tira-mama-drenagens": {
+    "tasks": [
+      "mama_drenagens"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0589",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["LN_Ax_L1", "#ffaa3c"],
+      ["LN_Ax_L2", "#50c878"],
+      ["LN_Ax_L3", "#46a0ff"],
+      ["LN_Ax_L4", "#be6eff"],
+      ["LN_IMN", "#ff5f96"],
+      ["Breast", "#aeb9c9"]
+    ],
+    "sha256": "34725410f9c67ec3dca52b98d850f21b252d4f69e2b9506aa2cd97baa6ab86d5"
+  },
+  "tira-vasos-pulmao": {
+    "tasks": [
+      "lung_vessels"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Airways", "#a3bed1"],
+      ["LungArteries", "#e85253"],
+      ["LungVeins", "#4879de"]
+    ],
+    "sha256": "688069a34d8993bcec1aefb4f9163658eda15ffb95ff10f9ca85164aa8876c27"
+  },
+  "tira-segmentos-hepaticos": {
+    "tasks": [
+      "liver_segments"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["liver_segment_1", "#ff6b6b"],
+      ["liver_segment_2", "#ffd166"],
+      ["liver_segment_3", "#f79d5c"],
+      ["liver_segment_4", "#7bd88f"],
+      ["liver_segment_5", "#4cc9f0"],
+      ["liver_segment_6", "#6f8cff"],
+      ["liver_segment_7", "#c77dff"],
+      ["liver_segment_8", "#ff8fd1"]
+    ],
+    "sha256": "4bdc8fbdc5bb4ad0ea1f92814a8466666e49ad8f85d33416724143cc2c0a8275"
+  },
+  "tira-sbrt-figado": {
+    "tasks": [
+      "sbrt_figado"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["liver_segment_1", "#ff6b6b"],
+      ["liver_segment_2", "#ffd166"],
+      ["liver_segment_3", "#f79d5c"],
+      ["liver_segment_4", "#7bd88f"],
+      ["liver_segment_5", "#4cc9f0"],
+      ["liver_segment_6", "#6f8cff"],
+      ["liver_segment_7", "#c77dff"],
+      ["liver_segment_8", "#ff8fd1"],
+      ["Bag_Bowel_OAR", "#748b98"]
+    ],
+    "sha256": "03905858b9078f2d04e98ccdb0d9674d722a87fcd15985d448b000fff1d2607b"
+  },
+  "tira-musculos-tronco": {
+    "tasks": [
+      "abdominal_muscles"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0914",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Musc_PecMaj", "#ff8a65"],
+      ["Musc_SerAnt", "#ffd54f"],
+      ["Musc_LatDor", "#4fc3f7"],
+      ["Musc_Trapez", "#ba9bff"]
+    ],
+    "sha256": "35f9843bd30d311fac961a2c958af82ad6b7e3dc0584e5e87874153112053633"
+  },
+  "tira-prostata-vesiculas": {
+    "tasks": [
+      "cads_556_prostate"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0899",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["ProstaticArea", "#e682af"],
+      ["SeminalVes", "#4fd0d8"]
+    ],
+    "sha256": "80890018611cb57676124987b4b5aeaec6b61d40a1733e564bdea3062ade7d9e"
+  },
+  "tira-prostata": {
+    "tasks": [
+      "prostata"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0899",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["ProstaticArea", "#e682af"],
+      ["SeminalVes", "#4fd0d8"],
+      ["Bladder", "#ffff00"],
+      ["Rectum", "#b47850"],
+      ["Femur_OAR", "#e3e1b5", "#e5d7a9"]
+    ],
+    "sha256": "3d3d721381f9db61dca332a6406a5e63603b8eabf2cc24195d1d86021db41319"
+  },
+  "tira-corpos-discos": {
+    "tasks": [
+      "vertebrae_body"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0236",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["vertebrae_bod", "#f0dfae"],
+      ["intervertebra", "#4cc9f0"]
+    ],
+    "sha256": "5b5ddb44ef7b06f011edaf1959fd9cc9a4d8cbef70ebbe2f4a34f3e82b4d4559"
+  },
+  "tira-coluna": {
+    "tasks": [
+      "coluna"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Vertebrae_T1", "#cab696"],
+      ["Vertebrae_T2", "#eee0c6"],
+      ["Vertebrae_T3", "#cab696"],
+      ["Vertebrae_T4", "#eee0c6"],
+      ["Vertebrae_T5", "#cab696"],
+      ["Vertebrae_T6", "#eee0c6"],
+      ["Vertebrae_T7", "#cab696"],
+      ["Vertebrae_T8", "#eee0c6"],
+      ["Vertebrae_T9", "#cab696"],
+      ["Vertebrae_T10", "#eee0c6"],
+      ["Vertebrae_T11", "#cab696"],
+      ["Vertebrae_T12", "#ff3030"],
+      ["Vertebrae_L1", "#cab696"],
+      ["Vertebrae_L2", "#8b0016"],
+      ["Vertebrae_L3", "#cab696"],
+      ["Vertebrae_L4", "#ff8476"],
+      ["Vertebrae_L5", "#cab696"],
+      ["Sacrum", "#eee0c6"],
+      ["SpinalCord", "#f4d631"],
+      ["CaudaEquina", "#ff9739"]
+    ],
+    "sha256": "157fa3411185b127a6d4c4f94307b7d89607d2a9ec241d46cab5a4b19c59e37a"
+  },
+  "tira-drenagem-masculina": {
+    "tasks": [
+      "lnl_pelvis_m",
+      "prostata_pelve"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0646",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["LN_IliacCom", "#58a0ff", "#2870dc"],
+      ["LN_IliacExt", "#00cec8", "#009ca0"],
+      ["LN_IliacInt", "#b27aff", "#8450d8"],
+      ["LN_Obturat", "#ff5c5c", "#c4343c"],
+      ["LN_Presacral", "#aad648"],
+      ["ProstateSV", "#f994cb"]
+    ],
+    "sha256": "ee18f457b527f1ca0d127400539f20660faedc6f37bca099ba780b95fbcd9d0f"
+  },
+  "tira-drenagem-feminina": {
+    "tasks": [
+      "lnl_pelvis_f",
+      "pelve_ginecologica"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0951",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["LN_IliacCom", "#58a0ff", "#2870dc"],
+      ["LN_IliacExt", "#00cec8", "#009ca0"],
+      ["LN_IliacInt", "#b27aff", "#8450d8"],
+      ["LN_Obturat", "#ff5c5c", "#c4343c"],
+      ["LN_Presacral", "#aad648"],
+      ["UterusRef", "#c16189"]
+    ],
+    "sha256": "443b1a2cae0cff8a68e8593c7c78a4c3d2799a7f9bff0d90a279f4b672acfdb1"
+  },
+  "tira-reto": {
+    "tasks": [
+      "lnl_pelvis_reto",
+      "reto_pelve"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0724",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Mesorectum", "#40c860"],
+      ["LN_IliacInt", "#b27aff", "#8450d8"],
+      ["LN_Obturat", "#ff5c5c", "#c4343c"],
+      ["LN_Presacral", "#aad648"],
+      ["RECTUM_UNION", "#ffd640"],
+      ["Rectum", "#b47850"]
+    ],
+    "sha256": "7c05f8ddda9ebc7763e0abfc0df01b4f98bf298775580375ed63a204fcd5283c"
+  },
+  "tira-loja-drenagens": {
+    "tasks": [
+      "lnl_pelvis_loja",
+      "loja_prostatica"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0971",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["ProstateBed", "#ff8030"],
+      ["LN_IliacCom", "#58a0ff", "#2870dc"],
+      ["LN_IliacExt", "#00cec8", "#009ca0"],
+      ["LN_IliacInt", "#b27aff", "#8450d8"],
+      ["LN_Obturat", "#ff5c5c", "#c4343c"],
+      ["LN_Presacral", "#aad648"]
+    ],
+    "sha256": "3f1d04b81c44881026ebb6a4f73481cc615e3456944158ca143869720f5b901c"
+  },
+  "tira-peca-comum": {
+    "tasks": [
+      "peca_comum"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0951",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["LN_IliacCom_R", "#58a0ff"]
+    ],
+    "sha256": "25c8cf77c93be6789aa1f5c5f59e35b8fa208641f7f1d55f08cc92e1f337b00a"
+  },
+  "tira-peca-externa": {
+    "tasks": [
+      "peca_externa"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0951",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["LN_IliacExt", "#00cec8", "#009ca0"]
+    ],
+    "sha256": "c2ab1383b5b87d3b396724c326daf5d4ca43c3d381da3cb6a89f88242b372f62"
+  },
+  "tira-peca-inguinal": {
+    "tasks": [
+      "peca_inguinal"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0951",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["LN_Inguinal", "#ff96d2", "#d660a8"]
+    ],
+    "sha256": "9bd8117644049b4d1f870e8fcd2a5dbd35ef8c1a7b01d28d09ef66af300447f6"
+  },
+  "tira-peca-canal": {
+    "tasks": [
+      "peca_canal"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0951",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["AnalCanalVol", "#ff963c"],
+      ["Rectum", "#b47850"]
+    ],
+    "sha256": "ff7dabb5aeda56234d75aaaf2d37af9266abdd677a8d66686c5977bdf3bc8851"
+  },
+  "tira-loja": {
+    "tasks": [
+      "loja_sem_drenagens"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0971",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["ProstateBed", "#ff8030"],
+      ["Bladder", "#ffff00"],
+      ["Rectum", "#b47850"],
+      ["Femur_OAR", "#e3e1b5", "#e5d7a9"]
+    ],
+    "sha256": "f8737e53ad18029f95f8dc24bd484a32897043f42ae83a37c2bda9df9f818181"
+  },
+  "tira-prv-da": {
+    "tasks": [
+      "prv_da"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["PRV_DA", "#ff00ff"]
+    ],
+    "sha256": "00f5ba7a3d34a22fabff0b1975fd76d36fa3e9d52ced27587c0052f9fddee74b"
+  },
+  "tira-costelas": {
+    "tasks": [
+      "moose_ribs"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Ribs", "#f8e3c9", "#fff7cf"]
+    ],
+    "sha256": "a81988af8ef9f58f268a39fe04cd6e268c161b940b8e9701e2d33289ccc77361"
+  },
+  "tira-reto-pelvico": {
+    "tasks": [
+      "jhu_rectum"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0899",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Rectum", "#b47850"]
+    ],
+    "sha256": "22ed30acade165a4b7d0536a5b4ff344a7011416233c7a706ac2718917e840a1"
+  },
+  "tira-coracao": {
+    "tasks": [
+      "coracao_completo",
+      "moose_lv"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Myocardium", "#ff9d5c"],
+      ["Ventricle", "#96aaff", "#cd96ff"],
+      ["Atrium", "#5cd6a0", "#78e2ff"],
+      ["A_Aorta", "#ff5b5b"],
+      ["A_Pulmonary", "#4f92ff"],
+      ["PRV_DA", "#ffe14d"]
+    ],
+    "sha256": "a150c1f1224c274564db805c37eb3e86411d171eeaa340d07356c803d1ad9526"
+  },
+  "tira-torax": {
+    "tasks": [
+      "torax"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Heart", "#be2828"],
+      ["Trachea", "#b6e4ff"],
+      ["Esophagus", "#d3ab8f"],
+      ["GreatArteries", "#ff6464"],
+      ["GreatVeins", "#4488ff"],
+      ["SpinalCord", "#f4d631"],
+      ["PRV_DA", "#ff00ff"],
+      ["lung_nodules", "#ffb020"],
+      ["Lung", "#74bcef", "#86cafb"]
+    ],
+    "sha256": "867507fbe07fccc0058a39b0e93cf955505261a273b849c40ba427690a27e1f5"
+  },
+  "tira-sbrt-torax": {
+    "tasks": [
+      "sbrt_pulmao"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["lung_nodules", "#ffb020"],
+      ["LungArteries", "#e85253"],
+      ["LungVeins", "#4879de"],
+      ["Heart", "#be2828"],
+      ["Trachea", "#b6e4ff"],
+      ["Esophagus", "#d3ab8f"],
+      ["SpinalCord", "#f4d631"],
+      ["ChestWall", "#92a6b9", "#c3ddf0"],
+      ["Breast", "#e47fb6", "#cf658f"],
+      ["Lung", "#74bcef", "#86cafb"]
+    ],
+    "sha256": "4f136dc0cc2cb39c4764159159cd4d4984fa5b9301e5f89bf9749d1e408a92a5"
+  },
+  "tira-abdome": {
+    "tasks": [
+      "abdome"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Liver", "#a0522d"],
+      ["Gallbladder", "#8cbe5a"],
+      ["Spleen", "#9070cc"],
+      ["Pancreas", "#d2e843"],
+      ["Stomach", "#ffee55"],
+      ["Duodenum", "#e1be91"],
+      ["Bowel_Large", "#c89664"],
+      ["Bowel_Small", "#dea789"],
+      ["Kidney", "#46af5f", "#5ac86e"],
+      ["GreatArteries", "#ff6464"],
+      ["GreatVeins", "#4488ff"]
+    ],
+    "sha256": "31fcdea460e09dd755991a49583b7fc3cdd58236317d8d5f0ce747328d966361"
+  },
+  "tira-pelve": {
+    "tasks": [
+      "pelve"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0899",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Bladder", "#ffff00"],
+      ["Rectum", "#b47850"],
+      ["Anus", "#965f46"],
+      ["Femur_OAR", "#e3e1b5", "#e5d7a9"],
+      ["CaudaEquina", "#ff9739"],
+      ["Bag_Bowel_OAR", "#748b98"],
+      ["Bone_Pelvic", "#fbe2a0"]
+    ],
+    "sha256": "919499c5c5f007f3138b68753dc7ed30b249820a59bf8dc3a5fc168479e722c5"
+  },
+  "tira-anatomia-toracica": {
+    "tasks": [
+      "anatomia_toracica"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0829",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O ruído dos cortes foi suavizado.",
+    "cores": [
+      ["Airways", "#a3bed1"],
+      ["LungArteries", "#e85253"],
+      ["LungVeins", "#4879de"],
+      ["Heart", "#be2828"],
+      ["Ribs", "#f8e3c9", "#fff7cf"],
+      ["lung_nodules", "#ffb020"],
+      ["Esophagus", "#d3ab8f"]
+    ],
+    "sha256": "b784f33710b597f9c53ba924c81c34d95b516b6340d41f87e3efb2b08bf8bfdb"
+  },
+  "tira-comparacao": {
+    "tasks": [
+      "cads"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0899",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP.",
+    "cores": [
+      ["Prostate_ts", "#4da3ff"],
+      ["Prostate_cds", "#ffb45c"]
+    ],
+    "sha256": "ea31ce4ae558b37ebe9b7a19406e09308a06c09e8c65d5a5e09b3afc9ea5ba16"
+  },
+  "tira-craniofacial": {
+    "tasks": [
+      "craniofacial_structures"
+    ],
+    "tipo": "Exemplo de segmentação numa TC pública, só para ilustrar. A direita do paciente fica à esquerda da imagem.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0152",
+    "transformacao": "Cortes e 3D da TC com as estruturas sobrepostas pelo Local Suite, em WebP. O perfil do rosto foi apagado do corte sagital.",
+    "cores": [
+      ["Skull", "#e7d28d"],
+      ["Bone_Mandible", "#ffffc1"]
+    ],
+    "sha256": "014aaffbc7a27e063d2a1606fe1de8cec0061aa8cc94aee08c4844dcfbec3cfa"
+  },
   "nervo-optico": {
     "tasks": [
       "head_glands_cavities",
@@ -14,7 +1108,11 @@
   },
   "quiasma-optico": {
     "tasks": [
-      "quiasma_hipofise"
+      "quiasma_hipofise",
+      "neuro_quiasma",
+      "quiasma_rm",
+      "neuro_atlas",
+      "neuro_completa_rm"
     ],
     "tipo": "Atlas anatômico de referência",
     "titulo": "Chiasma opticum",
@@ -114,7 +1212,8 @@
   "vertebra-lombar": {
     "tasks": [
       "vertebrae_body",
-      "vertebrae_mr"
+      "vertebrae_mr",
+      "coluna_rm"
     ],
     "tipo": "Atlas anatômico de referência",
     "titulo": "Vertebra lumbalis III",
@@ -127,7 +1226,8 @@
   "disco-intervertebral": {
     "tasks": [
       "vertebrae_body",
-      "vertebrae_mr"
+      "vertebrae_mr",
+      "coluna_rm"
     ],
     "tipo": "Atlas anatômico de referência",
     "titulo": "Discus intervertebralis L3–L4",
@@ -151,7 +1251,27 @@
   },
   "cerebelo": {
     "tasks": [
-      "cranio_ct"
+      "cranio_ct",
+      "snc_rm",
+      "neuro_completa_rm",
+      "neuro_nucleos_rm",
+      "metastases_rm",
+      "glioma_rm",
+      "glioma_pos_rm",
+      "meningioma_rm",
+      "hipocampos_rm",
+      "neuro_oars",
+      "neuro_hipocampos",
+      "neuro_anatomia",
+      "neuro_atlas",
+      "neuro_metastases",
+      "neuro_vasos",
+      "neuro_meningioma",
+      "neuro_gbm",
+      "neuro_glioma_baixo_grau",
+      "neuro_glioma_4seq",
+      "neuro_gbm_pos",
+      "neuro_gbm_pos3"
     ],
     "tipo": "Atlas anatômico de referência",
     "titulo": "Cerebellum",
@@ -188,7 +1308,8 @@
   "segmentos-hepaticos": {
     "tasks": [
       "liver_segments",
-      "liver_segments_mr"
+      "liver_segments_mr",
+      "abdome_rm"
     ],
     "tipo": "Atlas anatômico de referência",
     "titulo": "Couinaud · I–VIII",
@@ -260,7 +1381,12 @@
   },
   "base-rm": {
     "tasks": [
-      "total_mr"
+      "total_mr",
+      "study_rm",
+      "full_rm",
+      "pp_rm",
+      "pelve_rm",
+      "corpo_rm"
     ],
     "tipo": "Segmentação publicada pelos autores",
     "titulo": "TotalSegmentator MR · total_mr",
@@ -284,7 +1410,8 @@
   },
   "metastases-rm": {
     "tasks": [
-      "liver_lesions_mr"
+      "liver_lesions_mr",
+      "achados_rm"
     ],
     "tipo": "Imagem radiológica de referência",
     "titulo": "Metástases hepáticas · MR · Fig. 2",
@@ -380,7 +1507,8 @@
   },
   "moose-ve": {
     "tasks": [
-      "moose_lv"
+      "moose_lv",
+      "coracao_completo"
     ],
     "tipo": "Imagem radiológica de referência",
     "titulo": "TC s0796 · MOOSE · ventrículo esquerdo",
@@ -405,5 +1533,19 @@
     "transformacao": "Corte axial da TC pública com contorno do modelo no espaço físico da série.",
     "publicacao": "https://doi.org/10.1148/ryai.230024",
     "sha256": "653c77e53475f25a00d4958158aa1ed0d640b7f6272e5fab3085a9742d6744db"
+  },
+  "estudo-de-caso": {
+    "tasks": [
+      "estudo_caso"
+    ],
+    "tipo": "Um caso de TC pública, só para ilustrar: o 3D à esquerda e os três planos à direita.",
+    "autor": "Jakob Wasserthal · University Hospital Basel",
+    "url": "https://doi.org/10.5281/zenodo.10047292",
+    "licenca": "CC BY 4.0",
+    "licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+    "publicacao": "https://doi.org/10.1148/ryai.230024",
+    "titulo": "TotalSegmentator CT dataset v2.0.1, s0239",
+    "transformacao": "Tela do Estudo de caso, com o 3D e os cortes da TC e as estruturas do Local Suite, em WebP.",
+    "sha256": "3691de252e6805cc7d0c485ff86085f389b11a6e8ee56331c2046afa810e49f8"
   }
 }

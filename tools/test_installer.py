@@ -134,6 +134,7 @@ def instalar(pasta_extraida, raiz_destino, amb=None):
     env["RADAI_ATALHOS_NA_RAIZ"] = "1"
     env["RADAI_PASTA_PACOTE"] = pasta_extraida
     env["RADAI_LICENCAS_ACEITAS"] = "S"
+    env["RADAI_IDENTIFICACAO"] = "1"
     env["LOCALAPPDATA"] = (amb or {}).get("LOCALAPPDATA") or temp("inst_ad")
     env.update(amb or {})
     p = subprocess.run(

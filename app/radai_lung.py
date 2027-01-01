@@ -8,8 +8,47 @@ from contextlib import contextmanager
 
 TASK = "lung_nodules"
 MAX_FASES = 20
-MAX_BYTES = 512 * 1024 * 1024
 DONO = "lung"
+TETO_VIZINHAS = 300
+VAO_MAXIMO_MM = 10.0
+
+
+class Explicado(ValueError):
+    """Erro que a tela mostra como está: o que houve e o que fazer. Os valores ficam à parte para a frase ter tradução."""
+
+    def __init__(self, molde, *valores):
+        super().__init__(molde % valores if valores else molde)
+        self.molde, self.valores = molde, [str(v) for v in valores]
+
+
+def explicar(exc):
+    """Troca qualquer falha por um Explicado. O que não foi escrito para a tela sai com o ponto do programa, sem dado do exame."""
+    import traceback
+    if isinstance(exc, Explicado):
+        return exc
+    molde = getattr(exc, "molde", None)
+    if molde:
+        return Explicado(molde, *getattr(exc, "valores", ()))
+    if getattr(exc, "tela", None):
+        return Explicado(str(exc.tela))
+    quadros = traceback.extract_tb(exc.__traceback__)
+    ultimo = quadros[-1] if quadros else None
+    arquivo = Path(ultimo.filename).name if ultimo else ""
+    if (isinstance(exc, (ValueError, RuntimeError)) and (ultimo.line if ultimo else "").startswith("raise ") and
+            arquivo in ("radai_lung.py", "radai_lung_screen.py", "radai_lung_4d.py", "radai_lung_cine.py", "radai_consulta_isolada.py")):
+        import radai_batch
+        return Explicado(radai_batch._sem_caminho_nem_uid(str(exc))[:240])
+    if isinstance(exc, TimeoutError):
+        return Explicado("A leitura demorou demais e parou. Aponte só a pasta deste exame ou copie o exame para o computador.")
+    if isinstance(exc, PermissionError):
+        return Explicado("O Windows não deixou usar esta pasta. Confira a permissão ou copie o exame para uma pasta de trabalho.")
+    if isinstance(exc, OSError):
+        return Explicado("Um arquivo do exame não abriu. Confira se a pasta ou a unidade de rede está acessível e tente de novo.")
+    if isinstance(exc, MemoryError) or type(exc).__name__ == "RecursoPrevisto":
+        return Explicado("Falta memória no computador agora. Feche outros programas ou marque menos fases e tente de novo.")
+    onde = "%s · %s:%s" % (type(exc).__name__, arquivo, ultimo.lineno) if ultimo else type(exc).__name__
+    return Explicado("A leitura ou o processamento parou por um motivo que a suíte não previu. Abra a pasta de novo. "
+                     "Se repetir, informe este código: %s", onde)
 
 
 def pasta_valida(valor, cfg=None):
@@ -29,27 +68,217 @@ def varrer(pasta, cfg):
     series = radai_batch.varrer(pasta_valida(pasta, cfg), modalidades=("CT",),
                                min_cortes=max(5, int(cfg.get("min_cortes", 20))),
                                incluir_zips=False)
-    return [metadados_respiratorios(s) for s in series if s.get("axial") and s.get("uid")]
+    return [conhecer(s) for s in series if s.get("axial") and s.get("uid")]
 
 
-def _arquivos_na_pasta(pasta):
-    return [str(p) for p in Path(pasta).iterdir() if p.is_file()]
+# GUARDA: vinte fases na mesma pasta são milhares de arquivos. Cada cabeçalho é lido uma vez; relido a cada série, a leitura passa do prazo.
+_DONA_DO_ARQUIVO = {}
 
 
-def metadados_respiratorios(s):
+def _em_paralelo(funcao, itens):
+    """O tempo de ler cabeçalho é quase todo espera de disco e do antivírus."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(funcao, itens))
+
+
+def _dona(caminho):
+    import pydicom
+    try:
+        ds = pydicom.dcmread(caminho, stop_before_pixels=True, force=True, specific_tags=["SeriesInstanceUID", "Modality"])
+        return str(ds.get("Modality", "")).upper(), str(ds.get("SeriesInstanceUID", ""))
+    except Exception:
+        return "", ""
+
+
+def _donas(pasta):
+    """Cada arquivo DICOM da pasta com a modalidade e a série dele."""
+    if len(_DONA_DO_ARQUIVO) > 60000:
+        _DONA_DO_ARQUIVO.clear()
+    with os.scandir(pasta) as itens:
+        chaves = [(i.path, st.st_size, st.st_mtime_ns) for i in itens if i.is_file() for st in (i.stat(),)]
+    novos = [c for c in chaves if c not in _DONA_DO_ARQUIVO]
+    _DONA_DO_ARQUIVO.update(zip(novos, _em_paralelo(lambda c: _dona(c[0]), novos)))
+    return [(c[0], _DONA_DO_ARQUIVO[c]) for c in chaves]
+
+
+def _arquivos_da_serie(pasta, uid):
+    return sorted(caminho for caminho, dona in _donas(pasta) if dona == ("CT", str(uid)))
+
+
+def conhecer(s):
+    """Lê os cabeçalhos de uma série já achada: fase, papel no estudo, posição de cada corte no paciente e o que impede contornar.
+
+    Série com defeito entra com a frase em `problema`. Uma série ruim nunca derruba o estudo.
+    """
+    import numpy as np
     import radai_lung_4d as four
-    import radai_batch
-    arquivos = radai_batch._so_da_serie(_arquivos_na_pasta(s["pasta"]), s["uid"], "CT")
-    s = dict(s, fase_respiratoria=None)
-    if arquivos:
-        s['fase_respiratoria'] = four.fase_respiratoria(ler_ct(arquivos[0]))
+    s = dict(s, fase_respiratoria=None, papel="outra", problema=None, arquivos=[], regular=False)
+    try:
+        cabecas = _em_paralelo(ler_ct, _arquivos_da_serie(s["pasta"], s["uid"]))
+        if not cabecas:
+            raise Explicado("Esta série mudou ou não está mais aberta. Abra a pasta de novo.")
+        d0 = cabecas[0]
+        fase, certa = four.ler_fase(d0)
+        s.update(fase_respiratoria=fase, fase_certa=certa, sentido=four.sentido_da_fase(d0), papel=four.papel(d0),
+                 kernel=str(d0.get("ConvolutionKernel", "")), data_do_estudo=str(d0.get("StudyDate", "") or ""))
+        identidade, plano, eixo = _geometria(cabecas, s["uid"])
+        z = np.array([float(d.ImagePositionPatient[2]) for d in cabecas])
+        ordem = np.argsort(z)
+        passo = float(np.median(np.diff(z[ordem])))
+        s.update(arquivos=[[Path(cabecas[i].filename).name, round(z[i], 3)] for i in ordem],
+                 plano=dict(plano, canto=[float(v) for v in cabecas[ordem[0]].ImagePositionPatient]),
+                 referencial=identidade[3], passo_mm=round(passo, 3))
+        s["regular"] = _conferir_passo(eixo, preencher=True)
+    except Exception as exc:
+        dito = explicar(exc)
+        s["problema"] = [dito.molde, dito.valores]
     return s
 
 
+ROTULO_DO_ITV = "4D CT & ITV"
+
+
+def contornos_do_estudo(series, raiz=None):
+    """RTSTRUCTs que apontam para estas séries: ao lado delas ou numa pasta vizinha da que foi aberta.
+
+    Em cada série, o que a pessoa desenhou ou corrigiu vem antes do automático (`da_suite`), e o mais recente primeiro.
+    """
+    import re
+    import pydicom
+    pastas = {os.path.realpath(s["pasta"]) for s in series}
+    if raiz and os.path.isdir(raiz):
+        with os.scandir(raiz) as itens:
+            vizinhas = [i.path for i in itertools.islice((i for i in itens if i.is_dir()), TETO_VIZINHAS)]
+        for vizinha in [raiz] + vizinhas:
+            with os.scandir(vizinha) as itens:
+
+                if sum(1 for _ in itertools.islice((i for i in itens if i.is_file()), 21)) <= 20:
+                    pastas.add(os.path.realpath(vizinha))
+    uids, fora = {s["uid"] for s in series}, {}
+    for pasta in sorted(pastas):
+        for caminho, (modalidade, _) in _donas(pasta):
+            if modalidade != "RTSTRUCT":
+                continue
+            try:
+                ds = pydicom.dcmread(caminho, force=True, specific_tags=[
+                    "StructureSetROISequence", "ReferencedFrameOfReferenceSequence", "Manufacturer", "StructureSetLabel",
+                    "StructureSetDate", "StructureSetTime"])
+                alvos = {str(x.get("SeriesInstanceUID", "")) for f in ds.get("ReferencedFrameOfReferenceSequence") or ()
+                         for e in f.get("RTReferencedStudySequence") or () for x in e.get("RTReferencedSeriesSequence") or ()}
+                nomes = [str(r.get("ROIName", "")) for r in ds.get("StructureSetROISequence") or ()]
+                rotulo = str(ds.get("StructureSetLabel", "") or "")
+                quando = (str(ds.get("StructureSetDate", "") or "") + str(ds.get("StructureSetTime", "") or "").split(".")[0]).ljust(14, "0")
+                da_suite = str(ds.get("Manufacturer", "")) in ("Local Suite", "Radioterapia.AI") and rotulo != "RADAI_EDIT"
+            except Exception:
+                continue
+            for uid in alvos & uids:
+                fora.setdefault(uid, []).append({
+                    "arquivo": caminho, "nomes": nomes, "rotulo": rotulo, "quando": quando, "da_suite": da_suite,
+
+                    "nodulos": [] if da_suite and rotulo == ROTULO_DO_ITV else
+                               [n for n in nomes if re.search(r"n[oó]dul|\b[gi]tv|lesion|les[aã]o|metast", n, re.I)]})
+    for lista in fora.values():
+        lista.sort(key=lambda c: c["quando"], reverse=True)
+        lista.sort(key=lambda c: c["da_suite"])
+    return fora
+
+
+def grade_da_serie(s):
+    """A grade em que o motor abre a série, tirada só dos cabeçalhos. Mesmo formato de geometria()."""
+    import numpy as np
+    p, zs = s["plano"], [z for _, z in s["arquivos"]]
+    u, v = np.array(p["orientacao"][:3]), np.array(p["orientacao"][3:])
+    normal, canto = np.cross(u, v), np.array(p["canto"])
+    n = int(round((zs[-1] - zs[0]) / s["passo_mm"])) + 1
+    passo = (zs[-1] - zs[0]) / (n - 1) / abs(normal[2])
+    # GUARDA: de bruços ou com os pés primeiro a normal pode apontar para os pés, e o corte 0 é então o mais alto.
+    if normal[2] < 0:
+        canto = canto - normal * passo * (n - 1)
+    return {"size_xyz": [p["colunas"], p["linhas"], n], "spacing_xyz": [p["pixel_mm"][1], p["pixel_mm"][0], passo],
+            "origin_lps": [float(c) for c in canto], "direction": [float(c) for c in np.column_stack([u, v, normal]).ravel()]}
+
+
+def mesma_grade(a, b):
+    import numpy as np
+    return a["size_xyz"] == b["size_xyz"] and all(
+        np.allclose(a[k], b[k], atol=t) for k, t in (("spacing_xyz", .002), ("origin_lps", .02), ("direction", 1e-3)))
+
+
+def contornos_do_nodulo(s, qual=None):
+    """Os RTSTRUCTs desta série que valem para o nódulo. qual é a posição na lista, quando a pessoa escolheu um.
+
+    Sem escolha, valem todos os desenhados pela pessoa. O automático só entra quando não há desenhado, e só o mais recente.
+    """
+    com = [c for c in s.get("contornos") or () if any("ITV" not in n.upper() for n in c["nodulos"])]
+    if qual is not None:
+        return [c for c in com if c is s["contornos"][qual]]
+    return [c for c in com if not c.get("da_suite")] or com[:1]
+
+
+def nodulos_contornados(s, qual=None):
+    """O nódulo que já está no RTSTRUCT desta série: lista de recortes, cada um com o nome da estrutura."""
+    import numpy as np
+    import SimpleITK as sitk
+    import radai_lung_4d as four
+    import radai_viewseg
+    grade = grade_da_serie(s)
+    ref = sitk.Image(grade["size_xyz"], sitk.sitkUInt8)
+    ref.SetSpacing(grade["spacing_xyz"])
+    ref.SetOrigin(grade["origin_lps"])
+    ref.SetDirection(grade["direction"])
+    lugar = {int(round(ref.TransformPhysicalPointToContinuousIndex((*grade["origin_lps"][:2], z))[2])) for _, z in s["arquivos"]}
+    geo, pecas, ocupado = radai_viewseg._geometria(ref), [], np.zeros(ref.GetSize()[::-1], bool)
+    for contorno in contornos_do_nodulo(s, qual):
+
+        nomes = [n for n in contorno["nodulos"] if "ITV" not in n.upper()]
+        for roi in radai_viewseg._ler_rs(contorno["arquivo"], geo)["rois"] if nomes else ():
+            if roi["nome"] not in nomes or not roi["cortes"]:
+                continue
+            m = radai_viewseg._mascara_dos_cortes(roi["cortes"], ref.GetSize()[::-1], np.zeros(ref.GetSize()[::-1], bool))
+            zs = np.flatnonzero(m.any(axis=(1, 2)))
+            for k in range(zs[0], zs[-1]) if len(zs) else ():
+                if k not in lugar and not m[k].any():
+                    m[k] = m[k - 1]
+            novas = []
+            for peca in four.recortar(m, ref) if len(zs) else ():
+                x, y, z = (int(v) + 1 for v in ref.TransformPhysicalPointToIndex(peca["imagem"].GetOrigin()))
+                dentro = sitk.GetArrayViewFromImage(peca["imagem"])[1:-1, 1:-1, 1:-1] > 0
+                lugar_dela = ocupado[z:z + dentro.shape[0], y:y + dentro.shape[1], x:x + dentro.shape[2]]
+
+                if not (lugar_dela & dentro).any():
+                    novas.append((lugar_dela, dentro, peca))
+            for lugar_dela, dentro, peca in novas:
+                lugar_dela |= dentro
+                pecas.append(dict(peca, componente=len(pecas) + 1, nome=roi["nome"],
+                                  grupo="%s|%s|%s" % (contorno["arquivo"], roi["nome"], peca["grupo"])))
+    return pecas
+
+
+def fases_vizinhas(s, cfg):
+    """O tomógrafo costuma exportar cada fase numa pasta: procura o mesmo estudo nas pastas ao lado da série escolhida."""
+    import pydicom
+    pasta = os.path.realpath(s["pasta"])
+    achadas = []
+    with os.scandir(os.path.dirname(pasta)) as itens:
+        irmas = [i.path for i in itertools.islice((i for i in itens if i.is_dir()), TETO_VIZINHAS)]
+    for irma in sorted(set(irmas) - {pasta}):
+        try:
+            with os.scandir(irma) as itens:
+                primeiros = [i.path for i in itertools.islice((i for i in itens if i.is_file()), 5)]
+            estudos = {str(pydicom.dcmread(f, stop_before_pixels=True, force=True, specific_tags=["StudyInstanceUID"])
+                           .get("StudyInstanceUID", "")) for f in primeiros}
+        except Exception:
+            continue
+        if s["estudo"] in estudos:
+            achadas += varrer(irma, cfg)
+    return achadas
+
+
 def resolver_series(linhas, cfg):
-    import radai_batch
     if not isinstance(linhas, list) or len(linhas) > 500:
         raise ValueError("Seleção de séries inválida.")
+    import pydicom
     resolved, seen = [], set()
     for item in linhas:
         if not isinstance(item, dict) or not item.get('uid'):
@@ -58,16 +287,15 @@ def resolver_series(linhas, cfg):
         uid = str(item['uid'])
         if uid in seen:
             continue
-        files = radai_batch._so_da_serie(_arquivos_na_pasta(pasta), uid, 'CT')
+        seen.add(uid)
+        files = _arquivos_da_serie(pasta, uid)
         if len(files) < max(5, int(cfg.get('min_cortes', 20))):
             continue
-        ds = ler_ct(files[0])
-        s = dict(uid=uid, pasta=pasta, cortes=len(files), modalidade='CT', axial=True,
-                 pid=str(ds.get('PatientID', '')), estudo=str(ds.StudyInstanceUID),
-                 desc=str(ds.get('SeriesDescription', '')), numero=int(ds.get('SeriesNumber', 0)))
-        _inspecionar(s)
-        resolved.append(metadados_respiratorios(s))
-        seen.add(uid)
+        ds = pydicom.dcmread(files[0], stop_before_pixels=True, force=True)
+        resolved.append(conhecer(dict(
+            uid=uid, pasta=pasta, cortes=len(files), modalidade='CT', axial=True,
+            pid=str(ds.get('PatientID', '')), estudo=str(ds.get('StudyInstanceUID', '')),
+            desc=str(ds.get('SeriesDescription', '')), numero=int(ds.get('SeriesNumber') or 0))))
     return resolved
 
 
@@ -98,108 +326,143 @@ def ler_ct(caminho, pixels=False):
     except (AttributeError, ValueError, TypeError):
         valid = False
     if not valid:
-        raise ValueError("Arquivo sem identificação ou geometria válida de TC axial clássica.")
+        raise Explicado("Esta série tem imagem sem identificação completa ou que não é TC axial. Exporte a série de novo do tomógrafo.")
     return ds
 
 
-def _inspecionar(s):
+def _geometria(cabecas, uid):
+    """Identidade, geometria do plano e posição de cada corte no eixo do exame (mm, na ordem recebida)."""
     import numpy as np
-    import pydicom
-    import radai_batch
+    ident = {tuple(str(ds.get(t, "")) for t in ("PatientID", "IssuerOfPatientID", "StudyInstanceUID",
+                                                "SeriesInstanceUID", "FrameOfReferenceUID")) for ds in cabecas}
+    geometrias = {(int(ds.Rows), int(ds.Columns), tuple(float(v) for v in ds.PixelSpacing),
+                   tuple(float(v) for v in ds.ImageOrientationPatient)) for ds in cabecas}
+    if len(ident) != 1 or len(geometrias) != 1 or len({str(ds.SOPInstanceUID) for ds in cabecas}) != len(cabecas):
+        raise Explicado("Esta série mistura imagens de tamanhos ou exames diferentes, ou tem cópias repetidas. "
+                        "Exporte a série de novo do tomógrafo.")
+    paciente, emissor, estudo, serie, frame = next(iter(ident))
+    if not paciente or not estudo or not frame or serie != uid:
+        raise Explicado("Falta nesta série o ID do paciente, o estudo ou a referência espacial. Exporte a série de novo do tomógrafo.")
+    linhas, cols, espac, iop = next(iter(geometrias))
+    normal = np.cross(iop[:3], iop[3:])
+    if abs(normal[2]) < .98:
+        raise Explicado("Esta série não é axial. Escolha a reconstrução axial.")
+    p = np.asarray([ds.ImagePositionPatient for ds in cabecas], dtype=float)
+    eixo = p @ normal
+    deslocamento = p - p[0] - (eixo - eixo[0])[:, None] * normal
+    if np.max(np.linalg.norm(deslocamento, axis=1)) > .1:
+        raise Explicado("Esta série foi feita com o gantry inclinado ou com a mesa deslocada. Escolha outra reconstrução.")
+    return ((paciente, emissor, estudo, frame),
+            {"linhas": linhas, "colunas": cols, "pixel_mm": list(espac), "orientacao": list(iop)}, eixo)
 
+
+def _conferir_passo(eixo, preencher=False):
+    """Diz se os cortes estão a distâncias iguais. Na fase de 4D (preencher) aceita vão de até VAO_MAXIMO_MM."""
+    import numpy as np
+    diffs = np.diff(np.sort(eixo))
+    if not len(diffs) or diffs.min() <= .001:
+        raise Explicado("Esta série tem dois cortes na mesma posição. Exporte-a de novo, sem cópias repetidas.")
+    regular = bool(np.allclose(diffs, np.median(diffs), rtol=.01, atol=.05))
+    if not regular and not (preencher and diffs.max() <= VAO_MAXIMO_MM):
+        raise Explicado("Faltam cortes nesta série: há um vão de %s mm. Dá para ver o cine, mas não contornar. "
+                        "Exporte a série completa do tomógrafo.", "%.1f" % diffs.max())
+    return regular
+
+
+def _inspecionar(s, preencher=False):
     pasta = pasta_valida(s["pasta"])
-    arquivos = radai_batch._so_da_serie(
-        sorted(_arquivos_na_pasta(pasta)), s["uid"], "CT")
+    arquivos = _arquivos_da_serie(pasta, s["uid"])
     if len(arquivos) != s["cortes"] or len(arquivos) < 5:
-        raise ValueError("A série mudou ou está incompleta. Carregue-a novamente.")
-    ident = set()
-    instancias = set()
-    geometrias = set()
-    posicoes = []
-    tags = ("PatientID", "IssuerOfPatientID", "StudyInstanceUID", "SeriesInstanceUID",
-            "FrameOfReferenceUID", "SOPInstanceUID", "SOPClassUID", "Rows", "Columns",
-            "PixelSpacing", "ImageOrientationPatient", "ImagePositionPatient")
+        raise Explicado("Esta série mudou ou não está mais aberta. Abra a pasta de novo.")
     hash_ = hashlib.sha256()
-    hashes_instancias = []
+    cabecas, hashes_instancias = [], []
     for f in arquivos:
         ds = ler_ct(f)
-        ident.add(tuple(str(ds.get(t, "")) for t in tags[:5]))
-        iop = np.array(ds.ImageOrientationPatient, dtype=float)
-        pos = np.array(ds.ImagePositionPatient, dtype=float)
-        espac = tuple(float(v) for v in ds.PixelSpacing)
-        if (str(ds.SOPClassUID) != "1.2.840.10008.5.1.4.1.1.2"
-                or not np.isfinite(iop).all() or not np.isfinite(pos).all()
-                or len(espac) != 2 or not np.isfinite(espac).all() or min(espac) <= 0
-                or not np.allclose(iop.reshape(2, 3) @ iop.reshape(2, 3).T, np.eye(2), atol=1e-4)):
-            raise ValueError("Geometria de TC axial clássica inválida ou não suportada.")
-        geometrias.add((int(ds.Rows), int(ds.Columns), espac, tuple(iop)))
-        posicoes.append(pos)
-        instancias.add(str(ds.SOPInstanceUID))
+        cabecas.append(ds)
         with open(f, "rb") as entrada:
             hash_instancia = hashlib.sha256()
             for bloco in iter(lambda: entrada.read(1024 * 1024), b""):
                 hash_instancia.update(bloco)
             hashes_instancias.append((str(ds.SOPInstanceUID), hash_instancia.hexdigest()))
-    if len(ident) != 1 or len(instancias) != len(arquivos) or len(geometrias) != 1:
-        raise ValueError("A série mistura identificações, instâncias ou geometrias diferentes.")
-    paciente, emissor, estudo, uid, frame = next(iter(ident))
-    if not paciente or not estudo or not frame or uid != s["uid"]:
-        raise ValueError("A série não tem identificação e referência espacial suficientes.")
-    linhas, cols, espac, iop = next(iter(geometrias))
-    normal = np.cross(iop[:3], iop[3:])
-    if abs(normal[2]) < .98:
-        raise ValueError("A série não tem orientação axial compatível.")
-    p = np.asarray(posicoes)
-    eixo = p @ normal
-    diffs = np.diff(np.sort(eixo))
-    if diffs.min() <= .001 or not np.allclose(diffs, np.median(diffs), rtol=.01, atol=.05):
-        raise ValueError("A série tem cortes duplicados, ausentes ou espaçamento irregular.")
-    deslocamento = p - p[0] - (eixo - eixo[0])[:, None] * normal
-    if np.max(np.linalg.norm(deslocamento, axis=1)) > .1:
-        raise ValueError("A série tem inclinação de gantry ou deslocamento lateral não suportado.")
-    hash_.update(repr((sorted(hashes_instancias), linhas, cols, espac, iop, frame)).encode())
-    return arquivos, (paciente, emissor, estudo, frame), hash_.hexdigest()
+    identidade, plano, eixo = _geometria(cabecas, s["uid"])
+    _conferir_passo(eixo, preencher)
+    hash_.update(repr((sorted(hashes_instancias), plano["linhas"], plano["colunas"], tuple(plano["pixel_mm"]),
+                       tuple(plano["orientacao"]), identidade[3])).encode())
+    return arquivos, identidade, hash_.hexdigest()
 
 
-def validar_grupo(series, sbrt, alvo, adicionais=()):
+def validar_grupo(series, sbrt=None, alvo=None, adicionais=()):
+    """sbrt é a série do STUDY e alvo a de referência; as duas são opcionais."""
     import radai_lung_4d as four
-    if not 2 <= len(series) <= MAX_FASES:
-        raise ValueError("Selecione entre 2 e 20 fases respiratórias.")
+    if not 1 <= len(series) <= MAX_FASES:
+        raise Explicado("Marque de 1 a 20 fases da respiração.")
     ids = {s["uid"] for s in series}
     catalogo = {s["uid"]: s for s in list(series) + list(adicionais)}
-    if len(ids) != len(series) or sbrt not in catalogo or alvo not in catalogo:
-        raise ValueError("Escolha as fases, a série de anatomia SBRT e a referência.")
+    if len(ids) != len(series) or not {sbrt, alvo} - {None} <= set(catalogo):
+        raise Explicado("Escolha as fases, a série para o STUDY e a série de referência.")
     verificados, grupo, porcentagens = {}, None, set()
     for uid, s in catalogo.items():
-        arquivos, id_, assinatura = _inspecionar(s)
+        try:
+            # GUARDA: só a fase aceita vão preenchido. A série do STUDY e a de referência recebem contorno, e cada um precisa do corte dele.
+            arquivos, id_, assinatura = _inspecionar(s, preencher=uid not in (sbrt, alvo))
+        except Explicado as exc:
+            raise Explicado("%s: %s", s.get("desc") or s["uid"][-8:], exc) from exc
         if grupo is None:
             grupo = id_
+        if grupo[:3] != id_[:3]:
+            raise Explicado("%s é de outro paciente ou de outro exame. Marque só séries do mesmo 4D.", s.get("desc") or "")
         if grupo != id_:
-            raise ValueError("As séries não compartilham paciente, estudo e referencial DICOM.")
+            raise Explicado("%s tem outra referência espacial, e o contorno sairia deslocado. "
+                            "Escolha a média ou uma fase deste 4D como referência.", s.get("desc") or "")
         if uid in ids:
-            fase = four.fase_respiratoria(ler_ct(arquivos[0]))
-            if fase is None:
-                raise ValueError("Inclua somente fases respiratórias; AVG/MIP, convencional e contrastadas ficam fora do CINE.")
-            if fase in porcentagens:
-                raise ValueError("Selecione somente uma reconstrução de cada fase respiratória.")
-            porcentagens.add(fase)
+            d0 = ler_ct(arquivos[0])
+            lida = {"fase_respiratoria": four.fase_respiratoria(d0), "sentido": four.sentido_da_fase(d0)}
+            if lida["fase_respiratoria"] is None:
+                raise Explicado("%s não é uma fase da respiração. Desmarque-a e tente de novo.", s.get("desc") or "")
+            if four.momento(lida) in porcentagens:
+                raise Explicado("A fase %s está marcada duas vezes. Deixe só uma.", four.rotulo_da_fase(lida))
+            porcentagens.add(four.momento(lida))
         verificados[uid] = assinatura
     return verificados
 
 
+def _igualar_passo(ref, zs):
+    """Volume com cortes a distâncias iguais. O corte que falta sai da interpolação dos dois vizinhos."""
+    import numpy as np
+    import SimpleITK as sitk
+    a, zs = sitk.GetArrayViewFromImage(ref), np.asarray(zs)
+    passo = float(np.median(np.diff(zs)))
+    alvo = zs[0] + np.arange(int(round((zs[-1] - zs[0]) / passo)) + 1) * passo
+    fora = np.empty((len(alvo),) + a.shape[1:], a.dtype)
+    for k, z in enumerate(np.clip(alvo, zs[0], zs[-1])):
+        j = min(int(np.searchsorted(zs, z, "right")), len(zs) - 1)
+        peso = (z - zs[j - 1]) / (zs[j] - zs[j - 1])
+        fora[k] = np.rint(a[j - 1] * (1 - peso) + a[j] * peso)
+    novo = sitk.GetImageFromArray(fora)
+    novo.SetOrigin(ref.GetOrigin())
+    novo.SetDirection(ref.GetDirection())
+    novo.SetSpacing(ref.GetSpacing()[:2] + (passo,))
+    novo.SetMetaData("passo_igualado", "1")
+    return novo
+
+
 @contextmanager
-def _serie(s, esperado=None):
+def _serie(s, esperado=None, preencher=False):
     import engine
     import radai_archive
 
-    arquivos, _, assinatura = _inspecionar(s)
+    arquivos, _, assinatura = _inspecionar(s, preencher)
     if esperado is not None and assinatura != esperado:
-        raise ValueError("A série mudou após a conferência; carregue as fases novamente.")
+        raise Explicado("Esta série mudou ou não está mais aberta. Abra a pasta de novo.")
     with radai_archive.TemporariaDaSerie():
         stage = tempfile.mkdtemp(prefix="radai_lung_")
         engine.copy_sorted(arquivos, stage)
         ref = engine.load_sitk(stage)
         engine.conferir_volume_contornavel(ref, min_cortes=5, modalidade="CT")
+        if preencher:
+            eixo = _geometria([ler_ct(f) for f in arquivos], s["uid"])[2]
+            if not _conferir_passo(eixo, True):
+                ref = _igualar_passo(ref, sorted(eixo))
         yield stage, ref, assinatura
 
 
@@ -267,9 +530,14 @@ def inferir(ref, cfg):
             raise RuntimeError("Processamento cancelado.")
         if not isinstance(m, dict):
             raise RuntimeError("O motor não devolveu uma resposta válida.")
+        # GUARDA: achado nunca entra na lista de órgãos que o motor devolve. O nódulo e o pulmão da busca vêm só da resposta crua,
+        # e busca sem resposta crua é falha: não pode sair como nenhum nódulo.
+        if TASK not in cruas and not isinstance(m, engine.SemEstrutura):
+            raise RuntimeError("O motor não devolveu a resposta da busca de nódulos.")
+        crua = cruas.get(TASK) if TASK in cruas else {}
         receber = cfg.get("receber_pulmoes")
         if callable(receber):
-            lungs = m.get("lung")
+            lungs = crua.get("lung")
             if lungs is not None:
                 lungs = np.asarray(lungs, bool)
                 if lungs.shape != tuple(reversed(ref.GetSize())):
@@ -277,7 +545,9 @@ def inferir(ref, cfg):
             receber(lungs)
         if callable(cfg.get("receber_lobos")):
             cfg["receber_lobos"](getattr(cruas.get(TASK), "lobos", None))
-        a = m.get(TASK)
+        if callable(cfg.get("receber_pontos_fora")):
+            cfg["receber_pontos_fora"](getattr(cruas.get(TASK), "pontos_fora", 0))
+        a = crua.get(TASK)
         if a is None:
             return None
         a = np.asarray(a, dtype=bool)
@@ -367,26 +637,6 @@ def transportar(mask, fonte, alvo):
     return a
 
 
-def unir_fases(fases):
-    import numpy as np
-    from scipy import ndimage
-
-    saida = {}
-    uniao = None
-    for i, mask in enumerate(fases, 1):
-        if mask is None or not mask.any():
-            continue
-        labels, n = ndimage.label(mask)
-        if (n + len(saida) + 1) * mask.nbytes > MAX_BYTES or n + len(saida) > 128:
-            raise ValueError("A seleção tem contornos demais para exportar de uma vez.")
-        for j in range(1, n + 1):
-            saida["GTV_F%02d_N%02d" % (i, j)] = (labels == j)
-        uniao = mask.copy() if uniao is None else uniao | mask
-    if uniao is not None:
-        saida["ITV"] = uniao
-    return saida
-
-
 def _saida(stage, s, cfg, tipo):
     import engine
     import radai_sets
@@ -464,14 +714,25 @@ def registrar_erro(exc, cfg):
             '%s:%d:%s' % (Path(f.filename).name, f.lineno, f.name) for f in frames)))
 
 
+def _tem_estrutura(caminho):
+    import pydicom
+    try:
+        ds = pydicom.dcmread(caminho, stop_before_pixels=True)
+        return any(c.get("ContourSequence") for c in ds.get("ROIContourSequence") or ())
+    except (OSError, pydicom.errors.InvalidDicomError):
+        return False
+
+
 def processar_serie(s, cfg, esperado=None):
+    import numpy as np
     import radai_lung_receipts as receipts
     from datetime import datetime, timezone
     with _trava_serie(s, cfg) as confirmar:
-        arquivos, identidade, assinatura = _inspecionar(s)
+        preencher = bool(cfg.get('preencher'))
+        arquivos, identidade, assinatura = _inspecionar(s, preencher)
         if esperado is not None and esperado != assinatura:
-            raise ValueError("A série mudou após a conferência; carregue-a novamente.")
-        cached = receipts.ler(s, assinatura)
+            raise Explicado("Esta série mudou ou não está mais aberta. Abra a pasta de novo.")
+        cached = None if cfg.get('refazer') else receipts.ler(s, assinatura)
         receber = cfg.get('receber_resultado')
         nativas = None
         if cached:
@@ -480,7 +741,7 @@ def processar_serie(s, cfg, esperado=None):
             nativas = receipts.ler_mascaras(s, cached) if callable(receber) or not completo else None
             if completo and (not callable(receber) or nativas is not None):
                 if nativas is not None:
-                    with _serie(s, assinatura) as (_, ref, _):
+                    with _serie(s, assinatura, preencher) as (_, ref, _):
                         receber(ref, *nativas)
                 confirmar()
                 return dict(cached, reutilizado=True)
@@ -491,7 +752,8 @@ def processar_serie(s, cfg, esperado=None):
              "assinatura": assinatura, "estado": "falha", "lesoes": [], "outputs": [],
              "created_at": datetime.now(timezone.utc).isoformat(), "reutilizado": False}
         try:
-            with _serie(s, assinatura) as (stage, ref, _):
+            with _serie(s, assinatura, preencher) as (stage, ref, _):
+                r['passo_igualado'] = ref.HasMetaDataKey("passo_igualado")
                 lungs, vasos = {}, None
                 def receber_pulmoes(m):
                     lungs['mask'] = m
@@ -509,10 +771,24 @@ def processar_serie(s, cfg, esperado=None):
                     vasos = vasos_em_volta(ref, mask, lungs.get('mask'), cfg) if cfg.get('vasos') else None
                     r['vasos'] = 'ok' if vasos is not None else 'falha' if cfg.get('vasos') else 'nao_pedido'
                     confirmar()
-                    out = _saida(stage, s, cfg, "LUNG")
-                    gravar_nodulos(out, mask, vasos)
-                    path = Path(out._alvo('NOD_'))
-                    r['outputs'] = [{"name": path.name, "sha256": receipts.sha256(path)}]
+                    # GUARDA: corte preenchido não existe no exame. O contorno da fase fica na máscara guardada, sem RTSTRUCT próprio.
+                    if not r['passo_igualado']:
+                        out = _saida(stage, s, cfg, "LUNG")
+                        if preencher:
+                            # GUARDA: nódulo encostado na parede fina da fase não pode ser recortado pela busca do corpo.
+                            out._externo = np.broadcast_to(True, tuple(reversed(ref.GetSize())))
+                        path = Path(out._alvo('NOD_'))
+                        try:
+                            gravar_nodulos(out, mask, vasos)
+                        except RuntimeError:
+
+                            if not preencher:
+                                raise
+                        if preencher and not _tem_estrutura(path):
+                            path.unlink(missing_ok=True)
+                            r['sem_arquivo'] = True
+                        else:
+                            r['outputs'] = [{"name": path.name, "sha256": receipts.sha256(path)}]
                 r['mascaras_nativas'] = receipts.guardar_mascaras(
                     s, mask, lungs.get('mask'), tuple(reversed(ref.GetSize())))
                 confirmar()
@@ -571,92 +847,113 @@ def processar_com_protocolo(s, cfg, protocolo, esforco, assinatura, receber=None
     return possui_nodulo
 
 
-def rodar_4d(series, uid_sbrt, uid_alvo, cfg, parar, avancar, adicionais=(),
-             protocolo="sbrt_pulmao", esforco=None):
-    from engine import MascaraCompacta
+def rodar_4d(series, uid_sbrt, cfg, parar, avancar, ao_terminar, adicionais=(), protocolo="sbrt_pulmao", esforco=None):
+    """Procura o nódulo em cada fase. ao_terminar(série, resultado) recebe cada uma assim que fica pronta.
+
+    Fase que falha não derruba as outras: chega com estado 'falha' e o motivo. Devolve False quando a pessoa cancela.
+    """
     import radai_lung_4d as four
-    import SimpleITK as sitk
 
-    chaves = validar_grupo(series, uid_sbrt, uid_alvo, adicionais)
-    por_uid = {s["uid"]: s for s in list(series) + list(adicionais)}
-    alvo = por_uid[uid_alvo]
-    with _serie(alvo, chaves[uid_alvo]) as (_, ref_alvo, _):
-        grade = sitk.Image(ref_alvo.GetSize(), sitk.sitkUInt8)
-        grade.CopyInformation(ref_alvo)
-    transportadas, previas, medidas, estados = {}, {}, {}, {}
-    centro_lps = grade.TransformContinuousIndexToPhysicalPoint(tuple((n-1)/2 for n in grade.GetSize()))
+    chaves = validar_grupo(series, uid_sbrt, None, adicionais)
+    prontas = set()
 
-    def guardar_fase(uid, ref, mask, lungs):
-        transportada = transportar(mask, ref, grade)
-        transportadas[uid] = None if transportada is None else MascaraCompacta.de(transportada)
-        medidas[uid] = medir_lesoes(mask, ref)
-        previas[uid] = four.previa(ref, mask, lungs, centro_lps)
+    def entregar(s, estado, ref=None, mask=None, lungs=None, motivo=None, sem_arquivo=False):
+        prontas.add(s["uid"])
+        ao_terminar(s, {"estado": estado, "motivo": motivo, "sem_arquivo": sem_arquivo, "pecas": [] if mask is None else four.recortar(mask, ref),
+                        "pulmoes": None if ref is None else four.guardar_pulmoes(lungs, ref)})
 
-    if parar.is_set():
-        return None
-    avancar("Processando o STUDY na série escolhida.")
-    fase_do_study = uid_sbrt in {s["uid"] for s in series}
-    tem = processar_com_protocolo(por_uid[uid_sbrt], cfg, protocolo, esforco, chaves[uid_sbrt],
-        (lambda ref, mask, lungs: guardar_fase(uid_sbrt, ref, mask, lungs)) if fase_do_study else None)
-    if fase_do_study:
-        estados[uid_sbrt] = "positivo" if tem else "vazio"
+    if uid_sbrt:
+        s = next(s for s in list(series) + list(adicionais) if s["uid"] == uid_sbrt)
+        avancar("Processando o STUDY na série escolhida.")
+        acabou = threading.Event()
+
+        def vigiar():
+            import radai_batch
+            while not acabou.wait(.3):
+                if parar.is_set():
+                    radai_batch.cancelar_serie(uid_sbrt)
+
+        threading.Thread(target=vigiar, daemon=True).start()
+        try:
+            processar_com_protocolo(s, cfg, protocolo, esforco, chaves[uid_sbrt],
+                (lambda ref, mask, lungs: entregar(s, "vazio" if mask is None else "positivo", ref, mask, lungs)) if s in series else None)
+        except Exception:
+            if parar.is_set():
+                return False
+            raise
+        finally:
+            acabou.set()
+    falhas = 0
     for i, s in enumerate(series, 1):
         if parar.is_set():
-            return None
-        if s['uid'] not in transportadas:
-            avancar("Processando pulmões e nódulos · fase %d/%d." % (i, len(series)))
-            def receber(ref, mask, lungs):
-                guardar_fase(s["uid"], ref, mask, lungs)
-            try:
-                receipt = processar_serie(s, dict(cfg, cancel_event=parar, receber_resultado=receber), chaves[s['uid']])
-                estados[s['uid']] = receipt['estado']
-            except Exception as exc:
-                if parar.is_set():
-                    return None
-                registrar_erro(exc, cfg)
-                estados[s['uid']] = 'falha'
-                transportadas[s['uid']], medidas[s['uid']] = None, []
-                with _serie(s, chaves[s['uid']]) as (_, ref, _):
-                    previas[s['uid']] = four.previa(ref, None, None, centro_lps)
-                avancar("Uma fase falhou; permanece como lacuna, sem medida. Confira antes de exportar.")
-        if sum(m.bytes_guardados() for m in transportadas.values() if m is not None) > MAX_BYTES:
-            raise ValueError("As fases excedem a memória reservada para o consenso 4D.")
-    fases = [transportadas[s["uid"]] for s in series]
-    medidas = {i: medidas[s['uid']] for i, s in enumerate(series)}
-    masks, curvas = four.associar(fases, grade, medidas_nativas=medidas)
-    return {'serie': alvo, 'assinatura': chaves[uid_alvo], 'masks': masks,
-            'lacunas': [i for i, m in enumerate(fases) if m is None],
-            'curvas': curvas, 'cine': [previas[s['uid']] for s in series],
-            'fases': fases, 'grade': grade, 'medidas_nativas': medidas,
-            'estados_fases': [estados[s['uid']] for s in series]}
+            return False
+        if s["uid"] in prontas:
+            continue
+        avancar("Procurando o nódulo na fase %s · %s de %s", four.rotulo_da_fase(s), str(i), str(len(series)))
+        try:
+            achado = []
+            r = processar_serie(s, dict(cfg, cancel_event=parar, preencher=s["uid"] != uid_sbrt,
+                                        receber_resultado=lambda *a: achado.append(a)), chaves[s["uid"]]) or {}
+            for ref, mask, lungs in achado:
+                entregar(s, "vazio" if mask is None else "positivo", ref, mask, lungs,
+                         sem_arquivo=mask is not None and bool(r.get("sem_arquivo") or r.get("passo_igualado")))
+        except Exception as exc:
+            if parar.is_set():
+                return False
+            registrar_erro(exc, cfg)
+            dito = explicar(exc)
+            entregar(s, "falha", motivo=[dito.molde, dito.valores])
+            falhas += 1
+
+            if falhas == 2 == i:
+                raise
+    return True
 
 
-def exportar(s, assinatura, masks, cfg, curvas=None):
+def _ao_lado_do_zip(pasta):
+    """A pasta que recebe o ITV quando o exame veio de um .zip; None quando ele já estava numa pasta.
+
+    GUARDA: o conteúdo do .zip aberto mora numa pasta temporária, que a suíte apaga.
+    """
+    import radai_series_source
+    origem = radai_series_source.zip_de(pasta)
+    return origem and Path(origem).with_suffix("")
+
+
+def exportar(s, grade, masks, cfg, observacoes, cores=None):
+    """Grava os contornos na série de referência e devolve o caminho do arquivo. grade é a que foi usada para montá-los."""
     import engine
+    import numpy as np
+    import radai_archive
     import radai_output
 
-    with _trava_serie(s, cfg) as confirmar, _serie(s, assinatura) as (stage, _, _):
+    ao_lado = _ao_lado_do_zip(s["pasta"])
+    if ao_lado:
+        try:
+            pasta_valida(str(ao_lado.parent), cfg)
+        except ValueError:
+            raise Explicado("Este exame veio de um .zip que está numa pasta sincronizada ou protegida. Copie o .zip para uma pasta de "
+                            "trabalho, abra-o de novo e monte o ITV.") from None
+        ao_lado.mkdir(exist_ok=True)
+        radai_archive.conferir_escrita_no_destino(str(ao_lado))
+    with _trava_serie(s, cfg) as confirmar, _serie(s) as (stage, ref, _):
+        if not mesma_grade(geometria(ref), grade):
+            raise Explicado("Esta série mudou ou não está mais aberta. Abra a pasta de novo.")
         saida = _saida(stage, s, cfg, "ITV4D")
-        nota = "Contorno de fase da TC 4D; sugestão de IA não aprovada."
-        observacoes = {}
-        for k in masks:
-            track = next((t for t in curvas or () if k == 'ITV_' + t['id']), None)
-            observacoes[k] = ("União por lesão; sugestão de ITV não aprovada. "
-                              "Fases contribuintes: %s. Lacunas: %s." % (
-                                  ','.join(str(i) for i in track['contribuintes']),
-                                  ','.join(str(i) for i in track['lacunas'])) if track else
-                             ("União dos contornos detectados nas fases selecionadas; "
-                              "sugestão de ITV não aprovada." if k == "ITV" or k.startswith("ITV_") else nota))
         rt, nomes = engine.build_rtstruct(
             stage, masks, tasks=(TASK,), versao_worker=saida.versao,
             origem={k: "nosso" for k in masks}, suavizar_mm=0.0,
-            rotulo="4D CT & ITV", derivar=False, modalidade="CT",
-            exigir_grade=True,
+            rotulo=ROTULO_DO_ITV, derivar=False, modalidade="CT",
+            exigir_grade=True, cores_por_roi=cores,
+            # GUARDA: o contorno já foi conferido na tela. Com parede torácica fina, a busca do corpo perde o pulmão e tiraria o ITV.
+            externo=np.broadcast_to(True, tuple(reversed(grade["size_xyz"]))),
             observacoes=observacoes)
         try:
             if len(nomes) != len(masks):
                 raise RuntimeError("A exportação não preservou todos os contornos.")
             confirmar()
-            saida._gravar_arquivo(rt, os.path.join(s["pasta"], saida.rs_name))
+            destino = os.path.join(ao_lado or s["pasta"], saida.rs_name)
+            saida._gravar_arquivo(rt, destino)
+            return destino
         finally:
             radai_output._apagar_temp_do_rs(rt, engine)

@@ -2303,12 +2303,13 @@ def checar_padrao_de_fabrica():
                          "torax", "mama", "sbrt_pulmao", "sbrt_figado",
                          "abdome", "pelve", "prostata", "coluna"], str(_ordem_ct))
     _ordem_mr = [p["cod"] for p in md.protocolos_de("MR")]
-    checar("  RM oferece SNC, Coluna e Abdômen, e a TC não oferece SNC RM",
-           _ordem_mr == ["snc_rm", "coluna_rm", "abdome_rm"] and "snc_rm" not in _ordem_ct,
+    checar("  RM oferece neuroanatomia, achados, coluna, abdome, pelve e corpo inteiro, e a TC não oferece SNC RM",
+           _ordem_mr == ["snc_rm", "neuro_completa_rm", "neuro_nucleos_rm", "hipocampos_rm", "quiasma_rm", "metastases_rm",
+                         "glioma_rm", "glioma_pos_rm", "meningioma_rm", "coluna_rm", "abdome_rm", "pelve_rm", "corpo_rm"] and "snc_rm" not in _ordem_ct,
            str(_ordem_mr))
     _cmp = [c["cod"] for c in (_opc_t.get("comparacao") or ())]
-    checar("  a Comparacao de modelos traz o TS cru, o NV-Segment-CT, o CADS "
-           "e o MOOSE", _cmp == ["ts", "nv", "cads", "mse"], str(_cmp))
+    checar("  a Comparacao de modelos traz o NV-Segment-CT, o CADS e o MOOSE, "
+           "sem o TS cru", _cmp == ["nv", "cads", "mse"], str(_cmp))
     _cpe = _prot.get("cabeca_pescoco") or {}
     checar("  o Cabeca e Pescoco avancado liga os niveis cervicais como motor",
            "hnlnl" in tuple(_cpe.get("motores") or ()),
@@ -2515,8 +2516,8 @@ def checar_contratos_de_motor():
                "nomear o peso, com separador ou sem ele")
         if not m.get("embutido"):
             checar("`%s` tem rota de download" % ident,
-                   bool(m.get("repo") or m.get("url_direta")),
-                   "sem `repo` nem `url_direta`, `baixar()` nao tem de onde")
+                   bool(m.get("repo") or m.get("url_direta") or m.get("url_por_arquivo")),
+                   "sem `repo`, `url_direta` nem `url_por_arquivo`, `baixar()` nao tem de onde")
 
     tamanhos = set()
     for m in modelos.values():
@@ -4744,6 +4745,8 @@ def _imports_de(txt):
 
 ENTRADAS_DO_APP = ("radai_watcher", "radai_lancador")
 
+ENTRADAS_POR_COMANDO = ("radai_lung_motor",)
+
 
 def checar_modulos_mortos():
     print("\n[18] Modulo de app/ que nenhuma entrada alcanca")
@@ -4753,7 +4756,7 @@ def checar_modulos_mortos():
             fontes_app[nome[:-3]] = io.open(_componentes.fonte(no_app(nome)),
                                             encoding="utf-8",
                                             errors="replace").read()
-    raizes = set(ENTRADAS_DO_APP)
+    raizes = set(ENTRADAS_DO_APP + ENTRADAS_POR_COMANDO)
     for pasta in ("build",):
         d = os.path.join(RAIZ, pasta)
         for nome in sorted(os.listdir(d)) if os.path.isdir(d) else ():
@@ -4769,6 +4772,12 @@ def checar_modulos_mortos():
                         r"\b(radai_\w+)\.py\b",
                         io.open(os.path.join(atual, nome), encoding="utf-8",
                                 errors="replace").read()))
+    for atual, _dirs, arqs in os.walk(os.path.join(RAIZ, "modulos")):
+        for nome in arqs:
+            if nome.endswith(".py"):
+                raizes |= set(fontes_app) & _imports_de(io.open(os.path.join(atual, nome),
+                                                                encoding="utf-8",
+                                                                errors="replace").read())
     vivos = _modulos_alcancados(fontes_app, raizes)
     orfaos = sorted(set(fontes_app) - vivos)
     checar("achei modulos em app/ e as entradas (%s)"
@@ -5093,7 +5102,10 @@ def checar_consulta_de_versao_nao_leva_nada():
         "radai_version.py": u"a consulta de versao solicitada e o download "
                             u"do instalador da release, por ato declarado "
                             u"(baixar_instalador, que so o radai_atualizar "
-                            u"chama, conferido pelo sha256 da release)",
+                            u"chama, conferido pelo sha256 da release) e o pacote "
+                            u"de novidades da versao nova, conferido por tamanho e soma",
+        "radai_plugin_sources.py": u"a consulta de versao de um plugin, a pedido, em Configuracoes",
+        "radai_forge.py": u"so 127.0.0.1: conversa com a Forja aberta nesta estacao",
         "radai_lancador.py": u"so 127.0.0.1: pergunta ao painel local se "
                              u"ele subiu, antes de abrir o navegador",
         "radai_station_check.py": u"bind local, para saber se a porta "
@@ -5210,9 +5222,9 @@ def checar_consulta_de_versao_nao_leva_nada():
            == {"radai_atualizar.py", "radai_isca.py"})
 
     AUTOMATICOS = ()
-    POR_ATO = ("radai_models.py", "radai_version.py")
+    POR_ATO = ("radai_models.py", "radai_version.py", "radai_plugin_sources.py")
     LOCAIS = ("radai_station_check.py", "radai_watcher.py", "radai_records.py",
-              "radai_lancador.py")
+              "radai_lancador.py", "radai_forge.py")
     classes = set(AUTOMATICOS) | set(POR_ATO) | set(LOCAIS)
     sem_classe = sorted(set(PERMITIDOS) - classes)
     checar(u"todo modulo que fala para fora tem classe declarada",
@@ -5231,18 +5243,20 @@ def checar_consulta_de_versao_nao_leva_nada():
         checar(u"a Politica e os dois automaticos importam", False,
                u"sem o valor, a comparacao abaixo seria um verde de mentira")
         return False
-    declarados = {host for grupo in CS.CONEXOES_AUTOMATICAS for host in grupo.get("destinos", ())}
-    checar("abrir a suíte e registrar casos não declaram consultas externas automáticas",
-           not declarados and not getattr(RR, "INTERNET_HOSTS", ()))
     from urllib.parse import urlsplit
+    declarados = {host for grupo in CS.CONEXOES_AUTOMATICAS for host in grupo.get("destinos", ())}
+    checar("a única consulta sem pedido é a de versão, ao abrir a tela inicial; registrar casos não consulta nada",
+           declarados == {urlsplit(u).hostname for u in (RV._api_de(url_versoes_de_fabrica(RV)), RV.ESPELHO_LATEST)}
+           | {"github.com", RV.ENTREGA_DO_GITHUB}
+           and not getattr(RR, "INTERNET_HOSTS", ()), str(sorted(declarados)))
     def _destinos_descritos(links):
         trecho = re.search(r'<p id="consulta-a-pedido">(.*?)</p>', CS.POLITICA, re.S)
         if not trecho or not links:
             return False
         hosts = {urlsplit(link).hostname for link in links}
         return all(host and "<code>" + host + "</code>" in trecho.group(1) for host in hosts)
-    origens = [RV._api_de(url_versoes_de_fabrica(RV)), RV.ESPELHO_LATEST]
-    checar("a Política declara as duas origens acionadas ao verificar versões", _destinos_descritos(origens))
+    origens = [RV._api_de(url_versoes_de_fabrica(RV)), RV.ESPELHO_LATEST, "https://github.com/", "https://" + RV.ENTREGA_DO_GITHUB]
+    checar("a Política declara as origens acionadas ao verificar versões e ao buscar as novidades", _destinos_descritos(origens))
     checar("a isca de origem não declarada reprova",
            not _destinos_descritos(origens + ["https://exemplo.invalid/versao"]))
     return not intrusos and not com_corpo and not campos
@@ -5491,7 +5505,7 @@ def checar_tela_de_lote_fala_uma_lingua():
                 if p.lower() in PORTUGUESAS:
                     achados.append("%s:%d %s" % (rel, n, p))
                     break
-    DIVIDA_PT = 3
+    DIVIDA_PT = 2
     arquivos_pt = sorted(set(a.split(":")[0] for a in achados))
     checar("a divida de traducao nao CRESCEU",
            len(arquivos_pt) <= DIVIDA_PT,

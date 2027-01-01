@@ -180,7 +180,7 @@ def ler_corpo_do_pulso(bruto):
 _SINAIS_TRAVA = threading.Lock()
 _ASSINANTES = {}
 _VIGILANTES = set()
-_TIPOS_DE_MUDANCA = frozenset(("fila", "log", "config", "acervo", "plugins"))
+_TIPOS_DE_MUDANCA = frozenset(("fila", "log", "config", "acervo", "plugins", "versao"))
 
 
 @contextmanager

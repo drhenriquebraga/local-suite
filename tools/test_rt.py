@@ -299,7 +299,7 @@ def teste_registro_de_modelos():
     checar("o NV-Segment-CT esta no registro", "nv_segment_ct" in ids,
            str(ids))
     checar("e o VISTA-3D nao esta", "vista3d_monai" not in ids, str(ids))
-    cpu_sem_minimo_publicado = {"jhu_rectum", "moose_ribs"}
+    cpu_sem_minimo_publicado = {"jhu_rectum", "moose_ribs", "cubero_hn", "cads_558", "musculos_ombro"}
     for m in e["modelos"]:
         checar("%s declara a licenca" % m["id"], bool(m["licenca"]))
         usos = {"livre", "nao_comercial", "conferir"}
@@ -1013,16 +1013,19 @@ def _gravacao_do_lote(fontes):
                 and isinstance(no.func.value, ast.Name)
                 and no.func.value.id == modulo)
 
+    def _pasta_da_serie(no):
+        return (isinstance(no, ast.Subscript) and isinstance(no.value, ast.Name) and no.value.id == "s"
+                and isinstance(no.slice, ast.Constant) and no.slice.value == "pasta")
+
+    da_serie = {no.targets[0].id for no in ast.walk(arvs["batch"])
+                if isinstance(no, ast.Assign) and isinstance(no.targets[0], ast.Name)
+                and isinstance(no.value, ast.IfExp) and _pasta_da_serie(no.value.orelse)}
     destino_pasta = False
     for no in ast.walk(arvs["batch"]):
         if isinstance(no, ast.Call) and _nome(no.func) == "Saida":
             dest = no.args[2] if len(no.args) > 2 else next(
                 (k.value for k in no.keywords if k.arg == "destino"), None)
-            if (isinstance(dest, ast.Subscript)
-                    and isinstance(dest.value, ast.Name)
-                    and dest.value.id == "s"
-                    and isinstance(dest.slice, ast.Constant)
-                    and dest.slice.value == "pasta"):
+            if _pasta_da_serie(dest) or isinstance(dest, ast.Name) and dest.id in da_serie:
                 destino_pasta = True
 
     saida = next((n for n in ast.walk(arvs["output"])
@@ -1073,7 +1076,8 @@ def _gravacao_do_lote(fontes):
                       and c.func.attr in _COPIAS
                       and isinstance(c.func.value, ast.Name)
                       and c.func.value.id in ("shutil", "_sh")]
-            if not copias:
+
+            if not copias or _MODULO_DA_FONTE[k] + "." + qual == "radai_batch._guardar_o_feito":
                 continue
             gravadores.append(_MODULO_DA_FONTE[k] + "." + qual)
             publicados = set()
@@ -1143,8 +1147,8 @@ def teste_lote_grava_ao_lado_dos_dicoms():
     checar("e o rascunho nao tem nome fixo", p["rascunho_por_quem_escreve"])
     iscas = (
         ("destino_pasta", "batch",
-         'engine, stage, s["pasta"], rs_name,',
-         'engine, stage, os.path.join(s["pasta"], "RTSTRUCT"), rs_name,'),
+         'if estudo or preparar else s["pasta"]',
+         'if estudo or preparar else os.path.join(s["pasta"], "RTSTRUCT")'),
         ("alvo_no_destino", "output",
          "        return os.path.join(self.destino,",
          "        return os.path.join(self.stage,"),
@@ -1157,6 +1161,8 @@ def teste_lote_grava_ao_lado_dos_dicoms():
         ("atomicos", "output",
          "                shutil.copy2(rt_local, parcial)\n"
          "                radai_sets.conferir_tamanho(parcial, esperado)\n"
+         "                if self.conferir_promocao:\n"
+         "                    self.conferir_promocao()\n"
          "                os.replace(parcial, alvo)",
          "                shutil.copy2(rt_local, alvo)"),
         ("rascunho_por_quem_escreve", "watcher",
@@ -1229,7 +1235,7 @@ def teste_pagina_do_lote():
     checar("avisa que reprocessar SUBSTITUI a entrega anterior",
            "substitui" in p.lower() and "apagados" in p)
     checar("explica que a coordenacao e a mesma do vigia",
-           "mesma do vigia" in p)
+           "mesma do Vigia" in p)
     checar("e mostra a coluna de situacao", "Situação" in p)
     try:
         import warnings

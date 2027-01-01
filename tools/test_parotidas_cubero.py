@@ -59,7 +59,7 @@ class ParotidasCubero(unittest.TestCase):
         from radai_fontes_v9 import alvos_do_protocolo
         k = "parotid_gland_left"
         self.assertEqual(alvos_do_protocolo(["parotid_lnl_left"]), {"cubero_hn": {k}})
-        self.assertEqual(E.suavizacao_de(k), E._S_PARENQUIMA)
+        self.assertEqual(E.suavizacao_de(k), E._S_GLANDULA)
         self.assertEqual(E.suavizacao_de(k+"@cub"), E.suavizacao_de(k))
         self.assertEqual(E.suavizacao_de(k), E.suavizacao_de(k+"@ts"))
         self.assertEqual(E.suavizacao_de("optic_nerve_left@cub"), E.suavizacao_de("optic_nerve_left"))

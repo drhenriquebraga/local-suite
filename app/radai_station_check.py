@@ -189,7 +189,7 @@ def _itens_das_outras_placas():
         fora.append(_item(u"Backends conferidos pelo canário", None,
                           u"o arranque ainda não mediu",
                           u"o diagnóstico de computação roda no arranque do "
-                          u"vigia: a tela já responde, e a fila só começa "
+                          u"Vigia: a tela já responde, e a fila só começa "
                           u"depois dele", grave=False))
         return fora
     fora.append(_item(u"Backends conferidos pelo canário", True,
@@ -239,9 +239,11 @@ def _secao_pesos():
         os.path.join(os.path.dirname(AQUI), "modelos")) else AQUI
     itens = []
     ALVOS = [(u"TotalSegmentator", os.path.join(prog, "ts_weights"), 1e9, True)]
-    PISO = {"nv_segment_ct": 5e8, "cads_open": 1e7, "moose": 1e8, "hnlnl": 1e6}
+    PISO = {"nv_segment_ct": 5e8, "cads_open": 1e7, "moose": 1e8, "hnlnl": 1e6,
+            "musculos_ombro": 1e8}
     ROTULO = {"nv_segment_ct": u"NV-Segment-CT", "cads_open": u"CADS",
-              "moose": u"MOOSE", "hnlnl": u"Níveis cervicais"}
+              "moose": u"MOOSE", "hnlnl": u"Níveis cervicais",
+              "musculos_ombro": u"Músculos do ombro"}
     try:
         import radai_models as RM
         for ident in RM.MODELOS:

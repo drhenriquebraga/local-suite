@@ -520,8 +520,10 @@ def teste_o_recibo_nao_carrega_identificacao():
     checar(u"  e uma lista que ACRESCENTA", isinstance(dado, list) and len(dado) == 1)
     g = dado[0]["geometria_informada"]
     checar(u"  registra a geometria digitada", g["espessura_mm"] == 5.0)
-    checar(u"  e diz que ela foi DIGITADA, nao medida",
-           "digitada" in g.get("fonte", ""), str(g.get("fonte")))
+    checar(u"  e diz que ela foi informada pelo operador, nao medida",
+           g.get("fonte") == RI.FONTES_DA_GEOMETRIA["operador"][0]
+           and g.get("medida_pelo_equipamento") is False
+           and dado[0].get("estimativa_pela_tc") is None, str(g))
     checar(u"  e quem digitou", dado[0]["quem"] == "dr_teste")
     checar(u"  e que o Frame e proprio", "proprio" in dado[0]["frame_of_reference"])
     checar(u"  e o paciente DESCONHECIDO com o ID gerado",

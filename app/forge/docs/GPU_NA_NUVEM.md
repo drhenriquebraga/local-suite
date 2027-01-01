@@ -90,7 +90,7 @@ Consulte o preço por hora na página do provedor no momento do aluguel: ele mud
 sha256sum -c SHA256SUMS.txt
 ```
 
-3. Instale o nnU-Net v2 (`pip install nnunetv2`), aponte as três pastas e prepare:
+3. Instale o nnU-Net da mesma versão da Local Suite (`pip install nnunetv2==2.7.0 batchgeneratorsv2==0.3.10 setuptools`): a 2.9 grava os pesos num formato que a Local Suite não abre. Aponte as três pastas e prepare:
 
 ```
 export nnUNet_raw=/volume/nnUNet_raw nnUNet_preprocessed=/volume/nnUNet_preprocessed nnUNet_results=/volume/nnUNet_results

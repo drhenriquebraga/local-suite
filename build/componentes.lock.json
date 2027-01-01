@@ -23,6 +23,9 @@
         "app/radai_hnlnl_engine.py",
         "app/radai_lung.py",
         "app/radai_lung_4d.py",
+        "app/radai_lung_4d_ui.py",
+        "app/radai_lung_cine.py",
+        "app/radai_lung_itv.py",
         "app/radai_lung_receipts.py",
         "app/radai_lung_screen.py",
         "app/radai_models.py",
@@ -68,6 +71,7 @@
         "app/radai_bridge_uids.py",
         "app/radai_image.py",
         "app/radai_image_screen.py",
+        "app/radai_multiquadro.py",
         "app/radai_task_help.py"
       ]
     },

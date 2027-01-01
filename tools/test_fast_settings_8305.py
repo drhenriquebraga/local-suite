@@ -74,14 +74,14 @@ class FastSettings(unittest.TestCase):
         app = FastAPI()
         from unittest.mock import patch
         from base64 import b64decode
-        # One valid 1x1 PNG exercises the packaged gallery route without a model.
+
         pixel = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=")
         preview_dir = self.cfg.parent / "data/fast_previews"
         preview_dir.mkdir(parents=True)
         for sample in fast.AMOSTRAS:
             for level in range(5):
                 (preview_dir / f"{sample}-{level}.png").write_bytes(pixel)
-        # The gallery downloads separately from the lightweight installer.
+
         with patch.object(fast, "__file__", str(self.cfg.parent / "radai_fast_config.py")):
             fast.montar(app)
         client = TestClient(app)
@@ -154,7 +154,7 @@ class FastSettings(unittest.TestCase):
         root = self.cfg.parent / "fake-app" / "data" / "fast_previews"
         root.mkdir(parents=True,exist_ok=True)
         webp = base64.b64decode("UklGRiAAAABXRUJQVlA4TBMAAAAvB0AAAB8QIxPzH1Y4lH5E/0MBAA==")
-        # The public gallery downloads separately. This fixture only needs a decodable PNG.
+
         png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kMFsAAAAASUVORK5CYII=")
         (root/"thorax-2.png").write_bytes(png)
         doc = {"case_id":"s0102","version":3,"protocol":"sbrt_lung","total_slices":4,"firstSlice":1,"lastSlice":4,
@@ -264,6 +264,11 @@ class FastSettings(unittest.TestCase):
                 expect(rail).to_be_focused()
                 expect(other).to_have_attribute("aria-valuetext","Leve")
                 self.assertTrue(page.evaluate("escolhas.every(e=>e.indice===1)"))
+
+                notice=page.locator("dialog.effort-raw")
+                notice.wait_for(state="visible")
+                notice.locator("button").click()
+                expect(rail).to_be_focused()
                 rect=rail.bounding_box()
                 x,y=rect["x"],rect["y"]+rect["height"]/2
                 begin=x+14+(rect["width"]-28)/5
@@ -271,7 +276,7 @@ class FastSettings(unittest.TestCase):
                 count=page.evaluate("escolhas.length")
                 page.mouse.move(begin,y)
                 page.mouse.down()
-                # Between stops the thumb follows the pointer, without committing a case.
+
                 free=x+14+.47*(rect["width"]-28)
                 page.mouse.move(free,y,steps=5)
                 middle=mini.locator(".t-mslider-thumb").bounding_box()
@@ -284,7 +289,7 @@ class FastSettings(unittest.TestCase):
                 expect(mini.locator(".effort-was")).to_have_count(0,timeout=1800)
                 thumb=mini.locator(".effort-thumb").bounding_box()
                 self.assertAlmostEqual(thumb["x"]+thumb["width"]/2,end,delta=1.5)
-                # A cancelled gesture must return to the original choice.
+
                 count=page.evaluate("escolhas.length")
                 page.mouse.down()
                 page.mouse.move(x+18,y)
@@ -376,7 +381,7 @@ class FastSettings(unittest.TestCase):
                         ctx.add_init_script("localStorage.setItem('radai_idioma','pt-BR')")
                         page=ctx.new_page()
                         page.route("**/*",serve)
-                        # The demonstration deep link must not hijack station routes or anchors.
+
                         page.goto("http://127.0.0.1/config?slice=1#ps_fast")
                         page.locator("#effort-config-open").click()
                         page.locator("#fast-canvas").wait_for(state="visible")

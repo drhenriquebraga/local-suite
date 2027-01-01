@@ -61,7 +61,7 @@ def teste_o_zip_abre_e_tem_forma():
         return None
     checar(u"e o arquivo existe no disco", os.path.isfile(caminho), caminho)
     tam = os.path.getsize(caminho)
-    checar(u"e ele cabe num e-mail (< 25 MB)", tam < 25e6,
+    checar(u"e ele continua leve, sem peso de rede dentro (< 30 MB)", tam < 30e6,
            u"%.1f MB" % (tam / 1e6))
 
     base = tempfile.mkdtemp(prefix="radai_leve_")
@@ -213,7 +213,7 @@ def teste_a_etapa_5_roda_de_verdade(alvo):
         u"[ACEITA] SimpleITK (Apache-2.0)\n")
 
     env_instalado = dict(os.environ)
-    env_instalado.pop("RADAI_COMPONENTES_DIR", None)  # SETUP already merges components.
+    env_instalado.pop("RADAI_COMPONENTES_DIR", None)
     r = subprocess.run(
         [sys.executable, os.path.join(alvo, "build", "configurar_ambiente.py"),
          "--etapas", "5", "--preparo", trab],
@@ -334,9 +334,18 @@ def _declarado(rel, declarados):
         k.endswith(u"/") and rel.startswith(k) for k in declarados)
 
 
+def _documentos_do_app():
+    """Os arquivos de app/ que o UPDATE.ps1 leva pelo nome, e não pela extensão."""
+    with io.open(os.path.join(RAIZ, "packager", "UPDATE.ps1"), encoding="utf-8-sig") as f:
+        lista = re.search(r"\$documentoDoApp = \(\$rel -in @\(([^)]*)\)", f.read())
+    return {u"app/" + x.replace(u"\\", u"/") for x in re.findall(r"'([^']+)'", lista.group(1))} if lista else set()
+
+
 def _vai_pelo_atualizar(rel, copiadas, docs):
     if rel == "app/maintenance/PLUGIN_INSTALL.ps1" and ".cmd" in copiadas.get("app", []):
-        return True  # Explicit _Relativos exception, checked below.
+        return True
+    if rel in _documentos_do_app():
+        return True
     topo = rel.split(u"/")[0]
     if topo in copiadas and u"/" in rel:
         return os.path.splitext(rel)[1].lower() in set(

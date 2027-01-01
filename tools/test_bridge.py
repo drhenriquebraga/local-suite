@@ -447,6 +447,8 @@ El.prototype.replaceChildren = function(){ this._h=''; };
 El.prototype.isConnected = true;
 El.prototype.replaceChild = function(){};
 El.prototype.click = function(){};
+El.prototype.focus = function(){};
+El.prototype.scrollIntoView = function(){};
 El.prototype.querySelector = function(){ return null; };
 El.prototype.querySelectorAll = function(){ return []; };
 Object.defineProperty(El.prototype, 'innerHTML', {get: function(){ return this._h; },
@@ -848,7 +850,11 @@ DC.marcadas = {0: true, 1: true};
 function pedidos(){ return CORPOS.filter(function(c){ return c.url === '/api/bridge/etapa/converter' }) }
 var saida = {};
 dcConverter();
-saida.sem_confirmar = pedidos().length;
+saida.sem_caminho = [pedidos().length].concat(TREMEU);
+TREMEU.length = 0;
+imEstado(DC.series[1]).mao = true;
+dcConverter();
+saida.sem_confirmar = pedidos().length - saida.sem_caminho[0];
 saida.tremeu = TREMEU.slice();
 saida.aviso = (ELS['im_aviso'] || {}).textContent || '';
 saida.aberta = IM.atual ? IM.atual.bilhete : '';
@@ -874,6 +880,8 @@ def teste_a_imagem_no_pipeline_so_converte_ajustada():
     checar(u"a tela executa com o DOM dublado", res is not None, erro)
     if res is None:
         return
+    checar(u"sem detectar pela TC nem seguir sem ela: nao converte e treme a deteccao",
+           res["sem_caminho"] == [0, u"im_auto"], str(res)[:240])
     checar(u"escala nao confirmada: nao pede a conversao, abre a serie e treme o botao",
            res["sem_confirmar"] == 0 and res["tremeu"] == [u"im_conf_escala"]
            and res["aberta"] == u"b_img"
@@ -915,6 +923,7 @@ function pedidos(){ return CORPOS.filter(function(c){ return c.url === '/api/bri
 var saida = {};
 dcAbrir(0);
 var e = imEstado(DC.series[0]);
+e.mao = true;
 verMpr();
 imConfirmarEscala();
 e.decidiveis = ['ordem alfabetica'];
@@ -979,6 +988,7 @@ function comecar(n){
  imEsquecer(); DC.etapa = 3; DC.conversao = '';
  DC.series = [serie('b_a', n || 6), serie('b_b', 6)]; DC.marcadas = {0: true};
  dcAbrir(0);
+ imEstado(DC.series[0]).mao = true;
  imEstado(DC.series[0]).decidiveis = ['ordem alfabetica'];
 }
 function confirmar(){ verMpr(); imConfirmarEscala() }
@@ -1078,6 +1088,155 @@ def teste_o_aceite_vale_so_para_a_geometria_conferida():
         B.JS = original
     checar(u"  (isca) sem comparar a geometria, a espessura trocada converteria",
            REVER_O_ACEITE in original and isca is not None and isca["mudam"]["espessura"][1] == 1,
+           str(isca)[:160])
+
+
+_FUSAO_JS = _VER_MPR_JS + u"""
+var TREMEU = [];
+window.uiTremer = function(el){ TREMEU.push(el.id) };
+var ROTA = '/api/bridge/etapa/converter', S = {imagem: true, bilhete: 'b_a', descricao: 'RM T2 AXIAL',
+ modalidade: 'JPEG/PNG', cortes: 6, n: 6, matriz: '64x64',
+ sugestoes: {modalidade: 'MR', orientacao: 'axial', espessura_mm: 5, espacamento_mm: 0.8, fov_mm: 240}};
+DC.series = [S, {uid: 'x1', descricao: 'TC', modalidade: 'CT', cortes: 40, bilhete: 'b_tc'},
+             Object.assign({}, S, {bilhete: 'b_b'})];
+DC.fonte = 'pasta'; BG.destinos = ['destino']; DC.marcadas = {0: true};
+function pedidos(){ return CORPOS.filter(function(c){ return c.url === ROTA }) }
+function converte(){ var n = pedidos().length; dcConverter(); return pedidos().length - n }
+imFusaoPlano = function(){};
+function verFusao(){ IM.fus.planos.forEach(function(p){ p.chave = imChave(imGuardar()); p.falhou = false }); imPintarConfirmacoes() }
+function usar(){ return [bgEl('im_usar').hidden, bgEl('im_usar').disabled] }
+var N = 0, ACHADO = {escala_mm: 1.25, espacamento_mm: 6.6, invertida: false, campo_mm: [80, 80], incerteza: {}};
+async function detectar(confiavel){
+ if(e.det) imRefazer();
+ RESPOSTAS['/api/imagem/escala/iniciar'] = {status: 200, json: {j: 'd' + (++N)}};
+ RESPOSTAS['/api/imagem/escala/estado'] = {status: 200, json: {fim: true, resultado: {confiavel: confiavel,
+  motivo: confiavel ? 'ok' : 'tronco', achado: ACHADO, padrao: {escala_mm: .8, espacamento_mm: 5, campo_mm: [51, 51]},
+  planos: [{nome: 'axial', n: 6}, {nome: 'coronal', n: 64}, {nome: 'sagital', n: 64}]}}};
+ imDetectar();
+ for(var k = 0; k < 12 && !(e.det && e.det.r); k++) await esperar();
+}
+var saida = {}, e;
+dcEtapa(3); dcAbrir(0); e = imEstado(S);
+(async function(){
+ converte();
+ saida.sem_caminho = TREMEU.splice(0);
+ imDetectar(); converte();
+ saida.no_meio = [TREMEU.splice(0), bgEl('im_auto_msg').textContent];
+ imEscalaCancelar();
+ await detectar(true);
+ imUsarValores();
+ saida.sem_ver = [e.escala, usar(), converte(), TREMEU.splice(0), bgEl('im_auto_msg').textContent];
+ IM.fus.planos[1].falhou = true; converte();
+ saida.falhou = [TREMEU.splice(0), bgEl('im_auto_msg').textContent];
+ verFusao();
+ saida.vista = usar();
+ imUsarValores();
+ saida.valida = [e.escala, converte(), usar()[0]];
+ var g = pedidos().pop().corpo.series[0].imagem.geometria;
+ saida.pedido = [g.deteccao, g.vista_na_tc, g.espacamento_mm[0], g.entre_cortes_mm, g.espessura_mm];
+ DC.etapa = 5; DC.conversao = 'velha';
+ await detectar(true);
+ saida.outra_fusao = [e.escala, usar(), converte(), DC.etapa, DC.conversao];
+ verFusao(); imUsarValores();
+ e.det.j = 'trocada';
+ saida.trocada = converte();
+ await detectar(true); verFusao(); imUsarValores(); imAbrirMao();
+ saida.a_mao = [e.escala, bgEl('im_esc').value, bgEl('im_mao').hidden, converte(), TREMEU.splice(0).pop(),
+  bgEl('im_aviso').textContent];
+ bgEl('im_esc').value = '1,3'; imEscalaMudou();
+ imConfirmarEscala();
+ saida.mexida_sem_ver = [e.escala, bgEl('im_conf_estado').textContent];
+ saida.aviso = [bgEl('im_res_aviso').innerHTML, bgEl('im_esc_nota').textContent];
+ verFusao(); imConfirmarEscala();
+ saida.mexida_vista = [e.escala, bgEl('im_conf_estado').textContent, converte()];
+ saida.aviso.push(bgEl('im_res_aviso').innerHTML);
+ bgEl('im_entre').value = '6'; imMudou(true);
+ saida.mexeu_de_novo = [e.escala, converte()];
+ verFusao(); imConfirmarEscala(); imFusaoSaiu(e);
+ saida.saiu_confirmada = [e.escala, converte(), pedidos().pop().corpo.series[0].imagem.geometria.vista_na_tc];
+ bgEl('im_entre').value = '5'; imMudou(true); imConfirmarEscala();
+ saida.saiu_sem_mpr = [e.escala, bgEl('im_conf_estado').textContent];
+ verMpr(); imConfirmarEscala();
+ saida.saiu_pelo_mpr = [e.escala, converte(), pedidos().pop().corpo.series[0].imagem.geometria.vista_na_tc];
+ imRefazer();
+ saida.refazer = [e.escala, e.det, bgEl('im_esc').value, bgEl('im_entre').value, converte()];
+ await detectar(true); imFusaoSaiu(e);
+ saida.saiu_antes = [e.det, bgEl('im_auto_msg').textContent, bgEl('im_auto_ini').hidden];
+ await detectar(false);
+ saida.nao_confirma = [bgEl('im_mao').hidden, usar()[0], bgEl('im_res_aviso').innerHTML];
+ verFusao(); imConfirmarEscala();
+ saida.palpite_visto = [e.escala, converte()];
+ imRefazer();
+ RESPOSTAS['/api/imagem/escala/iniciar'] = {status: 200, json: {erro: 'A TC sumiu.'}};
+ imDetectar(); for(var k = 0; k < 6; k++) await esperar();
+ saida.nao_detectou = [bgEl('im_mao').hidden, bgEl('im_auto_msg').textContent, bgEl('im_auto_ini').hidden];
+ dcAbrir(2);
+ saida.outra_serie = [bgEl('im_auto_msg').textContent, bgEl('im_mao').hidden];
+ dcAbrir(0);
+ saida.nao_detectou_volta = bgEl('im_auto_msg').textContent;
+ console.log('JSON:' + JSON.stringify(saida));
+ process.exit(0);
+})();
+"""
+
+
+def teste_o_aceite_na_fusao_e_o_mesmo():
+    secao(u"com a detecção, a mesma confirmação vale só para a fusão que a pessoa viu")
+    import radai_bridge as B
+    import radai_image_screen as T
+    res, erro = _rodar_tela(_FUSAO_JS)
+    checar(u"a tela executa com o DOM dublado", res is not None, erro)
+    if res is None:
+        return
+    x, cobra, falhou = T.TEXTOS, T.TEXTOS["cobra_na_fusao"], T.TEXTOS["fusao_falhou"]
+    for nome, chave, certo in (
+            (u"sem caminho escolhido, «Converter» aponta para a detecção", "sem_caminho", [u"im_auto"]),
+            (u"com a detecção em andamento, manda esperar ou cancelar", "no_meio", [[u"im_cancelar"], x["ocupada"]]),
+            (u"fusão ainda não desenhada: «Usar estes valores» fica apagado e não confirma", "sem_ver",
+             [False, [False, True], 0, [u"im_usar"], cobra]),
+            (u"fusão que falhou não vale como vista, e a tela diz", "falhou", [[u"im_usar"], falhou]),
+            (u"  desenhada nos três planos, o botão acende", "vista", [False, False]),
+            (u"  validada, converte sem clique a mais", "valida", [True, 1, True]),
+            (u"  e o pedido leva a detecção vista e os valores dela", "pedido", [u"d1", True, 1.25, 6.6, 6.6]),
+            (u"detectar de novo derruba o aceite, apaga o botão e descarta a conversão", "outra_fusao",
+             [False, [False, True], 0, 3, u""]),
+            (u"aceite dado sobre outra fusão não converte", "trocada", 0),
+            (u"«Ajustar à mão» abre os campos com o achado e pede confirmar de novo", "a_mao",
+             [False, u"1,25", False, 0, u"im_conf_escala", cobra]),
+            (u"  valor mexido sem a fusão dele à vista não se confirma", "mexida_sem_ver", [False, cobra]),
+            (u"  com a fusão dele à vista, confirma e converte", "mexida_vista", [True, u"confirmada", 1]),
+            (u"  mexer outra vez derruba o aceite", "mexeu_de_novo", [False, 0]),
+            (u"a fusão que sai da memória não derruba o que já foi confirmado", "saiu_confirmada", [True, 1, True]),
+            (u"  e, para valor novo, a conferência passa ao MPR", "saiu_sem_mpr", [False, T.COBRA_A_CONFIRMACAO]),
+            (u"  que confirma sem dizer que foi sobre a TC", "saiu_pelo_mpr", [True, 1, False]),
+            (u"«Detectar de novo» devolve os campos de antes e derruba o aceite", "refazer",
+             [False, None, u"0,8", u"", 0]),
+            (u"fusão que saiu antes da validação volta ao começo, com a frase", "saiu_antes",
+             [None, x["fusao_saiu"], False]),
+            (u"  o palpite visto e confirmado converte", "palpite_visto", [True, 1]),
+            (u"não detectou: diz por quê e abre o ajuste à mão, com a TC ainda à escolha", "nao_detectou",
+             [False, u"A TC sumiu.", False]),
+            (u"  sem levar nada disso para a outra série", "outra_serie", [u"", True]),
+            (u"  e a frase continua lá ao voltar à série", "nao_detectou_volta", u"A TC sumiu.")):
+        checar(nome, res[chave] == certo, "%s != %s" % (json.dumps(res[chave], ensure_ascii=False)[:300],
+                                                        json.dumps(certo, ensure_ascii=False)[:300]))
+    mexido, nota, em_uso = res["aviso"]
+    checar(u"valor mexido: a tela não diz mais que ele encaixa nem que a escala é a sugerida",
+           x["mudou"] in mexido and cobra in mexido and x["encaixa"] not in mexido and nota == u"", str(res["aviso"])[:300])
+    checar(u"  e, confirmado, diz que estão em uso os dos campos, não os achados",
+           x["em_uso"] in em_uso and x["os_seus"] in em_uso, em_uso[:300])
+    aberto, usar, caixa = res["nao_confirma"]
+    checar(u"sem confirmar o encaixe: diz o motivo, abre os campos e não oferece «Usar estes valores»",
+           aberto is False and usar is True and x["nao_confirmado"] in caixa and T.MOTIVOS["tronco"] in caixa
+           and x["palpite"] in caixa, str(res["nao_confirma"])[:300])
+    original = B.JS
+    try:
+        B.JS = original.replace(u"g.ordem_invertida, g.deteccao])", u"g.ordem_invertida])")
+        isca, _e = _rodar_tela(_FUSAO_JS)
+    finally:
+        B.JS = original
+    checar(u"  (isca) sem a detecção na chave, o aceite de outra fusão converteria",
+           u"g.ordem_invertida, g.deteccao])" in original and isca is not None and isca["trocada"] == 1,
            str(isca)[:160])
 
 
@@ -2435,9 +2594,19 @@ def teste_a_roda_vai_para_caudal():
     ss = cli.post("/api/bridge/varrer", json={"pasta": base}).json().get(
         "series") or []
     por = dict((s.get("descricao"), s.get("cranial")) for s in ss)
-    checar(u"a varredura diz o sentido de cada serie: cabeca primeiro 1, pes "
-           u"primeiro -1", por == {u"CT CABECA PRIMEIRO": 1,
-                                   u"CT PES PRIMEIRO": -1}, str(por))
+    checar(u"a varredura diz o sentido em que o visor mostra: 1 nas duas series",
+           por == {u"CT CABECA PRIMEIRO": 1, u"CT PES PRIMEIRO": 1}, str(por))
+    # GUARDA: o visor mostra a grade do paciente, e nao a ordem dos arquivos. Por isso as duas sobem para a cabeca.
+    import numpy
+    from radai_patient_view import dicom_grid, sample_files
+    for serie in radai_dicom.varrer(base)["series"]:
+        alturas = [float(a["ipp"][2]) for a in serie["arquivos"]]
+        grade, eixo = dicom_grid(serie)
+        vistos = [alturas[int(round(float(numpy.median(sample_files(
+            grade, eixo, k, lambda n: numpy.full(grade.original_shape[1:], n, float),
+            grade.original_shape)))))] for k in range(len(alturas))]
+        checar(u"  o indice 0 do visor e o corte mais caudal: %s" % serie["descricao"],
+               vistos == sorted(alturas), str(vistos))
 
     res, erro = _rodar_tela(_RODA_JS)
     checar(u"a tela executa com os visores dublados", res is not None, erro)
@@ -2481,6 +2650,7 @@ def main():
               teste_a_entrega_vai_pelo_bilhete,
               teste_a_imagem_no_pipeline_so_converte_ajustada,
               teste_o_aceite_vale_so_para_a_geometria_conferida,
+              teste_o_aceite_na_fusao_e_o_mesmo,
               teste_a_ordem_trocada_pede_nova_confirmacao,
               teste_o_cd_le_so_o_drive_de_cd,
               teste_nenhuma_tela_pergunta_sobre_o_texto_no_pixel,

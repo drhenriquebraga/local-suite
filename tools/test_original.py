@@ -3,8 +3,10 @@ import ast
 import asyncio
 import hashlib
 import json
+import re
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -163,17 +165,95 @@ class Atualizacao(unittest.TestCase):
 
 
 class Sobre(unittest.TestCase):
+    def cartoes(self, pagina):
+        import radai_plugins_ui
+        grid = radai_plugins_ui.config_page(pagina).split('<nav class="cfg-cards"', 1)[1].split("</nav>", 1)[0]
+        return re.findall(r'<a class="([^"]+)" href="#(\w+)" data-alvo="\2">(.*?)</a>', grid, re.S)
+
+    def estacao(self, registro=None, config="", aceite=None):
+        """O Sobre de uma estação com este registro (None: sem o módulo), esta configuração e este aceite."""
+        import radai_consent
+        import radai_panel as P
+        modulo = types.ModuleType("radai_registro")
+        modulo.quem_instalou = lambda: registro
+        with tempfile.TemporaryDirectory(prefix="radai_sobre_") as pasta, \
+                patch.dict(sys.modules, radai_registro=modulo if registro is not None else None), \
+                patch.object(radai_consent, "aceite", return_value=aceite or {}):
+            arquivo = Path(pasta) / "teste.config"
+            arquivo.write_text(config, encoding="utf-8")
+            return P.sobre_da_estacao(P.SOBRE_SECAO, str(arquivo))
+
+    def test_o_sobre_e_o_cartao_doze_igual_aos_outros_onze(self):
+        import radai_panel as P
+        for pagina in (P.PAGINA_CONFIG, P.config_do_alterado(P.PAGINA_CONFIG, ["a.py"])):
+            cartoes = self.cartoes(pagina)
+            self.assertEqual([re.search(r'class="n">(\d+)<', c[2]).group(1) for c in cartoes],
+                             [str(n) for n in range(1, 13)])
+            classe, alvo, dentro = cartoes[-1]
+            self.assertEqual((classe, alvo), ("cfg-card", "ps_sobre"))
+            self.assertRegex(dentro, r'(?s)<span class="ic"><svg.*?</span>.*<h3[^>]*>Sobre</h3>\s*<p')
+            self.assertFalse([c[1] for c in cartoes if "<img" in c[2]])
+            secoes = re.findall(r'<section class="ps-cx fechado" id="(\w+)"', pagina)
+            self.assertEqual(secoes[-2:], ["secDesinst", "ps_sobre"])
+
+    def test_a_secao_explica_a_instalacao_antes_do_autor_e_do_repositorio(self):
+        import radai_panel as P
+        ordem = [P.SOBRE_SECAO.index(x) for x in (
+            '<span class="ps-num">12</span>', "rebuild local de códigos abertos", "não é software médico",
+            'href="/licencas-ferramentas"', 'href="/bibliografia"', "/porta/henrique-braga.jpg",
+            "Desenvolvedor do código original", ">Henrique Braga<", 'href="%s"' % O.LINK)]
+        self.assertEqual(ordem, sorted(ordem))
+
+    def test_o_nome_vem_do_registro_depois_da_identificacao_depois_do_aceite(self):
+        nome, config = {"nome": "Ana Souza"}, "IN_HOUSE_REBUILD=1\nCLINICA_REBUILD=Clínica Aurora\n"
+        for quem, dados in (("Ana Souza", dict(registro=nome, config=config, aceite={"quem": "Rui"})),
+                            ("Clínica Aurora", dict(registro={}, config=config, aceite={"quem": "Rui"})),
+                            ("Clínica Aurora", dict(config=config)),
+                            ("Rui", dict(aceite={"quem": "Rui"})),
+                            ("quem instalou esta cópia,", {})):
+            with self.subTest(quem=quem):
+                self.assertIn("baixados por %s diretamente de suas origens" % quem, self.estacao(**dados))
+
+    def test_o_nome_se_corrige_no_registro_e_o_da_tela_inicial_e_outro(self):
+        registro = ("Registro de quem instalou", "/registro", "_blank")
+        corrigir = ("Corrigir os dados", "/registro?corrigir=1", "_blank")
+        tela = ("Nome mostrado na tela inicial", "/primeiro-uso?de=/config%23ps_sobre#rebuild", "")
+        for dados, esperado in ((dict(registro={"nome": "Ana Souza"}), [registro, corrigir, tela]),
+                                (dict(registro={}), [registro, tela]), ({}, [tela])):
+            with self.subTest(dados=dados):
+                links = re.findall(r'<a href="(/(?:registro|primeiro-uso)[^"]*)"(?: target="(\w+)" rel="noopener")? data-radai-frase>([^<]+)</a>',
+                                   self.estacao(**dados))
+                self.assertEqual([(rotulo, alvo, aba) for alvo, aba, rotulo in links], esperado)
+
+    def test_o_nome_nao_vira_codigo_na_tela(self):
+        secao = self.estacao(registro={"nome": '<img src=x onerror="alert(1)"> 100% & cia'})
+        self.assertNotIn("<img src=x", secao)
+        self.assertIn("baixados por &lt;img src=x onerror=&quot;alert(1)&quot;&gt; 100% &amp; cia diretamente", secao)
+
+    def test_os_termos_aceitos_mostram_versao_e_data(self):
+        secao = self.estacao(aceite={"versao": "3.14", "quando": "2026-12-28 05:17:00"})
+        linha = re.search(r'<p><a href="/licencas-ferramentas".*?</p>', secao).group(0)
+        self.assertEqual(" ".join(re.sub("<[^>]+>", " ", linha).split()),
+                         "Termos de uso aceitos 3.14 · Data do aceite 2026-12-28")
+
+    def test_a_copia_alterada_fica_com_o_credito_e_sem_a_foto(self):
+        import radai_panel as P
+        pagina = P.config_do_alterado(P.PAGINA_CONFIG, ["a.py"])
+        self.assertNotIn("henrique-braga.jpg", pagina)
+        self.assertNotIn("rebuild local", pagina)
+        self.assertIn("Código original</span>: Henrique Braga", self.cartoes(pagina)[-1][2])
+
     def test_a_foto_viaja_no_pacote_e_o_avatar_nao_ganha_legenda(self):
         import radai_panel as P
-        self.assertIn("/porta/henrique-braga.jpg", P.SOBRE_CARTAO + P.SOBRE_SECAO)
-        self.assertNotIn("avatars.githubusercontent", P.SOBRE_CARTAO + P.SOBRE_SECAO)
-        self.assertNotIn("avatar", P.SOBRE_CARTAO + P.SOBRE_SECAO)
+        self.assertIn("/porta/henrique-braga.jpg", P.SOBRE_SECAO)
+        self.assertNotIn("avatar", P.SOBRE_SECAO)
 
     def test_as_frases_novas_tem_os_doze_idiomas(self):
         import radai_original_i18n as T
         for frase in T.FRASES:
             self.assertEqual(len(frase), 12, frase[0])
             self.assertTrue(all(frase), frase[0])
+            self.assertEqual({t.count("%s") for t in frase}, {frase[0].count("%s")}, frase[0])
 
     def test_nenhum_texto_da_suite_fala_em_build_oficial(self):
         import re

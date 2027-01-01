@@ -54,7 +54,8 @@ class PelveAuto(unittest.TestCase):
                 e = self.perfil()
                 self.assertEqual(e["pelve_auto"], expected)
                 self.assertNotIn("pelve_auto", self.base)
-                self.assertEqual("cads_556_prostate" in motores.pedidos(e, self.reg), expected == "prostata")
+
+                self.assertNotIn("cads_556_prostate", motores.pedidos(e, self.reg))
         self.paciente("M")
         self.assertEqual(topo.rotear_pelve_auto(self.base, self.reg, self.ct, "1.2.9")["pelve_auto"], "pelve")
         self.files[-1].write_bytes(b"ilegivel")
@@ -67,19 +68,14 @@ class PelveAuto(unittest.TestCase):
                                   (self.base, ("torax",)), (self.base, ())]:
                 self.assertIs(topo.rotear_pelve_auto(escolha, reg, self.ct, self.uid), escolha)
         self.assertNotIn("cads_556_prostate", motores.pedidos(self.base, self.reg))
-        e = dict(self.base, pelve_auto="prostata")
-        self.assertNotIn("cads_556_prostate", motores.pedidos(e, ("torax",)))
-        self.assertNotIn("cads_556_prostate", motores.pedidos(dict(e, tasks={"cads_556_prostate": False}), self.reg))
 
-    def test_previa_indica_condicao_sem_abrir_dicom(self):
+    def test_previa_sem_prostata_e_sem_abrir_dicom(self):
         import radai_batch as lote
         with patch.object(topo, "_perfil_pelve_dicom", side_effect=AssertionError):
             previa = lote.previa_da_entrega(dict(modo="auto", modalidade="CT"))
-        self.assertIn("PatientSex", previa["nota"])
-        for chave in ("prostate", "seminal_vesicles"):
-            itens = [v for v in previa["oar"]["estruturas"] if v["chave"] == chave]
-            self.assertEqual(len(itens), 1)
-            self.assertIn("DICOM", itens[0]["condicao"])
+        self.assertIn("pelo protocolo Próstata ou Pelve Ginecológica", previa["nota"])
+        chaves = {v["chave"] for v in previa["oar"]["estruturas"] + previa["oar"]["fora"]}
+        self.assertFalse(chaves & {"prostate", "seminal_vesicles"})
 
     def test_perfis_c19_e_avulsas(self):
         import radai_batch as batch
@@ -129,21 +125,16 @@ class PelveAuto(unittest.TestCase):
                 cads = {"prostate": cube(5, 28, 33), "seminal_vesicle": cube(6, 25, 19)}
                 with patch.object(motores, "contornar", return_value=cads) as motor:
                     motores.executar_selecao(e, self.reg, None, mapas, device="cpu")
-                    self.assertEqual(motor.call_count, int(valor == "M"))
-                    if valor == "M":
-                        self.assertEqual(motor.call_args.kwargs["destinos"], set(cads))
+                    self.assertFalse(motor.called)
 
                 mapas["cads_556_prostate"] = cads
                 writer = OUTPUT.Saida(E, self.ct, self.root, "RS_"+valor+".dcm", modalidade="CT",
                                       tasks=list(mapas), suavizar_mm=1.5)
-                res = writer.full_e_oar(mapas, modo="auto", pelve_auto=e["pelve_auto"], regioes=self.reg,
+                res = writer.full_e_oar(mapas, modo="auto", regioes=self.reg,
                                         esforco="maximo", reto_jhu=False)
-                nomes, _, obs = rois(pydicom.dcmread(res["entregue"]))
-                self.assertEqual("SeminalVes_ai" in nomes, valor == "M", nomes)
-                self.assertEqual("ProstaticArea_ai" in nomes, valor == "M", nomes)
+                nomes, _, _ = rois(pydicom.dcmread(res["entregue"]))
+                self.assertFalse({"SeminalVes_ai", "ProstaticArea_ai"} & nomes, nomes)
                 self.assertTrue(any("Bladder" in n for n in nomes), nomes)
-                if valor == "M":
-                    self.assertIn("CADS 556", obs["ProstaticArea_ai"].ROIObservationDescription)
 
 
 if __name__ == "__main__":

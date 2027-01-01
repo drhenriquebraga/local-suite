@@ -1479,6 +1479,10 @@ def teste_os_modos_e_os_protocolos_da_v83():
                          "lung_nodules"), ()),
         "mama": ("CT", ("trunk_cavities", "breasts",
                         "pleural_pericard_effusion", "moose_lv"), ()),
+        "mama_direita": ("CT", ("trunk_cavities", "breasts",
+                                "pleural_pericard_effusion"), ()),
+        "mama_esquerda": ("CT", ("trunk_cavities", "breasts",
+                                 "pleural_pericard_effusion", "moose_lv"), ()),
         "torax_mama": ("CT", ("trunk_cavities", "breasts",
                               "pleural_pericard_effusion", "lung_nodules"), ()),
         "sbrt": ("CT", ("trunk_cavities", "breasts", "liver_segments",
@@ -1493,7 +1497,8 @@ def teste_os_modos_e_os_protocolos_da_v83():
         "pelve": ("CT", ("trunk_cavities",), ()),
         "prostata": ("CT", ("trunk_cavities", "cads_556_prostate"), ()),
         "coluna": ("CT", ("trunk_cavities", "vertebrae_body"), ()),
-        "snc_rm": ("MR", (), ()),
+        **{c: ("MR", (), ()) for c in ("snc_rm", "neuro_completa_rm", "neuro_nucleos_rm", "hipocampos_rm", "quiasma_rm",
+                                       "metastases_rm", "glioma_rm", "glioma_pos_rm", "meningioma_rm", "pelve_rm", "corpo_rm")},
         "coluna_rm": ("MR", ("vertebrae_mr",), ()),
         "abdome_rm": ("MR", ("liver_segments_mr",), ()),
     }
@@ -1523,7 +1528,8 @@ def teste_os_modos_e_os_protocolos_da_v83():
                    for p in M.PROTOCOLOS + M.PROTOCOLOS_3D))
     checar("protocolos_de: a RM so ve os dela",
            [p["cod"] for p in M.protocolos_de("MR")]
-           == ["snc_rm", "coluna_rm", "abdome_rm"])
+           == ["snc_rm", "neuro_completa_rm", "neuro_nucleos_rm", "hipocampos_rm", "quiasma_rm", "metastases_rm", "glioma_rm",
+               "glioma_pos_rm", "meningioma_rm", "coluna_rm", "abdome_rm", "pelve_rm", "corpo_rm"])
     checar("motores_dos_protocolos: o C&P avancado liga os niveis cervicais "
            "e o encefalo em TC",
            M.motores_dos_protocolos(["cabeca_pescoco"], "CT")

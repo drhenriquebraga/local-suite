@@ -30,6 +30,16 @@ NOME_DO_LEIA_ME = u"LEIA-ME.txt"
 FOV_SUGERIDO_MM = {"MR": 240.0, "CT": 400.0}
 ESPESSURA_SUGERIDA_MM = {"MR": 5.0, "CT": 3.0}
 TETO_DO_VOLUME = 384
+FONTES_DA_GEOMETRIA = {
+    "tc": (u"estimada pela TC de simulação e confirmada pelo operador",
+           u"Escala e distancia entre cortes estimadas pela TC de simulacao e "
+           u"confirmadas pelo operador, nao lidas do equipamento."),
+    "tc_ajustada": (u"ajustada pelo operador sobre a TC de simulação",
+                    u"Escala e distancia entre cortes ajustadas pelo operador "
+                    u"sobre a TC de simulacao, nao lidas do equipamento."),
+    "operador": (u"informada pelo operador",
+                 u"Geometria informada pelo operador, nao medida."),
+}
 TITULO_DO_CARIMBO = (u"Há texto do visualizador gravado na imagem (pode conter "
                      u"identificação)")
 TITULO_SEM_CONFERIR_O_CARIMBO = (u"Com uma imagem só não dá para conferir se há "
@@ -189,8 +199,14 @@ def sugestoes(serie, descricao):
             "orientacao": orientacao_da_descricao(descricao),
             "espessura_mm": (espessura_da_descricao(descricao)
                              or ESPESSURA_SUGERIDA_MM[mod]),
+            "espessura_lida": espessura_da_descricao(descricao) is not None,
             "espacamento_mm": escala,
             "fov_mm": FOV_SUGERIDO_MM[mod]}
+
+
+def fonte_da_geometria(geometria):
+    return FONTES_DA_GEOMETRIA.get((geometria or {}).get("fonte"),
+                                   FONTES_DA_GEOMETRIA["operador"])
 
 
 def identidade_externa(agora=None):
@@ -732,9 +748,9 @@ def converter(serie, destino, geometria, modalidade="MR", como="sc",
         ds.ConversionType = str(conversao)
         ds.DerivationDescription = (
             u"Convertida de imagem %s pelo Local Suite DicomBridge. "
-            u"Geometria informada pelo operador, nao medida. Referencia "
-            u"visual para fusao: NAO usar para calculo de dose."
-            % os.path.splitext(a["nome"])[1].lstrip(".").upper())[:1024]
+            u"%s Referencia visual para fusao: NAO usar para calculo de dose."
+            % (os.path.splitext(a["nome"])[1].lstrip(".").upper(),
+               fonte_da_geometria(g)[1]))[:1024]
         ds.SeriesDescription = (descricao or
                                 u"CONVERTIDA DE IMAGEM - referencia p/ fusao")[:64]
 
@@ -847,8 +863,10 @@ def gravar_recibo(destino, serie, geometria, resultado, quem=u"",
                 "orientacao": g.get("orientacao"),
                 "posicao_paciente": g.get("posicao_paciente"),
                 "ordem_invertida": g.get("ordem_invertida") is True,
-                "fonte": u"digitada pelo operador — nao medida pelo equipamento",
+                "fonte": fonte_da_geometria(g)[0],
+                "medida_pelo_equipamento": False,
             },
+            "estimativa_pela_tc": g.get("estimativa"),
             "saida": {"cortes": resultado.get("gravados"),
                       "modalidade": resultado.get("modalidade"),
                       "como": resultado.get("como")},

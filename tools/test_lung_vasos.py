@@ -185,20 +185,20 @@ class NaSerie(unittest.TestCase):
         np.testing.assert_array_equal(m == 3, (self.rede == 3) & dentro)
         self.assertEqual((aneis, nodulos[0]["arteria"]), ({}, None))
 
-    def test_o_vaso_termina_na_face_do_coracao(self):
-        """A rede pinta o átrio esquerdo como veia; o contorno e a máscara param onde o coração começa."""
+    def test_o_vaso_nao_e_cortado_antes_do_coracao_acabado(self):
+        """A rede pinta o átrio esquerdo como veia. O corte é um só, na gravação: aqui o vaso sai inteiro."""
         coracao = np.zeros(FORMA, bool)
         coracao[:, 60:, 58:78] = True
         rede = self.rede.copy()
         rede[14:34, 64:80, 60:76] = 4
         cubo = V.cubo(np.argwhere(self.nod).mean(0), FORMA, SP)
         pedido = (self.hu, SP, rede, self.nod, np.ones(FORMA, bool), V.nodulos_da_mascara(self.nod), [cubo])
-        for c, dentro in ((None, True), (coracao, False)):
-            m, aneis, _ = V.refinar_na_serie(*pedido, coracao=c)
-            self.assertEqual(bool(((m == 4) & coracao).any()), dentro)
-            y = max(xy[:, 1].max() for _, xy, _ in V.desempacotar(aneis["lung_veins"]))
-            self.assertEqual(y > 60.5, dentro, y)
-            self.assertTrue((m[:, :58] == 4).any(), "fora do coração a veia continua")
+        (livre, a, _), (m, b, _) = (V.refinar_na_serie(*pedido, coracao=c) for c in (None, coracao))
+        longe = V.ndi.distance_transform_edt(~coracao) > V.JUNTO_DO_CORACAO_MM
+        np.testing.assert_array_equal(m[longe], livre[longe])
+        for vasos, aneis in ((livre, a), (m, b)):
+            self.assertTrue(((vasos == 4) & coracao).any())
+            self.assertGreater(max(xy[:, 1].max() for _, xy, _ in V.desempacotar(aneis["lung_veins"])), 62)
 
     def test_a_casca_em_volta_do_coracao_nao_vira_contorno(self):
         """A rede passa dois pixels da borda do átrio e do tronco; cortada só ali, a sobra sairia como um vaso em lâmina."""
@@ -210,12 +210,21 @@ class NaSerie(unittest.TestCase):
         cubo = V.cubo(np.argwhere(self.nod).mean(0), FORMA, SP)
         m, aneis, _ = V.refinar_na_serie(self.hu, SP, rede, self.nod, pulmao, V.nodulos_da_mascara(self.nod), [cubo],
                                          coracao=coracao)
-        pontos = np.concatenate([np.c_[xy, np.full(len(xy), z)] for z, xy, _ in V.desempacotar(aneis["lung_veins"])])
-        self.assertEqual((np.abs(pontos[:, 0] - 67.5) > 6).sum(), 0, pontos[np.abs(pontos[:, 0] - 67.5) > 6][:5])
-        self.assertFalse((np.abs(np.nonzero(m == 4)[2] - 67.5) > 6).any())
-        self.assertTrue((m[24, 57:61, 65:71] == 4).any(), "a veia que sai dali continua")
 
-    def test_o_coracao_da_serie_chega_ao_recorte(self):
+        veia = m == 4
+        fora, inteiro, _ = V.sem_parede(veia, coracao, SP)
+        limpo = V.sem_casca(aneis["lung_veins"], veia & ~inteiro & ~coracao, inteiro, SP)
+        ficam, novos = V.sem_coracao([(z, np.c_[xy * SP[:0:-1], np.full(len(xy), z * SP[0])]) for z, xy, _ in V.desempacotar(limpo)],
+                                     {z: [np.c_[(p[:-1, ::-1] - 1) * SP[:0:-1], np.full(len(p) - 1, z * SP[0])]
+                                          for p in V.find_contours(np.pad(coracao[z], 1).astype(float), .5)]
+                                      for z in np.flatnonzero(coracao.any((1, 2)))})
+        todos = list(V.desempacotar(limpo))
+        pontos = np.concatenate([todos[i][1] for i in ficam] + [p[:, :2] / SP[:0:-1] for _, p in novos])
+        self.assertEqual((np.abs(pontos[:, 0] - 67.5) > 6).sum(), 0, pontos[np.abs(pontos[:, 0] - 67.5) > 6][:5])
+        self.assertFalse((np.abs(np.nonzero(fora)[2] - 67.5) > 6).any())
+        self.assertTrue(fora[24, 57:61, 65:71].any(), "a veia que sai dali continua")
+
+    def test_o_vizinho_do_nodulo_nao_e_medido_dentro_do_coracao(self):
         coracao = np.zeros(FORMA, np.uint8)
         coracao[:, 60:, 58:78] = 1
         cruas = {"lung_nodules": self.cruas["lung_nodules"], "total_v3": engine.MasksCruas(coracao, {1: "heart"})}
@@ -226,9 +235,11 @@ class NaSerie(unittest.TestCase):
 
         with patch("radai_v9_ts.custo_janelas", return_value=None):
             V.rodar_no_nodulo(rede, self.ref, "cpu", "teste", {"cruas": cruas}, lambda m: None)
-        veia = np.asarray(cruas["lung_vessels"]["lung_veins"])
-        self.assertTrue(veia.any())
-        self.assertFalse((veia & (coracao > 0)).any())
+        self.assertTrue(np.asarray(cruas["lung_vessels"]["lung_veins"]).any())
+        for n in cruas["lung_vessels"].no_nodulo["nodulos"]:
+            for v in filter(None, (n["arteria"], n["veia"])):
+                x, y, z = self.ref.TransformPhysicalPointToIndex(v["ponto_lps_mm"])
+                self.assertFalse(coracao[z, y, x])
 
     def test_o_processo_de_acabamento_recebe_os_contornos(self):
         import json

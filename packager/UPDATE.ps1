@@ -1,7 +1,7 @@
 ﻿param([string]$Destino = "", [string]$Python = "", [switch]$SemPerguntar,
       [switch]$SoEncerrar, [switch]$SoDecidir, [int]$EsperarPid = 0,
       [switch]$Reabrir, [string]$SinalPronto = "", [string]$ChavePronto = "", [int]$TetoReabrirS = 300,
-      [string]$ReciboDoPreparo = "", [switch]$SomenteLocal, [switch]$PeloPreparo)
+      [string]$ReciboDoPreparo = "", [switch]$SomenteLocal, [switch]$PeloPreparo, [switch]$SemAdicionais)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -707,6 +707,13 @@ try {
     Pare ("The component check returned an unreadable answer:" + [char]10 + $linha)
 }
 
+# GUARDA: PATCH_BYTES so sai quando o resto da estacao ja foi validado. Qualquer outro motivo continua pedindo o pacote.
+$adiados = @()
+if ($SemAdicionais -and -not $pode -and $motivos.Count -gt 0 -and [string]$motivos[0] -cmatch '^PATCH_BYTES=\d+$') {
+    $pode = $true
+    $adiados = @(MotivoLegivel $motivos[0])
+}
+
 # GUARDA: o mesmo manifesto da instalação completa seleciona a interface inteira, inclusive o HTML que carrega os estilos e scripts.
 $arquivosForge = @{}
 $manifestoForge = $j.forge
@@ -721,7 +728,8 @@ if ($SoDecidir) {
     # GUARDA: contrato com o botao Atualizar agora do app: 0 so o codigo,
     # 3 precisa de pacote novo; nada e encerrado nem copiado neste modo.
     if ($PeloPreparo) {
-        if ($pode) { Diga "  Result: only the program files changed. Nothing to download." }
+        if ($adiados.Count) { Diga ("  Result: the program files can be updated now. Left for later: " + $adiados[0] + ".") }
+        elseif ($pode) { Diga "  Result: only the program files changed. Nothing to download." }
         else {
             Diga "  Result: this version needs components that are not on this computer:"
             foreach ($m in $motivos) { Diga ("    - " + (MotivoLegivel $m)) }
@@ -768,7 +776,8 @@ if ($ReciboDoPreparo) {
     }
 } elseif (-not (Solicitar-TermosSuite $catalogoTermos $perfilAtual)) { exit 2 }
 
-Diga "  Only the program files changed. The update runs with what is already here."
+if ($adiados.Count) { Diga ("  Only the program files are updated now. Left for later: " + $adiados[0] + ".") }
+else { Diga "  Only the program files changed. The update runs with what is already here." }
 Diga "  The demo gallery already on this computer is kept when it is up to date."
 
 $novos = 0
@@ -783,14 +792,14 @@ function _Relativos($de, $so) {
         if ($rel.StartsWith('data\fast_previews\', [StringComparison]::OrdinalIgnoreCase)) { continue }
         if ($rel -in @("bundle-origem.json", "pacote.json", "LICENCAS_COMPONENTES.json", "radai_watcher.config", "nomes_proprios.json", "protocolos_proprios.json", "protocolos_neuro.json",
                     ".personalizacoes-pendentes.json", ".suite-config-pendente.json",
-                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json")) { continue }
+                    ".suite-config-anterior.json", "local-suite-dicas-vistas.json", "local-suite-novidades-vista.json")) { continue }
         if ($so -contains '.py' -and $rel.StartsWith('forge\', [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $de) -ieq 'app') {
             if ($arquivosForge.ContainsKey($rel)) { $fora += @{ f = $f; rel = $rel } }
             continue
         }
         $iniciadorPlugin = ($rel -in @('maintenance\PLUGIN_INSTALL.ps1','maintenance\TERMOS_SUITE.ps1') -and $so -contains '.cmd')
         $coletor = ($rel -ieq 'Diagnostico-Local-Suite.ps1' -and (Split-Path -Leaf $de) -ieq 'tools')
-        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt') -and $so -contains '.py')
+        $documentoDoApp = ($rel -in @('porta\henrique-braga.jpg','data\LICENCA-JHU-MICA.txt','data\LICENCA-MUSCLEMAP.txt') -and $so -contains '.py')
         $recursoDeAjuda = ($rel.StartsWith('data\ajuda-tasks\', [StringComparison]::OrdinalIgnoreCase) -and $so -contains '.py')
         if ($so -and ($f.Extension -notin $so) -and -not $iniciadorPlugin -and -not $coletor -and -not $documentoDoApp -and -not $recursoDeAjuda) { continue }
         $fora += @{ f = $f; rel = $rel }
@@ -1135,6 +1144,7 @@ $ORFAOS = @(
     "tools\notice_da_demo.py",
     "tools\test_demo_app.py",
     "tools\test_demos.py",
+    "tools\test_dicom_editor_bridge.py",
     "tools\compare_deliveries.py",
     "tools\extract_corsair.py",
     "tools\index_atlas.py",

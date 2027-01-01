@@ -414,3 +414,142 @@ function Solicitar-TermosDoZip([string]$Zip) {
     finally { [IO.Directory]::Delete($d.pasta,$true) }
 }
 
+function Pasta-DoRegistroSuite {
+    $pasta=Join-Path $env:LOCALAPPDATA 'LocalSuite\Registro'
+    [void][IO.Directory]::CreateDirectory($pasta)
+    return $pasta
+}
+
+function Falta-NaIdentificacao($Campos) {
+    foreach ($k in @('nome','email','instituicao')) {
+        $v=([string]$Campos[$k]).Trim()
+        if (-not $v -or ($k -eq 'email' -and $v -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$')) { $k }
+    }
+}
+
+function Campos-DaIdentificacao($Janela) {
+    $campos=@{}
+    foreach ($k in $Janela.Tag.caixas.Keys) {
+        $c=$Janela.Tag.caixas[$k]
+        $campos[$k]=if ($c -is [Windows.Forms.ComboBox]) { [string]$c.Tag[$c.SelectedIndex] } else { $c.Text.Trim() }
+    }
+    return $campos
+}
+
+function Nova-JanelaIdentificacaoSuite($Campos,[bool]$Pacote) {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    $claro=[Drawing.Color]::FromArgb(230,237,247); $fraco=[Drawing.Color]::FromArgb(143,160,184)
+    $negrito=[Drawing.Font]::new('Segoe UI',9,[Drawing.FontStyle]::Bold)
+    $f=[Windows.Forms.Form]::new(); $f.Text='Local Suite · '+(T 'Identificação'); $f.StartPosition='CenterScreen'
+    $f.FormBorderStyle='FixedDialog'; $f.MinimizeBox=$false; $f.MaximizeBox=$false
+    $f.Font=[Drawing.Font]::new('Segoe UI',9); $f.ForeColor=$claro; $f.BackColor=[Drawing.Color]::FromArgb(12,19,34)
+    if ((IdiomaDosTermos) -eq 'ar') { $f.RightToLeft='Yes'; $f.RightToLeftLayout=$true }
+    $rotulo={ param($Texto,$X,$Y,$Cor,$Fonte,$Largura)
+        $r=[Windows.Forms.Label]::new(); $r.Text=$Texto; $r.ForeColor=$Cor; $r.Font=$Fonte; $r.UseMnemonic=$false
+        $r.AutoSize=$true; $r.MaximumSize=[Drawing.Size]::new($Largura,0); $r.Location=[Drawing.Point]::new($X,$Y)
+        $f.Controls.Add($r); $r
+    }
+    $guarda=if ($Pacote) { 'A Local Suite guarda neste computador quem montou o pacote, para onde ele vai, a versão e alguns dados do computador. O instalador não envia nada.' }
+        else { 'A Local Suite guarda nesta estação quem a instalou, a versão e alguns dados do computador. O instalador não envia nada.' }
+    $r=& $rotulo (T $guarda) 24 18 $claro $f.Font 612
+    $r=& $rotulo (T 'Servem para registrar quem instalou ou montou o pacote e os termos aceitos. Só saem deste computador se você abrir a folha de registro e enviar.') 24 ($r.Bottom+8) $fraco $f.Font 612
+    $y=$r.Bottom+16
+    # GUARDA: as chaves e os tamanhos são os de CAMPOS, FUNCOES e FINALIDADES em app/radai_registro.py.
+    $linhas=@(
+        @{k='nome';r='Nome completo';n=120}, @{k='email';r='E-mail';n=254}, @{k='instituicao';r='Instituição';n=160},
+        @{k='funcao';r='Função';o=[ordered]@{''='';medico='Médico';fisico='Físico médico';dosimetrista='Dosimetrista';ti='TI';pesquisa='Pesquisa';outro='Outro'}},
+        @{k='finalidade';r='Finalidade';o=[ordered]@{''='';ensino='Ensino';pesquisa='Pesquisa';avaliacao='Avaliação'}},
+        @{k='cidade';r='Cidade';n=120}, @{k='pais';r='País';n=80})
+    if ($Pacote) { $linhas+=@{k='destino_instituicao';r='Instituição';n=160}; $linhas+=@{k='destino_cidade';r='Cidade';n=120} }
+    $caixas=@{}; $n=0
+    foreach ($l in $linhas) {
+        $nome=T $l.r
+        if ($l.k -eq 'destino_instituicao') { $y=(& $rotulo (T 'Destino do pacote') 24 ($y+4) ([Drawing.Color]::FromArgb(77,163,255)) $negrito 612).Bottom+8 }
+        $inteira=$n -lt 3; $segunda=-not $inteira -and $n % 2 -eq 0
+        $x=if ($segunda) {342} else {24}
+        [void](& $rotulo $(if ($inteira) { $nome+' *' } else { $nome }) $x $y $claro $negrito 294)
+        if ($l.ContainsKey('o')) {
+            $c=[Windows.Forms.ComboBox]::new(); $c.DropDownStyle='DropDownList'; $c.FlatStyle='Flat'; $c.Tag=@($l.o.Keys)
+            foreach ($opcao in $l.o.Values) { [void]$c.Items.Add((T $opcao)) }
+            $c.SelectedIndex=[Math]::Max(0,[Array]::IndexOf($c.Tag,[string]$Campos[$l.k]))
+        } else {
+            $c=[Windows.Forms.TextBox]::new(); $c.BorderStyle='FixedSingle'; $c.MaxLength=$l.n; $c.Text=[string]$Campos[$l.k]
+        }
+        $c.BackColor=[Drawing.Color]::FromArgb(6,13,26); $c.ForeColor=$claro; $c.AccessibleName=$nome
+        $c.SetBounds($x,$y+22,$(if ($inteira) {612} else {294}),24)
+        $f.Controls.Add($c); $caixas[$l.k]=$c
+        if ($inteira -or $segunda) { $y+=55 }
+        $n++
+    }
+    $falta=& $rotulo (T 'Preencha nome, e-mail e instituição.') 24 $y ([Drawing.Color]::FromArgb(255,207,102)) $f.Font 612
+    $falta.Visible=$false; $y+=30
+    $botoes=foreach ($b in @(@{t='Continuar';x=356;l=280;r='OK';c=[Drawing.Color]::FromArgb(91,197,127)},@{t='Cancelar';x=24;l=190;r='Cancel';c=$fraco})) {
+        $bt=[Windows.Forms.Button]::new(); $bt.Text=T $b.t; $bt.DialogResult=$b.r; $bt.FlatStyle='Flat'; $bt.Font=$negrito
+        $bt.ForeColor=$b.c; $bt.FlatAppearance.BorderColor=$b.c; $bt.BackColor=[Drawing.Color]::FromArgb(24,34,52)
+        $bt.SetBounds($b.x,$y,$b.l,36); $f.Controls.Add($bt); $bt
+    }
+    $f.AcceptButton=$botoes[0]; $f.CancelButton=$botoes[1]
+    $f.ClientSize=[Drawing.Size]::new(660,$y+52)
+    $f.Tag=@{caixas=$caixas;falta=$falta}
+    $f.add_Shown({ param($quem,$ev) $quem.Activate() })
+    $f.add_FormClosing({ param($quem,$ev)
+        if ($quem.DialogResult -ne [Windows.Forms.DialogResult]::OK) { return }
+        $faltam=@(Falta-NaIdentificacao (Campos-DaIdentificacao $quem))
+        if ($faltam.Count) { $ev.Cancel=$true; $quem.Tag.falta.Visible=$true; [void]$quem.Tag.caixas[$faltam[0]].Focus() }
+    })
+    return $f
+}
+
+function Pedir-IdentificacaoSuite($Dono,[bool]$Pacote,$Campos=@{}) {
+    $rascunho=Join-Path (Pasta-DoRegistroSuite) 'identificacao.json'
+    $antes=@{}
+    try { $antes['pais']=[Globalization.RegionInfo]::CurrentRegion.NativeName } catch { }
+    try {
+        foreach ($p in ([IO.File]::ReadAllText($rascunho,[Text.Encoding]::UTF8) | ConvertFrom-Json).campos.PSObject.Properties) {
+            if ($p.Name -notlike 'destino_*') { $antes[$p.Name]=[string]$p.Value }
+        }
+    } catch { }
+    foreach ($k in $Campos.Keys) { if ($Campos[$k]) { $antes[$k]=[string]$Campos[$k] } }
+    $f=Nova-JanelaIdentificacaoSuite $antes $Pacote
+    try {
+        if ($Dono) { $f.StartPosition='CenterParent'; $f.ShowInTaskbar=$false }
+        $resposta=if ($Dono) { $f.ShowDialog($Dono) } else { $f.ShowDialog() }
+        if ($resposta -ne [Windows.Forms.DialogResult]::OK) { return $null }
+        $campos=Campos-DaIdentificacao $f
+    } finally { $f.Dispose() }
+    [IO.File]::WriteAllText($rascunho,(@{campos=$campos} | ConvertTo-Json -Depth 3),[Text.UTF8Encoding]::new($false))
+    return $campos
+}
+
+function Termos-DoRecibo([string]$Recibo) {
+    if (-not [IO.File]::Exists($Recibo)) { return '' }
+    $r=[IO.File]::ReadAllText($Recibo,[Text.Encoding]::UTF8) | ConvertFrom-Json
+    return ([string]$r.revisao_finalidade+' '+[string]$r.catalogo_sha256)
+}
+
+function Folha-DoRegistroSuite([string]$Python,[string]$Modulo,[string]$Registro,[string]$Folha,$Pedido=$null) {
+    $partes=@('folha',$Registro,$Folha)
+    if ($Pedido) {
+        $arquivo=Join-Path (Pasta-DoRegistroSuite) 'identificacao.json'
+        [IO.File]::WriteAllText($arquivo,($Pedido | ConvertTo-Json -Depth 3),[Text.UTF8Encoding]::new($false))
+        $partes=@('gravar',$arquivo,$Registro,$Folha)
+    }
+    $psi=[Diagnostics.ProcessStartInfo]::new($Python)
+    $psi.Arguments='-I -B -X utf8 '+((@($Modulo)+$partes | ForEach-Object { '"'+$_+'"' }) -join ' ')
+    $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true; $psi.RedirectStandardError=$true; $psi.StandardErrorEncoding=[Text.Encoding]::UTF8
+    $proc=[Diagnostics.Process]::Start($psi)
+    try {
+        $erro=$proc.StandardError.ReadToEnd().Trim(); $proc.WaitForExit()
+        if ($proc.ExitCode -eq 0) { return $Folha }
+        if ($proc.ExitCode -eq 3) { return '' }
+        throw (@($erro -split "`r?`n")[-1])
+    } finally { $proc.Dispose() }
+}
+
+function Oferecer-FolhaSuite([string]$Folha) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $texto=@((T 'Abrir a folha de registro no navegador?'),(T 'Confira os dados. Nada sai deste computador até você clicar em Enviar.'),
+        (T 'Sem internet neste computador? Leve este arquivo e abra em outro:'),$Folha) -join "`n`n"
+    if ([Windows.Forms.MessageBox]::Show($texto,'Local Suite','YesNo','Question') -eq 'Yes') { Start-Process -FilePath $Folha }
+}

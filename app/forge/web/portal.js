@@ -39,7 +39,7 @@
     function ceu(t) {
       // Perspectiva de uma câmera que atravessa o campo estelar. Recicla só no plano mais distante.
       for (const a of estrelas) {
-        const z = .4 + (a.z - .4 + 2.4 - (t*.021 % 2.4)) % 2.4;
+        const z = .4 + (a.z - .4 + 2.4 - (t*.055 % 2.4)) % 2.4;
         const x = (a.u*w - px*20*escala)/z;
         const y = (a.v*h - py*14*escala)/z;
         if ((x/(w*.39))**2 + (y/(h*.65))**2>1) continue;

@@ -94,7 +94,7 @@ function Novo-FormPacotesPortateis {
     $doPrincipal=(T 'Um ZIP de cerca de {0} GB para instalar a Local Suite numa estação sem internet.') -f (GBInteiro $script:PacoteGB)
     $janela.Tag=@{campos=$campos;quadros=$quadros;versoes=$versoes;origem=$origem;rede=$rede;nota=$nota;btn=$seguir;alvo=$script:VERSAO_INSTALADOR
         notas=@{core=$doPrincipal; adicional=$doPatch; completo=($doPrincipal + [Environment]::NewLine + [Environment]::NewLine + $doPatch)
-            patch=(T 'Veja as duas versões em Configurações > Atualizar o programa, na estação de destino. A atualização exige a base 9.0 ou superior e um programa anterior à v{0}.') -f $script:VERSAO_INSTALADOR}}
+            patch=(T 'Veja as duas versões em Configurações > Atualizar o código e remontar, na estação de destino. A atualização exige a base 9.0 ou superior e um programa anterior à v{0}.') -f $script:VERSAO_INSTALADOR}}
     $conferir={param($quem,$evento)
         $s=$quem.FindForm().Tag
         $tipo=[string]@($s.campos | Where-Object {$_.Checked})[0].Tag
@@ -176,6 +176,7 @@ function IniciarPacotePortatil {
 }
 
 function Rodar-PatchSuite([string]$PythonLocal,[string[]]$Opcoes,[string]$Modulo='build/patch_bundle.py') {
+    $script:PythonDoPreparo=$PythonLocal
     $psi=[Diagnostics.ProcessStartInfo]::new()
     $psi.FileName=$PythonLocal
     $psi.Arguments=LinhaDeArgumentos (@('-B','-u',(Join-Path (Split-Path -Parent $script:AQUI) $Modulo))+$Opcoes)

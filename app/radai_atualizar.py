@@ -34,11 +34,12 @@ ERRO = u"erro"
 EM_ANDAMENTO = (ESPERANDO, BAIXANDO, PREPARANDO, FECHANDO)
 
 SEGURA_NEURO = u"O NEURO RT está processando. Caso a atualização interrompa, o item deve ser solicitado novamente."
-SEGURA_LUNG = u"O módulo Pulmão está processando uma série. Aguarde o término antes de atualizar."
-SEGURA_VIGIA = u"A série do vigia está rodando."
+SEGURA_LUNG = u"O 4D CT & ITV está processando uma série. Aguarde o término antes de atualizar."
+SEGURA_ESCALA = u"O DicomBridge está detectando a escala de uma imagem. Aguarde o término antes de atualizar."
+SEGURA_VIGIA = u"A série do Vigia está rodando."
 SEGURA_LOTE = u"O lote do «Rodar agora» está rodando."
-SEGURA_TURNO = u"O turno da noite está aberto."
-SEGURA_TURNO_NA_FILA = u"O turno da noite está na fila."
+SEGURA_TURNO = u"A Ronda Automática está aberta."
+SEGURA_TURNO_NA_FILA = u"A Ronda Automática está na fila."
 
 M_SEM_NOVA = u"Não há versão nova para instalar."
 M_NAO_INSTALADO = (u"Este programa não roda de uma instalação: a atualização "
@@ -91,13 +92,16 @@ def o_que_segura(status):
             return SEGURA_NEURO
         if dono == "lung":
             return SEGURA_LUNG
+        if dono == "bridge-escala":
+            return SEGURA_ESCALA
     except ImportError:
         pass
     s = status if isinstance(status, dict) else {}
     if s.get("overnight"):
         return SEGURA_TURNO
     oc = s.get("ocupado")
-    if oc:
+    # GUARDA: o Watcher para quando o app vai fechar; ele não adia a atualização.
+    if oc and not (isinstance(oc, dict) and oc.get("quem") == u"watcher"):
         quem = oc.get("quem") if isinstance(oc, dict) else u""
         return SEGURA_LOTE if quem == u"lote" else SEGURA_VIGIA
     if s.get("current"):
@@ -773,8 +777,6 @@ def versao_js():
     try:
         import radai_version as V
         d = V.para_a_tela()
-        d["consultando"] = bool(d.get("estado") == u"nunca"
-                                and V.url_em_vigor())
     except Exception:
         d = {"estado": u"erro", "nova": False, "consultando": False}
     corpo = json.dumps({"estado": d.get("estado"), "nova": bool(d.get("nova")),
@@ -1062,7 +1064,7 @@ JS = u"""<script id="radai-atualizar-js">
    + '<p class="ra-st" role="status" aria-live="polite"></p>'
    + '<div class="ra-barra" hidden><i></i></div>'
    + '<p class="ra-txt"></p><p class="ra-det"></p><div class="ra-bts"></div>';
-  M = window.uiModal({titulo: T('Atualizar o programa'), no: no, largura: 540,
+  M = window.uiModal({titulo: T('Atualizar o código e remontar'), no: no, largura: 540,
                       classe: 'ra-modal', aoFechar: function(){ M = null; parar() }});
   return M;
  }
@@ -1116,7 +1118,7 @@ JS = u"""<script id="radai-atualizar-js">
    pintar(d);
   }) }, 600) }
  function confirmarInterromper(d){
-  quadro(T(d.motivo_chave || ''), T('A série em curso para e volta para a fila, sem contar como falha; o turno da noite, se estiver aberto, é encerrado.'), '', false);
+  quadro(T(d.motivo_chave || ''), T('A série em curso para e volta para a fila, sem contar como falha; a Ronda Automática, se estiver aberta, é encerrada.'), '', false);
   barra(null);
   botoes([{rot:'Interromper e atualizar', cls:'perigo', fn:function(){ pedir('interromper').then(pintar) }},
           {rot:'Voltar', fn:function(){ pintar(d) }}]);
@@ -1163,18 +1165,18 @@ JS = u"""<script id="radai-atualizar-js">
            {rot:'Interromper e atualizar agora', cls:'perigo', fn:function(){ confirmarInterromper(d) }},
            {rot:'Cancelar', fn:function(){ pedir('cancelar'); fechar() }}]);
   } else if(e === 'esperando'){
-   quadro(T('Esperando terminar para atualizar…'), T('A atualização começa sozinha quando terminar. O vigia e o lote não começam série nova até lá.'), '', true);
+   quadro(T('Esperando terminar para atualizar…'), T('A atualização começa sozinha quando terminar. O Vigia e o lote não começam série nova até lá.'), '', true);
    barra(null);
    botoes([{rot:'Cancelar a espera', fn:function(){ pedir('cancelar'); fechar() }},
            {rot:'Fechar', fn:fechar}]);
    seguir();
   } else if(e === 'baixando'){
-   quadro(T('Baixando o instalador…'), T('O instalador da versão nova é conferido pela soma SHA-256 que a release publica antes de qualquer coisa rodar.'), '', true);
+   quadro(T('Baixando o código…'), T('O código da versão nova é conferido pela soma SHA-256 que a release publica antes de qualquer coisa rodar.'), '', true);
    barra(d.progresso || 0);
    botoes([{rot:'Cancelar', fn:function(){ pedir('cancelar'); fechar() }}]);
    seguir();
   } else if(e === 'preparando'){
-   quadro(T('Preparando a atualização…'), '', '', true);
+   quadro(T('Preparando a remontagem…'), '', '', true);
    barra(100);
    botoes([]);
    seguir();
@@ -1198,7 +1200,7 @@ JS = u"""<script id="radai-atualizar-js">
   } else if(e === 'fechando'){
    atualizando = true;
    parar();
-   quadro(T('Atualizando… o app reabre sozinho.'), T('O app fecha, o atualizador roda numa janela do Windows e o app reabre sozinho, com a sua configuração.'), '', true);
+   quadro(T('Remontando o código… o app reabre sozinho.'), T('O app fecha, o código é remontado nesta estação, numa janela do Windows, e o app reabre sozinho, com a sua configuração.'), '', true);
    barra(null);
    botoes([]);
    esperarOMotorNovo();
@@ -1250,7 +1252,7 @@ JS = u"""<script id="radai-atualizar-js">
    const d=xhr.response||{};
    if(xhr.status!==200 || d.erro)mostrar(d.erro||'O app não respondeu.','error');
    else if(d.cancelado)mostrar('Atualização cancelada.');
-   else if(d.modo==='codigo')mostrar('Atualizando o aplicativo…','ok',d.versao);
+   else if(d.modo==='codigo')mostrar('Atualizando o código…','ok',d.versao);
    else if(d.modo==='pacote')mostrar('Instalador aberto','ok',d.versao);
    else if(d.modo==='pelve'){conferirPelve();mostrar('Pesos da pelve conferidos e salvos. Reabra Rodar Agora para conferir as tarefas disponíveis.','ok',d.versao);}
    else mostrar('Pacote conferido','ok',d.versao);
@@ -1370,7 +1372,7 @@ JS = u"""<script id="radai-atualizar-js">
   reabrindo = false; atualizando = true;
   try{ sessionStorage.setItem(MARCA, '1') }catch(e){}
   caixa();
-  quadro(T('Preparando a atualização…'), '', '', true);
+  quadro(T('Preparando a remontagem…'), '', '', true);
   botoes([]);
   return pedir('comecar').then(pintar);
  };

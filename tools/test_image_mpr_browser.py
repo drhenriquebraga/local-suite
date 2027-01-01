@@ -65,6 +65,8 @@ def aceite(nav):
     def abrir(i):
         p.evaluate("i=>ir(i)", i)
         p.wait_for_function("!document.getElementById('dc_converter').disabled")
+        if p.is_visible("#im_sem_tc"):
+            p.click("#im_sem_tc")
 
     def converter():
         n = len(conversoes)

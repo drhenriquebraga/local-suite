@@ -320,7 +320,7 @@ def validar_pasta(caminho, testar_escrita=True):
          "existe": False, "leitura": False, "escrita": False, "erro": "", "aviso": "",
          "codigo": "", "detalhe": ""}
     if r["vazio"]:
-        r["aviso"] = (u"ROOT vazio: o vigia sobe o painel e nao varre nada. "
+        r["aviso"] = (u"ROOT vazio: o Vigia sobe o painel e nao varre nada. "
                       u"E o padrao de fabrica, proposital.")
         return r
     try:
@@ -355,7 +355,7 @@ def validar_pasta(caminho, testar_escrita=True):
                         alvo.unlink()
             r["escrita"] = True
         except Exception as e:
-            r["erro"] = (u"da para LER mas NAO para escrever (%s). O vigia grava o "
+            r["erro"] = (u"da para LER mas NAO para escrever (%s). O Vigia grava o "
                          u"RTSTRUCT e os marcadores _RadAI na propria pasta da serie: "
                          u"sem escrita, nenhuma serie e processada. Fale com o TI." % e)
             r["codigo"], r["detalhe"] = "sem_escrita", u"%s" % e
@@ -392,7 +392,6 @@ def validar_favorita(caminho):
 
 CHAVE_ENVIO_EXTERNO = "ENVIO_EXTERNO"
 CHAVE_RELATO_FALHA = "RELATOS_FALHA_ESCOPO"
-ESCOPO_RELATO_FALHA = "1"
 FRASE_ENVIO_DESLIGADO = (u"Conexões externas desligadas nesta estação. Ative em Configurações, "
                          u"na seção Geral, ou instale pelo arquivo .zip.")
 
@@ -421,27 +420,6 @@ def gravar_envio_externo(caminho, permitir, modelo=u""):
     if permitir is not True:
         changes[CHAVE_RELATO_FALHA] = "0"
     return escrever(caminho, changes, modelo=modelo)
-
-
-def escopo_relatos(caminho=None):
-    _, values = ler_arquivo(caminho or caminho_padrao())
-    external = values.get(CHAVE_ENVIO_EXTERNO, "").split("#", 1)[0].strip().strip('"')
-    scope = values.get(CHAVE_RELATO_FALHA, "").strip()
-    if external == "1" and re.fullmatch(ESCOPO_RELATO_FALHA + r":[0-9a-f]{32}", scope):
-        return scope
-    return ""
-
-
-def gravar_relatos(caminho, permitir, modelo=""):
-    import uuid
-    try:
-        with _editar_personalizadas(caminho):
-            if permitir and envio_externo(caminho) is not True:
-                return False, FRASE_ENVIO_DESLIGADO
-            scope = escopo_relatos(caminho) or ESCOPO_RELATO_FALHA + ":" + uuid.uuid4().hex if permitir else "0"
-            return _escrever_sem_trava(caminho, {CHAVE_RELATO_FALHA: scope}, modelo)
-    except (OSError, ValueError) as error:
-        return False, str(error)
 
 
 def gravar_tps(caminho, tps, modelo=u""):
@@ -843,18 +821,27 @@ def _limpar_protocolo(bruto):
         protocolo["derivadas"] = derivadas
     if protocolo["modalidade"] == "CT" and bruto.get("da_com_coracao") is False:
         protocolo["da_com_coracao"] = False
+    if protocolo["modalidade"] == "CT" and isinstance(bruto.get("pelve_somar"), list):
+        import radai_pelve
+        protocolo["pelve_somar"] = [p for p in radai_pelve.PECAS if p in bruto["pelve_somar"]]
     from radai_hnlnl import migrar_protocolo
     return migrar_protocolo(protocolo)
 
 
-_PRONTOS = (
-    ("exemplo_mama_direita", "Mama Direita", """
+_MAMA_DIREITA = """
         Breast_L_ai Breast_R_ai Esophagus_ai GreatArteries_ai GreatVeins_ai Heart_ai Liver_ai
-        Lung_L_ai Lung_R_ai Lungs_ai PRV_DA_ai SpinalCord_ai Stomach_ai Trachea_ai Vertebrae_T_ai"""),
-    ("exemplo_mama_esquerda", "Mama Esquerda", """
+        Lung_L_ai Lung_R_ai Lungs_ai PRV_DA_ai SpinalCord_ai Stomach_ai Trachea_ai Vertebrae_T_ai"""
+_MAMA_ESQUERDA = """
         Breast_L_ai Breast_R_ai Esophagus_ai GreatArteries_ai GreatVeins_ai Heart_ai
         Lung_L_ai Lung_R_ai Lungs_ai PRV_DA_ai SpinalCord_ai Spleen_ai Stomach_ai Trachea_ai
-        Vertebrae_T_ai Ventricle_L_ai Ventricle_R_ai"""),
+        Vertebrae_T_ai Ventricle_L_ai"""
+_PRONTOS = (
+    ("exemplo_mama_direita", "Mama Direita", _MAMA_DIREITA),
+    ("exemplo_mama_esquerda", "Mama Esquerda", _MAMA_ESQUERDA),
+    ("exemplo_mama_direita_drenagens", "Mama Direita com drenagens", _MAMA_DIREITA + """
+        LNL_BREAST_R_ai LN_Ax_L1_R_ai LN_Ax_L2_R_ai LN_Ax_L3_R_ai LN_Ax_L4_R_ai LN_IMN_R_ai"""),
+    ("exemplo_mama_esquerda_drenagens", "Mama Esquerda com drenagens", _MAMA_ESQUERDA + """
+        LNL_BREAST_L_ai LN_Ax_L1_L_ai LN_Ax_L2_L_ai LN_Ax_L3_L_ai LN_Ax_L4_L_ai LN_IMN_L_ai"""),
     ("exemplo_neuro_eixo", "Neuro-Eixo", """
         Bag_Bowel_OAR_ai Bladder_ai Bone_Pelvic_ai Brain_ai Brainstem_ai
         CaudaEquina_ai Esophagus_ai Eye_L_ai Femur_OAR_L_ai Eye_R_ai Femur_OAR_R_ai
@@ -864,6 +851,14 @@ _PRONTOS = (
         Ribs_L_ai Ribs_R_ai Vertebrae_C_ai Vertebrae_L_ai Vertebrae_T_ai
         Parotid_L_ai Parotid_R_ai"""),
 )
+
+
+_POUPAR_HIPOCAMPOS = {
+    "cod": "exemplo_poupar_hipocampos", "nome": "Encéfalo poupando os hipocampos", "modalidade": "MR", "exemplo": True,
+    "da_com_coracao": False, "estruturas": ["Brain_ai", "Hippocampus_L_ai", "Hippocampus_R_ai"],
+    "merges": [{"nome": "Hippocampi_ai", "de": ["Hippocampus_L_ai", "Hippocampus_R_ai"]}],
+    "derivadas": [{"nome": "Hippo_5mm_ai", "origem": "Hippocampi_ai", "forma": "solida", "mm": 5.0},
+                  {"nome": "Brain-Hippo5_ai", "origem": "Brain_ai", "forma": "menos", "menos": ["Hippocampi_ai"], "mm": 5.0}]}
 
 
 def protocolos_prontos():
@@ -911,6 +906,13 @@ def protocolos_padrao_como_proprios():
         validas = [l for l in linhas if l.get("protocolo") is not False]
         for p in md.protocolos_de(mod):
             if md.PROT_POR_COD[p["cod"]].get("especialista"):
+                import radai_neuro_rodar
+                do_neuro = radai_neuro_rodar.estruturas(md.PROT_POR_COD[p["cod"]].get("neuro") or ())
+                if do_neuro:
+                    saida.append({"cod": p["cod"], "nome": p["rotulo"], "modalidade": mod, "ajuda": p.get("ajuda") or u"",
+                                  "estruturas": list(do_neuro.values()), "da_com_coracao": False, "merges": []})
+                    if p["cod"] == "hipocampos_rm":
+                        saida.append(dict(_POUPAR_HIPOCAMPOS, estruturas=list(_POUPAR_HIPOCAMPOS["estruturas"])))
                 continue
             try:
                 chaves = ro.escopo_de_fabrica(md.MODO_PERSO, mod, protocolos=(p["cod"],))
@@ -933,11 +935,12 @@ def protocolos_padrao_como_proprios():
                               for q in protocolos_prontos()]
                 if p["cod"] in ("prostata", "pelve"):
                     import radai_pelve
+                    dos_vasos = [l["nome_padrao"] for l in validas if l["chave_anatomica"] in ro.VASOS_DAS_DRENAGENS]
                     for perfil, (base, titulo, _, _, primario) in radai_pelve.PERFIS.items():
                         if p["cod"] == base:
                             saida.append({"cod": perfil, "nome": titulo, "modalidade": "CT",
                                           "estruturas": [n for n in estruturas if base != "pelve" or n != "ProstaticArea_ai"]
-                                                        + radai_pelve.saidas_da_copia(perfil),
+                                                        + dos_vasos + radai_pelve.saidas_da_copia(perfil),
                                           "merges": []})
     return saida
 
@@ -1034,13 +1037,15 @@ def _conferir_derivadas_e_vazias(p, erros, usados):
     if p.get("modalidade") == "CT":
         from radai_hnlnl import ORIGEM_LEGADA
         origens.add(ORIGEM_LEGADA)
+
+    def como_no_protocolo(nome):
+        return unioes.get(nome.casefold()) or next(iter(_estruturas_do_protocolo([nome])), u"")
     for i, d in enumerate(p.get("derivadas") or ()):
         chave = u"derivada:%d" % i
         d["nome"] = d["nome"].strip()
-        if d["origem"].casefold() in unioes:
-            d["origem"] = unioes[d["origem"].casefold()]
-        elif d["origem"]:
-            d["origem"] = _estruturas_do_protocolo([d["origem"]])[0]
+        d["origem"] = como_no_protocolo(d["origem"])
+        if d["forma"] == "menos":
+            d["menos"] = list(dict.fromkeys(como_no_protocolo(n) for n in d["menos"]))
         if not d["nome"]:
             erros[chave] = D.MOTIVO_SEM_NOME
         elif motivo_do_nome(d["nome"]):
@@ -1053,6 +1058,8 @@ def _conferir_derivadas_e_vazias(p, erros, usados):
             erros[chave] = D.MOTIVO_ORIGEM_FORA
         elif D.motivo_da_medida(d):
             erros[chave] = D.motivo_da_medida(d)
+        elif d["forma"] == "menos" and (d["origem"] in d["menos"] or not origens.issuperset(d["menos"])):
+            erros[chave] = D.MOTIVO_MENOS_FORA
         if chave not in erros:
             usados[d["nome"].casefold()] = d["nome"]
     vazias = []
@@ -1172,6 +1179,9 @@ def nomes_anatomicos():
 
 def nome_anatomico(chave, idioma=IDIOMA_BASE):
     tabela = nomes_anatomicos()
+    if str(chave or "").startswith("neuro:"):
+        import radai_neuro_rodar
+        return radai_neuro_rodar.nome_anatomico(chave, idioma, tabela)
     if chave and chave not in tabela:
         from radai_task_help import catalogo_publicado
         cat = catalogo_publicado()["classes"]
@@ -1202,10 +1212,12 @@ FORMATO_DA_EXPORTACAO = u"radai-configuracao"
 VERSAO_DA_EXPORTACAO = 1
 SECOES_DA_EXPORTACAO = ("configuracao", "nomes", "protocolos")
 
-DA_MAQUINA = ("DEVICE", "PORT", "GUIA_VISTO", "MODO_DEDICADO", "PRIORIDADE_BAIXA_CPU", "ENVIO_EXTERNO", CHAVE_RELATO_FALHA)
+FAIXA_DO_WATCHER = {"WATCHER_AO_ABRIR": (0, 1), "WATCHER_DIAS": (1, 60), "WATCHER_BUSCA_MIN": (1, 120)}
+# GUARDA: a aprovação do Watcher é de cada estação; exportada, ligaria a gravação na pasta do paciente sem ninguém dizer sim.
+DA_MAQUINA = ("WATCHER_APROVADO", "DEVICE", "PORT", "GUIA_VISTO", "MODO_DEDICADO", "PRIORIDADE_BAIXA_CPU", "ENVIO_EXTERNO", CHAVE_RELATO_FALHA)
 CHAVES_DE_PASTA = ("ROOT", "ROOTS", "OUT_DIR", "LOG_DIR", "STATUS_DIR", "PASTA_FAVORITA")
 MOTIVO_CAMINHO = u"caminho que não existe nesta máquina: não será gravado"
-MOTIVO_ROOT = (u"a pasta que o vigia varre precisa existir aqui, com leitura e "
+MOTIVO_ROOT = (u"a pasta que a Ronda Automática varre precisa existir aqui, com leitura e "
                u"escrita: não será gravada")
 MOTIVO_TPS = u"valor que esta versão não aceita: não será gravado"
 MOTIVO_QUEBRA = u"valor com quebra de linha: não será gravado"
@@ -1271,6 +1283,10 @@ def _aviso_da_chave(chave, valor, validar=None):
             return MOTIVO_TPS
     if chave == "DICAS_AO_INICIAR" and str(valor).strip() not in ("0", "1"):
         return MOTIVO_TPS
+    if chave in FAIXA_DO_WATCHER:
+        menor, maior = FAIXA_DO_WATCHER[chave]
+        if not str(valor).strip().isdecimal() or not menor <= int(str(valor).strip()) <= maior:
+            return MOTIVO_TPS
     if chave == "FAST_NIVEL":
         from radai_fast_config import VALORES
         if valor.strip() not in VALORES:
@@ -1439,6 +1455,8 @@ def _protocolos_do_pacote(lista):
             raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
         if "da_com_coracao" in p and type(p["da_com_coracao"]) is not bool:
             raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
+        if not _lista_de_nomes(p.get("pelve_somar", [])):
+            raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
         if not _lista_de_nomes(p.get("estruturas", [])) or not isinstance(p.get("merges", []), list):
             raise ErroPersonalizacao(_ARQUIVO_INVALIDO)
         for uniao in p.get("merges", []):
@@ -1466,7 +1484,7 @@ def _chave_protocolo(p):
 
 def _conteudo_protocolo(p):
     return (p["nome"].strip(), p["estruturas"], p["merges"], p.get("da_com_coracao") is not False,
-            p.get("vazias") or [], p.get("derivadas") or [])
+            p.get("vazias") or [], p.get("derivadas") or [], p.get("pelve_somar"))
 
 
 def _estado_personalizado(caminho_cfg):

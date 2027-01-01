@@ -3113,7 +3113,9 @@ def teste_as_conferencias_julgam_o_que_entrou():
     base = tempfile.mkdtemp(prefix="radai_t_fulloar_")
     try:
         serie = _serie(base)
-        sd, r, linhas, dest = _rodar(base, serie, cruas=_cruas(extra=extra))
+
+        pelve = dict(cruas=_cruas(extra=extra), modo="perso", protocolos=("pelve",))
+        sd, r, linhas, dest = _rodar(base, serie, **pelve)
         checar(u"(pre-condicao) a prostate de 4 voxels NAO entrou no arquivo",
                any("NAO ENTRARAM" in l and "prostate (4 vx)" in l
                    for l in linhas)
@@ -3133,8 +3135,7 @@ def teste_as_conferencias_julgam_o_que_entrou():
         velho = E.build_rtstruct
         E.build_rtstruct = ns["build_rtstruct"]
         try:
-            _sd, _r, linhas_i, _d = _rodar(base, serie,
-                                           cruas=_cruas(extra=extra))
+            _sd, _r, linhas_i, _d = _rodar(base, serie, **pelve)
         finally:
             E.build_rtstruct = velho
         al = _alarmes(linhas_i)

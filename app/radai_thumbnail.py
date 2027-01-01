@@ -136,7 +136,10 @@ def _serie_do_bilhete(b, pasta, uid, parar=None):
             _SERIES.move_to_end(str(b))
             return s
     import radai_dicom
+    import radai_multiquadro
     r = radai_dicom.varrer(pasta, parar=parar) if parar else radai_dicom.varrer(pasta)
+    if not any(cand["uid"] == uid for cand in r["series"]):
+        r = radai_multiquadro.separar_varredura(r, parar)
     for cand in r["series"]:
         if cand["uid"] == uid:
             with _TRAVA:

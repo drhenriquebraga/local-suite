@@ -10,6 +10,7 @@ import zipfile
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(RAIZ / "app"), str(RAIZ / "build")]
 import configurar_ambiente as cfg
+import patch_bundle
 import pesos_ct_offline
 import radai_tasks as tasks
 import requisitos
@@ -53,6 +54,20 @@ class ResolucaoCT(unittest.TestCase):
                 self.assertEqual(["Dataset299_body_1559subj", "Dataset300_body_6mm_1559subj"],
                                  [p.parent.name for p in cfg._arquivos_do_bundle(base)])
 
+    def test_o_que_o_app_nao_abre_fica_fora_do_pacote(self):
+        sai = ["ts_weights/Dataset836_x/nnUNetTrainer__nnUNetResEncUNetLPlans_8__3d_fullres/fold_0/checkpoint_final.pth",
+               "modelos/moose/Dataset888_Cardiac/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/fold_all/checkpoint_best.pth",
+               "modelos/moose/Dataset778_Body_composition/nnUNetTrainer_2000epochs__nnUNetPlans__3d_fullres/fold_all/checkpoint_best.pth",
+               "modelos/moose_ribs/Dataset444_Ribs/nnUNetTrainer_2000epochs_NoMirroring__nnUNetPlans__3d_fullres/fold_all/checkpoint_best.pth"]
+        fica = [sai[0].replace("ResEncUNetLPlans_8", "Plans"), "modelos/pelve/DRAW720/checkpoint_best.pth",
+                *(rel.replace("_best", "_final") for rel in sai[1:])]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cfg, "_previas_publicadas", return_value=set()):
+            base = Path(tmp)
+            for rel in sai + fica:
+                (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                (base / rel).touch()
+            self.assertEqual(sorted(fica), sorted(p.relative_to(base).as_posix() for p in cfg._arquivos_do_bundle(base)))
+
     def test_exige_o_checkpoint_do_plano_real(self):
         with tempfile.TemporaryDirectory() as tmp:
             pesos = Path(tmp)
@@ -72,6 +87,7 @@ class ResolucaoCT(unittest.TestCase):
             self.assertFalse(cfg._peso_completo(correto.parents[2]))
             self.assertEqual(tasks.exigir_peso_resolucao_ct(3, pesos, "small"), 836)
 
+    @patch.object(patch_bundle, 'APROVADOS', {})
     def test_atualizacao_antiga_precisa_dos_pesos_fisicos(self):
         pacote = requisitos.calcular(str(RAIZ))
         with tempfile.TemporaryDirectory() as tmp:
@@ -89,6 +105,7 @@ class ResolucaoCT(unittest.TestCase):
             recibo.write_text(json.dumps(dict(pacote, impressao="incompativel")))
             self.assertFalse(requisitos.comparar_estacao(str(RAIZ), tmp)[0])
 
+    @patch.object(patch_bundle, 'APROVADOS', {})
     def test_v2_de_contingencia_usa_so_body_ultra_e_nao_as_redes_v3(self):
         pacote = requisitos.calcular(str(RAIZ))
         with tempfile.TemporaryDirectory() as tmp:
@@ -108,6 +125,23 @@ class ResolucaoCT(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pesos_ct_offline.importar(pasta, pasta / "destino")
             self.assertEqual([], list((pasta / "destino").iterdir()))
+
+    def test_suplemento_importa_so_a_rede_que_o_app_abre(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = Path(tmp)
+            fonte = pasta / "fonte"
+            for plano in ("nnUNetPlans", "nnUNetResEncUNetLPlans_8"):
+                alvo = checkpoint(fonte, 3, plano).parents[2]
+            nome = alvo.name + ".zip"
+            with zipfile.ZipFile(pasta / nome, "w") as z:
+                for p in fonte.rglob("*"):
+                    z.write(p, p.relative_to(fonte).as_posix())
+            with patch.object(pesos_ct_offline, "origens", return_value=[(3, nome, {})]), \
+                    patch.object(pesos_ct_offline, "conferir"):
+                pesos_ct_offline.importar(pasta, pasta / "destino")
+            self.assertEqual(["nnUNetTrainer_4000epochs_NoMirroring__nnUNetPlans__3d_fullres"],
+                             [p.name for p in (pasta / "destino" / alvo.name).iterdir()])
+            self.assertEqual(836, tasks.exigir_peso_resolucao_ct(3, pasta / "destino"))
 
     def test_runner_envia_o_mapa_299_para_o_predictor_principal(self):
         import radai_ts_runner as runner

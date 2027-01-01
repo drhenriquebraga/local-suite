@@ -1132,6 +1132,11 @@ for _n in _ARTERIAS_COM_MARGEM:
     MARGEM_OAR_MM[_n] = 1.0
 for _n in _VEIAS_COM_MARGEM:
     MARGEM_OAR_MM[_n] = 1.0
+# GUARDA: no pescoço a rede marca mais que a luz. Da máscara dela até a gordura em volta do vaso falta meio milímetro, na carótida e
+# na jugular; um milímetro inteiro põe o contorno na gordura.
+for _n in MARGEM_OAR_MM:
+    if "carotid" in _n or "jugular" in _n:
+        MARGEM_OAR_MM[_n] = 0.5
 del _n
 
 COMPOSTOS_MENOS = {
@@ -1151,17 +1156,28 @@ def texto_da_margem_perdida(mm, real, grade):
                                              min(sp[1:]), entre))
 
 
-def aplicar_margens_de_oar(masks, grade, log=None, so=None, ressalvas=None):
+def aplicar_margens_de_oar(masks, grade, log=None, so=None, ressalvas=None, eixos=()):
+    """`eixos`: os vasos do pescoço que `radai_vasos.na_serie` refez. Neles a margem é somada na parede do tubo, e não em pixels."""
     if grade is None or not MARGEM_OAR_MM:
         return 0
     import radai_geom
-    feitas = 0
     vasos = []
+    prontos = set()
+    if eixos:
+        import radai_vasos
+        for nome, parede in radai_vasos.com_parede(eixos, np.shape(masks[eixos[0]["chaves"][0]]), tuple(grade.spacing), MARGEM_OAR_MM):
+            if log:
+                vx = float(np.prod(grade.spacing)) / 1000.0
+                log("margem de OAR em `%s`: +%.1f mm somados na parede do tubo (%.1f -> %.1f cm3)" % (
+                    nome, MARGEM_OAR_MM[_nomes.canonico(nome)], _bool_seguro(masks[nome]).sum() * vx, parede.sum() * vx))
+            masks[nome] = parede
+            prontos.add(nome)
+    feitas = len(prontos)
     for nome, mm in sorted(MARGEM_OAR_MM.items()):
         if so is not None and nome not in so:
             continue
         nome = _nomes.achar(masks, nome) or nome
-        if nome not in masks or not float(mm):
+        if nome in prontos or nome not in masks or not float(mm):
             continue
         try:
             antes = _bool_seguro(masks[nome])
@@ -2103,6 +2119,15 @@ def _acabamento_do_coracao(nome, m, masks, grade, log=None, spec=None):
                 redondo, modelo if aorta is None else (modelo | aorta), viz,
                 grade, pericardio=bruto, aorta=aorta, log=log)
             info.update(medida, **entrou)
+            fora = _do_mapa(masks, "aorta")
+            fora = (None if fora is None or fora.shape != um.shape
+                    else _bool_seguro(fora) & ~um)
+            if viz is not None:
+                fora = viz if fora is None else (fora | viz)
+            um, medida = _rc.alisar_o_topo(
+                um, _do_mapa(masks, "pulmonary_vein"), fora, grade, log=log)
+            um = _componentes_com_protegido(um, prot)
+            info.update(medida)
     if plano is not None:
         um = radai_geom.limitar_por_plano(um, "sup", plano, grade=grade)
         info["plano_superior_heart"] = int(plano)
@@ -2528,8 +2553,8 @@ del _ONDE_ENTRAM
 
 CHAVE_CAUDA_EQUINA = "cauda_equina"
 DESCRICAO_CAUDA_EQUINA = (
-    u"CaudaEquina: porcao da SpinalCord final do primeiro corte cranial de L2 "
-    u"para caudal, incluindo esse corte. Particao por marco anatomico, sem "
+    u"CaudaEquina: porcao da SpinalCord final abaixo do corpo de L2, a partir "
+    u"do corte seguinte ao fim dele. Particao por marco anatomico, sem "
     u"novo modelo ou voxels acrescentados; revisao medica obrigatoria.")
 
 
@@ -2544,14 +2569,40 @@ def _mascara_terminal(m, forma=None):
     return a.astype(bool, copy=False)
 
 
+def _fim_do_corpo(vertebra, medula, grade):
+    """O corte mais caudal do corpo da vértebra, medido numa faixa logo à frente do canal.
+
+    GUARDA: facetas e espinhosa descem mais que o corpo; o limite da vértebra inteira passaria do disco seguinte.
+    """
+    (eixo, sinal), (ap, frente), (lado, _s) = (grade.eixo_sinal(d) for d in ("inf", "ant", "esq"))
+    caixa = vertebra.caixa
+    v, c = (np.moveaxis(m.recorte(caixa), (eixo, ap, lado), (0, 1, 2)) for m in (vertebra, medula))
+    if frente < 0:
+        v, c = v[:, ::-1], c[:, ::-1]
+    com = np.flatnonzero(c.any((1, 2)))
+    if len(com):
+        alcance, meia = max(1, grade.mm_para_voxels(15.0, ap)), max(1, grade.mm_para_voxels(8.0, lado))
+        cortes = np.arange(len(v))
+        y = np.interp(cortes, com, [np.flatnonzero(c[i].any(1))[-1] + 1 for i in com]).round().astype(int)
+        x = np.interp(cortes, com, [np.flatnonzero(c[i].any(0)).mean() for i in com]).round().astype(int)
+        area = np.array([v[i, y[i]:y[i] + alcance, max(0, x[i] - meia):x[i] + meia + 1].sum() for i in cortes])
+        if area.any():
+            fim, presente = int(area.argmax()), area >= .35 * area.max()
+            while 0 <= fim + sinal < len(v) and presente[fim + sinal]:
+                fim += sinal
+            return caixa[eixo].start + fim
+    return vertebra.limites_ativos()[eixo][1 if sinal > 0 else 0]
+
+
 def partir_medula_em_l2(m, l2, grade):
     m = _compacta_terminal(m)
     l2 = _compacta_terminal(l2, None if m is None else m.shape)
     if grade is None or m is None or not m.any() or l2 is None or not l2.any():
         return None
     eixo, sinal = grade.eixo_sinal("inf")
-    limites = l2.limites_ativos()[eixo]
-    corte = limites[0] if sinal > 0 else limites[1]
+    corte = _fim_do_corpo(l2, m, grade) + sinal
+    if not 0 <= corte < m.shape[eixo]:
+        return None
     divisao = corte if sinal > 0 else corte + 1
     def parte(inicio, fim):
         caixa = list(m.caixa)
@@ -2774,11 +2825,11 @@ def acabamentos_terminais(masks, grade, construcoes=None, origem=None,
             CONSTRUCOES_POR_SAIDA()[CHAVE_CAUDA_EQUINA])
         observacoes[CHAVE_CAUDA_EQUINA] = DESCRICAO_CAUDA_EQUINA
         _acrescentar_observacao_terminal(observacoes, chave,
-            u"SpinalCord: porcao cranial ao primeiro corte de L2; o corte "
-            u"de L2 e a porcao caudal ficam na CaudaEquina.")
+            u"SpinalCord: ate o fim do corpo de L2; a porcao abaixo dele "
+            u"fica na CaudaEquina.")
     elif chave is not None and log:
-        log(u"SpinalCord: sem L2 valida na mesma grade; mantida inteira, "
-            u"sem CaudaEquina derivada")
+        log(u"SpinalCord: sem L2 valida, ou sem o fim dela no campo; mantida "
+            u"inteira, sem CaudaEquina derivada")
     import radai_constructs as _rc
     for k in ("tmj_left", "tmj_right"):
         limite = (construcoes.get(k) or {}).get("limite_inferior_canonico")
@@ -2794,6 +2845,7 @@ ORDEM_DO_FULL = (
     ("derrame_por_lado", u"derrame pleural por lado, fora do pulmao"),
     ("construcoes", "antes_do_refino"),
     ("refino", u"refino por densidade"),
+    ("esofago", u"esofago inteiro ate o estomago"),
     ("construcoes", "depois_do_refino"),
     ("vasos", u"vasos completados e calibre estavel"),
     ("margens", u"margem da traqueia e de cada vaso"),
@@ -2803,6 +2855,7 @@ ORDEM_DO_FULL = (
     ("compostos", u"compostos"),
     ("derivadas", u"reto e colon (derivadas)"),
     ("construcoes", "no_fim"),
+    ("constritores", u"parede da faringe ligada"),
     ("glandula_por_lado", u"glandula mamaria por lado"),
 )
 
@@ -2865,6 +2918,30 @@ def separar_glandula_por_lado(masks, grade, cru=None, log=None):
         except Exception:
             pass
     return entraram
+
+
+def alisar_as_mamas(masks, grade, corpo=None, cru=None, log=None):
+    import radai_constructs
+    import radai_skin
+    lados = [k for k in CHAVES_GLANDULA_POR_LADO.values() if k in masks]
+    antes = {k: _bool_seguro(masks[k]) for k in lados}
+    firme = radai_skin.uniao_por_nome(
+        masks, radai_skin.PULMOES + ("rib_", "sternum", "clavicula", "humerus"), cru=cru)
+    corpo = None if corpo is None else _bool_seguro(corpo)
+    for k in lados:
+        fora = [a for n, a in antes.items() if n != k and a.shape == antes[k].shape]
+        if firme is not None and np.shape(firme) == antes[k].shape:
+            fora.append(_bool_seguro(firme))
+        dentro = corpo if corpo is not None and corpo.shape == antes[k].shape else None
+        nova, medida = radai_constructs.alisar_a_mama(
+            antes[k], dentro, np.logical_or.reduce(fora) if fora else None, grade, log=log)
+        if medida.get("entrou_cm3") or medida.get("saiu_cm3"):
+            masks[k] = nova
+            if log:
+                log(u"%s: contorno alisado (+%.1f cm3, -%.1f cm3)"
+                    % (k, medida["entrou_cm3"], medida["saiu_cm3"]))
+    return lados
+
 
 CHAVE_DERRAME_PLEURAL = "pleural_effusion"
 CHAVES_DERRAME_POR_LADO = {"L": "pleural_effusion_left",
@@ -3159,6 +3236,8 @@ def plano_de_rotulos(alvo, disponiveis, reto_pelvico_jhu=False):
     """Fecha as dependências efetivamente disponíveis antes de ler as máscaras."""
     import radai_constructs as rc
     import radai_skin as sk
+    import radai_constritores
+    import radai_esofago
     import radai_vasos
     presentes = set(disponiveis)
     possiveis = set(presentes)
@@ -3252,8 +3331,8 @@ def plano_de_rotulos(alvo, disponiveis, reto_pelvico_jhu=False):
             deps.update(por_prefixo(extras[k]))
         pos.update(d for d in deps if d in possiveis)
         pos.update(fontes[d] for d in deps if d in fontes)
-    # GUARDA: o refinamento dos vasos só lê estas estruturas; o que cada uma delas pediria para ser entregue não entra.
-    lidas = {d for k in pos for d in radai_vasos.consulta(_nomes.canonico(k))}
+    # GUARDA: os vasos, o esôfago e os constritores só leem estas estruturas; o que cada uma delas pediria para ser entregue não entra.
+    lidas = {d for k in pos for m in (radai_vasos, radai_esofago, radai_constritores) for d in m.consulta(_nomes.canonico(k))}
     return pos | (lidas & possiveis) | {fontes[d] for d in lidas if d in fontes}
 
 
@@ -3436,23 +3515,49 @@ def preparar_full(masks, grade=None, log=None, volume_hu=None, modalidade=None,
                                                  log=log,
                                                  modalidade=_modal_hu, vetos=vetos_costais))
 
+    def _passo_esofago():
+        # GUARDA: vem antes da aorta, dos vasos e do coração, que cedem ao esôfago; depois deles o trecho refeito os invadiria.
+        if not _hu_ok:
+            return
+        import radai_esofago
+        notas = {}
+        _etapa(u"esofago completado",
+               lambda: notas.update(radai_esofago.na_serie(
+                   fora, grade, volume_hu, log=log,
+                   achar=lambda k: _nomes.achar(fora, k))))
+        for _k, _t in notas.items():
+            _acrescentar_observacao_terminal(meta["observacoes"], _k, _t)
+
     def _passo_vasos():
         # GUARDA: o vaso é completado antes da margem, para a parede acompanhar o trecho refeito.
         if not _hu_ok:
             return
         import radai_vasos
-        notas = {}
+        notas, faixas = {}, {}
         _etapa(u"vasos completados",
                lambda: notas.update(radai_vasos.na_serie(
                    fora, tuple(grade.spacing), volume_hu, log=log,
+                   achar=lambda k: _nomes.achar(fora, k), eixos=ctx.setdefault("eixos_do_pescoco", []),
+                   grade=grade, faixas=faixas)))
+        meta["vasos_completados"], meta["faixas_dos_vasos"] = dict(notas), faixas
+
+    def _passo_constritores():
+        if not _hu_ok:
+            return
+        import radai_constritores
+        notas = {}
+        _etapa(u"parede da faringe ligada",
+               lambda: notas.update(radai_constritores.na_serie(
+                   fora, grade, volume_hu, log=log,
                    achar=lambda k: _nomes.achar(fora, k))))
-        meta["vasos_completados"] = dict(notas)
+        for _k, _t in notas.items():
+            _acrescentar_observacao_terminal(meta["observacoes"], _k, _t)
 
     def _passo_margens():
         _antes = set(meta["observacoes"])
         _etapa(u"margem da traqueia e de cada vaso",
                lambda: aplicar_margens_de_oar(
-                   fora, grade, log=log, ressalvas=meta["observacoes"]))
+                   fora, grade, log=log, ressalvas=meta["observacoes"], eixos=ctx.pop("eixos_do_pescoco", ())))
         _etapa(u"aorta recortada dos pulmoes, do esofago e da traqueia",
                lambda: recortar_aorta_dos_vizinhos(fora, grade, log=log))
         _perdidas = set(meta["observacoes"]) - _antes
@@ -3460,16 +3565,15 @@ def preparar_full(masks, grade=None, log=None, volume_hu=None, modalidade=None,
             _de = [p for p in (_partes or ()) if p in _perdidas]
             if _de and _c not in meta["observacoes"]:
                 meta["observacoes"][_c] = (
-                    u"%s (%d vaso(s) do composto)"
+                    u"%s (%d vaso(s) do composto)."
                     % (meta["observacoes"][_de[0]].rstrip(u"."), len(_de)))
         for _k, _t in (meta.get("vasos_completados") or {}).items():
             _acrescentar_observacao_terminal(meta["observacoes"], _k, _t)
-        for _c, _partes in sorted(COMPOSTOS.items()):
-            _n = len(set(_partes or ()) & set(meta.get("vasos_completados") or ()))
-            if _n and _c in ("great_arteries", "great_veins", "carotids"):
-                _acrescentar_observacao_terminal(
-                    meta["observacoes"], _c, u"%d vaso(s) do composto com trecho completado por codigo: "
-                    u"estimado pelos vizinhos, conferir." % _n)
+        if meta.get("faixas_dos_vasos"):
+            import radai_vasos
+            for _c in ("great_arteries", "great_veins", "carotids"):
+                _acrescentar_observacao_terminal(meta["observacoes"], _c, radai_vasos.nota_do_composto(
+                    COMPOSTOS[_c], meta["faixas_dos_vasos"], grade))
 
     def _passo_coracao_do_modelo():
         if _cm in meta.get("saiu_pela_regra", {}) or "heart" in meta.get(
@@ -3516,6 +3620,10 @@ def preparar_full(masks, grade=None, log=None, volume_hu=None, modalidade=None,
         _etapa(u"glandula mamaria por lado",
                lambda: separar_glandula_por_lado(fora, grade, cru=cru,
                                                  log=log))
+        if grade is not None and set(CHAVES_GLANDULA_POR_LADO.values()) & set(fora):
+            _etapa(u"acabamento das mamas",
+                   lambda: alisar_as_mamas(fora, grade, _corpo_da_serie(
+                       ctx, volume_hu, grade, _hu_ok, meta, log), cru=cru, log=log))
 
     def _passo_fusao_do_indice_26():
         _r = {}
@@ -3551,8 +3659,8 @@ def preparar_full(masks, grade=None, log=None, volume_hu=None, modalidade=None,
               "fusao_do_indice_26": _passo_fusao_do_indice_26,
               "derivadas": _passo_derivadas,
               "derrame_por_lado": _passo_derrame_por_lado,
-              "refino": _passo_refino, "vasos": _passo_vasos,
-              "margens": _passo_margens,
+              "refino": _passo_refino, "esofago": _passo_esofago, "vasos": _passo_vasos,
+              "margens": _passo_margens, "constritores": _passo_constritores,
               "coracao_do_modelo": _passo_coracao_do_modelo,
               "compostos": _passo_compostos,
               "glandula_por_lado": _passo_glandula_por_lado}
@@ -3996,6 +4104,7 @@ PODA = {
     "stomach": u"estomago: uma peca",
     "gallbladder": u"vesicula: uma peca",
     "prostate": u"prostata: uma peca",
+    "trachea": u"traqueia: um tubo",
     "femur_left": u"femur: um osso",
     "femur_right": u"femur: um osso",
     "hip_left": u"osso do quadril: um osso",
@@ -4010,6 +4119,9 @@ PODA = {
     "iliopsoas_left": u"musculo: uma peca",
     "iliopsoas_right": u"musculo: uma peca",
 }
+
+
+VAO_DA_PODA_MM = {"trachea": 5.0}
 
 ORGAOS_POR_PARTES = ("lung_left", "lung_right")
 
@@ -4369,6 +4481,13 @@ def aplicar_regras_de_gravacao(masks, grade, externo=None, cru=None,
                              if k != maior
                              and float(tam[k]) < FRACAO_DA_PODA * total
                              and float(tam[k]) * vox_cm3 < VOLUME_DA_PODA_CM3]
+                    if ilhas and nome in VAO_DA_PODA_MM:
+                        from scipy import ndimage
+
+                        vao = ndimage.distance_transform_edt(
+                            rot != maior + 1, sampling=grade.spacing) - max(grade.spacing)
+                        ilhas = [k for k in ilhas
+                                 if vao[rot == k].min() > VAO_DA_PODA_MM[nome]]
                     if ilhas:
                         cm3 = float(sum(int(tam[k - 1]) for k in ilhas)) \
                             * vox_cm3
@@ -4667,13 +4786,15 @@ ORIGEM_DO_ACHADO = {}
 
 class MascaraCompacta(object):
 
-    __slots__ = ("_forma", "_caixa", "_sub", "_cheia", "__weakref__")
+    __slots__ = ("_forma", "_caixa", "_sub", "_cheia", "aneis", "__weakref__")
 
     def __init__(self, forma, caixa, sub):
         self._forma = tuple(int(n) for n in forma)
         self._caixa = caixa
         self._sub = sub
         self._cheia = None
+        # GUARDA: o contorno já calculado vale só para estes voxels. Toda operação devolve outra máscara, sem ele, e a escrita o apaga.
+        self.aneis = None
 
     @classmethod
     def de(cls, m, limite_em_ram=None):
@@ -4730,6 +4851,7 @@ class MascaraCompacta(object):
         return a
 
     def _virar_cheia(self):
+        self.aneis = None
         if self._cheia is None:
             self._cheia = self.cheia()
             self._caixa = self._sub = None
@@ -6105,7 +6227,7 @@ class MasksCruas(object):
 
     no_nodulo = None
 
-    lobos = None
+    lobos, pontos_fora = None, 0
 
     def __init__(self, arr, idx_to_name, limite_em_ram=None):
         import radai_geom
@@ -6536,6 +6658,7 @@ class _LeitorDoLogTS(object):
         self.pico = None
         self.gpu_amostras = {}
         self.executor = {}
+        self.volta = {}
         self.eventos = []
         self.erro = None
         self._disse_erro = False
@@ -6756,6 +6879,8 @@ class _LeitorDoLogTS(object):
         elif tipo in ("remendo", "aviso"):
             self.t_sinal = agora
             self.t_progresso = agora
+            if "volta" in kv:
+                self.volta = kv
             self.eventos.append(u"envelope: %s" % "|".join(campos[1:])[:200])
 
 
@@ -6945,6 +7070,8 @@ def _guardar_etapas(jid, task, leitor, tentativa, dispositivo):
             if _ex:
                 item["executor"] = dict(_ex)
             fora.append(item)
+        if fora and getattr(leitor, "volta", None):
+            fora[-1]["volta"] = dict(leitor.volta)
         leitor.etapas = []
         campos = getattr(leitor, "campos_nativos", [])
         _anotar_no_job(jid, task, partes=fora,
@@ -7087,6 +7214,43 @@ def finalizar_cache_entrega(jid, cruas, saida):
 
 
 def _contexto_do_cache(ref, task, body_seg, caixa, jid, dataset_base=None, body_ultra=False, so_cache=False):
+    """O mapa desta tarefa, se já existe: primeiro no cache da estação, depois ao lado da série.
+
+    `chave` None: o cache da estação está desligado, e só vale a guarda. `serie`: o que a guarda precisa para gravar."""
+    ctx = _contexto_da_estacao(ref, task, body_seg, caixa, jid, dataset_base, body_ultra, so_cache)
+    try:
+        import radai_cache_tasks as _ct
+        import radai_guarda
+        if radai_guarda.serie_em_curso() is None:
+            return ctx
+        rec = (ctx or {}).get("receita") or _ct.receita(
+            task, recorte_no_corpo=body_seg, caixa=caixa, envelope=RUNNER_TS if os.path.isfile(RUNNER_TS) else None,
+            codigo=codigo_da_volta_a_grade(), dataset_base=dataset_base, body_ultra=body_ultra)
+        ctx = ctx or {"chave": None, "receita": None, "pasta": None, "lido": None}
+        ctx["serie"] = (_ct.impressao_do_volume(ref), task, rec)
+        if ctx["lido"] is None:
+            ctx["lido"] = radai_guarda.ler_mapa(*ctx["serie"])
+            ctx["da_serie"] = ctx["lido"] is not None
+    except Exception as e:
+        _log(jid, u"TS %s: nao consegui ler o que esta ao lado da serie (%s)" % (task, type(e).__name__))
+    return ctx
+
+
+def _gravar_na_serie(ctx, arr, task, jid, modo, localizador_vazio):
+    """O mapa inteiro ao lado da série, na hora. Quem não armou a guarda não grava nada."""
+    if not (ctx or {}).get("serie"):
+        return
+    try:
+        import radai_guarda
+        ok, motivo = radai_guarda.gravar_mapa(*ctx["serie"], arr, {
+            "plano": modo, "localizador_vazio": bool(localizador_vazio), "forma": [int(v) for v in arr.shape]})
+        if not ok and motivo:
+            _log(jid, u"TS %s: nao guardei ao lado da serie (%s)" % (task, motivo))
+    except Exception as e:
+        _log(jid, u"TS %s: nao guardei ao lado da serie (%s)" % (task, type(e).__name__))
+
+
+def _contexto_da_estacao(ref, task, body_seg, caixa, jid, dataset_base=None, body_ultra=False, so_cache=False):
     try:
         import radai_cache_tasks as _ct
         if not _ct.armado():
@@ -7125,6 +7289,8 @@ def _contexto_do_cache(ref, task, body_seg, caixa, jid, dataset_base=None, body_
 
 
 def _gravar_no_cache(ctx, arr, task, jid, modo, localizador_vazio):
+    if not ctx.get("chave"):
+        return False
     try:
         import radai_cache_tasks as _ct
         ok, motivo = _ct.gravar(ctx["chave"], arr, {
@@ -7150,6 +7316,7 @@ def _mascaras_do_arr(arr, task, jid, cruas, suavizar,
         raise RuntimeError("mapa de classes do TS indisponivel para a task %s "
                            "(totalsegmentator.map_to_binary nao importou)"
                            % task)
+    saem = 0
     if task == "lung_nodules" and espacamento is not None:
         import radai_lung_medidas
         rotulo = {nome: i for i, nome in idx_to_name.items()}
@@ -7169,6 +7336,7 @@ def _mascaras_do_arr(arr, task, jid, cruas, suavizar,
             if isinstance(anterior, MasksCruas) and not isinstance(anterior._arr, np.memmap):
                 orcamento -= anterior._arr.nbytes
         cruas[task] = MasksCruas(arr, idx_to_name, limite_em_ram=max(0, orcamento))
+        cruas[task].pontos_fora = saem
     if not masks:
         if not alimenta_o_entregue(task):
             crus = len(cruas[task]) if (cruas is not None and task in cruas) else 0
@@ -7560,6 +7728,7 @@ def run_ts_task(ref, task, device, jid, timeout_s=None, log_path=None,
                         sub = tuple(slice(lo, hi) for lo, hi in caixa["zyx"])
                         _campos_ct.conferir_saida(arr[sub], ref, caixa)
                     _log(jid, "TS %s: retomada da tarefa concluída nesta estação." % task)
+                    _gravar_na_serie(_cache_ctx, arr, task, jid, "retomada", vazio)
                     if _cache_ctx:
                         with _CACHE_ENTREGA_LOCK:
                             if jid in _CACHE_ENTREGA:
@@ -7569,16 +7738,21 @@ def run_ts_task(ref, task, device, jid, timeout_s=None, log_path=None,
         if _cache_ctx is not None and _cache_ctx.get("lido") is not None:
 
 
+            _arr_c, _meta_c = _cache_ctx["lido"]
             with _CACHE_ENTREGA_LOCK:
                 if jid in _CACHE_ENTREGA:
                     _CACHE_ENTREGA[jid]["pendentes"].pop(task, None)
-            _arr_c, _meta_c = _cache_ctx["lido"]
+                    if _cache_ctx.get("da_serie") and _cache_ctx.get("chave"):
+                        # GUARDA: o refazer só do acabamento lê o cache da estação, que ainda não tem este mapa.
+                        _CACHE_ENTREGA[jid]["pendentes"][task] = (
+                            _cache_ctx, _meta_c.get("plano"), bool(_meta_c.get("localizador_vazio")))
             if caixa and caixa.get("vigiar_faces"):
                 sub = tuple(slice(lo, hi) for lo, hi in caixa["zyx"])
                 _campos_ct.conferir_saida(_arr_c[sub], ref, caixa)
-            _log(jid, u"TS %s: do cache desta estacao (gravado em %s, mesma "
+            _log(jid, u"TS %s: %s (gravado em %s, mesma "
                       u"receita) — a inferencia nao roda"
-                 % (task, _meta_c.get("gravado_em") or u"?"))
+                 % (task, u"guardada ao lado da serie" if _cache_ctx.get("da_serie") else u"do cache desta estacao",
+                    _meta_c.get("gravado_em") or u"?"))
             _anotar_no_job(jid, task, cache={
                 "lido": True, "gravado_em": _meta_c.get("gravado_em"),
                 "plano": _meta_c.get("plano"),
@@ -7987,7 +8161,19 @@ def run_ts_task(ref, task, device, jid, timeout_s=None, log_path=None,
             mi = resample(mi, ref_env)
         if caixa is not None:
             if caixa.get("vigiar_faces"):
-                _campos_ct.conferir_saida(sitk.GetArrayViewFromImage(mi), ref, caixa)
+                try:
+                    _campos_ct.conferir_saida(sitk.GetArrayViewFromImage(mi), ref, caixa)
+                except _campos_ct.CampoCompletoNecessario:
+                    # GUARDA: guardado, o campo que não serve é recusado na leitura, sem rodar a rede outra vez.
+                    if (_cache_ctx or {}).get("serie") and not _aproveitada and not proc.returncode:
+                        try:
+                            _so_para_recusar = sitk.GetArrayFromImage(colar_na_grade(mi, ref, caixa))
+                            if caixa.get("rotulo_unico"):
+                                _so_para_recusar[_so_para_recusar != caixa["rotulo_unico"]] = 0
+                            _gravar_na_serie(_cache_ctx, _so_para_recusar, task, jid, _modo, False)
+                        except ValueError:
+                            pass
+                    raise
                 try:
                     mi = colar_na_grade(mi, ref, caixa)
                 except ValueError as exc:
@@ -8002,6 +8188,7 @@ def run_ts_task(ref, task, device, jid, timeout_s=None, log_path=None,
         _vazio_loc = _localizador_vazio(log_ts, _inicio_log)
         if (_cache_ctx is not None and not _aproveitada
                 and not proc.returncode):
+            _gravar_na_serie(_cache_ctx, arr, task, jid, _modo, _vazio_loc)
             with _CACHE_ENTREGA_LOCK:
                 estado = _CACHE_ENTREGA.get(jid)
                 if estado is not None:
@@ -8407,7 +8594,7 @@ def rodar_tasks(ref, tasks, device, jid, timeout_s=None, trava=None,
                 obrigatorias=(), modo=None, recortar=True, cruas=None,
                 portao=True, base_tc_mm="1.5", body_ultra=False, destinos_base=(), so_pericardio=None,
                 selecionadas=(), perfil_v9=None, esforco=None, cavidades_necessarias=None,
-                vasos_no_nodulo=False, **kw):
+                vasos_no_nodulo=False, sem_portao=(), **kw):
     import radai_v9_ts
     from radai_v9_motores import MODELOS as fontes_v9
     rodar = run_ts_task if rodar is None else rodar
@@ -8458,7 +8645,7 @@ def rodar_tasks(ref, tasks, device, jid, timeout_s=None, trava=None,
     while i < len(plano):
         t, retomada = plano[i]
         i += 1
-        if not retomada and portao:
+        if not retomada and portao and t not in sem_portao:
             motivo = portao_da_regiao(t, _juntas(), cruas=cruas,
                                       grade=_grade())
             if motivo:
@@ -8855,8 +9042,8 @@ _CORES = {
     "autochthon":        [172, 92, 78],
     "adrenal_gland":     [235, 150, 190],
     "thyroid_gland":     [62, 162, 114],
-    "great_arteries":    [255, 100, 100],
-    "great_veins":       [68, 136, 255],
+    "great_arteries":    [255, 0, 0],
+    "great_veins":       [0, 64, 255],
     "skin":              [247, 241, 209],
 }
 
@@ -8913,6 +9100,8 @@ _CORES_PULMONARES = {
 _CORES_EXATAS = {
     "prv_da": (255, 0, 255),
 
+    **dict.fromkeys(("lung_nodules", "lung_nodules_ai", "metastasis", "metastasis_ai"), (255, 255, 0)),
+
     "rectum_union": (255, 214, 64), "mesorectum": (64, 200, 96),
     "bed_union": (255, 214, 64), "prostatebed": (255, 128, 48),
     "ln_iliaccom_r": (88, 160, 255), "ln_iliaccom_l": (40, 112, 220),
@@ -8920,6 +9109,8 @@ _CORES_EXATAS = {
     "ln_iliacint_r": (178, 122, 255), "ln_iliacint_l": (132, 80, 216),
     "ln_obturat_r": (255, 92, 92), "ln_obturat_l": (196, 52, 60),
     "ln_presacral": (170, 214, 72),
+    "ln_inguinal_r": (255, 150, 210), "ln_inguinal_l": (214, 96, 168),
+    "analcanalvol": (255, 150, 60),
     **dict.fromkeys(("cochlea_left", "cochlea_right", "cochlea_l", "cochlea_r",
                      "cochlea_l_ai", "cochlea_r_ai", "cochlea_l_558", "cochlea_r_558"), (255, 0, 0)),
 }
@@ -8936,6 +9127,10 @@ def _color(nm, do_nv=False):
         if do_nv:
             return [int(round(v + (255 - v) * _CLARO)) for v in base]
         return base
+    import radai_axila
+    if radai_axila.e_volume(str(nm)):
+
+        return [int(round(v + (255 - v) * _CLARO)) if do_nv else v for v in radai_axila.cor(str(nm))]
     n = _nomes.canonico(nm).lower()
     if n in _CORES_PULMONARES or n in _CORES_EXATAS:
         base = _CORES_PULMONARES.get(n) or _CORES_EXATAS[n]
@@ -9072,6 +9267,7 @@ TG263 = {
     "iliac_vena_left": "V_Iliac_L",
     "iliac_vena_right": "V_Iliac_R",
     "vertebrae_S1": "Vertebrae_S1",
+    **{"vertebral_body_%s%d" % (r, i): "VB_%s%d" % (r, i) for r, n in (("C", 7), ("T", 12), ("L", 5)) for i in range(1, n + 1)},
     "vertebrae_L6": "Vertebrae_L6",
     "hip_left": "Bone_Pelvic_L",
     "hip_right": "Bone_Pelvic_R",
@@ -9415,6 +9611,9 @@ ALIAS_DO_CRU = _alias_do_rotulo_cru()
 
 def nome_clinico(nome_amigavel, usados=None, sufixo=SUFIXO_AI, limite=LIMITE_NOME):
     from radai_fontes_v9 import NOMES, nome_de_comparacao
+    if str(nome_amigavel).startswith("neuro:"):
+        import radai_neuro_rodar
+        return radai_neuro_rodar.nome_da_roi(nome_amigavel)
 
     if nome_amigavel in ("inner_ear_left", "inner_ear_right") and sufixo == SUFIXO_AI and limite == LIMITE_NOME:
         limite = len(TG263[nome_amigavel] + SUFIXO_AI)
@@ -9565,6 +9764,10 @@ def _novo_rt_da_serie(pasta, cabecalhos):
         imagens, meio = _cabecalhos_para_rt(pasta)
         cabecalhos.update(imagens=imagens, meio=meio)
     imagens = cabecalhos["imagens"]
+    for campo in ("StudyDate", "StudyTime", "StudyID"):
+        # GUARDA: podem faltar em imagem anonimizada, e o rt_utils os lê sem conferir.
+        if campo not in imagens[0]:
+            setattr(imagens[0], campo, "")
     return RTStruct(imagens, ds_helper.create_rtstruct_dataset(imagens))
 
 
@@ -9856,7 +10059,7 @@ def _suavizar_contornos(ds, dxdy=None, suavizar=True, formatados=None,
                 if orcamento or bolsa_oar:
                     if bolsa_oar:
 
-                        fracao, teto = 0.0, {1: 0.40, 2: 0.35, 3: 0.30, 4: 0.25}[nivel]
+                        fracao, teto = 0.0, {1: 0.60, 2: 0.55, 3: 0.50, 4: 0.45}[nivel]
                     else:
                         fracao, teto = _ORCAMENTO_VERTICES_TC[esforco_vertices]
                     curto = radai_geom.reduzir_anel_por_orcamento(p, fracao, teto)
@@ -10317,6 +10520,7 @@ _S_ALCA = 1.0
 _S_AR = 0.8
 _S_VASO = 1.5
 _S_PARENQUIMA = 2.5
+_S_GLANDULA = 1.2
 
 _S_MUSCULO = 1.5
 
@@ -10419,10 +10623,6 @@ for _n in ("breast_left", "breast_right"):
     SUAVIZACAO[_n] = _S_PARENQUIMA + SUAVIZACAO_A_MAIS_DA_MAMA_MM
 for _n in (
         "gluteus_maximus_left", "gluteus_maximus_right",
-        "sternocleidomastoid_left", "sternocleidomastoid_right",
-        "anterior_scalene_left", "anterior_scalene_right",
-        "middle_scalene_left", "middle_scalene_right",
-        "posterior_scalene_left", "posterior_scalene_right",
         "gluteus_medius_left", "gluteus_medius_right",
         "gluteus_minimus_left", "gluteus_minimus_right",
         "iliopsoas_left", "iliopsoas_right",
@@ -10443,6 +10643,19 @@ for _n in ("femur_oar_left", "femur_oar_right"):
 for _n in ("ChestWall_L", "ChestWall_R", "iliac_crest_left",
            "iliac_crest_right", "anus"):
     SUAVIZACAO[_n] = 0.0
+# GUARDA: a rede já entrega estas lisas. Com o alisamento das vísceras elas perdem a ponta e a forma; com menos de 1,2 sobra
+# anel de um pixel.
+for _n in ("parotid_gland_left", "parotid_gland_right", "submandibular_gland_left", "submandibular_gland_right",
+           "brain_brainstem"):
+    SUAVIZACAO[_n] = _S_GLANDULA
+# GUARDA: músculo fino do pescoço. Com o alisamento dos glúteos ele perde o corte da ponta.
+for _n in (
+        "sternocleidomastoid_left", "sternocleidomastoid_right",
+        "anterior_scalene_left", "anterior_scalene_right",
+        "middle_scalene_left", "middle_scalene_right",
+        "posterior_scalene_left", "posterior_scalene_right",
+    ):
+    SUAVIZACAO[_n] = _S_GLANDULA
 del _n
 
 
@@ -10569,6 +10782,18 @@ VOLUME_MINIMO_CM3 = {
     "vertebrae_cervical": 16,
     "vertebrae_lumbar": 170,
     "vertebrae_thoracic": 170,
+    "LNL_BREAST_L": 10,
+    "LNL_BREAST_R": 10,
+    "LN_Ax_L1_L": 3,
+    "LN_Ax_L1_R": 3,
+    "LN_Ax_L2_L": 3,
+    "LN_Ax_L2_R": 3,
+    "LN_Ax_L3_L": 1,
+    "LN_Ax_L3_R": 1,
+    "LN_Ax_L4_L": 2,
+    "LN_Ax_L4_R": 2,
+    "LN_IMN_L": 1,
+    "LN_IMN_R": 1,
 }
 
 VOLUME_MINIMO_GERAL_CM3 = 0.02
@@ -10939,9 +11164,10 @@ PREFIXOS_DE_CONTROLE = ("Lvl_", "LNL")
 
 
 def tipo_interpretado(chave):
+    import radai_axila
     import radai_pelve
     n = str(chave or "")
-    return ("CONTROL" if n == "ITV" or n.startswith(PREFIXOS_DE_CONTROLE + ("GTV_F",)) or radai_pelve.e_volume(n)
+    return ("CONTROL" if n == "ITV" or n.startswith(PREFIXOS_DE_CONTROLE + ("GTV_F",)) or radai_pelve.e_volume(n) or radai_axila.e_volume(n)
             else "ORGAN")
 
 
@@ -12150,23 +12376,6 @@ def _suavizar_anel_subpixel(xy, forma_yx, para_releitura, centros_exatos=False, 
     return xy
 
 
-def _aneis_suaves_do_plano(corte, para_releitura, nivel):
-    """Mantém o raster convencional, os centros exatos e o aninhamento dos furos."""
-    import radai_geom
-    nativos = list(_aneis_nativos_plano(corte))
-    novos = [_suavizar_anel_subpixel(xy, corte.shape, para_releitura, nivel=nivel, preservar_area=True)
-             for xy in nativos]
-    relidos = [para_releitura(xy) for xy in novos]
-    for i, xy in enumerate(relidos):
-        if (radai_geom.sentido_poligono(xy) != radai_geom.sentido_poligono(nativos[i])
-                or radai_geom.aneis_em_contato(xy)
-                or any(radai_geom.aneis_em_contato(xy, outro) for outro in relidos[:i])):
-            return nativos
-    if len(novos) > 1 and aninhamento(relidos)[1] != aninhamento(nativos)[1]:
-        return nativos
-    return novos
-
-
 def _chave_do_anel_vascular(px, forma_yx):
     """Identifica os voxels de um anel individual, na posição real da fatia."""
     from radai_rt import SessaoRT, rasterizar_poligono_xy
@@ -12235,7 +12444,19 @@ class _AneisVascularesDeOrigem:
                 return pares.pop(0)
         return None
 
-    def arco_exposto(self, sop, destino, chave_referencia):
+    def arcos_expostos(self, sop, destino):
+        """O arco de cada vaso na borda da união, um por vez: cada um entra no anel que o anterior deixou."""
+        chave, usados = _chave_do_anel_vascular(destino, self.forma_yx), []
+        while True:
+            arco = self.arco_exposto(sop, destino, chave, usados)
+            if arco is None:
+                return
+            yield arco
+            _papel, c, fonte_idx, resto = arco
+            usados.append(id(c))
+            destino = np.concatenate((self.pixels(c)[fonte_idx], destino[resto]))
+
+    def arco_exposto(self, sop, destino, chave_referencia, usados=()):
         """Procura um arco contínuo do doador que pode substituir a borda exposta."""
         from scipy.spatial import cKDTree
         if not self.ultimo or self.ultimo[0] != sop or len(destino) < 8:
@@ -12245,6 +12466,8 @@ class _AneisVascularesDeOrigem:
         n = len(destino)
         for papel, c, fonte in self.aneis_xy:
             if len(fonte) < 3 or (fonte.max(axis=0) < alvo0).any() or (fonte.min(axis=0) > alvo1).any():
+                continue
+            if id(c) in usados:
                 continue
             if arvore is None:
                 arvore = cKDTree(destino)
@@ -12308,7 +12531,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
                             descricao=None, derivada=False, fatias=None,
                             medida_vascular=None, tps_recuo=None, fontes_vasculares=(),
                             por_imagem=False, reduzir_vertices=False, nivel=2, aneis_medula=None,
-                            acabamento_vaso_fino=False, suavizar_aneis=False):
+                            acabamento_vaso_fino=False):
     import copy
     from rt_utils import ds_helper, image_helper
     from rt_utils.utils import ROIData
@@ -12335,7 +12558,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
     origens = None
     transplantar = []
     arcos = []
-    if (medida_vascular is not None or suavizar_aneis) and not geometria_por_sop:
+    if medida_vascular is not None and not geometria_por_sop:
         inversa = image_helper.get_patient_to_pixel_transformation_matrix(serie_matriz)
     else:
         inversa = None
@@ -12380,9 +12603,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
             plano_imagem = PlanoDaImagem(fatia)
         if medida_vascular is not None:
             medida_vascular["cortes_redesenhados"] += 1
-        aneis = (_aneis_suaves_do_plano(corte, lambda p: para_releitura(p, z), nivel)
-                 if suavizar_aneis and nivel else _aneis_nativos_plano(corte))
-        for xy in aneis:
+        for xy in _aneis_nativos_plano(corte):
             if medida_vascular is not None:
                 fonte = (origens.buscar(str(fatia.SOPInstanceUID), para_releitura(xy, z), True)
                          if origens is not None else None)
@@ -12399,11 +12620,8 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
                 medida_vascular[chave] += 1
                 xy = suave
                 if origens is not None and fonte is None:
-                    recebido = para_releitura(xy, z)
-                    arco = origens.arco_exposto(str(fatia.SOPInstanceUID), recebido,
-                                                _chave_do_anel_vascular(recebido, m.shape[1:]))
-                    if arco is not None:
-                        papel, origem, fonte_idx, resto = arco
+                    for papel, origem, fonte_idx, resto in origens.arcos_expostos(
+                            str(fatia.SOPInstanceUID), para_releitura(xy, z)):
                         arcos.append((len(rc.ContourSequence), origem, fonte_idx, resto))
                         medida_vascular["arestas_de_arco_" + papel] += len(fonte_idx) - 1
             if geometria_por_sop:
@@ -12414,10 +12632,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
             c = pydicom.dataset.Dataset()
             c.ContourGeometricType = "CLOSED_PLANAR"
             c.NumberOfContourPoints = len(pontos)
-            if suavizar_aneis and nivel and plano is None:
-                _gravar_pontos(c, _formatar_pontos(pontos))
-            else:
-                _gravar_pontos(c, [float(v) for v in pontos.ravel()])
+            _gravar_pontos(c, [float(v) for v in pontos.ravel()])
             imagem = pydicom.dataset.Dataset()
             imagem.ReferencedSOPClassUID = fatia.SOPClassUID
             imagem.ReferencedSOPInstanceUID = fatia.SOPInstanceUID
@@ -12463,10 +12678,7 @@ def _trocar_mascara_terminal(ds, cabecalhos, nome, numero, m, cor, plano, dxdy,
                         medida_vascular["aneis_da_fonte_" + papel] += 1
                         c = copy.deepcopy(original)
                     else:
-                        p = origens.pixels(c)
-                        arco = origens.arco_exposto(sop, p, _chave_do_anel_vascular(p, m.shape[1:]))
-                        if arco is not None:
-                            papel, origem, fonte_idx, resto = arco
+                        for papel, origem, fonte_idx, resto in origens.arcos_expostos(sop, origens.pixels(c)):
                             c = copy.deepcopy(c)
                             _gravar_pontos(c, _valores_do_arco(origem, fonte_idx) + _valores_do_arco(c, resto))
                             c.NumberOfContourPoints = len(fonte_idx) + len(resto)
@@ -12823,6 +13035,10 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
             extras = (_diferenca_compacta(antes, _uniao_compacta(anteriores, forma))
                       if antes is not None else MascaraCompacta(forma, None, None))
             base = _uniao_compacta(finais + [extras], forma)
+            if base._sub is not None:
+                # GUARDA: dois vasos que encostam cercam um pixel que não é de nenhum; sem isto ele sai como um anel dentro do contorno.
+                s = base._sub
+                s[:, 1:-1, 1:-1] |= s[:, :-2, 1:-1] & s[:, 2:, 1:-1] & s[:, 1:-1, :-2] & s[:, 1:-1, 2:]
             if (arterial or {}).get("descontar_coracao_da_base") and heart in r:
                 base = _diferenca_compacta(base, r[heart])
             desejadas["great_arteries"] = base
@@ -12872,7 +13088,7 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
             desejadas[medula["chave"]] = r[cord]
             desejadas[CHAVE_CAUDA_EQUINA] = MascaraCompacta(forma, None, None)
             if log:
-                log(u"SpinalCord: L2 ausente no DICOM final; mantida inteira, sem CaudaEquina")
+                log(u"SpinalCord: L2, ou o fim dela, ausente no DICOM final; mantida inteira, sem CaudaEquina")
     if esofago in r:
         inteiro = r[esofago]
         if prioridade.get("cervical") is not None:
@@ -13054,8 +13270,8 @@ def _finalizar_rois_terminais(ds, cabecalhos, grade, masks, mapa, ctx, internos,
                 % (mapa.get(k, k), v["contornos"], v["maximo_mm"],
                    v["voxels_cedidos"], v["mantidos"], v["cortes_desfeitos"]))
         if CHAVE_CAUDA_EQUINA in medidas:
-            log(u"SpinalCord/CaudaEquina: particao terminal no DICOM, L2 "
-                u"incluido na cauda; DSC da uniao %.6f, sem intersecao, "
+            log(u"SpinalCord/CaudaEquina: particao terminal no DICOM, no fim "
+                u"do corpo de L2; DSC da uniao %.6f, sem intersecao, "
                 u"novos voxels ou perda" % medidas[CHAVE_CAUDA_EQUINA]["dsc_uniao"])
     return ajuste_tps
 
@@ -13222,13 +13438,26 @@ def _adicionar_mascara_rt(rt, m, nome, cor, cache=None, chave=None):
         cache.para_guardar[id(rt.ds.ROIContourSequence[-1])] = chave_tps, weakref.ref(m)
 
 
-def _contornos_prontos(imagens, pacote):
+class EstruturasRecusadas(ValueError):
+    """`estruturas`: [(nome, motivo)] do que não entraria no RTSTRUCT; nada foi gravado."""
+
+    def __init__(self, estruturas):
+        super().__init__("Não entrou no RTSTRUCT: %s." % "; ".join("%s (%s)" % e for e in estruturas))
+        self.estruturas = list(estruturas)
+
+
+def _contornos_prontos(imagens, pacote, conferir=False):
     """Contornos já calculados em índice contínuo da imagem, como itens DICOM no sistema do paciente."""
     from radai_lung_vasos import desempacotar
     from radai_rt import PlanoDaImagem
     itens = []
     for z, xy, _ in desempacotar(pacote):
+        if conferir and not 0 <= z < len(imagens):
+            raise ValueError("contorno fora dos cortes da série")
         fatia = imagens[z]
+        if conferir and (not np.isfinite(xy).all() or contorno_degenerado(
+                xy * [float(fatia.PixelSpacing[1]), float(fatia.PixelSpacing[0])])):
+            raise ValueError("contorno inválido no corte %d" % (z + 1))
         c, imagem = pydicom.dataset.Dataset(), pydicom.dataset.Dataset()
         imagem.ReferencedSOPClassUID, imagem.ReferencedSOPInstanceUID = fatia.SOPClassUID, fatia.SOPInstanceUID
         c.ContourImageSequence = pydicom.sequence.Sequence([imagem])
@@ -13241,21 +13470,82 @@ def _contornos_prontos(imagens, pacote):
     return itens
 
 
-def _por_contornos_prontos(ds, prontos, plano, tps):
+def _conferir_prontos(imagens, itens, mascara):
+    """Recusa os contornos prontos que não contêm os mesmos centros de pixel da máscara, corte a corte."""
+    from radai_rt import PlanoDaImagem, centros_no_poligono
+    por_imagem = {}
+    for c in itens:
+        por_imagem.setdefault(str(c.ContourImageSequence[0].ReferencedSOPInstanceUID), []).append(c)
+    for z, fatia in enumerate(imagens):
+        certo = np.asarray(mascara[z], dtype=bool)
+        feito, plano = np.zeros(certo.shape, dtype=bool), PlanoDaImagem(fatia)
+        for c in por_imagem.get(str(fatia.SOPInstanceUID), ()):
+            xy = plano.pixels(np.asarray(c.ContourData, dtype=np.float64).reshape(-1, 3))
+            x0, y0 = np.maximum(0, np.floor(xy.min(axis=0)).astype(int))
+            x1, y1 = np.minimum(np.array(certo.shape[::-1]) - 1, np.ceil(xy.max(axis=0)).astype(int))
+            if x0 <= x1 and y0 <= y1:
+                feito[y0:y1 + 1, x0:x1 + 1] ^= centros_no_poligono(xy, x0, x1, y0, y1)
+        if not np.array_equal(feito, certo):
+            raise ValueError("difere da máscara no corte %d" % (z + 1))
+
+
+def _por_contornos_prontos(ds, prontos, plano, tps, ligar_furos=False):
     """Troca o conteúdo das ROIs pelos contornos prontos. Devolve os furos ligados à borda, quando o destino pede."""
-    from radai_rt import PROCEDENCIA_SUBPIXEL_VASOS
     por_nome = {str(r.ROIName): r for r in ds.StructureSetROISequence}
     por_numero = {int(rc.ReferencedROINumber): rc for rc in ds.ROIContourSequence}
     parte = pydicom.dataset.Dataset()
     parte.ROIContourSequence = pydicom.sequence.Sequence()
-    for nome, itens in prontos.items():
+    for nome, (itens, procedencia) in prontos.items():
         roi = por_nome[nome]
         rc = por_numero[int(roi.ROINumber)]
         rc.ContourSequence = pydicom.sequence.Sequence(itens)
-        roi.ROIGenerationDescription = PROCEDENCIA_SUBPIXEL_VASOS
+        if procedencia:
+            from radai_rt import SUBPIXEL, procedencia_subpixel
+            roi.ROIGenerationDescription = (procedencia_subpixel(roi.ROIGenerationDescription)
+                                            if procedencia == SUBPIXEL else procedencia)
         parte.ROIContourSequence.append(rc)
     para_o_plano_da_serie(parte, plano)
-    return _fundir_furos_por_fenda(parte) if tps == TPS_MONACO else 0
+    return _fundir_furos_por_fenda(parte) if ligar_furos or tps == TPS_MONACO else 0
+
+
+
+MIUDAS = (("optic_chiasm", "pituitary", "pituitary_stalk", "optic_tract_left", "optic_tract_right", "optic_nerve_left",
+           "optic_nerve_right"), ("cochlea_left",), ("cochlea_right",), ("eye_lens_left",), ("eye_lens_right",))
+
+
+def _com_contorno_miudo(masks, grade, gravar=None):
+    """As máscaras das estruturas de poucos pixels por corte, cada uma com o contorno pronto, desenhado abaixo do pixel.
+
+    GUARDA: é o último passo, porque qualquer operação na máscara descarta o contorno. Pelo caminho comum o anel de poucos
+    pontos sai como quadrado ou triângulo, e a ponta de cada estrutura, alisada sozinha, abre a ligação com a vizinha.
+    """
+    from radai_anel import tracar
+    from radai_lung_vasos import empacotar
+    saida = {}
+
+    fontes = sorted({"".join(str(k).partition("@")[1:]) for k in masks})
+    for grupo in ([k + fonte for k in g] for fonte in fontes for g in MIUDAS):
+        partes = {k: _compacta_terminal(masks[k]) for k in grupo if k in masks and (gravar is None or k in gravar)}
+        partes = {k: m for k, m in partes.items() if m is not None and m.any()}
+        if not partes:
+            continue
+        forma = next(iter(partes.values())).shape
+        cx = tuple(slice(max(0, min(m.caixa[e].start for m in partes.values()) - folga),
+                         min(forma[e], max(m.caixa[e].stop for m in partes.values()) + folga))
+                   for e, folga in enumerate((0, 6, 6)))
+        mapa = np.zeros([s.stop - s.start for s in cx], np.uint8)
+        for i, m in enumerate(partes.values(), 1):
+            mapa[m.recorte(cx) & (mapa == 0)] = i
+        aneis = {i: [] for i in range(1, len(partes) + 1)}
+        tubos = [i for i, k in enumerate(partes, 1) if k.startswith(("optic_nerve", "optic_tract"))]
+        for z, corte in enumerate(mapa, cx[0].start):
+            for i, lista in tracar(corte, grade.spacing[1:], tubos).items():
+                aneis[i] += [(z, p + [cx[2].start, cx[1].start], area) for p, area in lista]
+        for i, (k, m) in enumerate(partes.items(), 1):
+            if aneis[i]:
+                saida[k] = MascaraCompacta(m.shape, m.caixa, m._sub)
+                saida[k].aneis = empacotar(aneis[i])
+    return saida
 
 
 VASOS_DO_PULMAO = ("lung_arteries", "lung_veins")
@@ -13555,6 +13845,17 @@ def _nomes_do_entregue(entradas, plano, masks, numero_no_plano, nomes, unioes,
             except Exception:
                 pass
     padrao_da_chave = dict((e[0], e[1]) for e in plano)
+
+    def _nome_da_peca(k):
+        return padrao_da_chave.get(k) or (nome_clinico(k) if str(k).startswith("neuro:") else k)
+
+    def _cor_da_estacao(partes):
+        """A cor que a estação deu à origem vale para o que se fez dela; origens de cores diferentes ficam com a cor da casa."""
+        if _cfg is None or not hasattr(_cfg, "cor_propria"):
+            return None
+        cores = {_cfg.cor_propria(p, cfg=_cores) for p in partes}
+        cor = cores.pop() if len(cores) == 1 else None
+        return None if cor is None else list(cor)
     num = dict(numero_no_plano or {})
     padroes = [e[1] for e in entradas]
     unioes_ok, vistos = [], set(p.lower() for p in padroes)
@@ -13566,13 +13867,20 @@ def _nomes_do_entregue(entradas, plano, masks, numero_no_plano, nomes, unioes,
         if (u or {}).get("vazia"):
             continue
         nome = u"%s" % ((u or {}).get("nome") or u"")
-        de = [k for k in ((u or {}).get("de") or ()) if k in masks]
+
+        prontas = (u or {}).get("prontas") or {}
+        de = [k for k in ((u or {}).get("base") or (u or {}).get("de") or ()) if k in masks or k in prontas]
+        menos = list((u or {}).get("menos") or ())
+        falta = [_nome_da_peca(k) for k in menos if k not in masks and k not in prontas]
         derivada = (u or {}).get("derivada")
         motivo = _rs.motivo_do_nome_proprio(nome)
         if motivo is None and nome.lower() in vistos:
             motivo = _rs.MOTIVO_REPETIDO
         if motivo is None and not de:
             motivo = u"nenhuma estrutura da uniao saiu nesta serie"
+        if motivo is None and falta:
+            # GUARDA: subtração incompleta cobriria a estrutura que ela existe para poupar. Melhor não sair.
+            motivo = u"falta o que sai da subtracao: " + u", ".join(falta)
         if motivo is None and derivada and grade is None:
             motivo = u"a grade da serie nao foi carregada"
         if motivo:
@@ -13580,9 +13888,9 @@ def _nomes_do_entregue(entradas, plano, masks, numero_no_plano, nomes, unioes,
                  % (u"a derivada" if derivada else u"a uniao", nome, motivo))
             continue
         vistos.add(nome.lower())
-        unioes_ok.append((nome, de, derivada))
+        unioes_ok.append((nome, de, derivada, menos, prontas))
     aceitos, recusas = _rs.validar_nomes_proprios(
-        nomes or {}, padroes, outros=[n for n, _d, _x in unioes_ok])
+        nomes or {}, padroes, outros=[u[0] for u in unioes_ok])
     for p, motivo in sorted(recusas.items()):
         _diz(u"STUDY: o nome proprio de %s foi recusado (%s); sai com o nome "
              u"padrao" % (p, motivo))
@@ -13598,22 +13906,32 @@ def _nomes_do_entregue(entradas, plano, masks, numero_no_plano, nomes, unioes,
         descr[novo] = _rs.descricao_da_roi(nome_final)
         novas.append((nm, novo, cor, de_onde))
     prox = len(plano)
-    for nome, de, derivada in unioes_ok:
+    for nome, de, derivada, menos, prontas in unioes_ok:
         m = None
         fontes = set()
+
+        def _peca(k):
+            return _bool_seguro(masks[k] if k in masks else prontas[k])
         for k in de:
-            b = _bool_seguro(masks[k])
+            b = _peca(k)
             fonte = (origem or {}).get(k)
             if fonte in ("jhu_rectum", "ts_jhu_colon") and b.any():
                 fontes.add(fonte)
             m = b.copy() if m is None else (m | b)
-        partes = [padrao_da_chave.get(k, k) for k in de]
+        partes = [_nome_da_peca(k) for k in de]
+        cor = _cor_da_estacao(partes) or list(_color(nome))
         cortada = False
         if derivada and m is not None and m.any():
             import radai_derivadas
             limite = corpo() if callable(corpo) else corpo
             cortada = limite is not None and np.shape(limite) == m.shape
-            m = radai_derivadas.mascara(m, derivada, grade, limite if cortada else None)
+            tira = None
+            for k in menos:
+                tira = _peca(k).copy() if tira is None else (tira | _peca(k))
+            if menos and not tira.any():
+                _diz(u"STUDY: a derivada `%s` nao entra (o que sai da subtracao veio vazio)" % nome)
+                continue
+            m = radai_derivadas.mascara(m, derivada, grade, limite if cortada else None, tira)
         if m is None or not m.any():
             _diz(u"STUDY: %s `%s` saiu vazia nesta serie; nao entra"
                  % (u"a derivada" if derivada else u"a uniao", nome))
@@ -13628,8 +13946,8 @@ def _nomes_do_entregue(entradas, plano, masks, numero_no_plano, nomes, unioes,
         num[nome] = prox
         if derivada:
             import radai_derivadas
-            descr[nome] = radai_derivadas.descricao(derivada, partes, cortada)
-            novas.append((chave, nome, list(_color(nome)), "derivada_protocolo"))
+            descr[nome] = radai_derivadas.descricao(derivada, partes, cortada, [_nome_da_peca(k) for k in menos])
+            novas.append((chave, nome, cor, "subtracao_protocolo" if menos else "derivada_protocolo"))
             uni.append(chave)
             _diz(u"STUDY: derivada `%s` = %s, %s" % (
                 nome, u" + ".join(partes), radai_derivadas.resumo(derivada)))
@@ -13637,7 +13955,7 @@ def _nomes_do_entregue(entradas, plano, masks, numero_no_plano, nomes, unioes,
         descr[nome] = _rs.com_procedencia_do_reto(_rs.descricao_da_uniao(partes), fontes)
         if any((origem or {}).get(k) == "cubero_hn" for k in de):
             descr[nome] += " Inclui estrutura do Cubero."
-        novas.append((chave, nome, list(_color(nome)), "uniao"))
+        novas.append((chave, nome, cor, "uniao"))
         uni.append(chave)
         _diz(u"STUDY: uniao `%s` = %s" % (nome, u" + ".join(partes)))
     if aceitos:
@@ -13669,7 +13987,13 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                    nomes_por_roi=None, comparadores=None, limites_intestinais=None, vetos_costais=None,
                    prv_da_apos_heart=None, fast_nivel=2, detalhe_ultra=False, esforco_vertices=None,
                    sobreposicao_reto_jhu=None, pelve_terminal=None, vetos_parotidas=None, ossos_juncao=None,
-                   vesiculas_jhu=None, aneis_prontos=None):
+                   vesiculas_jhu=None, aneis_prontos=None, aneis_literais=False, textos_por_roi=None):
+    """`aneis_literais`: os contornos já são os finais. Os de `aneis_prontos` saem ponto a ponto, a estrutura sem eles
+    sai da máscara, sem acabamento, e os textos de cada uma vêm de `observacoes` e de `textos_por_roi`
+    {chave: {"descricao", "descricao_roi", "tipo_rt"}}. O que não puder entrar levanta EstruturasRecusadas.
+    """
+    if aneis_literais and _rt_utils_instalado() != RT_UTILS_DA_MONTAGEM_RAPIDA:
+        raise RuntimeError("Falta o componente que grava o RTSTRUCT sem mudar o contorno. Repare a instalação.")
     from radai_fast_config import nivel as _nivel
     fast_nivel = _nivel({"FAST_NIVEL": fast_nivel})
     if perfil_contornos == "fast":
@@ -13713,7 +14037,8 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
     grade = None
     _img_hu = None
     _sitk_img = None
-    if not cru:
+    # GUARDA: sem a grade, nenhuma derivada, contenção, desconto ou acabamento terminal roda: o contorno literal já passou por eles.
+    if not cru and not aneis_literais:
         try:
             import radai_geom
             if (serie is not None and len(serie) == 2
@@ -13829,6 +14154,14 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         if log and _suporte_heart:
             log(u"Campos esqueleticos compartilhados mantidos apenas como "
                 u"insumo do acabamento Heart; sem ROIs de costelas")
+    if not cru:
+        from radai_ribs_posterior import separar_vizinhas
+        masks = dict(masks)
+        _soltas = separar_vizinhas(masks)
+        if _soltas:
+            recompor_compostos(masks, so=("ribs_left", "ribs_right"))
+            if log:
+                log("costelas: %d arcos separados da vizinha" % len(_soltas))
     if compostos_inteiros and not cru:
         _partes_fora = []
         masks = dict(masks)
@@ -13941,6 +14274,7 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
 
                 masks[chave] = _diferenca_compacta(_compacta_terminal(masks[chave]), veto)
         try:
+            separar_vizinhas(masks)
             _de_vaso = set(COMPOSTOS_MENOS) if _constr else set()
             for c in recompor_compostos(masks, log=log, exceto=_de_vaso):
                 ja_suavizadas.add(c)
@@ -14009,6 +14343,24 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         masks = dict(masks)
         construcoes = dict(construcoes or {})
         observacoes = dict(observacoes or {})
+        if ossos_juncao is not None and "spinal_cord" in masks:
+            # GUARDA: a junção entra na máscara antes do contorno e da divisão em L2. Refeita no arquivo, ela tem outro traçado.
+            import radai_juncao
+            try:
+                juncao = radai_juncao.acabar(
+                    masks, observacoes, _novo_rt_da_serie(clean_dir, cabecalhos_rt).series_data, grade, ossos_juncao,
+                    _img_densidade, origem.get("brain_brainstem") in radai_juncao.FONTES_DO_TRONCO)
+            except (ValueError, KeyError, AttributeError) as erro:
+                juncao = {"aplicada": False, "motivo": "geometria incompatível (%s)" % erro}
+            if meta is not None:
+                meta["juncao_tronco_medula"] = juncao
+            if log:
+                log("Junção tronco-medula: %d cortes reconstruídos." % len(juncao["fatias"]) if juncao["aplicada"]
+                    else "Junção tronco-medula conservada: " + juncao["motivo"])
+                topo = juncao.get("topo_da_medula")
+                if topo:
+                    log("Alto da medula fechado no plano axial: %d cortes refeitos." % len(topo["fatias"]) if topo["aplicada"]
+                        else "Alto da medula conservado: " + topo["motivo"])
         _terminais = acabamentos_terminais(
             masks, grade, construcoes, origem, observacoes, log)
         if (vesiculas_jhu is not None and "prostate" in masks and "seminal_vesicles" in masks
@@ -14035,7 +14387,10 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
             es, cerv = partes_es
             masks["esophagus"], masks["esophagus_cervical"] = es, cerv
             origem["esophagus_cervical"] = "derivada"
+            _completado = observacoes.pop("esophagus", "")
             observacoes["esophagus"] = "Esôfago na altura da fúrcula esternal e caudal a ela."
+            if _completado:
+                _acrescentar_observacao_terminal(observacoes, "esophagus", _completado)
             observacoes["esophagus_cervical"] = "Esôfago cranial ao primeiro plano superior do esterno, excluído esse plano."
             if "prioridade_esofago" in _terminais:
                 _terminais["prioridade_esofago"]["cervical"] = cerv
@@ -14112,8 +14467,17 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
 
     # GUARDA: a máscara cortada serve às medidas e às uniões. O contorno sai da inteira e é cortado no fim, no polígono do
     # coração já gravado; desenhado da cortada, ele teria o degrau do pixel naquela borda.
-    _vasos_inteiros, _cor_dos_vasos = {}, None
+    _vasos_inteiros, _cor_dos_vasos, _cascas = {}, None, {}
     if grade is not None and not cru:
+        for k, outro in zip(VASOS_DO_PULMAO, VASOS_DO_PULMAO[::-1]):
+            if k in masks and k not in (aneis_prontos or {}) and not aneis_literais:
+                from radai_lung_vasos import arvore
+                junto, _ligados, _graos = arvore(masks[k], masks[outro] if outro in masks else np.zeros(masks[k].shape, bool),
+                                                 grade.spacing)
+                if _ligados or _graos:
+                    masks[k] = MascaraCompacta.de(junto)
+                    if log:
+                        log("%s: %d falhas curtas ligadas, %d grãos longe da árvore tirados" % (k, _ligados, _graos))
         _cor_dos_vasos = next((k for k in ("heart", _nomes.CHAVE_DO_CORACAO_DO_MODELO, CORACAO_RETIRADO)
                                if k in masks and int(masks[k].sum()) >= MINIMO_DE_VOXELS), None)
         if _cor_dos_vasos:
@@ -14121,12 +14485,24 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
             for k in VASOS_DO_PULMAO:
                 if k in masks:
                     fora, inteiro, parede_ml = sem_parede(masks[k], masks[_cor_dos_vasos], grade.spacing)
+                    if k in (aneis_prontos or {}) and not aneis_literais:
+                        _cascas[k] = (np.asarray(masks[k], bool) & ~inteiro & ~np.asarray(masks[_cor_dos_vasos], bool), inteiro)
                     masks[k], _vasos_inteiros[k] = MascaraCompacta.de(fora), MascaraCompacta.de(inteiro)
                     if parede_ml >= 0.05:
                         _acrescentar_observacao_terminal(observacoes, k, AVISO_DA_PAREDE)
                         if log:
                             log("%s: %s mL de camada fina colada no coração saíram como parede dele."
                                 % (k, ("%.1f" % parede_ml).replace(".", ",")))
+
+    if grade is not None and not cru and not contornos_subpixel:
+        try:
+            masks = dict(masks, **_com_contorno_miudo(masks, grade, _gravar))
+        except MemoryError:
+            raise
+        except Exception as exc:
+            if log:
+                log(u"contorno das estruturas de poucos milímetros: %s" % str(exc)[:140])
+        _marca(u"contorno das estruturas de poucos milímetros")
 
     if _gravar is not None:
         _insumos = sorted(str(k) for k in masks
@@ -14159,7 +14535,11 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                 _suavizar_individuais(grupo, list(grupo), grade, mm_acabamento, detalhe, finas)
             masks.update(grupo)
     plano, usados = [], set()
-    for nm in sorted(masks):
+    if aneis_literais:
+        plano = [(nm, str(nomes_por_roi[nm]), list(cores_por_roi[nm]), "nosso") for nm in masks]
+        if len({e[1] for e in plano}) != len(plano):
+            raise ValueError("Duas estruturas receberam o mesmo nome no RTSTRUCT.")
+    for nm in () if aneis_literais else sorted(masks):
         if _gravar is not None and nm not in _gravar:
             continue
         if str(nm).startswith("_"):
@@ -14313,24 +14693,53 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                 if _m_escrever.shape != (len(rt.series_data), int(rt.series_data[0].Rows),
                                          int(rt.series_data[0].Columns)):
                     raise ValueError("A máscara final não corresponde à grade da série.")
+                if nm in (aneis_prontos or {}):
+                    try:
+                        if _rt_utils_instalado() != RT_UTILS_DA_MONTAGEM_RAPIDA:
+                            raise ValueError("versão do rt_utils")
+                        from radai_rt import PROCEDENCIA_SUBPIXEL_LESAO
+                        _itens = _contornos_prontos(rt.series_data, aneis_prontos[nm], conferir=True)
+                        # GUARDA: quem pede contornos_subpixel relê o arquivo e exige a máscara de volta, pixel a pixel.
+                        _conferir_prontos(rt.series_data, _itens, _m_escrever)
+                        _adicionar_roi(rt, None, nome_final, cor, coordenadas=())
+                        _prontos[nome_final] = (_itens, PROCEDENCIA_SUBPIXEL_LESAO)
+                        mapa_nomes[nm] = nome_final
+                        continue
+                    except (ValueError, IndexError, KeyError, AttributeError, TypeError) as erro:
+                        if log:
+                            log("%s: contorno pronto recusado (%s); sai pela máscara." % (nome_final, str(erro)[:80]))
                 _trocar_mascara_terminal(rt.ds, rt.series_data, nome_final, _num[nome_final],
                                          _m_escrever, cor, None, None,
                                          medida_vascular={}, por_imagem=True, reduzir_vertices=bool(perfil_contornos) and not detalhe_ultra,
                                          nivel=fast_nivel if perfil_contornos == "fast" else 4)
                 mapa_nomes[nm] = nome_final
                 continue
-            if nm in (aneis_prontos or {}) and _rt_utils_instalado() == RT_UTILS_DA_MONTAGEM_RAPIDA:
+            _da_mascara = getattr(masks[nm], "aneis", None)
+            if (_da_mascara or nm in (aneis_prontos or {})) and _rt_utils_instalado() == RT_UTILS_DA_MONTAGEM_RAPIDA:
                 try:
-                    from radai_lung_vasos import sem_repetir
-                    _ja_saem = {e[0] for e in entradas}.intersection(("great_arteries", "great_veins"))
-                    _prontos[nome_final] = _contornos_prontos(
-                        rt.series_data, sem_repetir(aneis_prontos[nm], [masks.get(k) for k in _ja_saem]))
+                    from radai_rt import PROCEDENCIA_POR_ORIGEM, PROCEDENCIA_SUBPIXEL_VASOS, SUBPIXEL
+                    if _da_mascara:
+                        _prontos[nome_final] = (_contornos_prontos(rt.series_data, _da_mascara),
+                                                PROCEDENCIA_POR_ORIGEM.get(de_onde, SUBPIXEL))
+                    else:
+                        pacote = aneis_prontos[nm]
+                        if not aneis_literais:
+                            from radai_lung_vasos import sem_casca, sem_repetir
+                            if nm in _cascas:
+                                pacote = sem_casca(pacote, *_cascas.pop(nm), grade.spacing)
+                            _ja_saem = {e[0] for e in entradas}.intersection(("great_arteries", "great_veins"))
+                            pacote = sem_repetir(pacote, [masks.get(k) for k in _ja_saem])
+                        _prontos[nome_final] = (_contornos_prontos(rt.series_data, pacote, conferir=aneis_literais),
+                                                None if aneis_literais else PROCEDENCIA_SUBPIXEL_VASOS)
 
                     _adicionar_roi(rt, None, nome_final, cor, coordenadas=())
                     mapa_nomes[nm] = nome_final
                     continue
                 except (ValueError, IndexError, KeyError, AttributeError) as erro:
                     _prontos.pop(nome_final, None)
+                    if aneis_literais:
+                        nao_entraram.append((nome_final, str(erro)))
+                        continue
                     if log:
                         log("%s: contorno pronto recusado (%s); sai pela máscara." % (nome_final, str(erro)[:80]))
             try:
@@ -14343,6 +14752,8 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                 nao_entraram.append(
                     (nome_final, "%s: %s" % (type(_e1).__name__,
                                              str(_e1)[:80])))
+        if aneis_literais and nao_entraram:
+            raise EstruturasRecusadas(nao_entraram)
         _internos = {}
         _num = dict(_num)
         for _tipo, _ctx, _chave, _m in (
@@ -14420,9 +14831,8 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                 _adicionar_mascara_rt(rt, masks[_cor_dos_vasos], _limite_dos_vasos, [128, 128, 128],
                                      cache_aneis, ("insumo", "coracao_dos_vasos"))
                 _num[_limite_dos_vasos] = max(_num.values(), default=0) + 1
-        juncao_no_arquivo = ossos_juncao is not None and {"brain_brainstem", "spinal_cord"} <= mapa_nomes.keys()
         _cabecalhos_terminais = []
-        if _terminais or juncao_no_arquivo:
+        if _terminais:
             for _fatia in rt.series_data:
                 _cab = pydicom.dataset.Dataset()
                 for _tag in ("SOPClassUID", "SOPInstanceUID", "ImagePositionPatient",
@@ -14573,7 +14983,8 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                         "cranio_ct": "Local Suite / encefalo TC (Buti et al. 2025)",
                         "quiasma_hipofise": "Braga, regras anatomicas (nervos opticos, sela e cisterna)",
                         "derivada": "Local Suite (derivada por marco anatomico)",
-                        "derivada_protocolo": "Local Suite (expansao/anel, protocolo proprio)"}
+                        "derivada_protocolo": "Local Suite (expansao/anel, protocolo proprio)",
+                        "subtracao_protocolo": "Local Suite (subtracao, protocolo proprio)"}
         for roi in getattr(ds, "StructureSetROISequence", []):
             de_onde = mapa_origem.get(str(getattr(roi, "ROIName", "")), "nosso")
             roi.ROIGenerationAlgorithm = "AUTOMATIC"
@@ -14584,6 +14995,13 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
             _d_roi = _descr.get(str(getattr(roi, "ROIName", "")))
             if _d_roi:
                 roi.ROIDescription = _para_dicom(_d_roi)[:1024]
+        if aneis_literais:
+            _textos = {mapa_nomes[k]: v for k, v in (textos_por_roi or {}).items() if k in mapa_nomes}
+            for roi in ds.StructureSetROISequence:
+                texto = _textos.get(str(roi.ROIName)) or {}
+                roi.ROIGenerationDescription = texto.get("descricao", "")
+                if texto.get("descricao_roi"):
+                    roi.ROIDescription = texto["descricao_roi"]
         try:
             _dxdy = _espacamento_no_plano(clean_dir, cabecalhos=cabecalhos_rt)
         except MemoryError:
@@ -14722,6 +15140,10 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                 _txt["StructureSetDescription"] = _para_dicom(
                     "%s. Segmentacao automatica. %s. Acabamento: %s. Revisao medica no TPS."
                     % (legenda, motores, acabamento_descrito))
+            if aneis_literais:
+                _txt.update(StructureSetName=rotulo, SeriesDescription=rotulo, StructureSetDescription=(
+                    "Contornos escolhidos no Estudo Anatomico da Local Suite, gerados automaticamente. SUGESTAO NAO "
+                    "APROVADA: revisao e aprovacao sao ato medico e continuam obrigatorias no TPS."))
             ds.StructureSetLabel = _txt["StructureSetLabel"]
             ds.StructureSetName = _txt["StructureSetName"]
             ds.StructureSetDescription = _txt["StructureSetDescription"]
@@ -14793,6 +15215,14 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
                     o.RTROIInterpretedType = tipo_interpretado(_cru_por_roi.get(
                         str(getattr(roi, "ROIName", "")), ""))
                     o.ROIInterpreter = ""
+                    if aneis_literais:
+                        _cru_da_roi = _cru_por_roi.get(str(roi.ROIName))
+                        o.RTROIInterpretedType = _textos.get(str(roi.ROIName), {}).get("tipo_rt", "")
+                        if _obs.get(_cru_da_roi):
+                            _usadas_obs.add(_cru_da_roi)
+                            o.ROIObservationDescription = _obs[_cru_da_roi]
+                        obs.append(o)
+                        continue
                     _r = _por_roi.get(str(getattr(roi, "ROIName", "")))
                     if _r and _r.get("cod") in ("duvidosa", "super_segmentada",
                                                 "interior_fora_da_janela"):
@@ -14904,31 +15334,15 @@ def build_rtstruct(clean_dir, masks, tasks=None, versao_worker="", origem=None,
         def _concluir_no_tps(dataset, laudo):
             if _terminais:
                 _terminal_no_tps(dataset, laudo)
-            if juncao_no_arquivo:
-                from radai_juncao import finalizar
-                try:
-                    nivel_juncao = fast_nivel if perfil_contornos == "fast" else 4
-                    resultado = finalizar(dataset, _cabecalhos_terminais, grade, mapa_nomes, ossos_juncao,
-                                          _plano, _dxdy, laudo.get("tps"),
-                                          nivel=nivel_juncao if mm_acabamento > 0 else 0)
-                except (ValueError, KeyError, AttributeError) as erro:
-                    resultado = {"aplicada": False, "motivo": "geometria incompatível (%s)" % erro}
-                if meta is not None:
-                    meta["juncao_tronco_medula"] = resultado
-                if log:
-                    if resultado["aplicada"]:
-                        log("Junção tronco-medula: %d cortes reconstruídos e relidos no RTSTRUCT."
-                            % len(resultado["fatias"]))
-                    else:
-                        log("Junção tronco-medula conservada: " + resultado["motivo"])
             if _prontos:
-                laudo["furos"] += _por_contornos_prontos(dataset, _prontos, _plano, laudo.get("tps"))
+                from radai_rt import PROCEDENCIA_SUBPIXEL_VASOS
+                laudo["furos"] += _por_contornos_prontos(dataset, _prontos, _plano, laudo.get("tps"), contornos_subpixel)
             if _limite_dos_vasos:
                 laudo["furos"] += _tirar_coracao_dos_vasos(
                     dataset, mapa_nomes, _cortar, _limite_dos_vasos, laudo.get("tps") == TPS_MONACO, log)
                 if _limite_dos_vasos not in mapa_nomes.values():
                     _tirar_roi_do_dataset(dataset, _limite_dos_vasos)
-        _extra_final = {"finalizar": _concluir_no_tps} if _terminais or juncao_no_arquivo or _prontos or _limite_dos_vasos else {}
+        _extra_final = {"finalizar": _concluir_no_tps} if _terminais or _prontos or _limite_dos_vasos else {}
         if cache_aneis is not None:
             _extra_final.update(tps=cache_aneis.tps, cache_aneis=cache_aneis)
         if _vazias:
@@ -15574,7 +15988,9 @@ def _canonico(v):
 
 MODULOS_DO_POS = ("radai_skin", "radai_constructs",
                   "radai_hnlnl", "radai_geom", "radai_names",
-                  "radai_plausibility", "radai_output", "radai_vasos")
+                  "radai_plausibility", "radai_output", "radai_vasos", "radai_esofago",
+                  "radai_constritores", "radai_juncao", "radai_axila", "radai_axila_mapa", "radai_axila_vizinhas",
+                  "radai_axila_niveis", "radai_axila_iv", "radai_axila_mamaria", "radai_alisa3d")
 RAIZES_DO_POS_NO_MOTOR = ("ORDEM_DO_FULL", "CONSTRUCOES", "preparar_full",
                           "aplicar_regras_de_gravacao", "selecionar_do_full",
                           "build_rtstruct")
@@ -15671,7 +16087,7 @@ VERSAO_DA_RECEITA_POS: str
 
 
 def __getattr__(nome):
-    # GUARDA: a receita le e analisa a fonte de nove modulos; so na primeira
+    # GUARDA: a receita le e analisa a fonte de onze modulos; so na primeira
     # leitura, e nao em todo `import engine`.
     if nome == "VERSAO_DA_RECEITA_POS":
         v = receita_do_pos()

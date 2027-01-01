@@ -144,9 +144,9 @@ class Diagnostics(unittest.TestCase):
         d = self.check_archive(next(self.root.glob('*.zip')))
         self.assertIsNone(d['feedback']['last_30_days'])
 
-    def test_missing_history_is_unknown_and_no_consent(self):
+    def test_missing_history_is_unknown_and_this_version_never_sends_alone(self):
         (self.root / 'registro/feedback-v1.sqlite3').unlink()
-        (self.root / 'radai_watcher.config').write_text('ENVIO_EXTERNO=1\n')
+        (self.root / 'radai_registro.py').write_text('')
         web = self.root / 'forge/web'
         (web / 'index.html').write_text('<link href="forge.css"><link href="portal.css">' +
             ''.join(f'<script src="{name}.js"></script>' for name in ('validacao','portal','forja','forge')))

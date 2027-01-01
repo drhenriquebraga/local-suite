@@ -250,7 +250,7 @@
     }
     if (update.state === 'busy') {
       if (state.confirm) {
-        view('confirm', 'O trabalho em andamento será interrompido e o turno da noite será encerrado. Solicite novamente os itens cancelados do NEURO RT.',
+        view('confirm', 'O trabalho em andamento será interrompido e a Ronda Automática será encerrada. Solicite novamente os itens cancelados do NEURO RT.',
           [['interromper', 'Interromper e atualizar', 'perigo'], ['back', 'Voltar']]);
       } else {
         view('busy', 'Atualizar agora interromperia isso. A atualização pode esperar terminar, ou interromper agora.',

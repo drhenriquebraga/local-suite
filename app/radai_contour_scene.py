@@ -65,10 +65,15 @@ def _original_surface(session, number, roi, target):
     try:
         points, faces, _ = recon.malha_da_estrutura(
             rings, np.arange(shape[2])*spacing[2], teto_triangulos=target,
-            face_externa=recon.e_casca(roi['name']))
+            face_externa=recon.e_casca(roi['name']), **recon.opcoes_da_malha(roi['name'], rings))
     except ValueError:
         return None
     check_preview()
+    if not len(faces) and getattr(session, 'leitura', False):
+        # GUARDA: peça menor que a célula some inteira do 3D; a célula acompanha o lado menor dela, como em malhas.bin.
+        side = min(float(np.ptp(p[:, :2], axis=0).min()) for p in rings)
+        points, faces, _ = recon.malha_da_estrutura(rings, np.arange(shape[2])*spacing[2], teto_triangulos=target,
+                                                    passo_mm=max(side / 6, .05), suavizar_mm=0)
     if not len(faces):
         return None
     return g['origin'] + points @ g['direction'].T, faces
@@ -127,6 +132,11 @@ def scene(session,known=None,rois=None,studio=None):
 
         for old in session.mesh_cache.keys() - set(rois):
             session.mesh_cache.pop(old)
+    if getattr(session,'leitura',False):
+
+        for number in {*(session.rois if rois is None else rois),*(studio or ())}:
+            check_preview()
+            session.study_layer(number)
     meshes,skipped,total=[],[],0
     def add_original_lines(number, roi):
         nonlocal total
@@ -163,6 +173,8 @@ def scene(session,known=None,rois=None,studio=None):
                 if surface is None:
                     m=session.mask(number)
                     occupied=[np.flatnonzero(np.any(m,axis=tuple(j for j in range(3) if j!=i))) for i in range(3)]
+                if surface is None and not len(occupied[0]) and getattr(session,'leitura',False):
+                    skipped.append(dict(roi=number,reason='EMPTY_STRUCTURE'));continue
                 if surface is None and not len(occupied[0]):
                     cached=dict(vertices=[],faces=[],coordinate_system='LPS_mm',geometry_revision=session.revision)
                 else:

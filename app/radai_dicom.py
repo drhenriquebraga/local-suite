@@ -27,15 +27,10 @@ PASTA_NOSSA = "_RadAI"
 
 
 def nome_de_pessoa(valor):
+    """O nome como o exame o traz, sobrenome antes, sem o sinal que separa as partes. Vale em toda tela e na fila."""
     try:
-        if valor is None:
-            return ""
-        partes = [p.strip() for p in str(valor).split("^")]
-        familia = partes[0] if partes else ""
-        dados = " ".join(x for x in partes[1:3] if x)
-        nome = ("%s %s" % (dados, familia)).strip()
-        return " ".join(nome.split())[:60]
-    except Exception:
+        return " ".join(str(valor or "").replace("^", " ").split())
+    except (ValueError, UnicodeError):
         return ""
 
 
@@ -412,6 +407,7 @@ def _e_colorida(arquivo):
 
 def _ler_arquivo(caminho, nome, series, ignorados, aceitar_cabecalho=None):
     import pydicom
+    import radai_multiquadro
     vale, porque = vale_abrir(caminho)
     if not vale:
         ignorados.append((nome, porque))
@@ -432,6 +428,15 @@ def _ler_arquivo(caminho, nome, series, ignorados, aceitar_cabecalho=None):
     except Exception as e:
         ignorados.append((nome, u"%s" % type(e).__name__))
         return
+    _registrar_corte(ds, caminho, pixel, series)
+    quadros = radai_multiquadro.quadros_do_cabecalho(ds)
+    if quadros:
+        series[uid]["arquivos"][-1].update(
+            quadros=quadros, parte=radai_multiquadro.parte_do_cabecalho(ds))
+
+
+def _registrar_corte(ds, caminho, pixel, series):
+    uid = str(ds.SeriesInstanceUID)
     s = series.setdefault(uid, {
         "uid": uid,
         "descricao": str(getattr(ds, "SeriesDescription", "") or ""),
@@ -444,7 +449,7 @@ def _ler_arquivo(caminho, nome, series, ignorados, aceitar_cabecalho=None):
     })
     if "nome" not in s:
         try:
-            s["nome"] = " ".join(str(ds.get("PatientName", "")).replace("^", " ").split())
+            s["nome"] = nome_de_pessoa(ds.get("PatientName", ""))
         except (ValueError, UnicodeError):
             s["nome"] = ""
     s["arquivos"].append({
@@ -802,6 +807,7 @@ def _laudo_inclinacao(arqs, enc, achados, parar=None):
 
 
 def conferir(serie, parar=None):
+    import radai_multiquadro
     verificar_leitura(parar)
     arqs = serie.get("arquivos") or []
     achados, enc = [], {}
@@ -812,6 +818,18 @@ def conferir(serie, parar=None):
     primeiro = arqs[0]
     enc[u"Modalidade"] = serie.get("modalidade") or u"—"
     enc[u"Cortes"] = len(arqs)
+    unico = radai_multiquadro.recusa_da_serie(serie)
+    if unico:
+        enc[radai_multiquadro.CAMPO_QUADROS] = sum(a.get("quadros") or 0 for a in arqs)
+        achados.append(_achado(False, unico[0], resolve=False, alerta=True,
+                               impede=True, o_que_faz=unico[1]))
+        return {"achados": achados, "encontrado": enc, "pode_converter": False,
+                "resolvidos": 0, "precisam_decisao": 0, "alertas": [unico[0]],
+                "n_alertas": 1, "ok": 0}
+    separada = serie.get("separada")
+    if separada:
+        enc[radai_multiquadro.CAMPO_ORIGEM] = radai_multiquadro.TEXTO_ORIGEM % (
+            separada["quadros"], separada["volume"], separada["volumes"])
 
     incompletos = [(k, a.get("pixel")) for k, a in enumerate(arqs)
                    if a.get("pixel")]
@@ -941,6 +959,8 @@ def conferir(serie, parar=None):
                           u"Cada corte segue na posição que declara, com o "
                           u"alerta gravado no DICOM — na fusão, esse corte "
                           u"aparece deslocado em relação aos vizinhos"))
+    elif separada and len(pos) == len(arqs):
+        enc[u"Espaçamento entre cortes"] = u"não dá para calcular"
     elif arqs:
         enc[u"Espaçamento entre cortes"] = u"não dá para calcular"
         _geo = geometria_assumida(serie)
@@ -998,6 +1018,13 @@ def conferir(serie, parar=None):
         enc[u"Reescala (slope/intercept)"] = u"%s / %s" % (
             u"%g" % slope if slope is not None else u"—",
             u"%g" % inter if inter is not None else u"—")
+    if separada and len(set((a["slope"], a["intercept"]) for a in arqs)) > 1:
+        inclinacoes = [a["slope"] for a in arqs if a["slope"] is not None] or [1.0]
+        achados.append(_achado(
+            False, radai_multiquadro.ALERTA_REESCALA,
+            radai_multiquadro.DETALHE_REESCALA % (u"%g" % min(inclinacoes),
+                                                  u"%g" % max(inclinacoes)),
+            resolve=False, o_que_faz=radai_multiquadro.FAZ_REESCALA))
 
     fr = sorted(set(a["frame_ref"] for a in arqs))
     sem_fr = sum(1 for a in arqs if not a["frame_ref"])
@@ -1494,6 +1521,12 @@ def converter(serie, destino, laudo=None, aceitar=None, log=None,
             u"corte %d): nada foi gravado. Copie ou exporte a serie de novo "
             u"da origem." % (len(_incompletos), _incompletos[0] + 1))
 
+    # GUARDA: o arquivo com vários quadros não chega ao destino, nem com laudo que não o acusa.
+    import radai_multiquadro
+    _unico = radai_multiquadro.recusa_da_serie(serie)
+    if _unico:
+        raise Recusa(_unico[0])
+
     _pastas = set()
     for _a in arqs:
         try:
@@ -1654,6 +1687,7 @@ def recibo(serie, resultado, laudo=None, aceitos=None, quem=u"",
     resolvidos = [a["titulo"] for a in achados
                   if (not a.get("ok")) and a.get("resolve") is True]
     aceitos = sorted(set(aceitos or resultado.get("aceitos") or ()))
+    separada = {"separada": dict(serie["separada"])} if serie.get("separada") else {}
     return {
         "versao_recibo": VERSAO_RECIBO,
         "quando": _agora_local(),
@@ -1672,6 +1706,7 @@ def recibo(serie, resultado, laudo=None, aceitos=None, quem=u"",
         "aceitos": aceitos,
         "renomeados": list(renomeados or ()),
         "conferido": resultado.get("conferido") or "",
+        **separada,
     }
 
 

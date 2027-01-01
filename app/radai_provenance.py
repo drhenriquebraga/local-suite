@@ -43,13 +43,13 @@ AVISOS = {
     "refino": u"O refino por densidade não respondeu para algumas estruturas, "
               u"e a coluna do entregue pode estar incompleta nelas.",
     "nome_tps": u"O nome no TPS não respondeu para algumas estruturas.",
-    "cursor_processo": u"O vigia não informou o valor em uso: o valor "
+    "cursor_processo": u"O Vigia não informou o valor em uso: o valor "
                        u"mostrado veio do arquivo ou do padrão de fábrica.",
     "arquivo": u"Não consegui ler o arquivo de configuração.",
-    "limites": u"Não consegui ler o intervalo que o vigia aceita para a "
+    "limites": u"Não consegui ler o intervalo que o Vigia aceita para a "
                u"suavização.",
-    "cursor_limite": u"O valor lido está fora do intervalo que o vigia aceita, "
-                     u"e o vigia aplica o limite: a tela mostra o valor "
+    "cursor_limite": u"O valor lido está fora do intervalo que o Vigia aceita, "
+                     u"e o Vigia aplica o limite: a tela mostra o valor "
                      u"aplicado.",
     "tabela": u"O arquivo da tabela assinada existe e não foi lido: o motor "
               u"também não o lê, e vale o padrão de fábrica.",
@@ -132,7 +132,7 @@ def limites_do_cursor(fonte=None, chave="SUAVIZAR_MM"):
                              u"literais (%s)" % (chave, _erro(ex)))
         achados.add((lo, hi))
     if len(achados) != 1:
-        raise ValueError(u"%d chamada(s) de `_num` para %s no vigia"
+        raise ValueError(u"%d chamada(s) de `_num` para %s no Vigia"
                          % (len(achados), chave))
     r = achados.pop()
     if chave_cache is not None:

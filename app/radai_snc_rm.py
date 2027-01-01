@@ -103,14 +103,36 @@ def disponivel(raiz_suite=None, modelo=SYNTHSEG):
         return False
 
 
-def segmentar(stage, uid, log=None, *, modelo=SYNTHSEG, raiz_suite=None, pasta_trabalho=None, estruturas=None):
-    """Run one local model and return only requested, nonempty anatomical ROIs."""
+def _rodar_ate_cancelar(comando, stream, flags, cancelado):
+    from engine import Cancelado
+    with subprocess.Popen(comando, stdout=stream, stderr=subprocess.STDOUT, creationflags=flags) as filho:
+        fim = time.monotonic() + TETO_DO_MOTOR_S + 900
+        while True:
+            try:
+                return filho.wait(timeout=.5)
+            except subprocess.TimeoutExpired:
+                parou = cancelado()
+                if parou or time.monotonic() > fim:
+                    filho.kill()
+                    if parou:
+                        raise Cancelado('Neuroanatomia interrompida pelo operador.') from None
+                    return -1
+
+
+def segmentar(stage, uid, log=None, *, modelo=SYNTHSEG, raiz_suite=None, pasta_trabalho=None, estruturas=None, conjunto=None,
+              cancelado=None):
+    """Run one local model and return only requested, nonempty anatomical ROIs.
+
+    conjunto='estudo' returns one compact mask per native class, keyed by class_id, with the plugin's ROI names in meta['nomes'].
+    cancelado is polled while the model runs; when it returns true, the model is killed and engine.Cancelado is raised.
+    """
     import numpy as np
     if modelo not in GRUPOS:
         raise ValueError('Modelo de anatomia SNC desconhecido.')
+    completo = conjunto == 'estudo'
     destinos = list(NOMES_TPS) if estruturas is None else [key for key in NOMES_TPS if key in estruturas]
     meta = {'modelo': modelo, 'faltantes': [], 'nomes': {k: NOMES_TPS[k] for k in destinos}}
-    if not destinos:
+    if not destinos and not completo:
         return {}, meta
     root = _raiz(raiz_suite)
     if not disponivel(root, modelo):
@@ -120,10 +142,11 @@ def segmentar(stage, uid, log=None, *, modelo=SYNTHSEG, raiz_suite=None, pasta_t
     started = time.monotonic()
     if pasta_trabalho is not None:
         Path(pasta_trabalho).mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='snc-rm-', dir=pasta_trabalho) as tmp:
+    # GUARDA: o motor derrubado ainda pode segurar um arquivo, e a falha ao apagar esconderia o cancelamento.
+    with tempfile.TemporaryDirectory(prefix='snc-rm-', dir=pasta_trabalho, ignore_cleanup_errors=cancelado is not None) as tmp:
         job = Path(tmp)
         data = dict(stage=str(Path(stage).resolve()), uid=str(uid or ''), modelo=modelo,
-                    destinos=destinos, raiz_suite=str(root))
+                    destinos=destinos, raiz_suite=str(root), conjunto=conjunto, cancelavel=cancelado is not None)
         (job / 'entrada.json').write_text(json.dumps(data), encoding='utf-8')
         executable = root / 'python/python.exe'
         if not executable.is_file():
@@ -132,19 +155,24 @@ def segmentar(stage, uid, log=None, *, modelo=SYNTHSEG, raiz_suite=None, pasta_t
             log('NEURO RT: ' + modelo)
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
         # GUARDA: o teto de fora é maior; se vencesse primeiro, o motor filho ficaria rodando sem dono.
+        comando = [str(executable), '-I', '-B', str(Path(__file__).resolve()), str(job)]
         with (job / 'processo.log').open('wb') as stream:
             try:
-                codigo = subprocess.run([str(executable), '-I', '-B', str(Path(__file__).resolve()), str(job)],
-                                        stdout=stream, stderr=subprocess.STDOUT, creationflags=flags,
-                                        timeout=TETO_DO_MOTOR_S + 900).returncode
+                codigo = _rodar_ate_cancelar(comando, stream, flags, cancelado) if cancelado is not None else subprocess.run(
+                    comando, stdout=stream, stderr=subprocess.STDOUT, creationflags=flags, timeout=TETO_DO_MOTOR_S + 900).returncode
             except subprocess.TimeoutExpired:
                 codigo = -1
         if codigo:
             motivo = job / 'erro.txt'
             raise RuntimeError(motivo.read_text(encoding='utf-8') if motivo.is_file() else INTERROMPIDO)
         meta.update(json.loads((job / 'resultado.json').read_text(encoding='utf-8')))
-        masks = {key: np.load(job / (key + '.npy'), allow_pickle=False)
-                 for key in destinos if key not in meta['faltantes']}
+        if completo:
+            from engine import MascaraCompacta
+            masks = {key: MascaraCompacta.de(np.load(job / (key + '.npy'), allow_pickle=False))
+                     for key in meta['nomes'] if key not in meta['faltantes']}
+        else:
+            masks = {key: np.load(job / (key + '.npy'), allow_pickle=False)
+                     for key in destinos if key not in meta['faltantes']}
     meta['segundos'] = round(time.monotonic() - started, 3)
     return masks, meta
 
@@ -209,10 +237,17 @@ def _executar(job, pedido):
     result = validate_model_result(json.loads((job / 'model-result.json').read_text(encoding='utf-8')), spec)
     indices = {c['class_id']: c['value'] for c in spec['classes']}
     by_value = {indices[mask.class_id]: mask for mask in result.masks}
-    faltantes = []
-    for key, group in zip(NOMES_TPS, GRUPOS[modelo]):
-        if key not in pedido['destinos']:
-            continue
+    faltantes, extra = [], {}
+    if pedido.get('conjunto') == 'estudo':
+        from neuro_rt.roi_registry import make_roi_identity
+        from neuro_rt.study_protocols import ADVANCED
+        # GUARDA: sem o protocolo, o nome da ROI sai como código.
+        extra['nomes'] = {c['class_id']: make_roi_identity(modelo, c['class_id'], spec['revision'], protocol=ADVANCED).roi_name
+                          for c in spec['classes'] if c['value']}
+        grupos = {key: (indices[key],) for key in extra['nomes']}
+    else:
+        grupos = {key: group for key, group in zip(NOMES_TPS, GRUPOS[modelo]) if key in pedido['destinos']}
+    for key, group in grupos.items():
         bits = None
         for index in group:
             mask = by_value.get(index)
@@ -232,7 +267,7 @@ def _executar(job, pedido):
         else:
             np.save(job / (key + '.npy'), bits, allow_pickle=False)
     meta = dict(faltantes=faltantes, versao_neuro=installation['active_version'],
-                segundos_motor=inference_seconds, cortes=len(src['sop_uids']))
+                segundos_motor=inference_seconds, cortes=len(src['sop_uids']), **extra)
     (job / 'resultado.json').write_text(json.dumps(meta), encoding='utf-8')
 
 
@@ -240,7 +275,12 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     pasta = Path(sys.argv[1]).resolve()
     try:
-        _executar(pasta, json.loads((pasta / 'entrada.json').read_text(encoding='utf-8')))
+        pedido = json.loads((pasta / 'entrada.json').read_text(encoding='utf-8'))
+        if pedido.get('cancelavel'):
+            # GUARDA: quem cancela derruba só este processo; é o Job que leva junto o motor filho.
+            import radai_job
+            radai_job.armar_motor()
+        _executar(pasta, pedido)
     except Exception as exc:
         (pasta / 'erro.txt').write_text(str(exc)[:500], encoding='utf-8')
         raise

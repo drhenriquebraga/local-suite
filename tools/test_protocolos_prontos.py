@@ -14,7 +14,8 @@ os.environ["RADAI_CALIB_DIR"] = _cleanup.temporaria("radai_protocolos_prontos_")
 import radai_config as config
 import radai_sets as sets
 
-PRONTOS = ["exemplo_mama_direita", "exemplo_mama_esquerda", "exemplo_neuro_eixo"]
+PRONTOS = ["exemplo_mama_direita", "exemplo_mama_esquerda", "exemplo_mama_direita_drenagens",
+           "exemplo_mama_esquerda_drenagens", "exemplo_neuro_eixo"]
 
 
 class ProtocolosProntos(unittest.TestCase):
@@ -35,7 +36,7 @@ class ProtocolosProntos(unittest.TestCase):
     def ids(self, cfg):
         return [p["id"] for p in config.ler_protocolos(cfg)]
 
-    def test_estacao_nova_lista_os_tres_sem_gravar(self):
+    def test_estacao_nova_lista_os_exemplos_sem_gravar(self):
         cfg = self.estacao()
         self.assertEqual(self.ids(cfg), PRONTOS)
         self.assertEqual(config.protocolos_proprios("MR", cfg), [])
@@ -43,6 +44,24 @@ class ProtocolosProntos(unittest.TestCase):
         for p in config.ler_protocolos(cfg):
             self.assertFalse(config.conferir_protocolo(p, self.linhas)[1], p["nome"])
             self.assertFalse(sets.selecao_do_protocolo(p)["recusadas"], p["nome"])
+
+    def test_so_os_exemplos_com_drenagens_pedem_os_niveis_do_seu_lado(self):
+        import radai_axila
+        por = {p["id"]: p for p in config.protocolos_prontos()}
+        self.assertEqual({i: radai_axila.lados_do_protocolo(p) for i, p in por.items()},
+                         {**dict.fromkeys(PRONTOS, ()), PRONTOS[2]: ("right",), PRONTOS[3]: ("left",)})
+        for sem, com, lado in ((PRONTOS[0], PRONTOS[2], "right"), (PRONTOS[1], PRONTOS[3], "left")):
+            self.assertEqual(set(por[com]["estruturas"]) - set(por[sem]["estruturas"]), set(radai_axila.entregas((lado,))))
+            self.assertLessEqual(set(por[sem]["estruturas"]), set(por[com]["estruturas"]))
+
+    def test_lista_ja_gravada_fica_como_esta_e_os_novos_aparecem_em_duplicar(self):
+        cfg = self.estacao()
+        antiga = [p for p in config.ler_protocolos(cfg) if not p["id"].endswith("_drenagens")]
+        cfg.with_name(config.NOME_DOS_PROTOCOLOS).write_text(
+            json.dumps({"versao": 1, "prontos": True, "protocolos": antiga}), encoding="utf-8")
+        self.assertEqual(config.ler_protocolos(cfg), antiga)
+        copias = {p["cod"] for p in config.protocolos_padrao_como_proprios()}
+        self.assertLessEqual(set(PRONTOS[2:4]), copias)
 
     def test_editar_e_apagar_valem_como_nos_outros(self):
         cfg = self.estacao()
@@ -68,7 +87,7 @@ class ProtocolosProntos(unittest.TestCase):
         pacote = config.exportar_personalizadas(a)
         self.assertEqual([p["id"] for p in pacote["secoes"]["protocolos"]], PRONTOS)
         previa = config.transferir_personalizadas({"dados": pacote}, b, {"CT": self.linhas})
-        self.assertEqual((previa["novos"], previa["conflitos"], len(previa["iguais"])), ([], [], 3))
+        self.assertEqual((previa["novos"], previa["conflitos"], len(previa["iguais"])), ([], [], len(PRONTOS)))
 
         pacote["secoes"]["protocolos"] = [{"id": "x", "nome": "Outro", "modalidade": "CT",
                                            "estruturas": ["Heart_ai"], "merges": []}]
@@ -96,11 +115,13 @@ class ProtocolosProntos(unittest.TestCase):
         est.montar(app, str(cfg))
         api = TestClient(app)
         def padrao():
-            return [p["cod"] for p in api.get("/api/config/protocolos/padrao").json()["protocolos"] if p.get("exemplo")]
+
+            return [p["cod"] for p in api.get("/api/config/protocolos/padrao").json()["protocolos"]
+                    if p.get("exemplo") and p["cod"] != "exemplo_poupar_hipocampos"]
         self.assertEqual([p["id"] for p in api.get("/api/config/protocolos").json()["protocolos"]], PRONTOS)
         self.assertEqual(padrao(), [])
-        self.assertTrue(api.post("/api/config/protocolos/apagar", json={"id": PRONTOS[2]}).json()["ok"])
-        self.assertEqual(padrao(), PRONTOS[2:])
+        self.assertTrue(api.post("/api/config/protocolos/apagar", json={"id": PRONTOS[-1]}).json()["ok"])
+        self.assertEqual(padrao(), PRONTOS[-1:])
 
 
 if __name__ == "__main__":

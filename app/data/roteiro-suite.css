@@ -23,14 +23,26 @@
 .rt-tour img{display:block;width:100%;max-height:12rem;object-fit:contain;background:#0b1014;border-radius:10px}
 .rt-tour [hidden]{display:none!important}
 .rt-tour [role="status"]:empty{display:none}
+:root{
+  --rt-size:clamp(54.7px,15.84vmin,109.44px);
+  --rt-edge:clamp(16px,6.4vmin,48px)}
 .rt-launch{
-  --rt-size:clamp(60.8px,17.6vmin,121.6px);
-  --rt-edge:clamp(16px,6.4vmin,48px);
   position:fixed;left:calc(var(--rt-edge) + env(safe-area-inset-left,0px));
   bottom:calc(var(--rt-edge) + env(safe-area-inset-bottom,0px));
   z-index:80;display:grid;place-items:center;width:var(--rt-size);height:var(--rt-size);
   min-width:var(--rt-size);min-height:var(--rt-size);padding:6px;border:1px solid #79ccf0;border-radius:50%;overflow:hidden;background:linear-gradient(145deg,#fff 3%,#97edff 23%,#4288c9 47%,#0b254b 72%,#72bbf0 96%);color:white;box-shadow:inset 1px 2px 2px #fff9,inset -1px -2px 3px #001833b5,0 5px 16px #02152880;cursor:pointer;box-sizing:border-box}
 .rt-launch[hidden]{display:none!important}
+/* O item de baixo da barra ocupa 60 px. O ajudante fica acima dele, e os outros itens param antes do ajudante. Quando a barra rola, ele ganha a faixa de 56 px do fim dela. */
+@media(min-width:901px){
+  .rt-launch{transition:left .22s cubic-bezier(.22,1,.36,1),bottom .22s cubic-bezier(.22,1,.36,1),width .22s cubic-bezier(.22,1,.36,1),height .22s cubic-bezier(.22,1,.36,1),min-width .22s cubic-bezier(.22,1,.36,1),min-height .22s cubic-bezier(.22,1,.36,1)}
+  .rt-launch{bottom:50px}
+  .rt-launch.rt-na-barra{--rt-size:44px;left:6px;bottom:68px;padding:3px}
+  body:has(>.rt-launch:not([hidden])) .radai-menu>:nth-last-child(2){margin-bottom:max(56px,calc(var(--rt-size) - 2px))}
+  .rt-menu-cheio .rt-launch{--rt-size:44px;left:6px;bottom:6px;padding:3px}
+  .rt-menu-cheio body:has(>.rt-launch:not([hidden])) .radai-menu{border-bottom:56px solid var(--bg-1,#0a1120)}
+  .rt-menu-cheio body:has(>.rt-launch:not([hidden])) .radai-menu>:nth-last-child(2){margin-bottom:0}
+}
+@media(min-width:1350px){.rt-launch.rt-no-topo{--rt-size:42px;left:max(682px,calc(100% - 684px));top:3px;bottom:auto;padding:3px}}
 .rt-help .rt-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .rt-help .rt-actions button{margin:0;padding:10px 5px;font-size:14px;width:100%;white-space:normal}
 .rt-help .rt-actions .rt-hide{background:#152c45;border:1px solid #507694;color:#e0f3ff}
@@ -38,8 +50,9 @@
 .rt-launch:focus-visible{outline:3px solid #80e4ff;outline-offset:3px}
 .rt-tour .rt-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .rt-tour img.rt-portrait{width:88px;height:88px;flex:none;border-radius:14px;background:radial-gradient(ellipse at bottom,#145da4,#102443);object-fit:contain;object-position:center bottom}
-.rt-tour.rt-help,.rt-tour.rt-help:dir(ltr){position:fixed;inset:auto auto 14px 14px;margin:0;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 28px);font:15px/1.5 system-ui;text-align:left;background:#0d1b2e;color:#edf5ff;border-color:#315676}
+.rt-tour.rt-help,.rt-tour.rt-help:dir(ltr){position:fixed;inset:auto auto 14px 14px;margin:0;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 28px);font:15px/1.5 system-ui;text-align:start;background:#0d1b2e;color:#edf5ff;border-color:#315676}
 .rt-help article{gap:10px}.rt-help .rt-head{margin:-1.35rem -1.35rem 2px;padding:18px 18px 0 22px;background:radial-gradient(ellipse at right,#1767ae,#102c4d 65%)}
+.rt-help:dir(rtl) .rt-head{padding:18px 22px 0 18px;background:radial-gradient(ellipse at left,#1767ae,#102c4d 65%)}
 .rt-help .rt-head>div{padding-bottom:15px}
 .rt-help .rt-head img{background:none;width:98px;height:100px;align-self:flex-end;border-radius:0}
 .rt-help small{color:#8ce5ff;letter-spacing:.12em;font-weight:650;font-size:11px}
@@ -54,7 +67,47 @@
 .rt-help details p{color:#bdd1e5;margin:.6rem 0 .25rem;font-size:14px}
 .rt-help .rt-next{margin-top:6px;color:#082133;background:#87e2fa}
 @media(max-width:600px){.rt-tour.rt-help .rt-head{margin:-1rem -1rem 0}}
+.rt-launch.rt-ponto{overflow:visible}
+.rt-launch.rt-ponto::after{content:"";position:absolute;top:5%;right:5%;width:max(18%,12px);height:max(18%,12px);border-radius:50%;background:#ffb340;border:2px solid #0b254b;box-sizing:border-box}
+.rt-help .rt-explicar{grid-column:1/-1}
+.rt-tour.rt-help .rt-actions{position:sticky;bottom:0;margin:0 -1.35rem -1.35rem;padding:12px 1.35rem 1.1rem;background:#0d1b2e;border-top:1px solid #28405b}
+.rt-help-fala{padding:9px 12px;border-inline-start:3px solid #8addff;border-radius:6px;background:#132a44}
+.rt-help-fala p{color:#edf5ff;font-size:14px}.rt-help-fala p+p{margin-top:5px;color:#bdd1e5;font-size:13px}
+/* A camada fica acima de tudo para o toque explicar o controle em vez de acionar; o ajudante e a fala ficam sobre ela. */
+.rt-apontar{position:fixed;inset:0;z-index:2147483645;cursor:help}
+.rt-apontando .rt-launch{z-index:2147483646}.rt-apontando div.rt-balao{z-index:2147483647}
 .rt-tour-target{outline:3px solid var(--accent,#88d6b5)!important;outline-offset:3px}
+:is(dialog,div).rt-fala{
+  position:fixed;inset:auto;margin:0;padding:14px 16px;box-sizing:border-box;overflow:visible;
+  color:#edf5ff;background:#0f2440;border:1px solid #79ccf0;border-radius:18px;
+  box-shadow:0 14px 38px #000b;font-size:15px;line-height:1.45;
+  transform-origin:var(--rt-origem,0 100%)}
+.rt-fala::backdrop{background:none}
+dialog.rt-fala[open],div.rt-fala{animation:rt-fala-abre .44s cubic-bezier(.34,1.35,.64,1) both}
+dialog.rt-fala[open]>:not(.rt-fala-ponta),div.rt-fala>:not(.rt-fala-ponta){animation:rt-fala-texto .2s .18s ease-out both}
+dialog.rt-fala.rt-sem-ajudante{inset:0;margin:auto;width:fit-content;height:fit-content;max-width:min(420px,calc(100vw - 32px));transform-origin:50% 50%}
+.rt-fala>.rt-fala-ponta{position:absolute;left:var(--rt-x);top:var(--rt-y);width:18px;height:18px;margin:-9px 0 0 -9px;
+  background:inherit;border:solid #79ccf0;border-width:0 1px 1px 0;border-radius:0 0 4px 0;transform:rotate(45deg)}
+.rt-fala[data-lado=direita]>.rt-fala-ponta{border-width:0 0 1px 1px;border-radius:0 0 0 4px}
+.rt-fala[data-lado=abaixo]>.rt-fala-ponta{border-width:1px 0 0 1px;border-radius:4px 0 0 0}
+.rt-pergunta[open],.rt-balao{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.rt-fala-miolo{overflow:auto;min-height:0;overscroll-behavior:contain}
+.rt-fala-itens{margin:8px 0;padding-inline-start:18px;font-size:13px;overflow-wrap:anywhere}
+div.rt-balao{z-index:81;cursor:pointer;padding-inline-end:38px}
+.rt-fala-x{position:absolute;top:5px;inset-inline-end:5px;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:#b5cde6;font:20px/1 system-ui;cursor:pointer}
+.rt-fala-x:hover{color:#fff;background:#1c3b5c}.rt-fala-x:focus-visible{outline:2px solid #80e4ff}
+.rt-fala-acoes{display:flex;flex:none;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rt-fala p{margin:0;overflow-wrap:anywhere}.rt-fala p+p,.rt-fala ul+p{margin-top:6px;font-size:13px;color:#b5cde6}
+.rt-fala-texto{font-weight:600}
+.rt-curta .rt-fala-texto~*{display:none}
+div.rt-balao.rt-estreita{padding:11px 12px;padding-inline-end:32px;font-size:14px;line-height:1.4}
+.rt-fala-acoes button{font:inherit;color:inherit;cursor:pointer;min-height:38px;padding:7px 14px;border-radius:9px;border:1px solid #507694;background:#152c45}
+.rt-fala-acoes button:hover{background:#1c3b5c}.rt-fala-acoes button:focus{outline:2px solid #80e4ff;outline-offset:2px}
+.rt-fala-acoes button.rt-perigo{border-color:#e58a8a;color:#ffd9d9}
+body:has(.rt-fala[open],div.rt-fala) .rt-launch{animation:rt-falando .5s cubic-bezier(.2,1.25,.32,1);box-shadow:inset 1px 2px 2px #fff9,inset -1px -2px 3px #001833b5,0 0 0 4px #79ccf066,0 5px 16px #02152880}
+@keyframes rt-fala-abre{from{opacity:0;transform:scale(.12)}35%{opacity:1}to{opacity:1;transform:none}}
+@keyframes rt-fala-texto{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes rt-falando{40%{transform:scale(1.07)}}
 @keyframes suite-tour-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(max-width:600px){.rt-tour{inset:auto .45rem .45rem;margin:0 auto;width:calc(100% - .9rem)}.rt-tour article{padding:1rem}}
-@media(prefers-reduced-motion:reduce){.rt-tour[open]{animation:none}}
+@media(prefers-reduced-motion:reduce){.rt-launch{transition:none}.rt-tour[open],dialog.rt-fala[open],dialog.rt-fala[open]>:not(.rt-fala-ponta),div.rt-fala,div.rt-fala>:not(.rt-fala-ponta),body:has(.rt-fala[open],div.rt-fala) .rt-launch{animation:none}}

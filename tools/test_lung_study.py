@@ -15,6 +15,7 @@ import make_test_series
 import numpy as np
 import pydicom
 import radai_lung as lung
+from radai_lung_itv import Resultado
 
 
 class LungStudy(unittest.TestCase):
@@ -109,11 +110,13 @@ class LungStudy(unittest.TestCase):
             stack.enter_context(patch.object(radai_topography, "anatomia_da_base",
                  return_value=dict(regioes=["torax"], laudo=[], coracao_cm3=None, pescoco=(False, ""))))
             series = sorted(lung.varrer(base, cfg), key=lambda s:s["fase_respiratoria"])
-            fases = lung.rodar_4d(series, ids[0], ids[1], cfg, threading.Event(), events.append,
-                                  protocolo="torax_mama", esforco="maximo")
-            self.assertEqual(fases["estados_fases"], ["positivo", "positivo"], events)
+            for s in series:
+                s["_lung_id"] = s["uid"]
+            result = Resultado(series)
+            self.assertTrue(lung.rodar_4d(series, ids[0], cfg, threading.Event(), lambda *a: events.append(a),
+                                          lambda s, fase: result.receber(s["uid"], fase), protocolo="torax_mama", esforco="maximo"))
+            self.assertEqual([result.fases[i]["estado"] for i in ids[:2]], ["positivo", "positivo"], events)
             self.assertEqual(calls.count(lung.TASK), 2, calls)
-            self.assertEqual(fases["serie"]["uid"], ids[1])
             def check_file(path, uid):
                 ds = pydicom.dcmread(path)
                 ref = ds.ReferencedFrameOfReferenceSequence[0]
@@ -137,8 +140,9 @@ class LungStudy(unittest.TestCase):
                     self.assertIn("STUDY", files[0].name)
                 else:
                     self.assertIn("NOD", files[0].name)
-            self.assertTrue(fases["masks"])
-            lung.exportar(fases["serie"], fases["assinatura"], fases["masks"], cfg, fases["curvas"])
+            result.montar("N001", set(ids[:2]), 0, next(s for s in series if s["uid"] == ids[1]))
+            serie, grade, masks, textos, cores = result.entrega()
+            lung.exportar(serie, grade, masks, cfg, textos, cores)
             check_file(next(Path(series[1]["pasta"]).glob("RS_RadAI_ITV4D*.dcm")), ids[1])
 
 if __name__ == "__main__":

@@ -46,10 +46,10 @@ PORTA_JS_APROVADO = u"73a8cdf5e6f4cad43e7e78416b904c8fa561128e6dbfec2b806a7488cc
 ORDEM = ((u"bridge", u"/bridge", u"DicomBridge"),
          (u"autocontorno", u"/autocontorno", u"ContourLab"),
          (u"neuro", u"/neuro", u"NEURO RT"),
-         (u"lung", u"/lung", u"Pulmão"),
+         (u"estudo", u"/estudo", u"Estudo Anatômico"),
          (u"bolus", u"/bolus", u"3D Printed Bolus"),
          (u"forge", u"/forge", u"THE FORGE"))
-VIDRO = {u"bridge": 0, u"autocontorno": 1, u"neuro": 2, u"lung": 3,
+VIDRO = {u"bridge": 0, u"autocontorno": 1, u"neuro": 2, u"estudo": 3,
          u"bolus": 4, u"forge": 5}
 
 PROIBIDOS_NO_SCRIPT = (u"8777", u"8788", u"127.0.0.1", u"module-dialog",
@@ -427,7 +427,7 @@ def teste_a_pagina():
     orig = radai_menu.MODULOS_HOME
     try:
         radai_menu.MODULOS_HOME = (u"autocontorno", u"bridge", u"neuro",
-                                   u"lung", u"forge", u"bolus")
+                                   u"estudo", u"forge", u"bolus")
         h_isca = [re.search(r'href="([^"]*)"', a).group(1)
                   for _t, a, _c in _cartoes_da_porta(P.pagina())]
     finally:
@@ -437,13 +437,13 @@ def teste_a_pagina():
            any(u"target" in a for _t, a, _c in _cartoes_da_porta(
                p.replace(u'<a class="ls-card tool-card" href="/bridge"',
                          u'<a class="ls-card tool-card" target="_blank" href="/bridge"'))))
-    travado = dict(radai_modules.MODULOS[u"lung"], estado=u"EM BREVE")
-    origm = radai_modules.MODULOS[u"lung"]
+    travado = dict(radai_modules.MODULOS[u"estudo"], estado=u"EM BREVE")
+    origm = radai_modules.MODULOS[u"estudo"]
     try:
-        radai_modules.MODULOS[u"lung"] = travado
-        t = P.cartao(u"lung", 3)
+        radai_modules.MODULOS[u"estudo"] = travado
+        t = P.cartao(u"estudo", 3)
     finally:
-        radai_modules.MODULOS[u"lung"] = origm
+        radai_modules.MODULOS[u"estudo"] = origm
     checar(u"módulo que não navega sai sem href, com o estado escrito",
            u"href=" not in t and u"EM BREVE" in t and u'data-tool="3"' in t, t[:160])
 
@@ -520,20 +520,20 @@ def teste_a_pagina():
                u"data-ls-fim" not in c and u"ls-fim" not in c)
         checar(u"nome continua igual ao da trilha",
                re.sub(r"<[^>]+>", u"", nome) == dict((x,n) for x,_r,n in ORDEM)[k])
-    orig = radai_modules.MODULOS[u"lung"]
+    orig = radai_modules.MODULOS[u"estudo"]
     try:
-        radai_modules.MODULOS[u"lung"] = dict(orig, titulo=u"Neuro ")
-        t = P.cartao(u"lung", 3)
+        radai_modules.MODULOS[u"estudo"] = dict(orig, titulo=u"Neuro ")
+        t = P.cartao(u"estudo", 3)
     finally:
-        radai_modules.MODULOS[u"lung"] = orig
+        radai_modules.MODULOS[u"estudo"] = orig
     checar(u"  (isca) registro que não monta o nome da trilha não parte o nome",
-           u"ls-fim" not in t and u">Pulmão</span>" in t, t[-200:])
+           u"ls-fim" not in t and u">Estudo Anatômico</span>" in t, t[-200:])
 
     secao(u"LND-21/22: o ícone do Elastic pronto e a cena decorativa")
-    el = [c for _t, a, c in cs if u'data-mod="lung"' in a]
+    el = [c for _t, a, c in cs if u'data-mod="estudo"' in a]
     svg = re.search(r'(?s)<svg class="ls-icone.*?</svg>', el[0]) if el else None
-    checar(u"o ícone do Pulmão aparece no cartão e o SVG do Elastic está íntegro",
-           bool(svg) and svg.group(0) == P.icone(u"lung") and P.icone(u"elastic").count(u"<path") == 20)
+    checar(u"o ícone do Estudo Anatômico aparece no cartão e o SVG do Elastic está íntegro",
+           bool(svg) and svg.group(0) == P.icone(u"estudo") and P.icone(u"elastic").count(u"<path") == 20)
     checar(u"  (isca) o grupo vazio reprova",
            P.icone(u"bridge").count(u"<path") != 20)
     checar(u"a cena é aria-hidden e sem aria-label",
@@ -655,7 +655,7 @@ def _servir(ctx, paginas, reg, sem=()):
                           body=u'{"pid": 4321}')
         elif c == u"/api/janela/registrar":
             route.fulfill(status=200, content_type=u"application/json", body=u'{"ok": true}')
-        elif c in (u"/api/atualizar", u"/api/roteiro", u"/api/roteiro/interface"):
+        elif c in (u"/api/atualizar", u"/api/avisos", u"/api/novidades", u"/api/roteiro", u"/api/roteiro/interface", u"/api/watcher"):
             route.fulfill(status=200, content_type=u"application/json", body=u"{}")
         elif c == u"/api/encerrar":
             reg["encerrar"] = reg.get("encerrar", 0) + 1
@@ -981,7 +981,7 @@ def teste_a_engrenagem_e_o_fechar():
                    st == [False, False], repr(st))
             for k, _r, _n in ORDEM:
                 pg.hover(u'.ls-card[data-mod="%s"]' % k)
-            pg.click(u'.ls-card[data-mod="lung"]')
+            pg.click(u'.ls-card[data-mod="estudo"]')
             pg.wait_for_load_state("networkidle")
             pg.go_back(wait_until="networkidle")
             pg.reload(wait_until="networkidle")
@@ -1157,9 +1157,9 @@ def _sair_do_menu_pelo_tab(pg):
 
 
 PERMITIDOS = re.compile(r"^(/|/porta/[A-Za-z0-9.\-]+|/radai-idiomas\.js|/favicon\.\w+"
-                        r"|/api/versao|/api/pulso|/api/janela/estado|/api/janela/registrar"
+                        r"|/api/versao|/api/avisos|/api/pulso|/api/janela/estado|/api/janela/registrar"
                         r"|/api/desempenho/uso/painel_pronto|/api/roteiro/estilo\.css|/api/roteiro/interface\.js"
-                        r"|/api/atualizar|/api/roteiro|/api/roteiro/interface)$")
+                        r"|/api/atualizar|/api/novidades|/api/roteiro|/api/roteiro/interface|/api/watcher)$")
 
 
 def _pedidos_da_porta(nav, porta):
@@ -1179,7 +1179,7 @@ def teste_a_porta_nao_consulta_estado_clinico():
         p = _porta()
         ped = _pedidos_da_porta(nav, p)
         fora = [x for x in ped if not PERMITIDOS.match(x)]
-        checar(u"em 6 s, só /porta/*, idiomas, ícone e versão", not fora,
+        checar(u"em 6 s, só /porta/*, idiomas, ícone, versão e avisos", not fora,
                repr(ped))
         isca = p.replace(u"</body>", u"<script>fetch('/api/status')</script></body>")
         fora = [x for x in _pedidos_da_porta(nav, isca) if not PERMITIDOS.match(x)]
@@ -1390,7 +1390,7 @@ def _sem_o_script(nav, porta):
         menu.append(pg.evaluate(u"!!document.querySelector('[data-radai-power] .rx-fechar')"))
         pg.keyboard.press(u"Escape")
         pg.click(u"[data-radai-power] summary")
-        pg.click(u'.ls-card[data-mod="lung"]')
+        pg.click(u'.ls-card[data-mod="estudo"]')
         pg.wait_for_load_state("networkidle")
         url = pg.url.replace(_BASE, u"")
     finally:
@@ -1408,7 +1408,7 @@ def teste_a_porta_sem_o_script():
         checar(u"o rodapé à vista", r["p"] and r["a"], repr(r))
         checar(u"a engrenagem abre o menu e o Fechar nasce", menu == [True, True],
                repr(menu))
-        checar(u"o clique no cartão navega", url == u"/lung", url)
+        checar(u"o clique no cartão navega", url == u"/estudo", url)
         r, n, menu, url = _sem_o_script(nav, _como_botoes(p))
         checar(u"  (isca) cartões como <button> não navegam sem o script",
                url == u"/", url)

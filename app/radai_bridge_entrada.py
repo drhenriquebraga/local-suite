@@ -26,6 +26,7 @@ _ZIPS = {}
 _SESSOES = {}
 _CONVERSOES = {}
 _ANOTACOES = {}
+_SEPARACOES = set()
 
 
 class EntradaRecusada(Exception):
@@ -219,6 +220,20 @@ def nova_conversao():
     return token, pasta
 
 
+def nova_separacao(prefixo):
+    import tempfile
+    pasta = tempfile.mkdtemp(prefix=prefixo, dir=raiz())
+    with _TRAVA:
+        _SEPARACOES.add(pasta)
+    return pasta
+
+
+def apagar_separacao(pasta):
+    with _TRAVA:
+        _SEPARACOES.discard(pasta)
+    return apagar(pasta)
+
+
 def pasta_da_conversao(token):
     if not _SESSAO.match(str(token or "")):
         return None
@@ -339,7 +354,9 @@ def faxina(agora=None):
 
 def _apagar_aberturas():
     with _TRAVA:
-        pastas = list(_ZIPS.values()) + list(_CONVERSOES.values())
+        pastas = (list(_ZIPS.values()) + list(_CONVERSOES.values())
+                  + list(_SEPARACOES))
+        _SEPARACOES.clear()
         _ZIPS.clear()
         _CONVERSOES.clear()
         _ANOTACOES.clear()
@@ -379,7 +396,7 @@ def pasta_downloads():
                          (ctypes.c_ubyte * 8)(*g.bytes[8:]))
             p = ctypes.c_wchar_p()
             if ctypes.windll.shell32.SHGetKnownFolderPath(
-                    ctypes.byref(guid), 0x4000, None, ctypes.byref(p)) == 0:  # KF_FLAG_DONT_VERIFY
+                    ctypes.byref(guid), 0x4000, None, ctypes.byref(p)) == 0:
                 valor = p.value
                 ctypes.windll.ole32.CoTaskMemFree(p)
                 if valor:
@@ -616,7 +633,7 @@ def conferir_destinos(destinos):
                 u"fora dessa raiz — %s" % (motivo, destino[-80:]))
         if _dentro_do_root_do_vigia(destino):
             raise EntradaRecusada(
-                u"o destino fica dentro da pasta que o vigia processa: gravar "
+                u"o destino fica dentro da pasta que a Ronda Automática processa: gravar "
                 u"ali é escrever no share de produção. Escolha uma pasta fora "
                 u"dela — %s" % destino[-80:])
     return fora

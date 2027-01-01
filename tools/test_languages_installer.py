@@ -112,7 +112,10 @@ def teste_dicionario():
                  (u"Código original: Henrique Braga", "es"),
                  (u"Completo", "es"), (u"Cancelar", "es"), (u"Continuar", "es"),
                  (u"{0} de {1}", "es"), (u"{0} (opcional)", "es"), (u"{0}: instalado.", "es"),
-                 (u"ZIP…", "en"), (u"ZIP…", "es")}
+                 (u"ZIP…", "en"), (u"ZIP…", "es"),
+                 (u"E-mail", "fr"), (u"E-mail", "it"), (u"E-mail", "pl"), (u"País", "es"),
+                 (u"Médico", "es"), (u"Físico médico", "es"), (u"TI", "es"),
+                 (u"Dosimetrista", "es"), (u"Dosimetrista", "it")}
 
     LEGITIMAS.update((k,c) for k in (u"ZIP…", u"{0}/{1} MB")
                      for c in d["codigos"][1:])

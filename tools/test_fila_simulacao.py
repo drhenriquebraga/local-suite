@@ -587,6 +587,32 @@ def teste_a_serie_do_vigia_termina_e_o_manual_vem_em_seguida():
     _zerar()
 
 
+def teste_a_deteccao_da_escala_termina_e_o_lote_vem_em_seguida():
+    secao(u"A1b: a deteccao da escala do DicomBridge termina, e o lote vem logo depois")
+    _zerar()
+    m = (u"1.2.840.11.E", _pasta("a1e"))
+    F.pedir([{"uid": m[0], "pasta": m[1]}])
+    checar(u"cartao parado na fila nao segura a deteccao", F.tentar_a_vez("bridge-escala"))
+    checar(u"  e com ela rodando o vigia espera", F.tentar_a_vez("vigia") is False)
+    linhas, d = [], Duble()
+    cartao = lambda: [c for c in F.cards() if c["uid"] == m[0]][0]
+    with Lote(d, log=linhas.append) as lt:
+        lt.iniciar()
+        checar(u"o log do lote diz por quem ele espera",
+               esperar(lambda: any(u"deteccao da escala" in str(x) for x in linhas), 60), str(linhas))
+        checar(u"  e o cartao tambem", cartao().get("mensagem") == F.FRASE_ESPERA_A_ESCALA
+               and d.vistos == [], cartao().get("mensagem"))
+        F.soltar_a_vez("bridge-escala")
+        checar(u"a deteccao terminou: o lote roda em seguida",
+               esperar(lambda: d.vistos == [m[0]], 5), str(d.vistos))
+        esperar(lambda: not L.estado().get("rodando"))
+    checar(u"  e o aviso sai do cartao", cartao().get("mensagem") != F.FRASE_ESPERA_A_ESCALA,
+           cartao().get("mensagem"))
+    F.querer_a_vez("lote")
+    checar(u"com o lote querendo a vez, a deteccao espera", F.tentar_a_vez("bridge-escala") is False)
+    _zerar()
+
+
 def teste_o_cancelar_do_vigia_e_o_pausar_na_espera():
     secao(u"forcar a parada do vigia, e pausar enquanto espera")
     _zerar()
@@ -1405,6 +1431,7 @@ def main():
               teste_subir_e_descer_muda_a_ordem_do_trabalho,
               teste_o_dicombridge_enfileira_com_a_fila_rodando,
               teste_a_serie_do_vigia_termina_e_o_manual_vem_em_seguida,
+              teste_a_deteccao_da_escala_termina_e_o_lote_vem_em_seguida,
               teste_o_cancelar_do_vigia_e_o_pausar_na_espera,
               teste_a_fila_do_vigia_na_barra,
               teste_duas_estacoes_na_mesma_pasta,

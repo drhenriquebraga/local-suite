@@ -32,8 +32,9 @@ class CatalogoPessoal(unittest.TestCase):
 
     def test_copias_completas(self):
         for cod, n in dict(cabeca_pescoco=65, cabeca_pescoco_simples=53, cranio=17, sbrt_figado=41,
-                           abdome=36, coluna_rm=27, mama=18, exemplo_neuro_eixo=40,
-                           exemplo_mama_esquerda=17, exemplo_mama_direita=15).items():
+                           abdome=36, coluna_rm=27, mama=17, exemplo_neuro_eixo=40,
+                           exemplo_mama_esquerda=16, exemplo_mama_direita=15,
+                           exemplo_mama_esquerda_drenagens=22, exemplo_mama_direita_drenagens=21).items():
             with self.subTest(cod=cod):
                 p = self.copias[cod]
                 q, erros = cfg.conferir_protocolo(p, self.linhas[p["modalidade"]])
@@ -57,12 +58,14 @@ class CatalogoPessoal(unittest.TestCase):
             self.assertFalse(recusas)
             self.assertEqual(len(nomes), len(chaves)+len(achados))
         self.assertEqual({cod for cod,p in self.copias.items() if p.get("exemplo")},
-                         {"exemplo_mama_direita","exemplo_mama_esquerda","exemplo_neuro_eixo"})
+                         {"exemplo_mama_direita","exemplo_mama_esquerda","exemplo_mama_direita_drenagens",
+                          "exemplo_mama_esquerda_drenagens","exemplo_neuro_eixo","exemplo_poupar_hipocampos"})
         mama = set(self.copias["mama"]["estruturas"])
-        extras = {"Ventricle_L_ai","Ventricle_R_ai","PRV_DA_ai"}
+        extras = {"Ventricle_L_ai","PRV_DA_ai"}
+        self.assertNotIn("Ventricle_R_ai", mama)
         self.assertTrue(extras | {"Liver_ai","Spleen_ai","Esophagus_ai","Stomach_ai"} <= mama)
         self.assertEqual(set(self.copias["exemplo_mama_direita"]["estruturas"]),
-                         mama - {"Ventricle_L_ai","Ventricle_R_ai","Spleen_ai"})
+                         mama - {"Ventricle_L_ai","Spleen_ai"})
         self.assertEqual(set(self.copias["exemplo_mama_esquerda"]["estruturas"]),mama - {"Liver_ai"})
         for cod, p in self.copias.items():
             if p["modalidade"] == "CT" and "Heart_ai" in p["estruturas"]:
@@ -147,7 +150,7 @@ class CatalogoPessoal(unittest.TestCase):
 
     def test_pelve_dupla_e_ausente(self):
         nomes = [k+"_ai" for k in pelve.CHAVES_PESSOAIS]
-        self.assertEqual(len(set(nomes)), 19)
+        self.assertEqual(len(set(nomes)), 23)
         self.assertTrue(all(len(k)<=16 for k in nomes))
         p = pessoal(*nomes, "Brain_ai")
 
@@ -157,7 +160,7 @@ class CatalogoPessoal(unittest.TestCase):
             r = batch.previa_da_entrega(dict(modo="perso",modalidade="CT",protocolo_proprio="meu"))
             self.assertTrue(r["avisos_protocolo"])
             self.assertEqual([x["chave"] for x in r["oar"]["estruturas"]],["brain"])
-            self.assertEqual(len([l for l in cfg.linhas_da_tabela("CT")[0] if l.get("bloqueio") and l["nome_padrao"] in nomes]),19)
+            self.assertEqual(len([l for l in cfg.linhas_da_tabela("CT")[0] if l.get("bloqueio") and l["nome_padrao"] in nomes]),23)
         self.assertEqual(set(cfg.conferir_protocolo(p, self.linhas["CT"])[0]["estruturas"]),set(p["estruturas"]))
 
     def test_dicom_copia_e_selecao(self):

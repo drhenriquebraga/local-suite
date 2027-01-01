@@ -220,6 +220,147 @@ def _remendar_predicao_sequencial(mod):
     cls.predict_from_files = predict_from_files
 
 
+def modo_da_volta(ambiente=None):
+    """Como o mapa de rótulos sai da grade da rede para a da TC. RADAI_VOLTA_DA_REDE=vizinho repõe a conta da biblioteca, para medir."""
+    pedido = (os.environ if ambiente is None else ambiente).get("RADAI_VOLTA_DA_REDE") or ""
+    return "vizinho" if pedido.strip().lower() == "vizinho" else "linear"
+
+
+def _regua_da_volta(dentro, fora):
+    import numpy as np
+    # GUARDA: a régua é a da ida, o zoom do scipy sem grid_mode: os centros dos voxels das pontas coincidem.
+    # Com outra régua o contorno anda nos lados da TC.
+    x = np.arange(fora) * ((dentro - 1) / (fora - 1))
+    i = np.minimum(x.astype(np.intp), dentro - 2)
+    return i, (x - i).astype(np.float32), np.floor(x + 0.5).astype(np.intp)
+
+
+def volta_linear(rotulos, forma):
+    """Leva o mapa de rótulos da rede (x, y, z) à grade `forma`: interpolação linear de cada rótulo, com corte em 0,5.
+
+    O ponto da TC cai entre oito voxels da rede, e fica com o rótulo de maior peso. É o que passa de 0,5; onde três
+    se encontram e nenhum passa, é o maior deles, e por isso não sobra fresta entre vizinhos."""
+    import numpy as np
+    rede = np.asfortranarray(rotulos).T
+    (z0, pz, zv), (y0, py, yv), (x0, px, xv) = (_regua_da_volta(d, f) for d, f in zip(rede.shape, forma[::-1]))
+    tc = np.empty(forma[::-1], np.uint8)
+    plano, perto, visto = np.ix_(y0, x0), np.ix_(yv, xv), None
+    for z in range(len(tc)):
+        a, b = rede[z0[z]], rede[z0[z] + 1]
+        if visto != z0[z]:
+            visto, iguais = z0[z], a == b
+            iguais[:-1] &= iguais[1:] & (a[:-1] == a[1:])
+            iguais[:, :-1] &= iguais[:, 1:] & (a[:, :-1] == a[:, 1:])
+        corte = a[plano]
+        y, x = np.nonzero(~iguais[plano])
+        cantos = np.stack([m[y0[y] + j, x0[x] + i] for m in (a, b) for j in (0, 1) for i in (0, 1)])
+        pesos = np.stack([r * s * t for r in (1 - pz[z], pz[z]) for s in (1 - py[y], py[y]) for t in (1 - px[x], px[x])])
+        maior, dono, falta = np.zeros(len(x), np.float32), np.zeros(len(x), np.uint8), np.arange(len(x))
+        for i in range(8):
+            c = cantos[:, falta]
+
+            soma = (pesos[:, falta] * (c == c[i])).sum(0) + (c[i] > 0) * np.float32(1e-4)
+            sobe = soma > maior[falta]
+            maior[falta[sobe]], dono[falta[sobe]] = soma[sobe], c[i][sobe]
+            falta = falta[maior[falta] <= 0.5]
+        corte[y, x] = dono
+        # GUARDA: rótulo que perderia o corte inteiro (ponta de um voxel, estrutura fina) fica nele como na conta da biblioteca.
+        velho = rede[zv[z]]
+        for r in np.flatnonzero((np.bincount(velho.ravel(), minlength=256) > 0) & (np.bincount(corte.ravel(), minlength=256) == 0)):
+            corte[(velho == r)[perto]] = r
+        tc[z] = corte
+    for k, j, i in _pedacos_que_somem(rede, tc):
+        tc[np.ix_(zv == k, yv == j, xv == i)] = rede[k, j, i]
+    return tc.T
+
+
+def _pedacos_que_somem(rede, tc):
+    """Voxels da rede dos pedaços (nódulo pequeno, ponta solta) de que nada ficou na TC."""
+    import numpy as np
+    z, y, x = (np.rint(np.arange(d) * ((f - 1) / (d - 1))).astype(np.intp) for d, f in zip(rede.shape, tc.shape))
+    fica = rede == 0
+    for k in range(len(rede)):
+        fica[k] |= tc[z[k]][np.ix_(y, x)] == rede[k]
+    p = np.argwhere(~fica)
+    while len(p):
+
+        salvo = np.zeros(len(p), bool)
+        for d in np.ndindex(3, 3, 3):
+            q = tuple(np.clip(p + d - 1, 0, np.array(rede.shape) - 1).T)
+            salvo |= fica[q] & (rede[q] == rede[tuple(p.T)])
+        if not salvo.any():
+            break
+        fica[tuple(p[salvo].T)] = True
+        p = p[~salvo]
+    return p
+
+
+def _sem_volta_linear(img, forma):
+    """O motivo de este mapa voltar pela conta da biblioteca; vazio quando a interpolação serve."""
+    import numpy as np
+    rotulos, eixos = np.asanyarray(img.dataobj), np.abs(img.affine[:3, :3])
+    if rotulos.ndim != 3 or len(forma) != 3 or min(rotulos.shape) < 2 or min(forma) < 2:
+        return "a imagem tem um corte só ou não tem três dimensões"
+    if rotulos.dtype.kind not in "bui" or rotulos.min() < 0:
+        return "o mapa não é de rótulos inteiros"
+    if (eixos.sum() - np.trace(eixos)) > 1e-3 * np.trace(eixos):
+        return "a matriz da imagem é girada"
+    maior = rotulos.max()
+    if maior > 255:
+        return "o mapa passa de 255 rótulos"
+    if not any(((c > 0) & (c != maior)).any() for c in rotulos.T):
+        return "o mapa tem um rótulo só, ou nenhum"
+    return ""
+
+
+def _craniofacial_reusado():
+    return "1" in (os.environ.get("RADAI_ENSAIO_T4"), os.environ.get("RADAI_REUSAR_CRANIOFACIAL"))
+
+
+def _remendar_volta(modulo=None):
+    """Só a volta final do mapa entregue. O mapa grosseiro que acha o recorte segue pela biblioteca: outra caixa seria outra rede."""
+    import inspect
+    from functools import wraps
+    import nibabel as nib
+    import numpy as np
+    if modulo is None:
+        import totalsegmentator.nnunet as modulo
+    prever, reamostrar = modulo.nnUNet_predict_image, modulo.change_spacing
+    if getattr(reamostrar, "_radai_volta", False):
+        return
+
+    assinatura, entrega = inspect.signature(prever), [None]
+
+    @wraps(prever)
+    def prever_marcando(*args, **kwargs):
+        antes, k = entrega[0], assinatura.bind(*args, **kwargs).arguments
+        dentes = k.get("task_id") == 115 and _craniofacial_reusado()
+        entrega[0] = None if k.get("file_out") is None else "o mapa entregue também acha o recorte dos dentes" if dentes else ""
+        try:
+            return prever(*args, **kwargs)
+        finally:
+            entrega[0] = antes
+
+    @wraps(reamostrar)
+    def voltar(img_in, new_spacing=1.25, target_shape=None, order=0, **k):
+        if entrega[0] is None or order != 0 or target_shape is None or k.get("force_affine") is None:
+            return reamostrar(img_in, new_spacing, target_shape, order, **k)
+        t0 = time.monotonic()
+        try:
+            motivo = entrega[0] or _sem_volta_linear(img_in, target_shape)
+            if not motivo:
+                volta = nib.Nifti1Image(volta_linear(np.asanyarray(img_in.dataobj), tuple(target_shape)), k["force_affine"])
+                _linha(MARCA + "remendo|volta=linear|segundos=%.1f" % (time.monotonic() - t0))
+                return volta
+        except Exception as e:
+            motivo = "%s: %s" % (type(e).__name__, " ".join(str(e).split())[:120])
+        _linha(MARCA + "remendo|volta=vizinho|motivo=%s" % motivo)
+        return reamostrar(img_in, new_spacing, target_shape, order, **k)
+
+    voltar._radai_volta = True
+    modulo.nnUNet_predict_image, modulo.change_spacing = prever_marcando, voltar
+
+
 def _remendar_localizador(pasta, chave, modulo=None):
     """O python_api importa este símbolo a cada chamada. Só o mapa auxiliar é compartilhado."""
     import hashlib
@@ -241,10 +382,7 @@ def _remendar_localizador(pasta, chave, modulo=None):
         k = dict(sig.bind(*args, **kwargs).arguments)
         tarefa = k.get("task_id")
         gravar_entrega = k.get("file_out") is not None
-        craniofacial = ((os.environ.get("RADAI_ENSAIO_T4") == "1"
-                         or os.environ.get("RADAI_REUSAR_CRANIOFACIAL") == "1")
-                        and k.get("task_name") == "craniofacial_structures"
-                        and tarefa == 115)
+        craniofacial = _craniofacial_reusado() and k.get("task_name") == "craniofacial_structures" and tarefa == 115
         localizador = (not gravar_entrega and isinstance(tarefa, int)
                        and tarefa in (297, 298, 299, 300, 852) and k.get("crop") is None)
         if (not (craniofacial or localizador) or k.get("cascade") is not None
@@ -1614,6 +1752,13 @@ def principal(argv=None):
     remendar_estatistica()
     if preparado:
         aplicar_remendos()
+        if modo_da_volta() == "vizinho":
+            _linha(MARCA + "remendo|volta=vizinho|motivo=pedido por RADAI_VOLTA_DA_REDE")
+        else:
+            try:
+                _remendar_volta()
+            except (ImportError, AttributeError, TypeError, ValueError) as e:
+                _linha(MARCA + "aviso|volta=vizinho|motivo=o pacote mudou (%s)" % type(e).__name__)
     pasta = os.environ.get("RADAI_CACHE_LOCALIZADOR")
     chave = os.environ.get("RADAI_CHAVE_DA_ENTRADA")
     if pasta and chave and os.path.isdir(pasta):

@@ -76,6 +76,39 @@ class Motor89(unittest.TestCase):
                 self.assertTrue(np.array_equal(b[tuple(corte)], antes[tuple(corte)]))
                 self.assertNotIn("spinal_cord", E.DERIVADAS)
 
+    def test_a_divisa_e_o_fim_do_corpo_de_l2(self):
+
+        for sentido in (("sup", "ant", "esq"), ("inf", "post", "dir"), ("post", "inf", "esq"), ("ant", "esq", "sup")):
+            with self.subTest(sentido=sentido):
+                g = G.Grade((2.0, 2.0, 2.0), sentido)
+                eixos = [g.eixo_sinal(d) for d in ("sup", "ant", "esq")]
+                def monta(caixas, tamanho=(40, 40, 40)):
+                    m = np.zeros(tamanho, bool)
+                    for c in caixas:
+                        m[tuple(slice(*x) for x in c)] = True
+                    for k, (_e, s) in enumerate(eixos):
+                        if s < 0:
+                            m = np.flip(m, k)
+                    return np.ascontiguousarray(np.moveaxis(m, (0, 1, 2), [a for a, _s in eixos]))
+                medula = monta([((0, 40), (12, 18), (17, 23))])
+                corpo, espinhosa = ((16, 28), (19, 33), (12, 28)), ((10, 24), (2, 11), (18, 22))
+                cima, cauda, info = E.partir_medula_em_l2(medula, monta([corpo, espinhosa]), g)
+                self.assertTrue(np.array_equal(cima.cheia(), medula & monta([((16, 40), (0, 40), (0, 40))])))
+                self.assertTrue(np.array_equal(cauda.cheia(), medula & monta([((0, 16), (0, 40), (0, 40))])))
+                corte = [slice(None)] * 3
+                corte[info["eixo"]] = info["corte"]
+                self.assertTrue(np.array_equal(cauda.cheia()[tuple(corte)], medula[tuple(corte)]))
+
+                self.assertIsNone(E.partir_medula_em_l2(medula, monta([((0, 12), (19, 33), (12, 28))]), g))
+
+    def test_a_traqueia_perde_a_ilha_longe_do_tubo(self):
+        g = G.Grade((2.0, 1.5, 1.5), ("sup", "post", "esq"))
+        tubo = caixa((60, 40, 40), (2, 30), (14, 26), (14, 26))
+        perto, longe = caixa(tubo.shape, (32, 34), (17, 22), (17, 22)), caixa(tubo.shape, (50, 53), (17, 22), (17, 22))
+        masks = {"trachea": tubo | perto | longe}
+        E.aplicar_regras_de_gravacao(masks, g, externo=np.ones(tubo.shape, bool))
+        self.assertTrue(np.array_equal(masks["trachea"].cheia(), tubo | perto))
+
     def test_residuo_exige_duas_mascaras_e_preserva_heart(self):
         forma = (8, 16, 16)
         heart = caixa(forma, (2, 6), (5, 11), (5, 11))
@@ -149,7 +182,8 @@ class Motor89(unittest.TestCase):
                 modelo = caixa(f, (2, 12), (7, 25), (7, 26))
                 ga = caixa(f, (2, 12), (3, 6), (3, 6))
                 cord = caixa(f, (1, 13), (13, 18), (27, 32))
-                l2 = caixa(f, (6, 8), (16, 19), (27, 31))
+
+                l2 = caixa(f, (6, 8), (14, 16) if sagital else (16, 19), (27, 31))
                 d = {"heart": heart, "heart_model": modelo, "great_arteries": ga,
                      "spinal_cord": cord, "vertebrae_L2": l2}
                 with patch.object(E, "acabamentos_terminais", return_value={}):
@@ -271,7 +305,10 @@ class Motor89(unittest.TestCase):
                     b = s.mascara_de("cauda_equina") if s.resolver("cauda_equina") else np.zeros_like(antes)
                     self.assertTrue(np.array_equal(a | b, antes))
                     self.assertFalse((a & b).any())
-                    self.assertEqual(meta["acabamento_terminal"]["cauda_equina"]["dsc_uniao"], 1.0)
+                    if pos:
+                        self.assertEqual(meta["acabamento_terminal"]["cauda_equina"]["dsc_uniao"], 1.0)
+                    else:
+                        self.assertFalse(b.any())
                 _cleanup.apagar_arvore(str(Path(caminho).parent))
                 _cleanup.apagar_arvore(str(Path(anterior).parent))
 

@@ -14,6 +14,31 @@ def _favorita(valores):
     return radai_config.pasta_favorita_configurada(valores)
 
 
+def _watcher(valores):
+    """O que a estação guarda do Watcher, com o padrão no lugar do que falta."""
+    def inteiro(chave, padrao):
+        menor, maior = radai_config.FAIXA_DO_WATCHER[chave]
+        try:
+            return min(maior, max(menor, int(str(valores.get(chave) or "").split("#")[0].strip())))
+        except ValueError:
+            return padrao
+    aprovado = str(valores.get("WATCHER_APROVADO") or "").split("#")[0].strip()
+    return {"aprovado": {"1": True, "0": False}.get(aprovado), "ao_abrir": inteiro("WATCHER_AO_ABRIR", 1) == 1,
+            "dias": inteiro("WATCHER_DIAS", 5), "busca_min": inteiro("WATCHER_BUSCA_MIN", 5)}
+
+
+def _mudancas_do_watcher(pedido, valores):
+    """As chaves do Watcher que o pedido muda. Desmarcado na primeira configuração vale como recusa."""
+    atual = _watcher(valores)
+    liga = pedido.get("ligar") is True
+    quero = {"WATCHER_APROVADO": "1" if liga else "0", "WATCHER_AO_ABRIR": "1" if liga else "0"}
+    for chave, nome in (("WATCHER_DIAS", "dias"), ("WATCHER_BUSCA_MIN", "busca_min")):
+        quero[chave] = str(_watcher({chave: pedido.get(nome)})[nome])
+    tenho = {"WATCHER_APROVADO": {True: "1", False: "0"}.get(atual["aprovado"], ""), "WATCHER_AO_ABRIR": str(int(atual["ao_abrir"])),
+             "WATCHER_DIAS": str(atual["dias"]), "WATCHER_BUSCA_MIN": str(atual["busca_min"])}
+    return {k: v for k, v in quero.items() if tenho[k] != v}
+
+
 def estado(caminho):
     _t, valores = radai_config.ler_arquivo(caminho)
     tps = radai_config.tps_canonico(valores.get("TPS_DESTINO", u""))
@@ -21,7 +46,7 @@ def estado(caminho):
     # GUARDA: estação atualizada sem a resposta das conexões externas volta ao primeiro uso para responder.
     rebuild = radai_config.identificacao_local(valores)
     return {"feito": bool(tps) and envio is not None and bool(rebuild["clinica"]), "tps": tps, "pasta": _favorita(valores),
-            "envio": envio, "rebuild": rebuild,
+            "envio": envio, "rebuild": rebuild, "watcher": _watcher(valores),
             "rotulo": radai_config.rotulo_do_tps(tps),
             "tps_validos": list(radai_config.TPS_VALIDOS)}
 
@@ -40,6 +65,8 @@ def linha_do_registro(r):
                       else u"pasta favorita apagada")
     if "IN_HOUSE_REBUILD" in mudou:
         partes.append(u"identificação da instalação atualizada")
+    if any(k.startswith("WATCHER_") for k in mudou):
+        partes.append(u"configuração do Vigia gravada")
     if not partes:
         partes.append(u"pulado, sem mudanca" if r.get("pulou")
                       else u"sem mudanca")
@@ -69,7 +96,7 @@ def gravar_envio(caminho, permitir, modelo=u""):
     return True, {"ok": True, "envio": valor == "1", "mudou": [radai_config.CHAVE_ENVIO_EXTERNO]}
 
 
-def gravar(caminho, pasta=None, modelo=u"", validar=None, pular=False, rebuild=None):
+def gravar(caminho, pasta=None, modelo=u"", validar=None, pular=False, rebuild=None, watcher=None):
     validar = validar or radai_config.validar_favorita
     _t, valores = radai_config.ler_arquivo(caminho)
     mudancas = {}
@@ -108,12 +135,15 @@ def gravar(caminho, pasta=None, modelo=u"", validar=None, pular=False, rebuild=N
             mudancas["PASTA_FAVORITA"] = pasta
         elif atual:
             mudancas["PASTA_FAVORITA"] = u""
+    if isinstance(watcher, dict) and not pular:
+        mudancas.update(_mudancas_do_watcher(watcher, valores))
     if mudancas:
         ok, erro = radai_config.escrever(caminho, mudancas, modelo=modelo)
         if not ok:
             return False, {"ok": False, "erro": erro}
     final = pasta if "PASTA_FAVORITA" in mudancas else atual
-    return True, {"ok": True, "tps": tps, "pasta": final, "pulou": bool(pular),
+    depois = _watcher(dict(valores, **mudancas))
+    return True, {"ok": True, "tps": tps, "pasta": final, "watcher": depois["aprovado"] is True and depois["ao_abrir"], "pulou": bool(pular),
                   "mudou": sorted(mudancas), "laudo": laudo,
                   "envio": radai_config.envio_externo(caminho) is True}
 
@@ -212,7 +242,7 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
 
 <section class="pu-cx" aria-labelledby="pu_t" id="pu_cx_pasta">
  <h2><span id="pu_t" data-radai-frase>Pasta favorita</span><span class="pu-tag" data-radai-frase>Opcional</span></h2>
- <p data-radai-frase>A pasta favorita é onde os seletores de pasta abrem. Ela não muda a pasta que o vigia varre.</p>
+ <p data-radai-frase>Escolha a pasta onde chegam as TCs de simulação. Os seletores de pasta abrem nela, e é nela que o Vigia procura os exames.</p>
  <div class="pu-linha">
   <input id="pu_pasta" type="text" spellcheck="false" autocomplete="off" aria-labelledby="pu_t" placeholder="Nenhuma pasta selecionada">
   @FAV@
@@ -220,6 +250,8 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
  </div>
  <div class="pu-laudo" id="pu_laudo" aria-live="polite"></div>
 </section>
+
+@WATCHER@
 
 <p class="pu-anel" data-radai-frase>Os contornos em anel saem no padrão Eclipse / Monaco. Usa Xio / Focal? Ajuste em Configurações, na seção Geral.</p>
 
@@ -298,7 +330,8 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
   });
  }
  var clinica = document.getElementById('pu_clinica'), mudouRebuild = false;
- var pastaInicial = '';
+ var pastaInicial = '', mandaWatcher = false;
+ document.getElementById('pu_cx_watcher').addEventListener('input', function(){ mandaWatcher = true });
  function mostrarRebuild(){
   var nome = clinica.value.trim().replace(/\\s+/g, ' ');
   document.getElementById('pu_previa').textContent = (nome ? nome + ' • ' : '') + 'In-house rebuild from @ORIGEM@';
@@ -318,6 +351,10 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
   }
   var dados = {rebuild:{ativo:true, clinica:clinica.value}};
   if(pasta.value !== pastaInicial) dados.pasta = pasta.value;
+  if(mandaWatcher && window.radaiWatcher){
+   var w = window.radaiWatcher.valores('pu_');
+   dados.watcher = {ligar: w.ao_abrir, dias: w.dias, busca_min: w.busca_min};
+  }
   enviar(dados);
  });
  pular.addEventListener('click', function(){ enviar({pular: true}) });
@@ -356,6 +393,13 @@ PAGINA = u"""<!doctype html><html><head><meta charset="utf-8">
   if(!pasta.value) pasta.value = pastaInicial;
   if(!mudouRebuild) clinica.value = d.rebuild.clinica;
   pular.hidden = !d.rebuild.clinica;
+  // GUARDA: em estação já configurada, a caixa só vale se a pessoa mexer nela; sem isso, trocar a pasta ligaria o Watcher sem ninguém dizer sim.
+  if(!mandaWatcher && window.radaiWatcher){
+   var w = d.watcher || {};
+   mandaWatcher = !d.feito && w.aprovado === null;
+   window.radaiWatcher.preencher('pu_', {ao_abrir: w.aprovado === null ? !d.feito : w.aprovado && w.ao_abrir,
+                                         dias: w.dias, busca_min: w.busca_min});
+  }
   salvar.disabled = false;
   mostrarRebuild();
   var v = d ? d.envio : null;
@@ -379,12 +423,14 @@ def pagina():
         css = radai_ui.TOKENS + css
     except Exception:
         pass
-    p = com_canto(PAGINA.replace(u"@CSS@", css))
+    import radai_watcher_tela
+    p = com_canto(PAGINA.replace(u"@CSS@", css).replace(u"@WATCHER@", radai_watcher_tela.primeiro_uso_html()))
     try:
         import radai_ui as _ui
         p = _ui.aplicar(p.replace(u"@FAV@", _ui.botao_favorita(u"pu_pasta")))
     except Exception:
         p = p.replace(u"@FAV@", u"")
+    p = radai_watcher_tela.aplicar(p)
     try:
         import radai_languages as _idi
         p = _idi.so_traduzir(p)
@@ -459,7 +505,7 @@ def montar(app, caminho, modelo=u"", registrar=None, recarregar=None):
         if not isinstance(c, dict):
             c = {}
         ok, r = gravar(caminho, c.get("pasta"), modelo=modelo,
-                       pular=c.get("pular") is True, rebuild=c.get("rebuild"))
+                       pular=c.get("pular") is True, rebuild=c.get("rebuild"), watcher=c.get("watcher"))
         if not ok:
             return JSONResponse(r, status_code=400)
         if registrar:
@@ -470,6 +516,12 @@ def montar(app, caminho, modelo=u"", registrar=None, recarregar=None):
         if recarregar and r.get("mudou"):
             try:
                 recarregar()
+            except Exception:
+                pass
+        if r.get("watcher") and r.get("mudou"):
+            try:
+                import radai_rodadas
+                radai_rodadas.ligar(log=registrar)
             except Exception:
                 pass
         return r

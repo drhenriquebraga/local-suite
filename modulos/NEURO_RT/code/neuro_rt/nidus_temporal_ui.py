@@ -145,6 +145,7 @@ NIDUS_TEMPORAL_JS = r"""
    var result=await api('discover',{itens:rows.slice(0,128),ancora:anchor});if(!current())return;
    C.dialog=null;dialog.finish();
    if(!result.groups.length){status('Nenhuma sequência temporal compatível foi encontrada.');
+    if(window.radaiFala&&await radaiFala.dizer('nidus.sem_fases'))return;
     var note=label('p','TOF e 3SLAB são aquisições estáticas. Selecione uma sequência temporal adquirida, como TRICKS ou TWIST.');
     uiModal({titulo:'CINE de enchimento',no:note,largura:540});return}
    if(result.groups.length===1){C.group=result.groups[0];prepare()}else groupList(result.groups);

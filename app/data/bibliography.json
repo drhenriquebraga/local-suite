@@ -221,10 +221,28 @@
       "ano": "2011",
       "doi": "10.1016/j.ijrobp.2010.07.1977",
       "peso": "importante",
-      "mudou": "E a fonte da AUSENCIA de margem no esofago, que e decisao tao real quanto aplicar uma. A margem de parede existe para devolver o que o modelo nao ve, e o atlas manda contornar ate a adventicia: numa TC de planejamento, sem lumen contrastado, a borda que o modelo ja ve E a externa. Margem ali nao recupera parede -- invade o que esta em volta. A tabela tem tres entradas e o esofago nao e uma delas.",
+      "mudou": "E a fonte da AUSENCIA de margem no esofago, que e decisao tao real quanto aplicar uma. A margem de parede existe para devolver o que o modelo nao ve, e o atlas manda contornar ate a adventicia: numa TC de planejamento, sem lumen contrastado, a borda que o modelo ja ve E a externa. Margem ali nao recupera parede -- invade o que esta em volta. A tabela tem tres entradas e o esofago nao e uma delas. O mesmo atlas leva o contorno da medula ate o fim de L2, ou ate onde ela acaba: e ali, no fim do corpo de L2, que o motor passa de medula para cauda equina.",
       "categoria": "diretriz",
       "doi_lido_em": "CrossRef, 15/09/2026",
-      "lido": "PDF do atlas (Atlas for Lung, Proximal Bronchial Tree, Esophagus, Spinal Cord, Ribs, and Brachial Plexus); «out to the fatty adventitia» conferido no texto em 22/09/2026",
+      "lido": "PDF do atlas (Atlas for Lung, Proximal Bronchial Tree, Esophagus, Spinal Cord, Ribs, and Brachial Plexus); «out to the fatty adventitia» conferido no texto em 22/09/2026; «to the bottom of L2, or the level at which the cord ends», no texto aberto do PMC (PMC3933280), em 30/12/2026",
+      "influencia": [
+        "app/engine.py::MARGEM_OAR_MM",
+        "app/engine.py::partir_medula_em_l2"
+      ]
+    },
+    {
+      "id": "watase2018",
+      "titulo": "Carotid Artery Remodeling Is Segment Specific: An In Vivo Study by Vessel Wall Magnetic Resonance Imaging",
+      "autores": "Watase H, Sun J, Hippe DS, Balu N, et al.",
+      "revista": "Arteriosclerosis, Thrombosis, and Vascular Biology",
+      "ano": "2018",
+      "doi": "10.1161/ATVBAHA.117.310296",
+      "peso": "importante",
+      "mudou": "Dá a espessura da parede que a margem das carótidas precisa devolver. Em 525 pessoas, a área da luz e a área total da carótida comum deixam perto de 0,9 mm de parede (1,1 mm no ponto mais grosso), e na interna o valor é parecido. A rede já marca perto de 0,45 mm além da luz; por isso a margem das carótidas e das jugulares é de 0,5 mm, e não de 1 mm, que punha o contorno na gordura.",
+      "categoria": "",
+      "doi_lido_em": "no texto aberto do PMC (PMC5965674), em 30/12/2026",
+      "precisa_conferir": false,
+      "lido": "Texto aberto do PMC (PMC5965674), Tabela 1: áreas da luz e total e espessura máxima da parede por segmento, em 30/12/2026",
       "influencia": [
         "app/engine.py::MARGEM_OAR_MM"
       ]
@@ -560,6 +578,26 @@
         "pelve",
         "TC"
       ]
+    },
+    {
+      "id": "mckay2024",
+      "titulo": "MuscleMap: An Open-Source, Community-Supported Consortium for Whole-Body Quantitative MRI of Muscle",
+      "autores": "Marnee J. McKay, Kenneth A. Weber II, Evert O. Wesselink e colaboradores",
+      "revista": "Journal of Imaging",
+      "ano": "2024",
+      "doi": "10.3390/jimaging10110262",
+      "peso": "importante",
+      "mudou": "Os músculos do ombro e da parede do tórax, que limitam as drenagens da mama, vêm da rede do MuscleMap. O artigo apresenta o consórcio e o plano do conjunto aberto de músculos do corpo inteiro. A rede usada aqui é a versão 1.4, publicada depois no Zenodo, treinada em RM e TC.",
+      "lido": "Texto integral PMC11595196: introdução, objetivos do consórcio e as seções de anatomia regional, com a do ombro.",
+      "doi_lido_em": "Registro do CrossRef e do Europe PMC, em 31/12/2026.",
+      "influencia": [
+        "modelo:musculos_ombro"
+      ],
+      "temas": [
+        "mama",
+        "axila",
+        "TC"
+      ]
     }
   ],
   "modelos": [
@@ -684,6 +722,17 @@
       "url": "https://github.com/JHU-MICA/TwoStepMalePelvicCTSeg",
       "citar": "pemmaraju2024",
       "nota": "Pemmaraju et al. (2024) estudaram TCs de planejamento prostático. A aplicação em outras pelves exige revisão do contorno."
+    },
+    {
+      "registro": "musculos_ombro",
+      "nome": "MuscleMap 1.4 · músculos do ombro",
+      "papel": "Músculos que limitam os níveis das drenagens da mama na TC.",
+      "licenca_codigo": "MIT",
+      "licenca_pesos": "MIT",
+      "uso": "livre",
+      "url": "https://zenodo.org/records/21929873",
+      "citar": "mckay2024",
+      "nota": "McKay et al. (2024) apresentam o consórcio MuscleMap. A rede só roda quando uma drenagem da mama é pedida, e os músculos não são entregues como contorno."
     }
   ],
   "leituras_em_avaliacao": [

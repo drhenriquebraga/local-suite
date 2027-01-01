@@ -18,7 +18,7 @@
       "Windows x64 · plugin opcional"
     ],
     "versoes": [
-      "1.3.23"
+      "1.4.0"
     ],
     "observacoes": "O SETUP é disponibilizado como opção. As dez entradas de recursos do plugin se preparam separadamente do código. A instalação presente na estação pode ter versão diferente.",
     "perfis": [
@@ -471,7 +471,7 @@
     ],
     "versoes": [
       "4067bddc3c875af62c6917362661d3d3d1d0036b",
-      "NEURO RT 1.3.23"
+      "NEURO RT 1.4.0"
     ],
     "observacoes": "A ferramenta usa os traçados manuais e o algoritmo geométrico. O aviso Apache-2.0 do Nidus acompanha o plugin.",
     "perfis": [

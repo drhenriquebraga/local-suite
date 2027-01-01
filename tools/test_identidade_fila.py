@@ -49,9 +49,9 @@ class IdentidadeDaFila(unittest.TestCase):
                 manual = {}
                 lote._juntar(manual, ds, pasta)
                 self.assertEqual(vigia._rotulo_do_vigia(s), manual[s["uid"]]["nome"])
-                self.assertEqual(vigia._rotulo_do_vigia(s), "Ana Fantoma")
+                self.assertEqual(vigia._rotulo_do_vigia(s), "Fantoma Ana")
                 self.assertEqual(vigia._identificacao_da_serie(s), {
-                    "pid": "TESTE-42", "modalidade": "CT", "cortes": 1,
+                    "pid": "TESTE-42", "modalidade": "CT", "cortes": 1, "desc": "TC de teste",
                 })
                 self.assertEqual(vigia._rotulo_do_vigia(dict(s, nome="")), "TC de teste")
 
@@ -74,10 +74,10 @@ let LT_VARRE=null, LT_CARREGAR={parar(calado){assert.equal(calado, true)}};
 let dialogo, carga;
 function el(){return {value:'',focus(){}}}
 function _ltModo(){} function _ltFora(){} function _notaNoPopup(){} function _achouNaTela(){}
-function pintarTabela(){} function _tituloDoPasso2(){} function ltEscolha(){}
-function escolhaDe(){return {modo:'auto'}} function pintarCarrinho(){} function _achadosAPedir(){return []}
+function pintarTabela(){} function ftLimpar(){} function _tituloDoPasso2(){} function ltEscolha(){}
+function escolhaDe(){return {modo:'auto'}} function pintarCarrinho(){} function _achadosAPedir(){return []} function _faltaMarcarAchado(){return false}
 function payloadDaSerie(s){return {...s}} function uiPainel(o){dialogo=o}
-window.uiPainel=uiPainel;
+window.uiPainel=window.uiConfirmar=uiPainel;
 function fetch(url,op){assert.equal(url,'/api/lote/enfileirar'); carga=JSON.parse(op.body); return new Promise(()=>{})}
 """
         prova = """

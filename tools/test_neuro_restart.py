@@ -89,7 +89,7 @@ class Restart(unittest.TestCase):
         source = Path(_componentes.fonte('app/radai_watcher.py')).read_text(encoding='utf-8-sig')
         function = next(n for n in ast.parse(source).body
                         if isinstance(n, ast.FunctionDef) and n.name == 'o_que_segura_o_fechar')
-        namespace = {'STATE': {}, 'quem_esta_segmentando': lambda: None,
+        namespace = {'STATE': {}, 'quem_segura_a_estacao': lambda: None,
                      '_turno_segue_na_fila': lambda: False, 'sys': sys}
         exec(compile(ast.Module(body=[function], type_ignores=[]), '<watcher-fixture>', 'exec'), namespace)
         with patch.object(P, 'preparo_em_andamento', return_value=True):

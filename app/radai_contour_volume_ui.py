@@ -59,6 +59,16 @@ JS = r'''
    for(r=0;r<bz;r++)for(c=0;c<by;c++)m[r*by+c]=bit(bz-1-r,c,q);}
   return {mask:m,w:w,h:h,r0:r0,c0:c0};
  }
+ // Um bloco da máscara em bytes, x primeiro: a prévia de quem deforma trabalha nele.
+ function block(entry,low,dim){
+  var b=entry.box,out=new Uint8Array(dim[0]*dim[1]*dim[2]),x,y,z;if(!b[3])return out;
+  var end=function(o,n,k){return Math.min(b[o]+b[n],low[k]+dim[k])};
+  for(z=Math.max(b[0],low[2]);z<end(0,3,2);z++)for(y=Math.max(b[1],low[1]);y<end(1,4,1);y++){
+   var row=((z-b[0])*b[4]+y-b[1])*entry.rb,base=((z-low[2])*dim[1]+y-low[1])*dim[0]-low[0];
+   for(x=Math.max(b[2],low[0]);x<end(2,5,0);x++){var i=x-b[2];if((entry.bits[row+(i>>3)]>>(7-(i&7)))&1)out[base+x]=1;}
+  }
+  return out;
+ }
  // Marching squares binário com pontos médios, como skimage.find_contours(nível 0,5)
  // sobre a máscara com borda zerada; regiões cheias não se ligam pela diagonal.
  var SEG=[[],[3,2],[2,1],[3,1],[0,1],[0,1,3,2],[0,2],[0,3],[3,0],[0,2],[3,0,2,1],[0,1],[3,1],[1,2],[3,2],[]];
@@ -82,6 +92,6 @@ JS = r'''
   });
   return out;
  }
- window.RadaiEditorVolume={loadVolume:loadVolume,parseBits:parseBits,render:render,slice:slice,contours:contours};
+ window.RadaiEditorVolume={loadVolume:loadVolume,parseBits:parseBits,render:render,slice:slice,block:block,contours:contours};
 })();
 '''

@@ -292,6 +292,8 @@ def teste_grade():
             return (0.5, 1.0, 3.0)
         def GetDirection(self):
             return (1, 0, 0, 0, 1, 0, 0, 0, -1)
+        def GetOrigin(self):
+            return (0.0, 0.0, 90.0)
 
     g = G.Grade.de_sitk(_ImagemFalsa())
     checar("Grade.de_sitk inverte a ordem do spacing", g.spacing == (3.0, 1.0, 0.5),

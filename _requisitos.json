@@ -1,7 +1,7 @@
 {
  "_leia": "Impressao do que exige rede: bibliotecas, pesos e runtime. Se ela bate com a do pacote novo, a atualizacao e' copia de codigo -- sem internet e sem administrador. Ver build/requisitos.py.",
- "base_sem_perfis_ct": "e165a1b8fe077455a6496ebe0cbd0329937d13c3ebb5427fe3ce4efc2c12c169",
- "impressao": "77e9eea62abc5ec6f93d759c517f654dc2b553f1d17969b085e8a56d5ee60d91",
+ "base_sem_perfis_ct": "0747007bd487aad7f668fddd55c9fe27b5fbaafeb0e3c164540da962040a449f",
+ "impressao": "e322b8dee10133c0e7f6c9192ac085bfc02a38bc526f040e0d1361cd16a19853",
  "linhas_requirements": 21,
  "modelos": {
   "cads_558": "d625a43ef791754c",
@@ -12,6 +12,7 @@
   "jhu_rectum": "e24e25c341476c62",
   "moose": "d4bac151f6b069d8",
   "moose_ribs": "4631ea5a60810097",
+  "musculos_ombro": "911ec78f6eeae6f3",
   "nv_segment_ct": "0120d9cb9bf5693a",
   "totalsegmentator": "6ad826db695c884d"
  },
@@ -57,7 +58,7 @@
   "vertebrae_body",
   "vertebrae_mr"
  ],
- "versao": "10.1.2",
+ "versao": "10.2",
  "versoes": {
   "monai": "1.4.0",
   "nnunetv2": "2.7.0",

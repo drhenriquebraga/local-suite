@@ -29,10 +29,10 @@ def main():
         child=subprocess.Popen([sys.executable,"-B","-u",str(app/"radai_nv_click_worker.py"),str(bundle),folder],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,env=dict(os.environ,RADAI_NV_CPU="1" if args.cpu else "0"))
         try:
             for points,labels in [([[64,64,64]],[1]),([[64,64,64],[75,64,64]],[1,0])]:
-                # A fabricated sphere has no anatomical class; exercise the point head.
+
                 start=time.monotonic()
                 print(json.dumps({"input":{"points":points,"point_labels":labels}}),file=child.stdin,flush=True)
-                reply=json.loads(child.stdout.readline())
+                reply=next(r for r in map(json.loads,iter(child.stdout.readline,"")) if not r.get("ready"))
                 if not reply.get("ok"): raise RuntimeError(reply.get("error"))
                 prediction=np.load(Path(folder)/"result.npy",allow_pickle=False)
                 bits=(prediction!=0)&(prediction!=255)

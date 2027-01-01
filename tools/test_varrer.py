@@ -64,16 +64,16 @@ def teste_o_filtro_de_data_e_pela_pasta():
     tmp = _cleanup.temporaria("radai_varrer_")
     share = _arvore(tmp)
     d7 = V.iniciar("series", share, dias=7, em_segundo_plano=False)
-    checar(u"7 dias: só a série da pasta nova (a velha tem DICOM de hoje, "
-           u"e a pasta de 40 dias)", d7.get("series") == 1
-           and d7.get("fora_da_data") == 1,
-           json.dumps({k: d7.get(k) for k in ("series", "fora_da_data",
+    checar(u"7 dias: só a série da pasta nova é do período (a velha tem DICOM de hoje, "
+           u"e a pasta de 40 dias), e a velha entra depois", d7.get("no_periodo") == 1
+           and d7.get("series") == 2 and d7.get("fora_da_data") == 0,
+           json.dumps({k: d7.get(k) for k in ("series", "no_periodo", "fora_da_data",
                                                "erro")}))
     d0 = V.iniciar("series", share, dias=0, em_segundo_plano=False)
     checar(u"todas as datas: as duas", d0.get("series") == 2
            and d0.get("fora_da_data") == 0, str(d0.get("series")))
     d30 = V.iniciar("series", share, dias=30, em_segundo_plano=False)
-    checar(u"30 dias: a de 40 continua fora", d30.get("series") == 1)
+    checar(u"30 dias: a de 40 continua fora do período", d30.get("no_periodo") == 1)
     d5 = V.iniciar("series", share, dias=5, em_segundo_plano=False)
     checar(u"um valor fora da lista (5) vira o padrão de 7 dias",
            d5.get("dias") == V.DIAS_PADRAO == 7)
@@ -81,7 +81,7 @@ def teste_o_filtro_de_data_e_pela_pasta():
            tuple(V.DIAS_DO_FILTRO) == (-1, 1, 3, 7, 30, 0))
     from datetime import datetime, timedelta
     import radai_batch
-    # A seleção fica aberta perto da meia-noite e a leitura reutiliza a mesma referência.
+
     base = datetime(2026, 1, 2)
     referencia = (base + timedelta(hours=23, minutes=59)).timestamp()
     calend = os.path.join(tmp, "calendario")
@@ -94,7 +94,8 @@ def teste_o_filtro_de_data_e_pela_pasta():
         lista = radai_batch.listar_pastas_do_explorador(calend, dias=dias, referencia=referencia)
         lidas = V.iniciar("series", calend, dias=dias, opcoes={"referencia_filtro":referencia}, em_segundo_plano=False)
         checar("datas de calendário %s: pastas e DICOMs coincidem" % dias,
-               {p["nome"] for p in lista["pastas"]} == esperado and lidas["series"] == len(esperado))
+               {p["nome"] for p in lista["pastas"]} == esperado
+               and (lidas["series"] if lidas["no_periodo"] is None else lidas["no_periodo"]) == len(esperado))
     original = V.dentro_da_data
     try:
         V.dentro_da_data = lambda pasta, limite, fim=None: True
@@ -495,8 +496,9 @@ def _conferir_cancelamento_visivel(pg, reg):
     pg.evaluate("window.__expl=uiExplorador({})")
     pg.wait_for_timeout(300)
     recentes=reg.get('/api/lote/pastas',[])[anteriores:]
-    checar(u"abrir o seletor enumera só as letras; a pasta favorita espera o clique",
-           len(recentes)==1 and recentes[0].get("unidades") and not recentes[0]["caminho"])
+    checar(u"abrir o seletor enumera as letras e vai direto à pasta favorita",
+           any(r.get("unidades") and not r["caminho"] for r in recentes)
+           and {r["caminho"] for r in recentes if r["caminho"]} <= {"Z:/pasta-indisponivel"}, recentes)
     pg.evaluate("window.__expl.fechar()")
     pg.evaluate("""() => {
       const el=document.createElement('div');

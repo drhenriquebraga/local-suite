@@ -96,6 +96,36 @@ def station():
     return ""
 
 
+_device = {"name": None}
+
+
+def station_device():
+    """Onde o Click AI roda nesta estação, ou None enquanto não se sabe."""
+    if _device["name"]:
+        return _device["name"]
+    with contextlib.suppress(Exception):
+        import radai_arranque
+        torch = radai_arranque.ULTIMO.get("torch") or {}
+        if torch.get("disponivel") is False and not torch.get("falha"):
+            return "cpu"
+    return None
+
+
+class _Progress(dict):
+    """Etapa e início de um pedido. A etapa só anda para a frente."""
+    ORDER = ("preparing", "opening", "searching", "drawing")
+
+    def advance(self, stage):
+        now = self.get("stage")
+        # GUARDA: cada bloco prepara e procura de novo; sem isto a tela voltaria à etapa de preparo no meio do desenho.
+        if now is None or self.ORDER.index(stage) > self.ORDER.index(now):
+            self["stage"] = stage
+
+
+def _elapsed(started):
+    return None if started is None else round(time.monotonic() - started, 1)
+
+
 def catalog(session, lang):
     reason = "NV_CT" if session.geo["headers"][0].Modality != "CT" else station()
     if reason:
@@ -327,10 +357,17 @@ class Worker:
         self.closed = False
         self.execution = None
         self.peak_bytes = 0
+        self.warm = False
+        self.on_stage = None
+
+    def stage(self, name):
+        if self.on_stage:
+            self.on_stage(name)
 
     def stop_process(self):
         with self.guard:
             proc, self.process = self.process, None
+            self.warm = False
         if proc:
             with contextlib.suppress(OSError):
                 proc.kill()
@@ -359,6 +396,7 @@ class Worker:
                      creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),
                      env=dict(os.environ,RADAI_NV_CPU="1" if cpu else "0",PYTHONIOENCODING="utf-8"))
             proc = self.process
+        self.stage("searching" if self.warm else "opening")
         try:
             proc.stdin.write(json.dumps({"input":params})+"\n")
         except (OSError,ValueError):
@@ -372,6 +410,11 @@ class Worker:
 
         try:
             line = proc.stdout.readline()
+            # GUARDA: ao abrir, o motor avisa que está pronto antes da primeira resposta; tratar esse aviso como resposta perderia o contorno.
+            while line and json.loads(line).get("ready"):
+                self.warm = True
+                self.stage("searching")
+                line = proc.stdout.readline()
         except (OSError, ValueError):
             line = ""
         if not line:
@@ -443,7 +486,7 @@ def _lease(session, execution, check, wait=False):
         yield worker
     finally:
         with worker.guard:
-            worker.execution = None
+            worker.execution = worker.on_stage = None
             if not worker.closed:
                 worker.timer = threading.Timer(IDLE_SECONDS, _expire, args=(session.id, worker))
                 worker.timer.daemon = True
@@ -519,6 +562,7 @@ def _predict(session, worker, geometry, check, codes, points=(), labels=(), iden
     if np.any(local < 0) or np.any(local >= volume.shape):
         fail("NV_POINT", "Refinamento fora da caixa.")
     check()
+    worker.stage("preparing")
     sampled, affine, model_points, step = model_input(volume, session.geo["spacing"], affine, local)
     nib.save(nib.Nifti1Image(np.asarray(sampled.T, dtype=np.float32), affine),
              str(worker.folder / "crop.nii.gz"))
@@ -527,6 +571,7 @@ def _predict(session, worker, geometry, check, codes, points=(), labels=(), iden
         params.update(points=model_points[:, ::-1].tolist(), point_labels=list(labels))
     check()
     result, device = worker.run(params)
+    _device["name"] = device
     check()
     if result.shape != sampled.shape:
         fail("NV_ERROR", "Geometria de saída incompatível.")
@@ -784,7 +829,8 @@ def _suggest(session, worker, check, progress, item, points, labels, mm, first, 
     check(total + n * (72 if n <= 512 * 1024 else 32))
     bits = suavizar_mascara(mask[box] != 0, mm, spacing)
     check()
-    return dict(bits=bits, slices=box, nv=item, clicks=len(points), blocks=blocks,
+    volume_ml = round(float(np.count_nonzero(bits)) * float(np.prod(spacing)) / 1000, 2)
+    return dict(bits=bits, slices=box, volume_ml=volume_ml, nv=item, clicks=len(points), blocks=blocks,
                 max_blocks=MAX_BLOCKS, truncated=bool(partial), smooth_mm=mm, device=device,
                 initial_contact=initial_contact)
 
@@ -803,11 +849,15 @@ def infer(session, data, parar=None):
             if extra:
                 session._memory(extra)
 
-    progress = dict(blocks=1, max_blocks=MAX_BLOCKS)
+    progress = _Progress(blocks=1, max_blocks=MAX_BLOCKS, started=start_time)
 
     def update(blocks):
         with session.lock:
             progress["blocks"] = blocks
+
+    def staged(name):
+        with session.lock:
+            progress.advance(name)
 
     with session.lock:
         check()
@@ -857,6 +907,7 @@ def infer(session, data, parar=None):
         with session.lock:
             check()
             session.nv_progress = progress
+            worker.on_stage = staged
             session.previews = {k: v for k, v in session.previews.items() if "nv" not in v}
         try:
             if wanted is None:
@@ -872,6 +923,7 @@ def infer(session, data, parar=None):
             indices = _indices_in_block(points, geometry[1])
             prompts = _prompts(points, labels, indices) if _uses_points(item) else ()
             first = _predict(session, worker, geometry, check, item.get("parts") or [wanted], *prompts)
+            staged("drawing")
             preview = _suggest(session, worker, check, update, item, points, labels, mm, geometry, first)
             elapsed = round(time.monotonic() - start_time, 2)
             _, peak = memory(session.id)
@@ -879,12 +931,14 @@ def infer(session, data, parar=None):
                                              preview["device"], elapsed, peak // (1024**2))
             with session.lock:
                 check(session.geo["volume"].size + preview["bits"].nbytes)
+                _spare_locked(session, preview)
                 mask = np.zeros(session.geo["volume"].shape, dtype=bool)
                 mask[preview["slices"]] = preview["bits"]
                 check()
                 token = secrets.token_urlsafe(24)
                 session.previews = {token: dict(mask=mask, roi=0, revision=session.revision, nv=item,
-                                                clicks=len(points), smooth_mm=mm, epoch=epoch, execution=execution)}
+                                                clicks=len(points), smooth_mm=mm, epoch=epoch, execution=execution,
+                                                stopped=preview.get("stopped", ()))}
                 _measure_crop("single", preview["device"], elapsed, [preview["initial_contact"]],
                               geometry[1], session.geo["volume"].shape)
                 return dict(preview_id=token, seconds=elapsed, **_details(preview))
@@ -896,8 +950,54 @@ def infer(session, data, parar=None):
                     session.nv_progress = None
 
 
+def _spare_locked(session, proposal):
+    """A sugestão para nas estruturas travadas. Chamar com a trava da sessão."""
+    if not getattr(session, "locked", None):
+        return []
+    bits = proposal["bits"]
+    names = proposal["stopped"] = session._spare(bits, proposal["slices"])
+    if names:
+        count = int(np.count_nonzero(bits))
+        if not count:
+            fail("LOCKED_FULL", "A sugestão ficou inteira dentro de uma estrutura travada.", 422)
+        proposal["volume_ml"] = round(count * float(np.prod(session.geo["spacing"])) / 1000, 2)
+    return names
+
+
+_following = set()
+
+
+def follow(session, job):
+    """Anota em que pé está o clique, para a página que recarregar no meio dele."""
+    click = session.click = dict(state="running")
+
+    def settle(done):
+        _following.discard(done)
+        error = EditError("NV_CANCEL", "Operação cancelada.", 409) if done.cancelled() else done.exception()
+        if error is None:
+            click.update(data=done.result())
+        else:
+            click.update(error_code=getattr(error, "code", "NV_ERROR"))
+        click.update(state="done", at=time.monotonic())
+    _following.add(job)
+    job.add_done_callback(settle)
+
+
+async def page_left(session, page):
+    """A conexão caiu: foi a página que saiu, e o clique continua, ou foi a pessoa que cancelou?"""
+    import asyncio
+    touched = getattr(session, "touched", None)
+    for _ in range(20):
+        if getattr(session, "left", None) is not None or getattr(session, "page", page) != page:
+            return True
+        if getattr(session, "touched", None) != touched:
+            return False
+        await asyncio.sleep(.05)
+    return False
+
+
 def _details(proposal):
-    return {key: proposal[key] for key in ("blocks", "max_blocks", "truncated", "smooth_mm", "device")}
+    return {key: proposal[key] for key in ("blocks", "max_blocks", "truncated", "smooth_mm", "device", "volume_ml")}
 
 
 def _queued(session, token):
@@ -969,6 +1069,12 @@ def apply(session, token, smooth_mm=0):
         mask = suavizar_mascara(mask, mm, session.geo["spacing"])
     if p["roi"]:
         fail("STALE_PREVIEW", "A prévia expirou.", 409)
+    if getattr(session, "locked", None):
+        # GUARDA: a trava pode ter sido posta depois da prévia; o que entra no caso é conferido de novo.
+        window = tuple(slice(0, n) for n in mask.shape)
+        session.stopped = session._spare(mask, window) or p.get("stopped", ())
+        if session.stopped and not mask.any():
+            fail("LOCKED_FULL", "A sugestão ficou inteira dentro de uma estrutura travada.", 422)
     # GUARDA: a sugestao aceita entra como estrutura nova; nome repetido ganha " (n)" no fim.
     name=nome_livre(session.rois,p["nv"].get("label") or p["nv"]["roi"])
     number=max(session.rois,default=0)+1
@@ -1010,8 +1116,10 @@ def _queue_of(key, create=False):
 
 
 def _public(job):
-    return {k:job.get(k) for k in ("job","label","state","error_code","preview_id","seconds","device","roi","group",
-                                   "blocks","max_blocks","truncated","smooth_mm")}
+    out = {k:job.get(k) for k in ("job","label","state","error_code","preview_id","seconds","device","roi","group",
+                                  "blocks","max_blocks","truncated","smooth_mm","stage","volume_ml")}
+    out["elapsed"] = _elapsed(job.get("started")) if job["state"] == "running" else None
+    return out
 
 
 def queue_state(session, data):
@@ -1019,11 +1127,19 @@ def queue_state(session, data):
     with session.lock:
         _token(session,data.get("csrf"))
         progress = getattr(session, "nv_progress", None)
-        status = {"jobs": [], "manual": dict(progress) if progress else None}
+        manual = None
+        if progress:
+            manual = {k: progress.get(k) for k in ("blocks", "max_blocks", "stage")}
+            manual["elapsed"] = _elapsed(progress.get("started"))
+        status = {"jobs": [], "manual": manual}
         q = _queue_of(session.id)
         if q is not None:
             with q.lock:
                 status["jobs"] = [_public(j) for j in q.jobs]
+        if data.get("click") is True:
+            click = getattr(session, "click", None)
+            status["click"] = click and dict({k: click[k] for k in ("state", "data", "error_code") if k in click},
+                                             ago=_elapsed(click.get("at")) or 0)
         return status
 
 
@@ -1045,10 +1161,10 @@ def enqueue(session, data):
             if q.closed: fail("NV_CANCEL","Operação cancelada.",409)
             if len(q.jobs) >= QUEUE_MAX:
                 fail("NV_BUSY","Aplique ou descarte uma sugestão antes de continuar.",409)
-            job = {"job":secrets.token_urlsafe(9),"label":wanted,"item":items[wanted],"point":point,
-                   "state":"queued","error_code":None,"preview_id":None,"seconds":None,"device":None,"roi":None,
+            job = _Progress({"job":secrets.token_urlsafe(9),"label":wanted,"item":items[wanted],"point":point,
+                   "state":"queued","stage":None,"started":None,"volume_ml":None,"error_code":None,"preview_id":None,"seconds":None,"device":None,"roi":None,
                    "group":None,"epoch":getattr(session,"nv_epoch",0),"smooth_mm":mm,
-                   "blocks":0,"max_blocks":MAX_BLOCKS,"truncated":False}
+                   "blocks":0,"max_blocks":MAX_BLOCKS,"truncated":False})
             q.jobs.append(job)
             if q.thread is None:
                 q.thread = threading.Thread(target=_serve_queue,args=(session,q),daemon=True)
@@ -1131,7 +1247,7 @@ def _again(q, job, error):
     """Falta de memória passa: a estrutura volta uma vez, sozinha, para o fim da fila. Chame com q.lock."""
     if error not in ("LOW_MEMORY", "RESOURCE_LIMIT") or job.get("again"):
         return False
-    job.update(state="queued", group=None, blocks=0, again=True)
+    job.update(state="queued", group=None, blocks=0, again=True, stage=None, started=None)
     q.jobs.remove(job)
     q.jobs.append(job)
     return True
@@ -1148,7 +1264,7 @@ def _serve_queue(session, q):
             q.execution = secrets.token_urlsafe(18)
             tag = q.execution if len(group) > 1 else None
             for job in group:
-                job.update(state="running", group=tag)
+                job.update(state="running", group=tag, stage="preparing", started=time.monotonic())
         error = "NV_ERROR"
         try:
             _run_group(session, q, group)
@@ -1197,6 +1313,13 @@ def _run_group(session, q, group):
                 raise
         time.sleep(.5)
     with _lease(session, execution, check, wait=True) as worker:
+        def staged(name):
+            with q.lock:
+                for job in group:
+                    if job["state"] == "running":
+                        job.advance(name)
+
+        worker.on_stage = staged
         single = len(group) == 1 and _uses_points(group[0]["item"])
         wanted = sorted({c for j in group for c in (j["item"].get("parts") or [j["label"]])})
         with q.lock:
@@ -1204,6 +1327,7 @@ def _run_group(session, q, group):
                 job["blocks"] = 1
         prompts = (points[:1], [1]) if single else ()
         prediction = _predict(session, worker, first, check, wanted, *prompts)
+        staged("drawing")
         measured = []
         for job in group:
 
@@ -1221,6 +1345,7 @@ def _run_group(session, q, group):
                                    [job["point"]], [1], job["smooth_mm"], first, prediction)
                 with session.lock:
                     validate(preview["bits"].nbytes)
+                    _spare_locked(session, preview)
                     token = secrets.token_urlsafe(24)
                     with q.lock:
                         if q.closed or job["state"] != "running":

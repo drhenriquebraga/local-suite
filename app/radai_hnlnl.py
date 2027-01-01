@@ -953,67 +953,299 @@ def _distancia_mm(a, b, grade):
     return float(dist[sel].min()) if sel.any() else 0.0
 
 
-VASOS_POR_NIVEL = {
-    4: ("internal_jugular_vein_left",),
-    5: ("internal_jugular_vein_right",),
-    6: ("internal_jugular_vein_left", "common_carotid_artery_left",
-        "internal_carotid_artery_left"),
-    7: ("internal_jugular_vein_right", "common_carotid_artery_right",
-        "internal_carotid_artery_right"),
-    8: ("internal_jugular_vein_left", "common_carotid_artery_left",
-        "internal_carotid_artery_left"),
-    9: ("internal_jugular_vein_right", "common_carotid_artery_right",
-        "internal_carotid_artery_right"),
-}
+VASOS_DA_BAINHA = ("internal_jugular_vein_", "common_carotid_artery_",
+                   "internal_carotid_artery_")
+NIVEIS_DA_BAINHA = {"left": (4, 6, 8, 10, 17), "right": (5, 7, 9, 11, 18)}
+VASOS_POR_NIVEL = dict((i, tuple(v + lado for v in VASOS_DA_BAINHA))
+                       for lado, niveis in NIVEIS_DA_BAINHA.items()
+                       for i in niveis)
 VASOS_DO_PESCOCO = tuple(sorted(set(v for vs in VASOS_POR_NIVEL.values()
                                     for v in vs)))
+# GUARDA: o VIb fica entre as duas carótidas comuns, e o VIIa termina na carótida interna: a parede medial dela é a divisa.
+NIVEIS_ENTRE_AS_CAROTIDAS = (15, 16)
 DISTANCIA_DO_VASO_MM = 3.0
+DISTANCIA_DO_TRECHO_MM = 8.0
+RAIO_DA_PONTE_MM = 8.0
+MEIO_PESCOCO_MM = 3.0
+PONTA_DO_NIVEL_MM = 6.0
+# GUARDA: o recorte tem de caber o vaso inteiro ao lado do nível; menor que isto, ele sai cortado reto.
+FOLGA_DOS_VIZINHOS_MM = 40.0
 
 
-def preencher_cavidade_vascular(rot, vasos, grade, log=None):
+def _fechar_no_plano(m, raio_mm, sp):
     import numpy as np
     from scipy import ndimage
-    rot = np.asarray(rot).copy()
+    p = [int(np.ceil(raio_mm / s)) + 2 for s in sp]
+    g = np.pad(m, [(p[0], p[0]), (p[1], p[1])])
+    cheio = ndimage.distance_transform_edt(~g, sampling=sp) <= raio_mm
+    dentro = ndimage.distance_transform_edt(cheio, sampling=sp) > raio_mm
+    return (dentro | g)[p[0]:-p[0], p[1]:-p[1]]
+
+
+def _corpo_do_nivel(nivel, sp):
+    """O maior pedaço do nível, sem o que pende dele por um pescoço fino."""
+    import numpy as np
+    from scipy import ndimage
+    g = np.pad(nivel, 1)
+    miolo = ndimage.distance_transform_edt(g, sampling=sp) > MEIO_PESCOCO_MM
+    grosso = miolo.any()
+    lab, _n = ndimage.label(miolo if grosso else g, np.ones((3, 3)))
+    corpo = lab == np.bincount(lab.ravel())[1:].argmax() + 1
+    if grosso:
+        corpo = ndimage.distance_transform_edt(~corpo, sampling=sp) <= MEIO_PESCOCO_MM
+    return corpo[1:-1, 1:-1] & nivel
+
+
+def _ponte_ate_o_corpo(nivel, vaso, sp):
+    """A gordura entre o corpo do nível e o que sobra fora dele: o vaso e o pedaço que a rede deixou solto ao lado."""
+    import numpy as np
+    from scipy import ndimage
+    ponte = np.zeros_like(nivel)
+    lab, n = ndimage.label(nivel, np.ones((3, 3)))
+    if n < 2 and not vaso.any():
+        return ponte
+    corpo = _corpo_do_nivel(nivel, sp)
+    solto = nivel & ~np.isin(lab, np.unique(lab[corpo]))
+    longe = ndimage.distance_transform_edt(~corpo, sampling=sp)
+    lab, n = ndimage.label(vaso | solto, np.ones((3, 3)))
+    for k in range(1, n + 1):
+        um = lab == k
+        # GUARDA: o raio acompanha o que sobra para fora. Fixo, ele encheria a reentrância do nível que já contém o vaso.
+        raio = min(RAIO_DA_PONTE_MM, 2 * float(longe[um].max()))
+        if raio <= 2 * max(sp):
+            continue
+        perto = ndimage.distance_transform_edt(~um, sampling=sp)
+        if (um & vaso).any() or perto[nivel & ~um].min() <= 2 * MEIO_PESCOCO_MM:
+            ponte |= _fechar_no_plano(um | (nivel & (perto <= 2 * raio)), raio, sp)
+    return ponte
+
+
+def _trecho_do_vaso(vaso, nivel, sp):
+    """O trecho do vaso que corre junto do nível, sem piscar de um corte para o outro no limite da distância."""
+    import numpy as np
+    from scipy import ndimage
+    perto = np.zeros_like(vaso)
+    encosta = np.zeros_like(vaso)
+    for z in np.where(vaso.any(axis=(1, 2)) & nivel.any(axis=(1, 2)))[0]:
+        dist = ndimage.distance_transform_edt(~nivel[z], sampling=sp)
+        lab, n = ndimage.label(vaso[z], np.ones((3, 3)))
+        menor = ndimage.minimum(dist, lab, range(1, n + 1))
+        for k, d in enumerate(np.atleast_1d(menor), 1):
+            if d <= DISTANCIA_DO_TRECHO_MM:
+                perto[z] |= lab == k
+            if d <= DISTANCIA_DO_VASO_MM:
+                encosta[z] |= lab == k
+    lab, n = ndimage.label(perto, np.ones((3, 3, 3)))
+    fica = np.zeros(n + 1, dtype=bool)
+    fica[np.unique(lab[encosta])] = True
+    fica[0] = False
+    return fica[lab]
+
+
+def _cortes_com_corpo(nivel, sz):
+    """Do primeiro ao último corte em que o nível tem corpo; na ponta em que só resta uma migalha, o vaso viraria bola solta."""
+    import numpy as np
+    from scipy import ndimage
+    area = nivel.sum(axis=(1, 2)).astype(float)
+    perto = 2 * max(1, int(round(PONTA_DO_NIVEL_MM / sz))) + 1
+    zs = np.where(area > QUEDA_DA_FATIA * ndimage.maximum_filter1d(area, perto, mode="constant"))[0]
+    return range(int(zs[0]), int(zs[-1]) + 1)
+
+
+def _janela(m, folga_mm, grade):
+    """O recorte que contém a máscara com a folga pedida; None se ela está vazia."""
+    import numpy as np
+    from scipy import ndimage
+    caixas = ndimage.find_objects(m.view(np.uint8))
+    if not caixas:
+        return None
+    f = [int(np.ceil(folga_mm / float(s))) for s in grade.spacing]
+    return tuple(slice(max(0, c.start - k), min(n, c.stop + k))
+                 for c, k, n in zip(caixas[0], f, m.shape))
+
+
+def _sem_o_que_a_parede_soltou(novo, base):
+    """O acréscimo que encosta no nível ou no vaso; o resto da ponte, do outro lado da parede, sairia como ponto solto."""
+    import numpy as np
+    from scipy import ndimage
+    lab, _n = ndimage.label(novo | base, np.ones((3, 3)))
+    return novo & np.isin(lab, np.unique(lab[base]))
+
+
+def _o_que_o_vaso_separou(outro, tomado):
+    """A migalha do outro nível que sobra do lado de cá do vaso, longe do resto dele, e sairia como ponto solto."""
+    import numpy as np
+    from scipy import ndimage
+    antes, _n = ndimage.label(outro, np.ones((3, 3)))
+    resto, _n = ndimage.label(outro & ~tomado, np.ones((3, 3)))
+    migalha = np.zeros_like(outro)
+    for k in np.unique(antes[outro & tomado]):
+        tam = np.bincount(resto[antes == k])
+        tam[0] = 0
+        migalha |= np.isin(resto, np.where((tam > 0) & (tam < FRACAO_DO_MAIOR * tam.max()))[0])
+    return migalha
+
+
+def _absorver_migalha_cercada(f, niveis, sp):
+    """A migalha solta de outro nível que ficou cercada por estes passa para eles; senão, sai como furo no contorno."""
+    import numpy as np
+    from scipy import ndimage
+    dono = np.isin(f, niveis)
+    lab, n = ndimage.label(ndimage.binary_fill_holes(dono) & ~dono)
+    for k in range(1, n + 1):
+        furo = lab == k
+        corpos, _n = ndimage.label(np.isin(f, np.unique(f[furo])))
+        if furo.sum() < FRACAO_DO_MAIOR * np.bincount(corpos.ravel())[1:].max():
+            iy, ix = ndimage.distance_transform_edt(
+                ~dono, sampling=sp, return_distances=False, return_indices=True)
+            f[furo] = f[iy[furo], ix[furo]]
+
+
+def preencher_cavidade_vascular(rot, vasos, grade, log=None, paredes=None):
+    """Põe o vaso da bainha dentro do nível, ligado pela gordura entre os dois. O voxel de outro nível continua dele, menos quando o VIb ou o VIIa tomou o vaso ou essa gordura."""
+    import numpy as np
+    from scipy import ndimage
+    cheio = np.asarray(rot).copy()
     vasos = vasos or {}
-    sy, sx = float(grade.spacing[1]), float(grade.spacing[2])
+    sp = (float(grade.spacing[1]), float(grade.spacing[2]))
     vol_vox = float(np.prod([float(s) for s in grade.spacing]))
     faltaram = set()
-    for i, nomes in sorted(VASOS_POR_NIVEL.items()):
-        zs = np.where((rot == i).any(axis=(1, 2)))[0]
-        if not len(zs):
+    for lado, niveis in sorted(NIVEIS_DA_BAINHA.items()):
+        cx = _janela(np.isin(cheio, niveis), FOLGA_DOS_VIZINHOS_MM, grade)
+        if cx is None:
             continue
-        vaso = None
-        for nm in nomes:
+        rot = cheio[cx]
+        dono = np.isin(rot, niveis)
+        antes = dict((i, int(np.count_nonzero(rot == i))) for i in niveis)
+        vaso = np.zeros(rot.shape, dtype=bool)
+        for nm in (v + lado for v in VASOS_DA_BAINHA):
             m = vasos.get(nm) if hasattr(vasos, "get") else None
             if m is None:
                 faltaram.add(nm)
                 continue
-            m = np.asarray(m, dtype=bool)
-            vaso = m.copy() if vaso is None else (vaso | m)
-        antes = int(np.count_nonzero(rot == i))
-        for z in zs:
-            f = rot[z]
-            nivel = f == i
-            if vaso is not None:
-                livre = vaso[z] & (f == 0)
-                if livre.any():
-                    dist = ndimage.distance_transform_edt(~nivel,
-                                                          sampling=(sy, sx))
-                    lab, n = ndimage.label(livre)
-                    for k in range(1, n + 1):
-                        comp = lab == k
-                        if float(dist[comp].min()) <= DISTANCIA_DO_VASO_MM:
-                            f[comp] = i
-            cheio = ndimage.binary_fill_holes(f == i)
-            f[cheio & (f == 0)] = i
-        ganho = int(np.count_nonzero(rot == i)) - antes
-        if ganho:
-            _dizer(log, u"  cavidade vascular de %s: +%.2f cm3"
-                        % (nome_do_nivel(i), ganho * vol_vox / 1000.0))
+            vaso |= _trecho_do_vaso(np.asarray(m, dtype=bool)[cx], dono, sp)
+        com_corpo = _cortes_com_corpo(dono, float(grade.spacing[0]))
+        for z in np.where(dono.any(axis=(1, 2)))[0]:
+            f, nivel, v = rot[z], dono[z], vaso[z]
+            novo = nivel.copy()
+            if z in com_corpo:
+                novo |= v
+                ponte = _ponte_ate_o_corpo(nivel, v, sp)
+                if paredes is not None:
+                    ponte &= ~paredes[cx][z]
+                novo |= ponte
+            for i in NIVEIS_ENTRE_AS_CAROTIDAS:
+                novo |= _o_que_o_vaso_separou(f == i, novo)
+            livre = (f == 0) | (novo & np.isin(f, NIVEIS_ENTRE_AS_CAROTIDAS))
+            novo = _sem_o_que_a_parede_soltou(
+                ndimage.binary_fill_holes(novo) & livre, nivel | (v & livre))
+            if novo.any():
+                iy, ix = ndimage.distance_transform_edt(
+                    ~nivel, sampling=sp, return_distances=False,
+                    return_indices=True)
+                f[novo] = f[iy[novo], ix[novo]]
+                _absorver_migalha_cercada(f, niveis, sp)
+        for i in niveis:
+            ganho = int(np.count_nonzero(rot == i)) - antes[i]
+            if ganho:
+                _dizer(log, u"  bainha carotidea em %s: +%.2f cm3"
+                            % (nome_do_nivel(i), ganho * vol_vox / 1000.0))
     if faltaram:
-        _dizer(log, u"  cavidade vascular sem %s: so o preenchimento de "
+        _dizer(log, u"  bainha carotidea sem %s: so o preenchimento de "
                     u"buraco nesses niveis" % u", ".join(sorted(faltaram)))
-    return rot
+    return cheio
+
+
+SUBMANDIBULAR_DO_IB = {2: "submandibular_gland_left", 3: "submandibular_gland_right"}
+PAROTIDA_DO_IB = {2: PAROTIDAS_DO_TS["left"], 3: PAROTIDAS_DO_TS["right"]}
+NOMES_DO_IB = tuple(NOMES_DO_AUTOR[i] for i in sorted(SUBMANDIBULAR_DO_IB))
+RAIO_JUNTO_DA_GLANDULA_MM = 4.0
+
+
+def _sem_pedaco_solto(m):
+    """A glândula sem o pedaço perdido longe dela, que viraria ilha ou buraco no nível."""
+    import numpy as np
+    import radai_geom
+    from scipy import ndimage
+    caixa = ndimage.find_objects(m.view(np.uint8))
+    if not caixa:
+        return m
+    lab, n = radai_geom.rotular(m[caixa[0]], np.ones((3, 3, 3)))
+    if n < 2:
+        return m
+    tam = radai_geom.contagens_dos_rotulos(lab, n)
+    tam[0] = 0
+    fora = np.zeros_like(m)
+    fora[caixa[0]] = radai_geom.rotulos_em(lab, np.where(tam >= FRACAO_DO_MAIOR * tam.max())[0])
+    return fora
+
+
+def _atras_da_parotida(parotida, centro, sp):
+    """O que fica da frente da parótida para trás, visto do centro da submandibular: cortar só a glândula deixaria um fio em volta."""
+    import numpy as np
+    from scipy import ndimage
+    y, x = np.indices(parotida.shape)
+    y, x = (y - centro[0]) * sp[0], (x - centro[1]) * sp[1]
+    raio = np.hypot(y, x)
+    grau = (np.degrees(np.arctan2(y, x)).round().astype(int)) % 360
+    comeco = np.full(360, np.inf)
+    np.minimum.at(comeco, grau[parotida], raio[parotida])
+    comeco = ndimage.minimum_filter1d(comeco, 3, mode="wrap")
+    return raio >= comeco[grau]
+
+
+def por_a_submandibular_no_ib(rot, glandulas, grade, log=None, paredes=None):
+    """A submandibular do lado entra inteira no Ib, sem fresta entre as duas, e o Ib cede à parótida."""
+    import numpy as np
+    from scipy import ndimage
+    cheio = np.asarray(rot).copy()
+    sp = (float(grade.spacing[1]), float(grade.spacing[2]))
+    cm3 = float(np.prod([float(s) for s in grade.spacing])) / 1000.0
+
+    def _ler(nome, cx):
+        m = glandulas.get(nome)
+        return (np.zeros(cheio[cx].shape, dtype=bool) if m is None
+                else np.asarray(m, dtype=bool)[cx])
+    for i, nome in sorted(SUBMANDIBULAR_DO_IB.items()):
+        cx = _janela(cheio == i, FOLGA_DOS_VIZINHOS_MM, grade)
+        if cx is None:
+            continue
+        rot = cheio[cx]
+        glandula = _ler(nome, cx)
+        parotida = _ler(PAROTIDA_DO_IB[i], cx) & ~glandula
+        proibido = parotida.copy()
+        if paredes is not None:
+            proibido |= np.asarray(paredes, dtype=bool)[cx] & ~glandula
+        centros = dict((int(z), np.argwhere(glandula[z]).mean(axis=0))
+                       for z in np.where(glandula.any(axis=(1, 2)))[0])
+        entrou = cedeu = 0
+        for z in range(rot.shape[0]):
+            f, g = rot[z], glandula[z]
+            nivel = f == i
+            if z in centros:
+                perto = ndimage.distance_transform_edt(~g, sampling=sp)
+                junto = _fechar_no_plano(
+                    g | (nivel & (perto <= 2 * RAIO_JUNTO_DA_GLANDULA_MM)),
+                    RAIO_JUNTO_DA_GLANDULA_MM, sp)
+                junto = ndimage.binary_fill_holes(junto | nivel)
+                novo = _sem_o_que_a_parede_soltou(
+                    (f == 0) & junto & ~proibido[z], nivel | g)
+                f[novo] = i
+                nivel |= novo
+                entrou += int(np.count_nonzero(novo))
+            if (nivel & parotida[z]).any():
+                resto = nivel & ~parotida[z]
+                centro = (centros[min(centros, key=lambda k: abs(k - z))]
+                          if centros else np.argwhere(resto).mean(axis=0)
+                          if resto.any() else (0.0, 0.0))
+                cede = nivel & ~g & _atras_da_parotida(parotida[z], centro, sp)
+                f[cede] = 0
+                cedeu += int(np.count_nonzero(cede))
+        if entrou or cedeu:
+            _dizer(log, u"  %s: +%.2f cm3 com a submandibular, -%.2f cm3 da "
+                        u"parotida" % (nome_do_nivel(i), entrou * cm3,
+                                       cedeu * cm3))
+    return cheio
 
 
 SUAVIZACAO_DOS_NIVEIS_MM = 0.8
@@ -1062,6 +1294,104 @@ def suavizar_niveis(rot, grade, mm=None, log=None):
     fora = np.zeros(cheio.shape, dtype=cheio.dtype)
     fora[cx] = sub
     return fora
+
+
+GLANDULAS_DO_IB = tuple(SUBMANDIBULAR_DO_IB.values()) + tuple(PAROTIDA_DO_IB.values())
+# GUARDA: a saída pede estes ao preparo mesmo sem destino; o que sair daqui volta a ser lido cru, com a falha da rede.
+LIDOS_PELOS_NIVEIS = VASOS_DO_PESCOCO + GLANDULAS_DO_IB
+PAREDES_DOS_NIVEIS = (
+    "mandible", "hyoid", "skull", "oral_cavity", "thyroid_gland", "trachea",
+    "esophagus", "thyroid_cartilage", "cricoid_cartilage", "larynx_air",
+    "hypopharynx", "oropharynx", "sternum", "brachiocephalic_trunk",
+    "inferior_pharyngeal_constrictor", "middle_pharyngeal_constrictor",
+    "superior_pharyngeal_constrictor") + ESCALENOS + tuple(
+        sorted(ECM_DO_FULL.values())) + tuple(
+        "%s_%s" % (p, lado) for p in (
+            "clavicula", "prevertebral", "levator_scapulae", "sterno_thyroid",
+            "thyrohyoid", "styloid_process", "lung_upper_lobe",
+            "subclavian_artery", "brachiocephalic_vein")
+        for lado in ("left", "right")) + tuple(
+        "vertebrae_%s" % v for v in ("C1", "C2", "C3", "C4", "C5", "C6", "C7",
+                                     "T1", "T2"))
+
+
+def com_os_vizinhos(niveis, vizinhos, grade, log=None):
+    """Refaz o acabamento dos níveis, sem a rede, com o vaso já completado e as glândulas da série."""
+    import numpy as np
+    import radai_geom
+    from engine import MascaraCompacta
+    pub = getattr(niveis, "_rot_publicado", None)
+    if pub is None or not getattr(niveis, "fixado", False):
+        return niveis
+    pub = np.asarray(pub)
+    cx = _janela(pub != 0, FOLGA_DOS_VIZINHOS_MM, grade)
+    if cx is None:
+        return niveis
+    gc = radai_geom.grade_canonica(grade)
+
+    def _vizinho(nome):
+        m = vizinhos.get(nome)
+        if m is None:
+            return None
+        m = MascaraCompacta.de(m)
+        return (radai_geom.para_canonico(m.recorte(cx), grade)
+                if m.shape == pub.shape and m.any() else None)
+    lidos = dict((n, _vizinho(n)) for n in LIDOS_PELOS_NIVEIS)
+    rot = limpar_ilhas(radai_geom.para_canonico(pub[cx], grade), gc)
+    paredes = np.zeros(rot.shape, dtype=bool)
+    for nome in PAREDES_DOS_NIVEIS:
+        m = _vizinho(nome)
+        if m is not None:
+            paredes |= m
+    com_glandulas = paredes.copy()
+    for nome in GLANDULAS_DO_IB:
+        if lidos[nome] is not None:
+            lidos[nome] = _sem_pedaco_solto(lidos[nome])
+            com_glandulas |= lidos[nome]
+    rot = preencher_cavidade_vascular(rot, lidos, gc, log, com_glandulas)
+    rot = por_a_submandibular_no_ib(rot, lidos, gc, log, paredes)
+    rot = suavizar_niveis(rot, gc, log=log)
+    for i, nome in PAROTIDA_DO_IB.items():
+        if lidos[nome] is not None:
+            glandula = lidos[SUBMANDIBULAR_DO_IB[i]]
+            sai = lidos[nome] if glandula is None else lidos[nome] & ~glandula
+            rot[(rot == i) & sai] = 0
+    final = np.zeros(pub.shape, dtype="int8")
+    final[cx] = radai_geom.do_canonico(rot, grade)
+    novo = NiveisDaSerie(masks_dos_niveis(final, sem_lado=niveis.sem_lado))
+    conferir_saida(list(novo))
+    novo.__dict__.update(vars(niveis))
+    return novo
+
+
+def acabamento_do_ib(niveis):
+    """A submandibular já alisada fica dentro do Ib e a parótida já alisada, fora. O voxel de outro nível continua dele."""
+    def _acabamento(nome, m, masks, grade, log=None):
+        from engine import (MascaraCompacta, _compacta_booleana,
+                            _diferenca_compacta, _uniao_compacta)
+
+        def _final(chave):
+            g = _compacta_booleana(masks.get(chave), m.shape)
+            if g is None or g.caixa is None:
+                return None
+            return MascaraCompacta(g.shape, g.caixa, _sem_pedaco_solto(g._sub))
+        i = next(k for k in SUBMANDIBULAR_DO_IB if nome_do_nivel(k) == nome)
+        m = _compacta_booleana(m)
+        glandula = _final(SUBMANDIBULAR_DO_IB[i])
+        parotida = _final(PAROTIDA_DO_IB[i])
+        novo = m
+        if glandula is not None:
+            dela = glandula
+            for outro in niveis:
+                if outro != nome and outro.startswith("Lvl_"):
+                    dela = _diferenca_compacta(dela, _compacta_booleana(niveis[outro]))
+            novo = _uniao_compacta((novo, dela), m.shape)
+        if parotida is not None:
+            if glandula is not None:
+                parotida = _diferenca_compacta(parotida, glandula)
+            novo = _diferenca_compacta(novo, parotida)
+        return (novo if novo.any() else None), None, {}
+    return _acabamento
 
 
 def _dizer(log, m):

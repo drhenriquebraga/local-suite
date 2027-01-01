@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 import os
+import sys
 import threading
 from radai_leitura_ativa import lendo_chave
 import radai_cache_visor
@@ -76,13 +77,26 @@ def passo_da_previa(lado):
     return max(1, int(int(lado or 0) // TETO_PREVIA))
 
 
+def selo_da_serie(s):
+    """Muda quando uma imagem da pasta é trocada, mesmo com o mesmo nome."""
+    import hashlib
+    h = hashlib.sha256(repr((s.get("n"), s.get("dimensoes"))).encode())
+    for a in s.get("arquivos") or ():
+        try:
+            st = os.stat(a["caminho"])
+            h.update(repr((a["nome"], st.st_size, st.st_mtime_ns)).encode("utf-8", "replace"))
+        except OSError:
+            h.update(b"-")
+    return h.hexdigest()[:16]
+
+
 def ficha(pasta, s, b):
     desc = radai_image.descricao_sugerida(pasta, s["chave"])
     dims = (s.get("dimensoes") or [(0, 0)])[0]
     return {"bilhete": b, "chave": s["chave"], "descricao": desc, "n": s["n"],
             "matriz": u" / ".join(u"%dx%d" % d for d in s["dimensoes"]),
             "uniforme": s["uniforme"], "como_ordenou": s["como_ordenou"],
-            "passo_previa": passo_da_previa(max(dims)),
+            "passo_previa": passo_da_previa(max(dims)), "selo": selo_da_serie(s),
             "sugestoes": radai_image.sugestoes(s, desc)}
 
 
@@ -112,7 +126,7 @@ def para_a_grade(f):
             "modalidade": SELO, "cortes": f["n"], "n": f["n"],
             "matriz": f["matriz"], "uniforme": f["uniforme"],
             "como_ordenou": f["como_ordenou"], "passo_previa": f["passo_previa"],
-            "sugestoes": f["sugestoes"]}
+            "sugestoes": f["sugestoes"], "selo": f["selo"]}
 
 
 def geometria_do_pedido(c):
@@ -138,11 +152,15 @@ def geometria_do_pedido(c):
         fora["entre_cortes_mm"] = entre
     if g.get("ordem_invertida") is True:
         fora["ordem_invertida"] = True
+    fora["fonte"], fora["estimativa"] = fonte_da_escala(fora, g)
     return fora
 
 
 def converter_do_pedido(s, destino, c):
     c = dict(c or {})
+    # GUARDA: a escala e a conferência são das imagens que a pessoa viu; a pasta trocada depois disso não converte.
+    if c.get("selo") and c["selo"] != selo_da_serie(s):
+        raise radai_image.Recusa(IMAGENS_MUDARAM)
     return radai_image.converter(
         s, destino, geometria_do_pedido(c),
         modalidade=str(c.get("modalidade") or "MR"),
@@ -182,6 +200,342 @@ def _volume(b, parar=None):
     return s, vol, passo
 
 
+DONO_DA_ESCALA = "bridge-escala"
+LADO_DA_ESCALA = 512
+LADO_DA_FUSAO = 384
+MINIMO_DE_CORTES_DA_TC = 10
+TETO_DE_ESTIMATIVAS = 64
+
+ESCOLHA_A_TC = u"Escolha a TC de simulação."
+TC_SUMIU = u"A TC não está mais na pasta: escolha de novo."
+NAO_E_TC = u"A série escolhida não é uma TC."
+TC_SEM_GEOMETRIA = (u"A TC não tem orientação, espaçamento ou escala Hounsfield "
+                    u"válidos.")
+TC_DESIGUAL = u"A TC tem cortes faltando ou com distância desigual."
+IMAGEM_SUMIU = u"A série de imagem não está mais na pasta: carregue de novo."
+IMAGENS_MUDARAM = (u"As imagens da pasta mudaram depois de carregadas: carregue a "
+                   u"pasta de novo e confira.")
+CORTE_DA_TC_ILEGIVEL = u"Não consegui ler o corte %d da TC."
+CORTE_DA_IMAGEM_ILEGIVEL = u"Não consegui ler o corte %d da imagem."
+IMAGENS_DESIGUAIS = u"As imagens não têm todas o mesmo tamanho."
+SEM_ORIENTACAO = u"Escolha a orientação da série antes de detectar."
+DETECCAO_OCUPADA = (u"Já há uma detecção em andamento nesta estação: espere "
+                    u"terminar ou cancele.")
+DETECCAO_EM_OUTRA = (u"Já há uma detecção em andamento em outra série: espere "
+                     u"terminar ou vá até ela para cancelar.")
+DETECCAO_FALHOU = u"A detecção parou antes do fim."
+FASE_DE_LEITURA = u"Preparando a TC e a imagem"
+
+_TRAVA_ESCALA = threading.Lock()
+_ESCALA = {"job": None}
+# GUARDA: detectar outra série não apaga a anterior; ela fica aqui sem as imagens, que se releem para a fusão.
+_FEITAS = {}
+TETO_DE_FEITAS = 12
+_TRAVA_FUSAO = threading.Lock()
+_ESTIMATIVAS = {}
+
+
+def _soltar_pixels(menos=None):
+    with _TRAVA_ESCALA:
+        for job in list(_FEITAS.values()) + [_ESCALA["job"]]:
+            if job and job is not menos and job["fim"]:
+                job["cortes"] = job["tc"] = None
+
+
+def _soltar_escala():
+    _soltar_pixels()
+
+
+def _esquecer_escala(j):
+    with _TRAVA_ESCALA:
+        _FEITAS.pop(j, None)
+        if (_ESCALA["job"] or {}).get("j") == j and _ESCALA["job"]["fim"]:
+            _ESCALA["job"] = None
+
+
+_CACHE_DA_ESCALA = radai_cache_visor.CacheDoVisor(_soltar_escala, prazo=1800)
+
+
+def _tarefa_da_escala(j):
+    j = str(j or "")
+    with _TRAVA_ESCALA:
+        job = _ESCALA["job"]
+        return job if job and job["j"] == j else _FEITAS.get(j)
+
+
+def conferir_tc(s):
+    """Recusa o que não é TC com geometria inteira e cortes iguais; devolve os cortes na ordem da normal."""
+    import numpy as np
+    import radai_dicom
+    if str(s.get("modalidade") or "").upper() != "CT" or s.get("captura"):
+        raise radai_image.Recusa(NAO_E_TC)
+    arqs = s.get("arquivos") or []
+    if (len(arqs) < MINIMO_DE_CORTES_DA_TC
+            or any(not radai_dicom._iop_valida(a.get("iop"))
+                   or len(a.get("ipp") or ()) < 3 or None in a["ipp"]
+                   or len([v for v in a.get("pixel_spacing") or () if v and v > 0]) < 2
+                   or a.get("slope") is None or a.get("intercept") is None
+                   or a.get("linhas") != arqs[0].get("linhas")
+                   or a.get("colunas") != arqs[0].get("colunas") for a in arqs)):
+        raise radai_image.Recusa(TC_SEM_GEOMETRIA)
+    iop = np.array([a["iop"][:6] for a in arqs], float)
+    ipp = np.array([a["ipp"][:3] for a in arqs], float)
+    esp = np.array([a["pixel_spacing"][:2] for a in arqs], float)
+    normal = np.cross(iop[0, :3], iop[0, 3:])
+    normal /= np.linalg.norm(normal)
+    if np.abs(iop - iop[0]).max() > 1e-3 or np.abs(esp - esp[0]).max() > 1e-3:
+        raise radai_image.Recusa(TC_SEM_GEOMETRIA)
+    ordem = np.argsort(ipp @ normal)
+    ipp = ipp[ordem]
+    andou = ipp[-1] - ipp[0]
+    if np.linalg.norm(np.cross(andou, normal)) > .02 * np.linalg.norm(andou):
+        raise radai_image.Recusa(TC_SEM_GEOMETRIA)
+    passos = np.diff(ipp @ normal)
+    passo = float((ipp[-1] - ipp[0]) @ normal) / (len(ipp) - 1)
+    if passo <= 0 or np.abs(passos - passo).max() > .1 * passo:
+        raise radai_image.Recusa(TC_DESIGUAL)
+    return {"arquivos": [arqs[i]["caminho"] for i in ordem], "passo": passo,
+            "iop": iop[0], "normal": normal, "origem": ipp[0], "espacamento": esp[0]}
+
+
+def _corte_ilegivel(frase, corte, e):
+    # GUARDA: só o número do corte e o tipo do erro; a mensagem da exceção pode trazer caminho com nome de paciente.
+    sys.stderr.write("[bridge] escala: %s (%s)\n" % (frase % corte, type(e).__name__))
+    return radai_image.Recusa(frase % corte)
+
+
+def ler_tc(b, parar=None):
+    """TC em HU, lida onde está."""
+    import numpy as np
+    import SimpleITK as sitk
+    import radai_thumbnail
+    pasta, uid = radai_thumbnail.resolver(b)
+    s = radai_thumbnail._serie_do_bilhete(b, pasta, uid, parar) if pasta else None
+    if s is None:
+        raise radai_image.Recusa(TC_SUMIU)
+    g = conferir_tc(s)
+    vol = None
+    for k, caminho in enumerate(g["arquivos"]):
+        if parar and parar():
+            raise InterruptedError("Leitura interrompida.")
+        try:
+            hu = np.rint(radai_thumbnail._hu(radai_thumbnail._ler_corte(caminho)))
+            if vol is None:
+                vol = np.empty((len(g["arquivos"]),) + hu.shape, np.int16)
+            vol[k] = np.clip(hu, -32768, 32767)
+        except Exception as e:
+            raise _corte_ilegivel(CORTE_DA_TC_ILEGIVEL, k + 1, e)
+    img = sitk.GetImageFromArray(vol)
+    r, c = (v / np.linalg.norm(v) for v in (g["iop"][:3], g["iop"][3:]))
+    img.SetSpacing([float(g["espacamento"][1]), float(g["espacamento"][0]), g["passo"]])
+    img.SetOrigin([float(v) for v in g["origem"]])
+    img.SetDirection([float(v) for v in np.stack([r, c, g["normal"]], 1).ravel()])
+    return img
+
+
+def pilha_da_escala(serie, lado=LADO_DA_ESCALA, parar=None):
+    """A série inteira em cinza, com média de blocos; devolve (cortes, pixels por bloco)."""
+    import numpy as np
+    arqs = serie.get("arquivos") or []
+    if not arqs or not serie.get("uniforme", True):
+        raise radai_image.Recusa(IMAGENS_DESIGUAIS)
+    fora, passo = None, 1
+    for k, a in enumerate(arqs):
+        if parar and parar():
+            raise InterruptedError("Leitura interrompida.")
+        try:
+            px = radai_image.ler_cinza(a["caminho"])
+            if fora is None:
+                passo = -(-max(px.shape) // int(lado))
+                fora = np.empty((len(arqs), px.shape[0] // passo, px.shape[1] // passo),
+                                np.uint8)
+            alt, larg = fora.shape[1:]
+            px = px[:alt * passo, :larg * passo].reshape(alt, passo, larg, passo)
+            fora[k] = px.mean(axis=(1, 3)) + .5
+        except Exception as e:
+            raise _corte_ilegivel(CORTE_DA_IMAGEM_ILEGIVEL, k + 1, e)
+    return fora, passo
+
+
+def matriz_ajustada(matriz, forma, escala_mm, entre_mm, inverter=False):
+    """Troca escala, distância e ordem sem tirar o centro da pilha do lugar."""
+    import numpy as np
+    m = np.array(matriz, float)
+    centro = np.array([(forma[2] - 1) / 2., (forma[1] - 1) / 2., (forma[0] - 1) / 2.])
+    meio = m[:3, :3] @ centro + m[:3, 3]
+    alvo = (escala_mm, escala_mm, -entre_mm if inverter else entre_mm)
+    for i, mm in enumerate(alvo):
+        m[:3, i] *= float(mm) / np.linalg.norm(m[:3, i])
+    m[:3, 3] = meio - m[:3, :3] @ centro
+    return m
+
+
+def _resumo_da_escala(job, r):
+    """O que a tela mostra: a escala volta ao pixel do arquivo e já sai arredondada."""
+    alt, larg = job["matriz_px"]
+    campo = lambda mm: [round(larg * mm, 0), round(alt * mm, 0)]
+    nota = lambda d: round(float(d.get("nota") or 0), 3)
+    padrao = r.get("padrao") or {}
+    padrao = {"nota": nota(padrao), "encaixa": bool(padrao.get("encaixa")),
+              "perto": bool(padrao.get("perto")),
+              "escala_mm": job["escala"], "espacamento_mm": job["entre"],
+              "campo_mm": campo(job["escala"])}
+    achado = r.get("achado")
+    if achado:
+        mm = round(float(achado["escala_mm"]) / job["passo"], 4)
+        achado = {"escala_mm": mm, "espacamento_mm": round(float(achado["espacamento_mm"]), 2),
+                  "invertida": int(achado.get("ordem") or 1) < 0, "campo_mm": campo(mm),
+                  "nota": nota(achado),
+                  "incerteza": {k: round(float(v), 1) for k, v in
+                                (achado.get("incerteza") or {}).items() if v is not None}}
+    planos = None
+    if achado and r.get("matriz") is not None:
+        nomes = radai_image.PLANOS_DO_MPR[job["plano"]]
+        planos = [{"nome": nome, "n": int(n)} for nome, n in zip(
+            (job["plano"], nomes["linha"], nomes["coluna"]), job["cortes"].shape)]
+    return {"confiavel": bool(r.get("confiavel")) and planos is not None,
+            "motivo": str(r.get("motivo") or ""), "padrao": padrao, "achado": achado,
+            "fraco": bool((r.get("achado") or {}).get("fraco")), "planos": planos}
+
+
+@_CACHE_DA_ESCALA.usar
+def _detectar_escala(job, serie, b_tc, anterior=None):
+    import radai_queue_state as fila
+    parar = job["parar"].is_set
+    vez = False
+    # GUARDA: a cancelada ainda fecha a rede e devolve a vez, que é do mesmo dono; só depois começa a nova.
+    if anterior:
+        anterior["fio"].join()
+        anterior["cortes"] = anterior["tc"] = None
+
+    def andar(fracao, texto):
+        job["fracao"] = max(0., min(1., float(fracao or 0)))
+        job["fase"] = str(texto or "")
+    try:
+        import radai_image_escala
+        job["cortes"], job["passo"] = pilha_da_escala(serie, parar=parar)
+        job["tc"] = ler_tc(b_tc, parar)
+        job["tc_usada"] = {"cortes": int(job["tc"].GetSize()[2]),
+                           "distancia_mm": round(float(job["tc"].GetSpacing()[2]), 2)}
+        job["espera"] = True
+        vez = fila.esperar_a_vez(DONO_DA_ESCALA, parar=parar)
+        job["espera"] = False
+        if not vez:
+            raise InterruptedError("Leitura interrompida.")
+        r = radai_image_escala.detectar(
+            job["cortes"], job["tc"], plano=job["plano"],
+            escala_mm=job["escala"] * job["passo"], espacamento_mm=job["entre"],
+            progresso=andar, cancelar=parar)
+        job["matriz"] = r.get("matriz")
+        job["resultado"] = _resumo_da_escala(job, r)
+        with _TRAVA_ESCALA:
+            while len(_ESTIMATIVAS) >= TETO_DE_ESTIMATIVAS:
+                _ESTIMATIVAS.pop(next(iter(_ESTIMATIVAS)))
+            _ESTIMATIVAS[job["j"]] = dict(
+                job["resultado"], segundos=r.get("segundos"), tc=job["tc_usada"],
+                metodos=json.loads(json.dumps(r.get("metodos") or {}, default=str)))
+    except radai_image.Recusa as e:
+        job["erro"] = str(e)
+    except Exception as e:
+        if not parar():
+            job["erro"] = DETECCAO_FALHOU
+            # GUARDA: a mensagem da exceção pode trazer caminho com nome de paciente.
+            sys.stderr.write("[bridge] a deteccao da escala parou: %s\n" % type(e).__name__)
+    finally:
+        if vez:
+            fila.soltar_a_vez(DONO_DA_ESCALA)
+        if parar() or not (job.get("resultado") or {}).get("planos"):
+            job["cortes"] = job["tc"] = None
+        job["espera"] = False
+        job["fim"] = True
+
+
+def _iniciar_escala(c, parar=None):
+    b, b_tc = str(c.get("b") or ""), str(c.get("tc") or "")
+    plano = str(c.get("orientacao") or "")
+    if not b_tc:
+        return {"erro": ESCOLHA_A_TC}
+    if plano not in radai_image.ORIENTACOES:
+        return {"erro": SEM_ORIENTACAO}
+    serie, _pasta = _ficha_visual(b, parar)
+    if serie is None:
+        return {"erro": IMAGEM_SUMIU}
+    selo = selo_da_serie(serie)
+    if c.get("selo") and c["selo"] != selo:
+        return {"erro": IMAGENS_MUDARAM}
+    larg, alt = serie["dimensoes"][0]
+    mod = "CT" if str(c.get("modalidade") or "").upper() == "CT" else "MR"
+    job = {"j": os.urandom(8).hex(), "plano": plano, "b": b, "b_tc": b_tc, "selo": selo,
+           "cortes": None, "tc": None,
+           "matriz_px": (alt, larg), "parar": threading.Event(), "fim": False,
+           "escala": round(radai_image.FOV_SUGERIDO_MM[mod] / max(larg, alt), 4),
+           "entre": (radai_image.espessura_da_descricao(c.get("descricao"))
+                     or radai_image.ESPESSURA_SUGERIDA_MM[mod]),
+           "fracao": 0., "fase": FASE_DE_LEITURA, "espera": False, "erro": ""}
+    with _TRAVA_ESCALA:
+        atual = _ESCALA["job"]
+        if atual and not atual["fim"] and not atual["parar"].is_set():
+            return {"erro": DETECCAO_EM_OUTRA, "ocupada": atual["b"]}
+        if atual and atual["fim"] and (atual.get("resultado") or {}).get("planos"):
+            _FEITAS[atual["j"]] = atual
+            while len(_FEITAS) > TETO_DE_FEITAS:
+                _FEITAS.pop(next(iter(_FEITAS)))
+        job["fio"] = threading.Thread(target=_detectar_escala, args=(job, serie, b_tc, atual), daemon=True)
+        _ESCALA["job"] = job
+        job["fio"].start()
+    _soltar_pixels(menos=atual)
+    return {"j": job["j"]}
+
+
+def _com_pixels(job):
+    """(imagens, TC) da detecção, relidas do disco quando saíram da memória."""
+    with _TRAVA_FUSAO:
+        cortes, tc = job["cortes"], job["tc"]
+        if cortes is None or tc is None:
+            serie, _pasta = _ficha_visual(job["b"])
+            if serie is None or selo_da_serie(serie) != job["selo"]:
+                raise radai_image.Recusa(IMAGENS_MUDARAM)
+            _soltar_pixels(menos=job)
+            job["cortes"], job["tc"] = cortes, tc = pilha_da_escala(serie)[0], ler_tc(job["b_tc"])
+        return cortes, tc
+
+
+def _fundir_escala(job, eixo, k, escala, entre, inverter):
+    """Um PNG só, a TC em cima e a imagem embaixo: as duas metades são sempre do mesmo corte."""
+    import numpy as np
+    import radai_image_escala
+    import radai_recon3d
+    achado = job["resultado"]["achado"]
+    cortes, volume_tc = _com_pixels(job)
+    matriz = matriz_ajustada(job["matriz"], cortes.shape, escala * job["passo"],
+                             entre, inverter != achado["invertida"])
+    k = max(0, min(cortes.shape[eixo] - 1, k))
+    imagem, tc = radai_image_escala.fundir(
+        cortes, volume_tc, matriz, plano=job["plano"], indice=k, eixo=eixo,
+        lado_px=LADO_DA_FUSAO)
+    return radai_recon3d.para_png(np.vstack([tc, imagem]), 127.5, 255)
+
+
+def fonte_da_escala(geometria, pedido):
+    """A fonte só cita a TC quando a estimativa existe e a pessoa viu estes valores sobre ela."""
+    with _TRAVA_ESCALA:
+        d = _ESTIMATIVAS.get(str(pedido.get("deteccao") or ""))
+    esp = geometria.get("espacamento_mm")
+    if not d or not d.get("planos") or pedido.get("vista_na_tc") is not True or not esp:
+        return "operador", None
+    a = d["achado"]
+    entre = geometria.get("entre_cortes_mm") or geometria.get("espessura_mm") or 0
+    igual = (abs(esp[0] - a["escala_mm"]) < 1e-4 and abs(entre - a["espacamento_mm"]) < .01
+             and bool(geometria.get("ordem_invertida")) == a["invertida"])
+    return ("tc" if igual else "tc_ajustada",
+            {k: d.get(k) for k in ("confiavel", "motivo", "padrao", "achado", "tc", "segundos",
+                                   "metodos")})
+
+
+BORDAS_DA_FUSAO = dict(radai_image.BORDAS_DO_MPR, axial={
+    "cima": u"anterior", "baixo": u"posterior",
+    "esquerda": u"direita do paciente", "direita": u"esquerda do paciente"})
+
 CSS = u"""
 .im-ajuste{display:grid;grid-template-columns:minmax(260px,.9fr) minmax(0,1.3fr);gap:18px;
  align-items:start}
@@ -202,6 +556,53 @@ CSS = u"""
 .im-mais summary{cursor:pointer;font-size:12px;color:var(--text-muted)}
 .im-mais .im-campos{margin-top:9px}
 .im-visor{max-width:440px}
+.im-topo{display:grid;gap:14px 18px;align-items:start;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.im-topo .im-campos{grid-template-columns:1fr}
+.im-auto{margin:16px 0 0;padding:14px 16px;border:1px solid var(--line-strong);
+ border-radius:var(--r-lg);background:var(--panel-2);scroll-margin-top:72px}
+.im-auto:focus{outline:none}
+#im_fusao{scroll-margin-top:72px}
+.im-auto h4{margin:0 0 6px;font:650 14px/1.3 var(--font-display);color:var(--text)}
+.im-auto p{margin:0 0 12px;font-size:12.5px;line-height:1.5;color:var(--text-muted)}
+.im-auto [hidden],#im_mao[hidden],#im_mao [hidden]{display:none}
+.im-auto .im-campo select{background:var(--panel)}
+.im-tc-linha{display:flex;gap:8px;flex-wrap:wrap}
+.im-tc-linha select{flex:1 1 200px;min-width:0;width:auto}
+.im-tc-linha .ui-bt{white-space:nowrap}
+.im-auto-bts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.im-auto-bts .ui-bt{padding:9px 14px}
+.im-auto .bg-msg:empty{min-height:0;margin:0}
+.im-anda{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.im-anda span{flex:1 1 200px;font-size:12.5px;color:var(--text)}
+.im-barra{height:6px;margin:4px 0 12px;border-radius:99px;overflow:hidden;background:var(--line)}
+.im-barra i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);
+ transition:width .3s ease-out}
+.im-tab{width:100%;border-collapse:collapse;margin:10px 0 0;font-size:12.5px;color:var(--text)}
+.im-tab th,.im-tab td{padding:6px 8px;text-align:start;border-bottom:1px solid var(--line);
+ vertical-align:top}
+.im-tab th{font-size:11.5px;font-weight:500;color:var(--text-dim)}
+.im-tab td{font-variant-numeric:tabular-nums}
+.im-tab td.achado{font-weight:650}
+.im-tab small{font-size:11px;font-weight:400;color:var(--text-dim);white-space:nowrap}
+.im-fusao-q{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 0}
+.im-fusao-q figure{margin:0;min-width:0}
+.im-fusao-q canvas{display:block;width:100%;aspect-ratio:1/1;background:var(--img-fundo);
+ border-radius:var(--r-md)}
+.im-fusao-q .im-mpr-q{display:block;min-height:0}
+.im-fusao-q .espera canvas{opacity:.55}
+.im-fusao-q figcaption{font:600 10.5px/1.3 var(--font-mono);letter-spacing:.06em;
+ text-transform:uppercase;color:var(--text-dim);margin-top:6px}
+.im-auto input[type=range]{width:100%;margin:6px 0 0;accent-color:var(--accent);cursor:pointer}
+.im-auto input[type=range]:focus-visible,.im-auto select:focus-visible{
+ outline:2px solid var(--accent);outline-offset:2px}
+.im-mistura{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:12px;
+ color:var(--text-muted)}
+.im-mistura input[type=range]{flex:1 1 120px;min-width:0;margin:0}
+@media (max-width:620px){.im-fusao-q{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .im-fusao-q figure:first-child{grid-column:1/-1}.im-auto{padding:12px}
+ .im-tab th,.im-tab td{padding:6px 4px}}
+@media (prefers-reduced-motion:reduce){.im-barra i{transition:none}}
 .im-mpr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 0}
 .im-mpr figure{margin:0}
 .im-mpr-q{position:relative;background:var(--img-fundo);border-radius:var(--r-md);min-height:140px;
@@ -245,10 +646,14 @@ CSS = u"""
 """
 
 JS = "var imCacheVisor=" + radai_cache_visor.cliente("imagem") + ";\n" + u"""
-var IM = {estado: {}, atual: null, visor: null, mprTimer: null, medida: null, mpr: {}, mprVez: 0};
+var IM = {estado: {}, atual: null, visor: null, mprTimer: null, medida: null, mpr: {}, mprVez: 0,
+          tcs: [], varreTc: null, escalaTimer: null, fus: null, mistura: 0.5};
+var IM_MOTIVOS = __MOTIVOS__;
+var IM_TELA = __TEXTOS__;
 var IM_INTERVALO = __INTERVALO__;
 var IM_PLANOS = __PLANOS__;
 var IM_BORDAS = __BORDAS__;
+var IM_BORDAS_DA_FUSAO = __BORDAS_DA_FUSAO__;
 var IM_MEDIR_COMO = __MEDIR_COMO__;
 var IM_NOTA_MEDIDA = __NOTA_MEDIDA__;
 var IM_NOTA_SUGERIDA = __NOTA_SUGERIDA__;
@@ -256,7 +661,8 @@ var IM_CAMPOS = ['im_desc', 'im_mod', 'im_ori', 'im_esp', 'im_esc', 'im_pos', 'i
 var IM_COBRANCA = {esp: ['im_esp', 'informe a espessura do corte'],
                    esc: ['im_esc', 'informe a escala'],
                    escala: ['im_conf_escala', __COBRA_A_CONFIRMACAO__],
-                   ori: ['im_ori', 'escolha a orientação']};
+                   ori: ['im_ori', 'escolha a orientação'],
+                   modo: ['im_auto', __COBRA_O_CAMINHO__]};
 var IM_MPR_FALHOU = 'não consegui reconstruir o MPR';
 var IM_MPR_DEMORA = 20000;
 
@@ -273,8 +679,9 @@ function imNovoEstado(s){
          im_esp: g.espessura_mm ? imPor(g.espessura_mm) : '',
          im_esc: g.espacamento_mm ? imPor(g.espacamento_mm) : '',
          im_pos: 'HFS', im_entre: '', im_z0: '0', im_como: 'sc',
-         escala: false, conferida: '', oriManual: false, decidiveis: [],
-         invertida: false, escalaDe: ''};
+         escala: false, conferida: '', naTc: false, oriManual: false, decidiveis: [],
+         invertida: false, escalaDe: '', mao: false, det: null, antes: null, parou: '',
+         tc: '', espMexida: !!g.espessura_lida};
 }
 function imEstado(s){
  if(!s || !s.bilhete) return null;
@@ -295,8 +702,12 @@ function imFecharVisor(){
  if(IM.visor){ try{ IM.visor.fechar() }catch(e){} }
  IM.visor = null;
  if(IM.mprTimer){ clearTimeout(IM.mprTimer); IM.mprTimer = null }
+ clearTimeout(IM.escalaTimer);
+ imFusaoFechar();
+ if(IM.varreTc) IM.varreTc.parar(true);
+ IM.varreTc = null;
 }
-function imEsquecer(){ imFecharVisor(); IM.estado = {}; IM.atual = null }
+function imEsquecer(){ imEscalaLargar(); imFecharVisor(); IM.estado = {}; IM.atual = null; IM.tcs = [] }
 function imAbrir(s){
  imFecharVisor();
  IM.atual = s;
@@ -311,17 +722,23 @@ function imAbrir(s){
  imVisor(s);
  imMpr();
  imLaudo();
+ bgMsg('im_auto_msg', e.parou, e.parou ? 'erro' : '');
+ imPintarAuto();
+ imEscalaVigiar();
 }
 function imGuardar(){
  var e = imEstado(IM.atual); if(!e) return null;
+ var esp = bgEl('im_esp'); if(esp && String(esp.value) !== String(e.im_esp)) e.espMexida = true;
+ // GUARDA: com a escala achada na TC, a espessura que ninguém digitou é a distância entre cortes e muda com ela.
+ if(esp && !e.espMexida && e.det && e.det.achado && imNumDe(imVal('im_entre'))) esp.value = imVal('im_entre');
  IM_CAMPOS.forEach(function(id){ var el = bgEl(id); if(el) e[id] = String(el.value == null ? '' : el.value) });
  return e;
 }
 function imNotaEscala(){
- var s = IM.atual, g = (s && s.sugestoes) || {}, e = imEstado(s) || {};
- bgTexto(bgEl('im_esc_nota'), e.escalaDe === 'medida' ? IM_NOTA_MEDIDA : (g.espacamento_mm
-   ? IM_NOTA_SUGERIDA.replace('%s', imPor(g.fov_mm)).replace('%s', s.matriz)
-   : 'informe a escala'));
+ var s = IM.atual, g = (s && s.sugestoes) || {}, e = imEstado(s) || {}, v = imNumDe(e.im_esc);
+ bgTexto(bgEl('im_esc_nota'), !v ? 'informe a escala' : e.escalaDe === 'medida' ? IM_NOTA_MEDIDA
+   : e.escalaDe === 'tc' ? IM_TELA.nota_da_tc : v !== g.espacamento_mm ? ''
+   : IM_NOTA_SUGERIDA.replace('%s', imPor(g.fov_mm)).replace('%s', s.matriz));
 }
 function imNotaOrientacao(){
  var n = bgEl('im_ori_nota'), e = imEstado(IM.atual); if(!n || !e) return;
@@ -333,7 +750,7 @@ function imDescricaoMudou(){
  var e = imEstado(IM.atual); if(!e) return;
  if(!e.oriManual){
   var o = imOrientacaoDe(imVal('im_desc'));
-  if(o) bgEl('im_ori').value = o;
+  if(o && o !== e.im_ori){ bgEl('im_ori').value = o; imEscalaSoltar(e, IM_TELA.refazer) }
  }
  imMudou(true);
  imNotaOrientacao();
@@ -350,10 +767,11 @@ function imOrientacaoDe(t){
  return k.length === 1 ? k[0] : '';
 }
 function imOrientacaoMudou(){
- var e = imEstado(IM.atual); if(e) e.oriManual = true;
+ var e = imEstado(IM.atual); if(e){ e.oriManual = true; imEscalaSoltar(e, IM_TELA.refazer) }
  imMudou(true);
  imNotaOrientacao();
 }
+function imModalidadeMudou(){ imMudou() }
 function imEscalaMudou(de){
  var e = imEstado(IM.atual);
  if(e){ e.escala = false; e.escalaDe = (de === 'medida') ? 'medida' : '' }
@@ -483,7 +901,7 @@ function imMudou(mpr){
  if(typeof dcImagemMudou === 'function') dcImagemMudou(IM.atual);
  if(mpr){
   if(IM.mprTimer) clearTimeout(IM.mprTimer);
-  IM.mprTimer = setTimeout(imMpr, IM_INTERVALO);
+  IM.mprTimer = setTimeout(function(){ imMpr(); imFusaoPedir() }, IM_INTERVALO);
  }
  imLaudo();
 }
@@ -493,27 +911,29 @@ function imGeometriaDe(e){
          entre_cortes_mm: imNumDe(e.im_entre),
          primeiro_corte_mm: parseFloat(String(e.im_z0 || '').replace(',', '.')) || 0,
          orientacao: e.im_ori || '', posicao_paciente: e.im_pos || '',
-         ordem_invertida: !!e.invertida};
+         ordem_invertida: !!e.invertida,
+         deteccao: (e.det || {}).j || '', vista_na_tc: e.escala && e.naTc};
 }
 function imGeometriaConferida(s, e){
  var g = imGeometriaDe(e);
- return JSON.stringify([s.bilhete, s.n, g.espacamento_mm, g.espessura_mm,
-                        g.entre_cortes_mm || g.espessura_mm, g.orientacao, g.ordem_invertida]);
+ return JSON.stringify([s.bilhete, s.n, s.selo, g.espacamento_mm, g.espessura_mm,
+                        g.entre_cortes_mm || g.espessura_mm, g.orientacao, g.ordem_invertida, g.deteccao]);
 }
 function imReverAceite(s){
  var e = imEstado(s);
- // GUARDA: o aceite só vale para a série e a geometria que a pessoa viu no MPR; a conversão grava a atual.
+ // GUARDA: o aceite só vale para a série, a geometria e a fusão (ou o MPR) que a pessoa viu; a conversão grava a atual.
  if(e && e.escala && e.conferida !== imGeometriaConferida(s, e)) e.escala = false;
 }
 function imAceitosDe(e){ return e.escala ? (e.decidiveis || []).slice() : [] }
 function imPedido(s){
  var e = imEstado(s); if(!e) return null;
  return {geometria: imGeometriaDe(e), descricao: e.im_desc || '', modalidade: e.im_mod || 'MR',
-         como: e.im_como || 'sc', aceitar: imAceitosDe(e)};
+         como: e.im_como || 'sc', aceitar: imAceitosDe(e), selo: s.selo || ''};
 }
 function imFalta(s){
  var e = imEstado(s); if(!e) return 'esp';
  imReverAceite(s);
+ if(!e.mao && !e.escala) return 'modo';
  if(!imNumDe(e.im_esp)) return 'esp';
  if(!imNumDe(e.im_esc)) return 'esc';
  if(!e.im_ori) return 'ori';
@@ -521,10 +941,11 @@ function imFalta(s){
  return '';
 }
 function imCobrar(falta){
- var c = IM_COBRANCA[falta]; if(!c) return;
+ var c = IM_COBRANCA[falta], d = (imEstado(IM.atual) || {}).det; if(!c) return;
  if(falta === 'esp'){ var esp = bgEl('im_esp'); if(esp) esp.classList.add('vazio') }
- imPintarConfirmacoes();
- bgMsg('im_aviso', falta === 'escala' && imMprEstado(IM.atual) === 'falhou' ? IM_MPR_FALHOU : c[1], 'erro');
+ if(falta === 'modo' && d) c = d.r ? ['im_usar', imCobraEscala()] : ['im_cancelar', IM_TELA.ocupada];
+ imPintarAuto();
+ bgMsg(falta === 'modo' ? 'im_auto_msg' : 'im_aviso', falta === 'escala' ? imCobraEscala() : c[1], 'erro');
  bgTremer(bgEl(c[0]));
 }
 function imVisor(s){
@@ -549,11 +970,11 @@ function imVisorFalhou(s, url, st){
   bgErro('im_visor_msg', 'não consegui abrir as imagens', m || ('HTTP ' + r.status));
  }).catch(function(e){ if(IM.atual === s) bgErro('im_visor_msg', 'não consegui abrir as imagens', e) });
 }
-function imBordas(q, plano){
+function imBordas(q, plano, mapa){
  if(!q) return;
  Array.prototype.slice.call(q.querySelectorAll('.im-mpr-borda')).forEach(function(el){
   el.parentNode.removeChild(el) });
- var b = (plano && IM_BORDAS[plano]) || {}, lados = Object.keys(b);
+ var b = (plano && (mapa || IM_BORDAS)[plano]) || {}, lados = Object.keys(b);
  q.classList.toggle('com-bordas', lados.length > 0);
  lados.forEach(function(lado){
   var el = document.createElement('span');
@@ -647,24 +1068,346 @@ function imMpr(){
 function imConfirmarEscala(){
  var s = IM.atual, e = imGuardar(); if(!e) return;
  var falta = imFalta(s);
- if(falta && (falta !== 'escala' || imMprEstado(s) !== 'pronto')){ imCobrar(falta); return }
- e.escala = !e.escala;
- e.conferida = e.escala ? imGeometriaConferida(s, e) : '';
+ if(falta && (falta !== 'escala' || imVistaEstado(s) !== 'pronto')){ imCobrar(falta); return }
+ imAceitar(s, e, !e.escala);
+}
+function imAceitar(s, e, sim){
+ e.escala = sim; e.naTc = sim && imSobreTc(e);
+ e.conferida = sim ? imGeometriaConferida(s, e) : '';
  bgMsg('im_aviso', '', '');
- imPintarConfirmacoes();
- if(!e.escala && typeof dcImagemMudou === 'function') dcImagemMudou(s);
- if(typeof dcImagemLaudo === 'function') dcImagemLaudo(IM.atual, null);
+ imPintarAuto();
+ if(!sim && typeof dcImagemMudou === 'function') dcImagemMudou(s);
+ if(typeof dcImagemLaudo === 'function') dcImagemLaudo(s, null);
  imLaudo();
+}
+function imVistaEstado(s){
+ var e = imEstado(s), F = IM.fus; if(!imSobreTc(e)) return imMprEstado(s);
+ if(!F || F.j !== e.det.j) return '';
+ if(F.planos.every(function(p){ return p.chave === imChave(e) })) return 'pronto';
+ return F.planos.some(function(p){ return p.falhou }) ? 'falhou' : '';
+}
+function imCobraEscala(){
+ var falhou = imVistaEstado(IM.atual) === 'falhou';
+ if(imSobreTc(imEstado(IM.atual))) return falhou ? IM_TELA.fusao_falhou : IM_TELA.cobra_na_fusao;
+ return falhou ? IM_MPR_FALHOU : IM_COBRANCA.escala[1];
 }
 function imPintarConfirmacoes(){
  var st = imEstado(IM.atual) || {};
  var e = bgEl('im_conf_escala'), iv = bgEl('im_inverter');
  if(e) e.setAttribute('aria-pressed', st.escala ? 'true' : 'false');
  if(iv) iv.setAttribute('aria-pressed', st.invertida ? 'true' : 'false');
- var n = bgEl('im_conf_estado'); if(!n || !IM.atual) return;
- var v = st.escala ? 'conferida' : (imMprEstado(IM.atual) === 'falhou' ? 'falhou' : 'falta');
- n.setAttribute('data-estado', v);
- bgTexto(n, v === 'conferida' ? 'confirmada' : (v === 'falhou' ? IM_MPR_FALHOU : IM_COBRANCA.escala[1]));
+ if(!IM.atual) return;
+ if(st.det && st.det.r) imPintarAviso(st, st.det.r);
+ var vista = imVistaEstado(IM.atual), u = bgEl('im_usar'), n = bgEl('im_conf_estado');
+ if(u) u.disabled = vista !== 'pronto';
+ if(!n) return;
+ n.setAttribute('data-estado', st.escala ? 'conferida' : (vista === 'falhou' ? 'falhou' : 'falta'));
+ bgTexto(n, st.escala ? 'confirmada' : imCobraEscala());
+}
+function imNumFixo(v, casas){ return imPor(String(Number(Number(v).toFixed(casas)))) }
+function imChave(e){
+ return [imNumDe(e.im_esc), imNumDe(e.im_entre) || imNumDe(e.im_esp), e.invertida ? 1 : 0].join('|');
+}
+function imSobreTc(e){ return !!(e && e.det && e.det.r && e.det.r.planos && !e.det.saiu) }
+function imEscalaCancelarNoServidor(j){
+ if(j) bgPost('/api/imagem/escala/cancelar', {j: j}, {keepalive: true}).catch(function(){});
+}
+function imEscalaLargar(){
+ Object.keys(IM.estado).forEach(function(b){
+  var e = IM.estado[b], d = e.det;
+  if(d && d.j) imEscalaCancelarNoServidor(d.j);
+  if(d && !d.r) e.det = null;
+ });
+}
+window.addEventListener('pagehide', imEscalaLargar);
+window.addEventListener('beforeunload', function(ev){
+ if(Object.keys(IM.estado).some(function(b){ var d = IM.estado[b].det; return d && !d.r })){ ev.preventDefault(); ev.returnValue = '' }
+});
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) imEscalaVigiar() });
+function imPorValores(e, v){
+ var aqui = e === imEstado(IM.atual);
+ ['im_esc', 'im_entre', 'im_esp'].forEach(function(id){
+  if(id === 'im_esp' && e.espMexida && imNumDe(e.im_esp)) return;
+  e[id] = v[id]; var el = aqui && bgEl(id); if(el) el.value = v[id];
+ });
+ e.invertida = v.invertida; e.escalaDe = v.escalaDe; e.mao = v.mao; e.escala = false;
+ if(!aqui) return;
+ imNotaEscala(); imMudou(true); imPintarAuto();
+}
+function imEscalaSoltar(e, frase){
+ if(!e || !e.det) return;
+ imEscalaCancelarNoServidor(e.det.j);
+ e.det = null;
+ imPorValores(e, e.antes);
+ if(e !== imEstado(IM.atual)) return;
+ clearTimeout(IM.escalaTimer);
+ bgMsg('im_auto_msg', frase || '', '');
+}
+function imTcs(){
+ var daqui = (typeof DC !== 'undefined' && DC.series) || [], vistas = {};
+ return daqui.concat(IM.tcs).filter(function(t){
+  if(!t || !t.bilhete || t.captura || String(t.modalidade || '').toUpperCase() !== 'CT'
+     || (t.cortes | 0) < __MINIMO_DA_TC__ || vistas[t.bilhete]) return false;
+  return (vistas[t.bilhete] = true);
+ });
+}
+function imPintarTcs(e){
+ var el = bgEl('im_tc'), l = imTcs(); if(!el) return;
+ if(!l.some(function(t){ return t.bilhete === e.tc }))
+  e.tc = (l.slice().sort(function(a, b){ return b.cortes - a.cortes })[0] || {}).bilhete || '';
+ el.innerHTML = l.length ? l.map(function(t){
+   return '<option translate="no" value="' + bgEsc(t.bilhete) + '">' + bgEsc((t.descricao || 'CT') + ' · ' + t.cortes
+     + (t.espessura_mm ? ' × ' + imPor(t.espessura_mm) + ' mm' : '')) + '</option>';
+  }).join('') : '<option value="">' + bgEsc(IM_TELA.sem_tc_aqui) + '</option>';
+ el.disabled = !l.length; el.value = e.tc;
+ var bt = bgEl('im_detectar'); if(bt) bt.disabled = !l.length;
+}
+function imTcMudou(){ var e = imEstado(IM.atual); if(e) e.tc = imVal('im_tc') }
+function imTcProcurar(bt){
+ var s = IM.atual; if(!window.uiExplorador || !window.uiVarrer || !s) return;
+ window.uiExplorador({origem: bt, titulo: 'Escolher a pasta',
+  inicial: (typeof DC !== 'undefined' && DC.fonte) || '', aoUsar: function(c){
+   if(!c || IM.atual !== s) return;
+   bgMsg('im_auto_msg', IM_TELA.procurando, '');
+   IM.varreTc = window.uiVarrer({uso: 'bridge', chave: 'imagem_tc', pasta: c, dono: 'im_auto',
+    aoFim: function(linhas){
+     IM.varreTc = null;
+     if(IM.atual !== s) return;
+     var e = imEstado(s), antes = imTcs().length;
+     IM.tcs = IM.tcs.concat(linhas || []);
+     var l = imTcs().slice(antes);
+     bgMsg('im_auto_msg', l.length ? '' : IM_TELA.sem_tc_la, l.length ? '' : 'erro');
+     if(l.length) e.tc = l.sort(function(a, b){ return b.cortes - a.cortes })[0].bilhete;
+     imPintarTcs(e); bgTrad();
+    },
+    aoErro: function(m){ IM.varreTc = null; if(IM.atual === s) bgMsg('im_auto_msg', m, 'erro') }});
+  }});
+}
+function imDetectar(){
+ var s = IM.atual, e = imGuardar(); if(!e) return;
+ if(!e.im_ori){ imCobrar('ori'); return }
+ if(!e.tc){ bgMsg('im_auto_msg', IM_TELA.escolha_tc, 'erro'); bgTremer(bgEl('im_tc_outra')); return }
+ e.antes = {im_esc: e.im_esc, im_entre: e.im_entre, im_esp: e.im_esp, invertida: e.invertida,
+            escalaDe: e.escalaDe, mao: e.mao};
+ var d = e.det = {j: '', pct: 0, fase: IM_TELA.lendo, r: null};
+ e.mao = e.escala = false; e.parou = e.outra = '';
+ bgMsg('im_auto_msg', '', '');
+ imMudou(); imPintarAuto();
+ imFocar('im_cancelar');
+ bgPost('/api/imagem/escala/iniciar', {b: s.bilhete, tc: e.tc, modalidade: e.im_mod,
+   orientacao: e.im_ori, descricao: e.im_desc, selo: s.selo || ''}).then(function(r){
+  if(e.det !== d){ imEscalaCancelarNoServidor(r && r.j); return }
+  if(r && r.ocupada){ imEscalaParou(s, e, r.erro, true); e.outra = r.ocupada; if(IM.atual === s) imPintarAuto(); return }
+  if(!r || !r.j){ imEscalaParou(s, e, (r && r.erro) || IM_TELA.falhou); return }
+  d.j = r.j;
+  imEscalaVigiar();
+ }).catch(function(){ if(e.det === d) imEscalaParou(s, e, IM_TELA.falhou) });
+}
+function imEscalaParou(s, e, frase, cancelou){
+ imEscalaSoltar(e);
+ if(!cancelou){ e.mao = true; e.parou = frase }
+ if(IM.atual !== s) return;
+ imPintarAuto();
+ bgMsg('im_auto_msg', frase, cancelou ? '' : 'erro');
+ imFocar('im_detectar');
+}
+function imEscalaVigiar(){
+ clearTimeout(IM.escalaTimer);
+ var s = IM.atual, e = imEstado(s), d = e && e.det;
+ if(!d || !d.j || d.r || document.hidden) return;
+ fetch('/api/imagem/escala/estado?j=' + encodeURIComponent(d.j)).then(function(r){ return r.json() }).then(function(x){
+  if(e.det !== d || d.r || IM.atual !== s) return;
+  d.erros = 0;
+  if(x.sumiu || x.erro || x.cancelada || (x.fim && !x.resultado)){
+   imEscalaParou(s, e, x.erro || (x.cancelada ? IM_TELA.cancelada : IM_TELA.falhou), x.cancelada);
+   return;
+  }
+  if(!x.fim){
+   d.pct = x.pct | 0; d.fase = x.espera ? IM_TELA.espera : (x.fase || d.fase);
+   imPintarAndamento(d);
+   clearTimeout(IM.escalaTimer); IM.escalaTimer = setTimeout(imEscalaVigiar, 700);
+   return;
+  }
+  d.r = x.resultado;
+  imEscalaChegou(s, e, d.r);
+ }).catch(function(){
+  if(e.det !== d || IM.atual !== s) return;
+  d.erros = (d.erros | 0) + 1;
+  if(d.erros < 5) IM.escalaTimer = setTimeout(imEscalaVigiar, 1500);
+  else imEscalaParou(s, e, IM_TELA.falhou);
+ });
+}
+function imEscalaChegou(s, e, r){
+ var a = r.achado, entre = a && imNumFixo(a.espacamento_mm, 2);
+ var v = a && {im_esc: imNumFixo(a.escala_mm, 4), im_entre: entre, im_esp: entre, escalaDe: 'tc',
+   mao: !r.confiavel, invertida: a.invertida};
+ if(a && !r.fraco){ e.det.achado = imChave(v); imPorValores(e, v) } else { e.mao = true; imPintarAuto() }
+ imFocar('im_auto', true);
+}
+function imAcharSerie(b){
+ return typeof DC === 'undefined' ? -1 : DC.series.findIndex(function(s){ return s && s.imagem && s.bilhete === b });
+}
+function imIrOutra(){
+ var e = imEstado(IM.atual), i = e ? imAcharSerie(e.outra) : -1; if(i < 0) return;
+ e.outra = '';
+ dcAbrir(i);
+ imFocar('im_cancelar');
+}
+function imEscalaCancelar(){
+ var s = IM.atual, e = imEstado(s); if(e && e.det) imEscalaParou(s, e, IM_TELA.cancelada, true);
+}
+function imUsarValores(){
+ var s = IM.atual, e = imGuardar(); if(!imSobreTc(e) || imVistaEstado(s) !== 'pronto') return;
+ bgMsg('im_auto_msg', '', '');
+ imAceitar(s, e, true);
+ imFocar('im_auto', true);
+}
+function imAbrirMao(){
+ var s = IM.atual, e = imEstado(s); if(!e) return;
+ e.mao = true; e.parou = '';
+ bgMsg('im_auto_msg', '', '');
+ imAceitar(s, e, false);
+ imFocar('im_esc', true);
+ if(imSobreTc(e)) bgEl('im_fusao').scrollIntoView();
+}
+function imRefazer(){ imEscalaSoltar(imEstado(IM.atual)); imFocar('im_detectar') }
+function imFocar(id, parado){ var el = bgEl(id); if(el) el.focus({preventScroll: !!parado}) }
+function imMostrar(id, sim){ var el = bgEl(id); if(el) el.hidden = !sim }
+function imPintarAndamento(d){
+ var b = bgEl('im_barra'), i = bgEl('im_barra_i');
+ if(b) b.setAttribute('aria-valuenow', d.pct);
+ if(i && i.style) i.style.width = Math.max(3, d.pct) + '%';
+ var f = bgEl('im_fase'); if(f && f.getAttribute('data-f') !== d.fase){ f.setAttribute('data-f', d.fase); bgTexto(f, d.fase) }
+}
+function imPintarAuto(){
+ var e = imEstado(IM.atual); if(!e) return;
+ var d = e.det, r = d && d.r, mao = e.mao, tc = imSobreTc(e);
+ imMostrar('im_auto_ini', !d); imMostrar('im_anda', !!d && !r); imMostrar('im_res', !!r);
+ imMostrar('im_fusao', tc); imMostrar('im_mao', mao);
+ imMostrar('im_sem_tc', !mao);
+ imMostrar('im_usar', tc && r.confiavel && !mao && !e.escala);
+ imMostrar('im_abrir_mao', !!r && !mao);
+ imMostrar('im_refazer', !!r);
+ imMostrar('im_ir_outra', !d && !!e.outra && imAcharSerie(e.outra) >= 0);
+ imMostrar('im_conf_nota', !tc); imMostrar('im_ver_mpr', !tc);
+ if(!d) imPintarTcs(e);
+ else if(!r) imPintarAndamento(d);
+ else imPintarResultado(r);
+ if(tc) imFusaoAbrir(e); else imFusaoFechar();
+ bgTexto(bgEl('im_conf_escala_t'), tc ? IM_TELA.conferi_na_fusao : IM_TELA.conferi_no_mpr);
+ imPintarConfirmacoes();
+ bgTrad();
+}
+function imPintarAviso(e, r){
+ var el = bgEl('im_res_aviso'), bom = r.confiavel, mudou = r.achado && imChave(e) !== e.det.achado, t;
+ // GUARDA: o encaixe é dos valores achados; mexeu num deles, a tela não pode seguir dizendo que encaixa.
+ if(e.escala) t = mudou ? [IM_TELA.em_uso, IM_TELA.os_seus] : [IM_TELA.em_uso];
+ else if(bom && mudou) t = [IM_TELA.mudou, imCobraEscala()];
+ else if(bom) t = [IM_TELA.encaixa, r.padrao.encaixa ? IM_TELA.padrao_serve : r.padrao.perto ? IM_TELA.padrao_perto : IM_TELA.padrao_nao_serve,
+                   imSobreTc(e) ? IM_TELA.confira : imCobraEscala()];
+ else t = [IM_TELA.nao_confirmado, IM_MOTIVOS[r.motivo] || IM_MOTIVOS.nota_baixa,
+           !imSobreTc(e) ? IM_TELA.sem_palpite : r.fraco ? IM_TELA.sem_preencher : IM_TELA.palpite];
+ if(!el || el.getAttribute('data-f') === t.join('|')) return;
+ el.setAttribute('data-f', t.join('|'));
+ el.className = 'dc-falta ' + (e.escala || (bom && !mudou) ? 'bom' : 'decide');
+ bgHTML(el, t.map(function(x, i){ return '<div class="' + (i ? 'dd' : 'tt') + '">' + bgF(x) + '</div>' }).join(''));
+}
+function imPintarResultado(r){
+ var a = r.fraco ? null : r.achado, p = r.padrao;
+ // GUARDA: sem o sentido marcado, em árabe o número e a unidade trocam de lugar.
+ var num = function(t){ return '<span translate="no" dir="ltr">' + t + '</span>' };
+ var linha = function(rot, x, y, inc){
+  return '<tr><th scope="row">' + bgF(rot) + '</th><td>' + x + '</td><td class="achado">' + y
+   + (inc ? ' <small>' + num('±' + imNumFixo(inc, 1) + '%') + '</small>' : '') + '</td></tr>';
+ };
+ var inc = (a && a.incerteza) || {}, mm = function(v){ return num(imNumFixo(v, 2) + ' mm') };
+ var campo = function(c){ return num(c[0] + ' × ' + c[1] + ' mm') };
+ bgHTML(bgEl('im_res_tab'), !a ? '' : '<table class="im-tab"><thead><tr><td></td><th scope="col">' + bgF('ajuste padrão')
+  + '</th><th scope="col">' + bgF('achado na TC') + '</th></tr></thead><tbody>'
+  + linha('campo de visão', campo(p.campo_mm), campo(a.campo_mm), inc.escala_pct)
+  + linha('escala (mm por pixel)', num(imNumFixo(p.escala_mm, 3)), num(imNumFixo(a.escala_mm, 3)))
+  + linha('distância entre cortes', mm(p.espacamento_mm), mm(a.espacamento_mm), inc.espacamento_pct)
+  + linha('ordem dos cortes', bgF('a dos arquivos'), bgF(a.invertida ? 'invertida' : 'a dos arquivos'))
+  + '</tbody></table>' + (inc.escala_pct ? '<p class="im-nota">' + bgF(IM_TELA.margem) + '</p>' : ''));
+}
+function imFusaoFechar(){
+ if(IM.fus) IM.fus.planos.forEach(function(p){ if(p.ctl) p.ctl.abort() });
+ IM.fus = null;
+}
+function imFusaoAbrir(e){
+ var q = bgEl('im_fusao_q'), j = e.det.j; if(!q || (IM.fus && IM.fus.j === j)) return;
+ imFusaoFechar();
+ var F = IM.fus = {j: j, planos: e.det.r.planos.map(function(p, i){
+  return {eixo: i, n: p.n, k: Math.floor(p.n / 2), img: null, ctl: null, falta: false, falhou: false};
+ })};
+ q.innerHTML = e.det.r.planos.map(function(p, i){
+  return '<figure><div class="im-mpr-q"><canvas id="im_fus_c' + i + '" role="img" aria-label="' + bgEsc(p.nome) + '"></canvas></div>'
+   + '<figcaption data-radai-frase>' + bgEsc(p.nome) + '</figcaption>'
+   + '<input type="range" id="im_fus_k' + i + '" min="0" max="' + (p.n - 1) + '" value="' + F.planos[i].k
+   + '" aria-label="corte ' + bgEsc(p.nome) + '"></figure>';
+ }).join('');
+ F.planos.forEach(function(p, i){
+  imBordas(bgEl('im_fus_c' + i).parentNode, e.det.r.planos[i].nome, IM_BORDAS_DA_FUSAO);
+  bgEl('im_fus_k' + i).addEventListener('input', function(){ p.k = this.value | 0; imFusaoPlano(p) });
+ });
+ var m = bgEl('im_mistura'); if(m) m.value = Math.round(IM.mistura * 100);
+ imFusaoAvisar(F);
+ bgTrad();
+ imFusaoPedir();
+}
+function imFusaoAvisar(F){
+ var falhou = F.planos.some(function(p){ return p.falhou });
+ bgMsg('im_fusao_msg', falhou ? IM_TELA.fusao_falhou : '', falhou ? 'erro' : '');
+ imMostrar('im_fusao_bt', falhou);
+ imPintarConfirmacoes();
+}
+function imFusaoSaiu(e){
+ if(e.mao || e.escala){ e.det.saiu = true; imPintarAuto() } else imEscalaSoltar(e);
+ bgMsg('im_auto_msg', IM_TELA.fusao_saiu, e.escala ? '' : 'erro');
+}
+function imFusaoPedir(){ if(IM.fus) IM.fus.planos.forEach(imFusaoPlano) }
+function imFusaoPlano(p){
+ var F = IM.fus, e = imEstado(IM.atual); if(!F || !e) return;
+ var chave = imChave(e), v = chave.split('|'), k = p.k; if(!+v[0] || !+v[1]) return;
+ if(p.ctl){ p.falta = true; return }
+ p.falta = false;
+ if(p.chave === chave && p.visto === k){ p.falhou = false; imFusaoAvisar(F); return }
+ var c = bgEl('im_fus_c' + p.eixo), ctl = p.ctl = new AbortController(), tarde = false;
+ // GUARDA: pedido sem resposta prenderia o plano; passado o limite ele conta como falha e a pessoa tenta de novo.
+ var limite = setTimeout(function(){ tarde = true; ctl.abort() }, IM_MPR_DEMORA);
+ if(p.chave !== chave) c.parentNode.classList.add('espera');
+ fetch('/api/imagem/escala/fusao?j=' + encodeURIComponent(F.j) + '&eixo=' + p.eixo + '&k=' + k
+   + '&esc=' + v[0] + '&entre=' + v[1] + '&inv=' + v[2], {signal: ctl.signal}).then(function(r){
+  if(!r.ok) throw new Error(String(r.status));
+  return r.blob();
+ }).then(function(b){ return createImageBitmap(b) }).then(function(img){
+  if(IM.fus !== F) return;
+  p.img = img; p.chave = chave; p.visto = k; p.falhou = false;
+  c.parentNode.classList.remove('espera');
+  imFusaoPintar(p);
+  imFusaoAvisar(F);
+ }).catch(function(x){
+  if(IM.fus !== F || (ctl.signal.aborted && !tarde)) return;
+  if(String(x.message) === '404'){ imFusaoSaiu(e); return }
+  p.falhou = true;
+  imFusaoAvisar(F);
+ }).finally(function(){
+  clearTimeout(limite);
+  p.ctl = null;
+  if(p.falta && IM.fus === F) imFusaoPlano(p);
+ });
+}
+function imFusaoPintar(p){
+ var c = bgEl('im_fus_c' + p.eixo), i = p.img; if(!c || !i) return;
+ var w = i.width, h = i.height / 2, g;
+ if(c.width !== w || c.height !== h){ c.width = w; c.height = h }
+ g = c.getContext('2d');
+ g.globalAlpha = 1; g.drawImage(i, 0, 0, w, h, 0, 0, w, h);
+ g.globalAlpha = IM.mistura; g.drawImage(i, 0, h, w, h, 0, 0, w, h);
+}
+function imMisturaMudou(v){
+ IM.mistura = Math.max(0, Math.min(1, v / 100));
+ if(IM.fus) IM.fus.planos.forEach(imFusaoPintar);
 }
 function imLerLaudo(s, signal){
  var e = imEstado(s); if(!e) return Promise.resolve(null);
@@ -727,6 +1470,7 @@ function imPintarLaudo(d){
 JS = (JS.replace(u"__INTERVALO__", str(int(INTERVALO_DO_MPR_MS)))
       .replace(u"__PLANOS__", json.dumps(radai_image.PLANOS_DO_MPR,
                                          ensure_ascii=False))
+      .replace(u"__BORDAS_DA_FUSAO__", json.dumps(BORDAS_DA_FUSAO, ensure_ascii=False))
       .replace(u"__BORDAS__", json.dumps(radai_image.BORDAS_DO_MPR,
                                          ensure_ascii=False)))
 
@@ -779,6 +1523,75 @@ NOTA_DA_CONFIRMACAO = (
 COBRA_A_CONFIRMACAO = u"confira no MPR a escala e a ordem dos cortes e confirme"
 NOTA_DA_SUGERIDA = u"sugerida para um campo de %s mm em %s pixels: confira no MPR"
 
+TITULO_DA_ESCALA = u"Escala e distância entre cortes"
+EXPLICA_A_DETECCAO = (
+    u"Com a TC de simulação do mesmo paciente, a tela testa primeiro o ajuste padrão. "
+    u"Se ele não encaixar, procura a escala e a distância que encaixam. Depois, você "
+    u"confere a fusão e valida, ou ajusta à mão. Sem a TC, o ajuste é às cegas.")
+NOTA_DA_TC = u"A TC é lida onde está e não sai da estação."
+BOTAO_DETECTAR = u"Detectar pela TC de simulação"
+BOTAO_SEM_TC = u"Seguir sem TC"
+BOTAO_USAR = u"Usar estes valores"
+BOTAO_A_MAO = u"Ajustar à mão"
+BOTAO_DE_NOVO = u"Detectar de novo"
+BOTAO_IR_ATE_ELA = u"Ir até a detecção em andamento"
+NOTA_DO_TEMPO = (u"Leva de 5 a 20 minutos. Se você sair desta página, a detecção é "
+                 u"cancelada; trocar de série não cancela.")
+COBRA_O_CAMINHO = u"detecte pela TC de simulação ou siga sem ela"
+MOTIVOS = {
+    "tronco": u"No tronco, o corpo muda de forma entre um exame e outro: só o crânio "
+              u"permite confirmar.",
+    "discordam": u"Os dois métodos deram valores diferentes.",
+    "lado": u"Não deu para provar o lado: confira se a direita e a esquerda não estão "
+            u"trocadas.",
+    "pouca_anatomia": u"Há pouca anatomia em comum entre a imagem e a TC.",
+    "poucos_cortes": u"São poucos cortes para estimar a distância entre eles.",
+    "nota_baixa": u"O encaixe com a TC ficou fraco: confira se ela é deste paciente e se os "
+                  u"lados não estão trocados.",
+    "margem": u"A margem de erro ficou grande demais para confirmar.",
+    "espelhada": u"A imagem encaixa melhor espelhada: ela pode ter sido salva com os "
+                 u"lados trocados. Confira o lado antes de usar.",
+    "sem_rede": u"O modelo de anatomia não está instalado, e um método sozinho não "
+                u"basta para confirmar.",
+}
+TEXTOS = {
+    "sem_tc_aqui": u"nenhuma TC nesta pasta",
+    "sem_tc_la": u"Não achei TC nessa pasta.",
+    "procurando": u"procurando a TC…",
+    "escolha_tc": ESCOLHA_A_TC,
+    "lendo": FASE_DE_LEITURA,
+    "espera": u"esperando a vez na fila da estação",
+    "falhou": DETECCAO_FALHOU,
+    "cancelada": u"Detecção cancelada.",
+    "refazer": u"A orientação mudou: detecte de novo.",
+    "encaixa": u"A imagem encaixa na TC com estes valores",
+    "nao_confirmado": u"Não deu para confirmar o encaixe",
+    "em_uso": u"Valores em uso, conferidos por você",
+    "mudou": u"Valores ajustados por você",
+    "os_seus": u"São os valores dos campos abaixo, não os achados na TC.",
+    "padrao_serve": u"O ajuste padrão já encaixava.",
+    "padrao_nao_serve": u"O ajuste padrão não encaixava.",
+    "padrao_perto": u"O ajuste padrão chegou perto, mas estes valores encaixam melhor.",
+    "margem": u"± é a margem de erro: o valor certo pode estar em qualquer ponto dessa faixa.",
+    "sem_preencher": u"Nada foi preenchido: ajuste os campos à mão, olhando a fusão.",
+    "outra": DETECCAO_EM_OUTRA,
+    "confira": u"É uma estimativa: confira na fusão antes de usar.",
+    "palpite": u"O melhor palpite já está nos campos abaixo, como ponto de partida. "
+               u"Ajuste olhando a fusão e confirme.",
+    "sem_palpite": u"Siga à mão, conferindo no MPR.",
+    "nota_da_tc": u"estimada pela TC de simulação: confira na fusão",
+    "conferi_na_fusao": u"Conferi na fusão a escala e a ordem dos cortes",
+    "cobra_na_fusao": u"confira na fusão a escala e a ordem dos cortes e confirme",
+    "ocupada": DETECCAO_OCUPADA,
+    "conferi_no_mpr": BOTAO_CONFIRMAR,
+    "fusao_saiu": u"A fusão saiu da memória: detecte de novo para vê-la.",
+    "fusao_falhou": u"Não consegui montar a fusão.",
+}
+
+JS = (JS.replace(u"__MOTIVOS__", json.dumps(MOTIVOS, ensure_ascii=False))
+      .replace(u"__TEXTOS__", json.dumps(TEXTOS, ensure_ascii=False))
+      .replace(u"__COBRA_O_CAMINHO__", json.dumps(COBRA_O_CAMINHO, ensure_ascii=False))
+      .replace(u"__MINIMO_DA_TC__", str(MINIMO_DE_CORTES_DA_TC)))
 JS = (JS.replace(u"__MEDIR_COMO__", json.dumps(MEDIR_COMO, ensure_ascii=False))
       .replace(u"__NOTA_MEDIDA__", json.dumps(NOTA_MEDIDA, ensure_ascii=False))
       .replace(u"__NOTA_SUGERIDA__", json.dumps(NOTA_DA_SUGERIDA,
@@ -807,23 +1620,72 @@ AJUDA_NO_PIPELINE = (
     u"TPS: ele pode criar paciente novo ou associar à pessoa errada.",
     u"Texto do visualizador gravado na imagem não é recortado: recortar "
     u"mudaria a geometria da fusão. Fica um alerta. Com uma imagem só não dá "
-    u"para conferir, e o alerta diz isso.")
+    u"para conferir, e o alerta diz isso.",
+    u"Se a TC de simulação do paciente estiver na estação, comece por «Detectar pela TC de "
+    u"simulação»: a escala e a distância entre cortes saem da fusão com ela, e você confere "
+    u"antes de usar. Sem a TC, siga à mão.")
+
+
+def _deteccao():
+    bt = (u'<button type="button" class="ui-bt%s" id="%s" onclick="%s">'
+          u'<span data-radai-frase>%s</span></button>')
+    return (
+        u'<section class="im-auto" id="im_auto" tabindex="-1" aria-labelledby="im_auto_t">'
+        u'<h4 id="im_auto_t" data-radai-frase>%s</h4>'
+        u'<div id="im_auto_ini"><p data-radai-frase>%s</p>'
+        u'<div class="im-campo"><label for="im_tc"><span data-radai-frase>TC de simulação'
+        u'</span></label><div class="im-tc-linha">'
+        u'<select id="im_tc" onchange="imTcMudou()"></select>%s</div>'
+        u'<span class="im-nota" data-radai-frase>%s</span></div>'
+        u'<div class="im-auto-bts">%s%s</div></div>'
+        u'<div id="im_anda" hidden><div class="im-barra" id="im_barra" role="progressbar" '
+        u'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="im_fase">'
+        u'<i id="im_barra_i"></i></div><div class="im-anda"><span id="im_fase" role="status" '
+        u'aria-live="polite"></span>%s</div><p class="im-nota" data-radai-frase>%s</p></div>'
+        u'<div id="im_res" hidden><div class="dc-falta" id="im_res_aviso" role="status"></div>'
+        u'<div id="im_res_tab"></div></div>'
+        u'<div id="im_fusao" hidden><div class="im-fusao-q" id="im_fusao_q"></div>'
+        u'<label class="im-mistura"><span data-radai-frase>só a TC</span>'
+        u'<input type="range" id="im_mistura" min="0" max="100" value="50" '
+        u'aria-label="transparência da imagem sobre a TC" '
+        u'oninput="imMisturaMudou(+this.value)"><span data-radai-frase>só a imagem</span></label>'
+        u'<div id="im_fusao_msg" class="bg-msg" role="status" aria-live="polite"></div>%s</div>'
+        u'<div class="im-auto-bts" id="im_res_bts">%s%s%s%s</div>'
+        u'<div id="im_auto_msg" class="bg-msg" role="status" aria-live="polite"></div>'
+        u'</section>'
+        % (TITULO_DA_ESCALA, EXPLICA_A_DETECCAO,
+           bt % (u"", u"im_tc_outra", u"imTcProcurar(this)", u"Procurar outra pasta"),
+           NOTA_DA_TC,
+           bt % (u" pri", u"im_detectar", u"imDetectar()", BOTAO_DETECTAR),
+           bt % (u"", u"im_sem_tc", u"imAbrirMao()", BOTAO_SEM_TC),
+           bt % (u"", u"im_cancelar", u"imEscalaCancelar()", u"Cancelar"), NOTA_DO_TEMPO,
+           (bt % (u"", u"im_fusao_bt", u"imFusaoPedir()", u"Tentar de novo"))
+           .replace(u"<button ", u"<button hidden ", 1),
+           (bt % (u" pri", u"im_usar", u"imUsarValores()", BOTAO_USAR))
+           .replace(u"<button ", u"<button hidden disabled ", 1),
+           (bt % (u"", u"im_abrir_mao", u"imAbrirMao()", BOTAO_A_MAO))
+           .replace(u"<button ", u"<button hidden ", 1),
+           (bt % (u"", u"im_refazer", u"imRefazer()", BOTAO_DE_NOVO))
+           .replace(u"<button ", u"<button hidden ", 1),
+           (bt % (u"", u"im_ir_outra", u"imIrOutra()", BOTAO_IR_ATE_ELA))
+           .replace(u"<button ", u"<button hidden ", 1)))
 
 
 def ajuste():
     texto = (u'<input type="text" id="%s" %s>')
-    campos = (
+    topo = (
         _campo(u"im_desc", u"descrição da série",
                texto % (u"im_desc", u'spellcheck="false" '
                         u'oninput="imDescricaoMudou()"'), nota=None, largo=True)
         + _campo(u"im_mod", u"modalidade",
-                 u'<select id="im_mod" onchange="imMudou()">%s</select>'
+                 u'<select id="im_mod" onchange="imModalidadeMudou()">%s</select>'
                  % _opcoes((u"MR", u"CT")), nota=None)
         + _campo(u"im_ori", u"orientação",
                  u'<select id="im_ori" onchange="imOrientacaoMudou()">'
                  u'<option value=""></option>%s</select>'
-                 % _opcoes(sorted(radai_image.ORIENTACOES)), nota=u"")
-        + _campo(u"im_esp", u"espessura do corte (mm)",
+                 % _opcoes(sorted(radai_image.ORIENTACOES)), nota=u""))
+    campos = (
+        _campo(u"im_esp", u"espessura do corte (mm)",
                  texto % (u"im_esp", u'inputmode="decimal" required '
                           u'aria-required="true" oninput="imMudou(true)"'),
                  nota=None, obrigatorio=True)
@@ -849,9 +1711,12 @@ def ajuste():
                            {u"sc": u"Secondary Capture",
                             u"modalidade": u"Série da modalidade"}), nota=None)
         + u'</div></details>')
+    visor = (
+        u'<div><div class="im-visor dc-visor" id="im_visor"></div>'
+        u'<div id="im_visor_msg" class="bg-msg" role="status" '
+        u'aria-live="polite"></div></div>')
     ver = (
         u'<div class="im-ver">'
-        u'<div class="im-visor dc-visor" id="im_visor"></div>'
         u'<div class="im-medir">'
         u'<button type="button" class="ui-bt" id="im_medir" aria-pressed="false" '
         u'onclick="imMedir()"><span data-radai-frase>%s</span></button>'
@@ -866,9 +1731,7 @@ def ajuste():
         u'<button type="button" class="ui-bt" id="im_medir_cancelar" '
         u'onclick="imMedirFechar()"><span data-radai-frase>Cancelar</span>'
         u'</button></div></div>'
-        u'<div id="im_visor_msg" class="bg-msg" role="status" '
-        u'aria-live="polite"></div>'
-        u'<div class="im-mpr">'
+        u'<div id="im_ver_mpr"><div class="im-mpr">'
         u'<figure><div class="im-mpr-q" id="im_mpr_linha"></div>'
         u'<figcaption id="im_mpr_linha_rot"></figcaption></figure>'
         u'<figure><div class="im-mpr-q" id="im_mpr_coluna"></div>'
@@ -877,26 +1740,28 @@ def ajuste():
         u'espessura deformam a anatomia: com a escala errada, o que é redondo '
         u'sai achatado ou esticado.</p>'
         u'<p class="pp-sub" data-radai-frase>%s</p>'
-        u'<p class="pp-sub" data-radai-frase>%s</p>'
+        u'<p class="pp-sub" data-radai-frase>%s</p></div>'
         u'<div class="im-conf">'
         u'<button type="button" class="ui-bt" id="im_inverter" '
         u'aria-pressed="false" onclick="imInverter()"><span '
         u'data-radai-frase>%s</span></button>'
         u'<button type="button" class="ui-bt" id="im_conf_escala" '
         u'aria-pressed="false" onclick="imConfirmarEscala()"><span '
-        u'data-radai-frase>%s</span></button>'
+        u'id="im_conf_escala_t" data-radai-frase>%s</span></button>'
         u'<span class="im-nota" id="im_conf_estado" role="status" '
         u'aria-live="polite"></span>'
-        u'<span class="im-nota" data-radai-frase>%s</span>'
+        u'<span class="im-nota" id="im_conf_nota" data-radai-frase>%s</span>'
         u'</div></div>' % (_esc(BOTAO_MEDIR), _esc(ROTULO_DO_TRACO),
                            _esc(BOTAO_USAR_NA_ESCALA), _esc(COMO_DESACHATAR),
                            _esc(NOTA_DA_ORDEM), _esc(BOTAO_INVERTER),
                            _esc(BOTAO_CONFIRMAR), _esc(NOTA_DA_CONFIRMACAO)))
-    return (u'<div class="im-ajuste"><div class="im-campos">%s</div>%s</div>'
+    return (u'<div class="im-topo"><div class="im-campos">%s</div>%s</div>%s'
+            u'<div id="im_mao" hidden><div class="im-ajuste" style="margin-top:16px">'
+            u'<div class="im-campos">%s</div>%s</div></div>'
             u'<div id="im_aviso" class="bg-msg" role="status" aria-live="polite">'
             u'</div><div id="im_laudo"></div>'
             u'<p class="pp-sub im-frame" data-radai-frase>%s</p>'
-            % (campos, ver, NOTA_DO_FRAME))
+            % (topo, visor, _deteccao(), campos, ver, NOTA_DO_FRAME))
 
 
 def montar(app):
@@ -980,5 +1845,48 @@ def montar(app):
     async def _mpr(request: Request, b: str = "", corte: str = "linha", er: float = 0.0,
                    ec: float = 0.0, entre: float = 0.0, ori: str = "axial", inv: int = 0):
         return await executar(request, _mpr_impl, b, corte, er, ec, entre, ori, inv, rede=bilhete_de_rede(b))
+
+    @app.post("/api/imagem/escala/iniciar")
+    async def _escala_iniciar(request: Request):
+        try:
+            c = await request.json() or {}
+            return await executar(request, _iniciar_escala, c, rede=bilhete_de_rede(c.get("b")))
+        except Exception as e:
+            return {"erro": u"%s: %s" % (type(e).__name__, str(e)[:200])}
+
+    @app.get("/api/imagem/escala/estado")
+    def _escala_estado(j: str = ""):
+        job = _tarefa_da_escala(j)
+        if job is None:
+            return {"sumiu": True}
+        return {"fim": job["fim"], "fase": job["fase"], "espera": job["espera"],
+                "pct": int(100 * job["fracao"]), "erro": job["erro"],
+                "cancelada": job["fim"] and job["parar"].is_set(),
+                "resultado": job.get("resultado") if job["fim"] else None}
+
+    @app.post("/api/imagem/escala/cancelar")
+    async def _escala_cancelar(request: Request):
+        job = _tarefa_da_escala((await request.json() or {}).get("j"))
+        if job:
+            job["parar"].set()
+            _esquecer_escala(job["j"])
+        return {"ok": bool(job)}
+
+    @app.get("/api/imagem/escala/fusao")
+    def _escala_fusao(j: str = "", eixo: int = 0, k: int = 0, esc: float = 0.0,
+                      entre: float = 0.0, inv: int = 0):
+        job = _tarefa_da_escala(j)
+        if not job or not (job.get("resultado") or {}).get("planos"):
+            return Response(status_code=404)
+        if eixo not in (0, 1, 2) or not (.01 <= esc <= 20 and .05 <= entre <= 100):
+            return Response(status_code=422)
+        try:
+            png = _CACHE_DA_ESCALA.usar(_fundir_escala)(job, eixo, k, esc, entre, inv == 1)
+        except radai_image.Recusa:
+            return Response(status_code=404)
+        except Exception as e:
+            return Response(status_code=500, headers={"X-RadAI-Erro": type(e).__name__})
+        return Response(content=png, media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
 
     return app
